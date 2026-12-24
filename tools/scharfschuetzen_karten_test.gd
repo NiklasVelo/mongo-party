@@ -7,6 +7,7 @@ extends Node3D
 ##     Seiten zu sehen, und es gibt je Karte zwei davon
 ##   - was die Wegesuche für frei hält, ist es auch für die Figur
 ##   - zweimal gebaut ergibt zweimal dasselbe; die Wahl folgt aus der Saat und aus --map
+##   - der Dauerwind ist auf jeder Karte leise und dumpf (kein Rauschen, das nervt)
 ##   - im Spiel: getrennte Startplätze solo und im Team, die Kugelkamera folgt nur dem entscheidenden Schuss, wer das Spiel
 ##     verlässt, steht nicht als Opfer der Zone da, und nach drei Durchgängen kommt genau eine Rangliste
 
@@ -14,6 +15,7 @@ const Karten := preload("res://minigames/scharfschuetzen/sniper_karten.gd")
 const SniperMap := preload("res://minigames/scharfschuetzen/sniper_map.gd")
 const Bau := preload("res://minigames/scharfschuetzen/sniper_bau.gd")
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
+const Klang := preload("res://minigames/scharfschuetzen/sniper_klang.gd")
 const EYE := 1.6
 
 var _failed := 0
@@ -24,6 +26,7 @@ var _rankings: Array = []
 
 func _ready() -> void:
 	_test_choice()
+	_test_wind()
 	for info: Dictionary in Karten.MAPS:
 		await _test_map(info["id"])
 	NetworkManager.mode = NetworkManager.Mode.HOST
@@ -51,6 +54,30 @@ func _test_choice() -> void:
 	_check(Karten.index(-7) >= 0 and Karten.index(7) == Karten.index(7), "Wahl der Karte")
 	for i in Karten.MAPS.size():
 		_check(Karten.index(5, Karten.MAPS[i]["id"]) == i, "--map %s" % Karten.MAPS[i]["id"])
+
+
+## Misst die Schleife so, wie sie im Spiel läuft: Pegel und Anteil des Zischelns (Differenz benachbarter Abtastwerte im
+## Verhältnis zum Pegel; bei weißem Rauschen 1,4, beim alten Fahrtwind etwa 0,3).
+func _test_wind() -> void:
+	for info: Dictionary in Karten.MAPS:
+		var id: String = info["id"]
+		_check(Klang.WIND.has(id), "%s: kein Wind eingetragen" % id)
+		var player := Sfx.loop("wind_leise", self)
+		_check(player.stream.get("loop") == true, "Wind läuft nicht als Schleife")
+		var playback := player.stream.instantiate_playback()
+		playback.start()
+		var power := 0.0
+		var hiss := 0.0
+		var last := 0.0
+		var frames := playback.mix_audio(Klang.WIND[id][1], int(AudioServer.get_mix_rate() * 8.0))
+		for frame in frames:
+			power += frame.x * frame.x
+			hiss += (frame.x - last) * (frame.x - last)
+			last = frame.x
+		player.free()
+		var level := linear_to_db(sqrt(power / frames.size())) + float(Klang.WIND[id][0])
+		_check(power > 0.0 and level < -48.0, "%s: Wind zu laut oder stumm (%.1f dB)" % [id, level])
+		_check(sqrt(hiss / power) < 0.08, "%s: Wind zischelt (%.3f)" % [id, sqrt(hiss / power)])
 
 
 func _test_map(id: String) -> void:
