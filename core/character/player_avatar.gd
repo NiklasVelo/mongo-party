@@ -287,6 +287,26 @@ func teleport(pos: Vector3, new_facing: float) -> void:
 	_knock_time = 0.0
 
 
+## Standbild (Kugelkamera der Scharfschützen): Die Figur steht sofort genau so da und rührt sich nicht mehr, weder durch
+## eigene Physik noch durch Netz-Zustände (die kommen weiter an), bis release_pose(). Auch die eigene Figur ist zu sehen.
+func hold_pose(pos: Vector3, new_facing: float, new_anim: String) -> void:
+	set_physics_process(false)
+	teleport(pos, new_facing)
+	character.stop_emote()
+	character.rotation.y = new_facing
+	character.anim = new_anim
+	character.visible = true
+	character._process(1.0) # Überblenden überspringen: die Haltung gilt schon in diesem Bild
+	character.set_process(false)
+	if _dust:
+		_dust.emitting = false
+
+
+func release_pose() -> void:
+	set_physics_process(true)
+	character.set_process(true)
+
+
 func _remote_update(delta: float) -> void:
 	if remote_motion and not remote_motion.is_empty():
 		var shown := remote_motion.sample(delta) # auch im Aus-Modus, für die Messwerte

@@ -1818,12 +1818,17 @@ Ideenliste vom 13.12.2026.
   mit Zone, sicherem Kreis und eigenem Pfeil (nie Gegner), goldenes Kreuz mit „Treffer auf 63 m“. Die Punkteliste
   steht nur zwischen den Durchgängen und beim Zuschauen da.
 - **Kugelkamera:** Beim Treffer, der einen Durchgang entscheidet, folgt die Kamera bei allen der Kugel (1,5 s Flug und 0,7 s
-  Nachlauf, passt in die Pause); das Ziel fällt erst beim Einschlag. Am Schluss kommt das gemeinsame Schlussbild
+  Nachlauf, passt in die Pause); das Ziel fällt erst beim Einschlag. Damit die Kugel auf jedem Rechner in der Figur
+  endet, schickt der Server mit dem Schuss, wo und in welcher Haltung er das Opfer getroffen hat; so steht es ab dem ersten
+  Bild der Kamera still (`PlayerAvatar.hold_pose`), bis der nächste Durchgang beginnt. Bei Randtreffern (die Trefferkapsel ist
+  breiter als die Figur) endet nur die gezeigte Kugel im sichtbaren Körper, Treffer und Entfernung bleiben. Verdeckt eine
+  Wand die Sicht, nimmt die Kamera die andere Seite oder geht näher heran. Am Schluss kommt das gemeinsame Schlussbild
   (`shared/finale.gd`). Gong 5 s vor der Zone, leise Umgebung je Karte aus Code (`sniper_klang.gd`),
   darunter dumpfer, sehr leiser Wind (`wind_leise`, ohne Zischeln, weil er die ganze Partie läuft).
 - Bots (`sniper_bots.gd`) laufen von Deckung zu Deckung, steigen ab und zu hinauf, halten an, wenn sie jemanden sehen,
   ducken sich nach dem Schuss 1 bis 2 s und ziehen vor der Zone nach innen.
-- Prüfen: `tools/scharfschuetzen_karten_test.tscn` (Startplätze, Wege, Treppen, Zone, Ablauf), Partie über das Netz
+- Prüfen: `tools/scharfschuetzen_karten_test.tscn` (Startplätze, Wege, Treppen, Zone, Ablauf),
+  `tools/scharfschuetzen_kugelkamera_test.tscn` (Kugelkamera bei abweichender Figur, Randtreffern und Mauern), Partie über das Netz
   `tools/scharfschuetzen_lauf.sh ORDNER auto KARTE BOTS`, Bilder mit `tools/modus_schau.tscn` und den Lagen aus
   `tools/schau/scharfschuetzen.gd`.
 - Der Server prüft jeden Schuss mit einem Strahl gegen Karte und Trefferzonen der Figuren, dazu den

@@ -4,11 +4,17 @@ extends Node3D
 
 const Fx := preload("res://minigames/shared/fx.gd")
 const LowPoly := preload("res://minigames/shared/low_poly.gd")
+const Bau := preload("res://minigames/scharfschuetzen/sniper_bau.gd")
 
 ## So lange fliegt die Kugel im Schlussbild, danach steht die Kamera noch kurz beim Ziel. Zusammen kürzer als die
 ## Pause nach dem Durchgang (1 s Nachwirken + END_TIME).
 const FLIGHT := 1.5
 const LINGER := 0.7
+## Körperteile, in denen die gezeigte Kugel enden darf, und wie tief darin sie steckt (m).
+const BODY_PARTS: Array[String] = ["Model/Torso", "Model/Head", "Model/LegL/Mesh", "Model/LegR/Mesh"]
+const HIT_DEPTH := 0.06
+## Wege der Kamera neben der Kugel [Seite, Nähe], der erste mit freier Sicht gewinnt.
+const LANES: Array[Vector2] = [Vector2(1, 1), Vector2(-1, 1), Vector2(1, 0.55), Vector2(-1, 0.55), Vector2(1, 0.25), Vector2(-1, 0.25)]
 
 var _fx: Node3D
 var _wall: MeshInstance3D
@@ -18,6 +24,9 @@ var _from := Vector3.ZERO
 var _to := Vector3.ZERO
 var _flight := -1.0
 var _on_hit := Callable()
+var _lane := LANES[0]
+## Wie weit die Kamera gerade von der Kugel weg darf (0..1), kleiner vor einer Wand
+var _reach := 1.0
 
 
 static func make(game: Node3D) -> Node3D:
@@ -157,12 +166,14 @@ func _build_bullet() -> void:
 	_bullet.position = Vector3(0, -60, 0)
 
 
-## Der letzte Schuss noch einmal in Zeitlupe; on_hit läuft beim Einschlag.
-func follow_bullet(from: Vector3, to: Vector3, on_hit: Callable) -> void:
+## Der letzte Schuss noch einmal in Zeitlupe, bis in die stehende Figur; on_hit läuft beim Einschlag.
+func follow_bullet(from: Vector3, to: Vector3, figure: Character, on_hit: Callable) -> void:
 	_from = from
-	_to = to
+	_to = _into_body(figure, from, to)
 	_flight = 0.0
 	_on_hit = on_hit
+	_lane = _free_lane()
+	_reach = 1.0
 	for line in get_children(): # die Spur wäre der Kugel voraus
 		if line.is_in_group(&"leuchtspur"):
 			line.queue_free()
@@ -182,19 +193,103 @@ func stop_following() -> void:
 	_on_hit = Callable()
 
 
+## Wer im Sprung getroffen wurde, fällt auf den Boden statt in der Luft zu liegen.
+func drop(corpse: Node3D) -> void:
+	var at := corpse.global_position
+	var floor_hit := _ray(at + Vector3.UP * 0.3, at + Vector3.DOWN * 30.0, Bau.LEVEL)
+	if floor_hit.is_empty():
+		return
+	var height: float = at.y - floor_hit["position"].y
+	if height > 0.05:
+		corpse.create_tween().tween_property(corpse, "global_position:y", floor_hit["position"].y, sqrt(2.0 * height / PlayerAvatar.GRAVITY)) \
+				.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+
+
+## Endpunkt der gezeigten Kugel, immer im sichtbaren Körper. Die Trefferzone ist eine Kapsel und breiter als die Figur:
+## Geht der Schuss am Körper vorbei, zählt die nächste Stelle darin, möglichst eine, die nicht hinter Deckung liegt.
+func _into_body(figure: Character, from: Vector3, to: Vector3) -> Vector3:
+	var way := (to - from).normalized()
+	var best := to
+	var nearest := INF
+	for path in BODY_PARTS: # Schuss geht durch den Körper
+		var part: MeshInstance3D = figure.get_node(path)
+		var inverse := part.global_transform.affine_inverse()
+		var entry: Variant = part.mesh.get_aabb().grow(-HIT_DEPTH).intersects_segment(inverse * from, inverse * (to + way * 1.5))
+		if entry != null and from.distance_to(part.global_transform * (entry as Vector3)) < nearest:
+			best = part.global_transform * (entry as Vector3)
+			nearest = from.distance_to(best)
+	if nearest < INF:
+		return best
+	for path in BODY_PARTS:
+		var part: MeshInstance3D = figure.get_node(path)
+		var box := part.mesh.get_aabb().grow(-HIT_DEPTH)
+		var inverse := part.global_transform.affine_inverse()
+		var spot := Vector3.ZERO
+		var gap := INF
+		for i in 31:
+			var p := to + way * (i * 0.05)
+			var inside := part.global_transform * (inverse * p).clamp(box.position, box.end)
+			if inside.distance_to(p) < gap - 0.001:
+				gap = inside.distance_to(p)
+				spot = inside
+		if not _ray(from, spot, Bau.LEVEL).is_empty():
+			gap += 100.0
+		if gap < nearest:
+			nearest = gap
+			best = spot
+	return best
+
+
+func _ray(from: Vector3, to: Vector3, mask: int) -> Dictionary:
+	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, mask))
+
+
+func _bullet_at(t: float) -> Vector3:
+	return _from.lerp(_to, lerpf(t, t * t * (3.0 - 2.0 * t), 0.6))
+
+
+## Platz der Kamera zum Zeitpunkt t (0..1): neben und hinter der Kugel, gegen Ende weiter weg.
+func _eye_at(t: float, lane: Vector2) -> Vector3:
+	var way := (_to - _from).normalized()
+	var side := way.cross(Vector3.UP).normalized() if absf(way.y) < 0.99 else Vector3.RIGHT
+	var back := lerpf(0.55, minf(2.6, _from.distance_to(_to) * 0.3), smoothstep(0.55, 1.0, t))
+	return _bullet_at(t) - way * back + (side * lane.x * lerpf(0.28, 0.5, t) + Vector3.UP * lerpf(0.1, 0.45, t)) * lane.y
+
+
+## Weg, auf dem Wände und Mais Kugel und Ziel am seltensten verdecken.
+func _free_lane() -> Vector2:
+	var best := LANES[0]
+	var fewest := INF
+	for lane in LANES:
+		var blocked := 0
+		for i in 17:
+			var t := i / 16.0
+			var eye := _eye_at(t, lane)
+			if not _ray(_bullet_at(t), eye, Bau.LEVEL | Bau.VEIL).is_empty():
+				blocked += 1
+			if t > 0.7 and not _ray(eye, _to, Bau.LEVEL | Bau.VEIL).is_empty():
+				blocked += 3 # der Einschlag ist das Wichtigste
+		if blocked < fewest:
+			fewest = blocked
+			best = lane
+	return best
+
+
 ## Kamera ein Stück neben und hinter der Kugel; beim Einschlag bleibt sie zurück und sieht das Ziel fallen.
 func bullet_view(delta: float) -> Transform3D:
 	_flight += delta
 	var t := clampf(_flight / FLIGHT, 0.0, 1.0)
-	var k := lerpf(t, t * t * (3.0 - 2.0 * t), 0.6)
 	var way := (_to - _from).normalized()
-	var at := _from.lerp(_to, k)
+	var at := _bullet_at(t)
 	_bullet.look_at_from_position(at, at + way, Vector3.UP if absf(way.y) < 0.99 else Vector3.RIGHT)
 	_bullet.rotate_object_local(Vector3.BACK, _flight * 24.0)
-	var side := way.cross(Vector3.UP).normalized() if absf(way.y) < 0.99 else Vector3.RIGHT
-	var length := _from.distance_to(_to)
-	var back := lerpf(0.55, minf(2.6, length * 0.3), smoothstep(0.55, 1.0, t))
-	var eye := at - way * back + side * lerpf(0.28, 0.5, t) + Vector3.UP * lerpf(0.1, 0.45, t)
+	var eye := _eye_at(t, _lane)
+	# Bleibt doch eine Wand dazwischen: davor bleiben und danach langsam wieder zurück
+	_reach = minf(1.0, _reach + delta * 1.5)
+	var wall := _ray(at, eye, Bau.LEVEL | Bau.VEIL)
+	if not wall.is_empty():
+		_reach = minf(_reach, at.distance_to(wall["position"]) / at.distance_to(eye) * 0.85)
+	eye = at.lerp(eye, _reach)
 	if t >= 1.0:
 		_bullet.position = Vector3(0, -60, 0)
 		if _on_hit.is_valid():
