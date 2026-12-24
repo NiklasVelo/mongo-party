@@ -61,7 +61,7 @@ func kind_of(id: int) -> String:
 
 
 func title(id: int) -> String:
-	return Parts.MODULES.get(kind_of(id), {}).get("name", "Modul")
+	return tr(Parts.MODULES.get(kind_of(id), {}).get("name", "Modul"))
 
 
 func is_active(id: int) -> bool:
@@ -83,9 +83,9 @@ func speed_factor(id: int) -> float:
 
 func status_text() -> String:
 	if is_active(game.local_id()):
-		return "läuft"
+		return tr("läuft")
 	var left := (_ready_at - Time.get_ticks_msec()) / 1000.0
-	return "bereit" if left <= 0.0 else "%.0f s" % ceilf(left)
+	return tr("bereit") if left <= 0.0 else "%.0f s" % ceilf(left)
 
 
 # --- Benutzen ---------------------------------------------------------------------------------
