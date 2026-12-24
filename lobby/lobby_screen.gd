@@ -2,7 +2,7 @@ extends Control
 ## Lobby (Etappe 7b, docs/plan-konten.md): Alle Spieler stehen groß nebeneinander auf der Bühne
 ## (PartyBackground.show_lineup), Name darüber, Spielleiter und „bereit“ markiert. Oben die
 ## Reiterleiste (Lobby · Spind · Shop · Battle Pass), unten rechts „Bereit“ bzw. „Spiel starten“,
-## links klein die Einstellungen des Spielleiters (Runden, Modi, Bots). Die Spielerfarbe gibt es im Spind.
+## links klein die Einstellungen des Spielleiters (Runden, Serversprache, Modi, Bots). Die Spielerfarbe gibt es im Spind.
 
 const CmdLine := preload("res://core/cmdline.gd")
 const SettingsPanel := preload("res://ui/settings_panel.gd")
@@ -19,6 +19,9 @@ var _bar: HubBar
 var _info_label: Label
 var _unofficial_label: Label
 var _rounds_spin: SpinBox
+var _language_row: Control
+var _language_option: OptionButton
+var _language_ids: Array[String] = []
 var _modes_button: Button
 var _bot_add_button: Button
 var _bot_remove_button: Button
@@ -98,6 +101,7 @@ func _build_side_panel() -> Control:
 	_rounds_spin.max_value = GameManager.MAX_ROUNDS
 	_rounds_spin.value_changed.connect(func(v: float) -> void: GameManager.request_set_rounds(int(v)))
 	rounds.add_child(_rounds_spin)
+	box.add_child(_build_language_row())
 	_modes_button = Button.new()
 	_modes_button.pressed.connect(func() -> void: add_child(ModeMenu.new()))
 	box.add_child(_modes_button)
@@ -119,6 +123,33 @@ func _build_side_panel() -> Control:
 			_refresh_bot_buttons.call_deferred(true))
 		bots.add_child(_bot_remove_button)
 	return panel
+
+
+## Serversprache (nur der Spielleiter kann sie ändern). Ausgeblendet, solange es bloß eine gibt.
+func _build_language_row() -> Control:
+	_language_row = HBoxContainer.new()
+	var label := _label("Serversprache", 16, Color.WHITE)
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_language_row.add_child(label)
+	_language_option = OptionButton.new()
+	Loc.raw(_language_option) # jede Sprache steht in sich selbst da
+	_language_option.item_selected.connect(func(index: int) -> void:
+		GameManager.request_set_server_language(_language_ids[index]))
+	_language_row.add_child(_language_option)
+	_language_row.tooltip_text = "In dieser Sprache wird gemeinsam getippt, vorgelesen und geraten"
+	return _language_row
+
+
+func _refresh_language(is_leader: bool) -> void:
+	var ids := GameManager.server_language_choices()
+	if ids != _language_ids:
+		_language_ids = ids
+		_language_option.clear()
+		for id in ids:
+			_language_option.add_item(Languages.get_language_name(id))
+	_language_option.select(ids.find(GameManager.server_language))
+	_language_option.disabled = not is_leader
+	_language_row.visible = ids.size() > 1
 
 
 ## Unten: Emotes links, Hinweis in der Mitte, Bereit/Starten rechts.
@@ -187,6 +218,7 @@ func _refresh() -> void:
 
 	_rounds_spin.set_value_no_signal(GameManager.rounds_total)
 	_rounds_spin.editable = is_leader
+	_refresh_language(is_leader)
 	_modes_button.text = ModeMenu.summary()
 	_modes_button.disabled = false # Nicht-Spielleiter sehen die Auswahl nur an (ModeMenu prüft selbst)
 	_refresh_bot_buttons(is_leader)
@@ -199,7 +231,10 @@ func _refresh() -> void:
 	_start_button.disabled = not everyone_ready or not playable
 	_start_glow.set_shader_parameter(&"active", 0.0 if _start_button.disabled else 1.0)
 	_ready_glow.set_shader_parameter(&"active", 0.15 if am_ready else 0.8)
-	if not playable:
+	if GameManager.is_blocked_by_language():
+		_hint_label.text = "Kein eingeschalteter Modus geht auf %s. Andere Serversprache oder andere Modi wählen." \
+				% Languages.get_language_name(GameManager.server_language)
+	elif not playable:
 		_hint_label.text = "Kein eingeschalteter Modus passt zu %d Spielern. %s" % [total,
 				"Schalte unter „Modi“ einen dazu." if is_leader else "Der Spielleiter muss einen dazuschalten."]
 	elif is_leader:

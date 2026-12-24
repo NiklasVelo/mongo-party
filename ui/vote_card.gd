@@ -247,6 +247,7 @@ func _make_chip(id: int) -> Control:
 	if faces:
 		faces.fill(face, id)
 	var tag := _label(NetworkManager.get_player_name(id), 11, Color.WHITE)
+	Loc.raw(tag)
 	tag.name = "Tag"
 	tag.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	tag.position = Vector2(-1, CHIP)

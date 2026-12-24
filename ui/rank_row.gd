@@ -68,6 +68,7 @@ func setup(player_name: String, player_color: Color, row_size: Vector2, faces: F
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_label.position = Vector2(h * 2.0 + 18.0, 0)
 	name_label.size = Vector2(size.x - h * 2.0 - 150.0, h)
+	Loc.raw(name_label)
 	add_child(name_label)
 	value_label = PartyTheme.title("", font_size + 4, Color.WHITE)
 	value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT

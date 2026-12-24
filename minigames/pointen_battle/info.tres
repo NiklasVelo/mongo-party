@@ -21,5 +21,6 @@ supports_solo = true
 supports_teams = false
 min_players = 3
 max_players = 12
+content_languages = PackedStringArray("de")
 max_duration = 420.0
 mutations = Array[ExtResource("2_mutation")]([SubResource("KurzUndKnapp")])

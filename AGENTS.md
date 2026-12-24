@@ -22,6 +22,9 @@ automatisch ein Release** an alle Spieler.
 - Der Nutzer schreibt Deutsch. Antworten auf **Deutsch**, knapp.
 - Bezeichner im Code (Variablen, Funktionen, Klassen, Dateien): **Englisch**.
   Kommentare, README/Doku, Commit-Messages und alle Texte im Spiel: **Deutsch**.
+- **Neue Texte im Spiel übersetzbar halten** ([`docs/sprachen.md`](docs/sprachen.md#neue-texte-im-spiel)): fester Text direkt ins
+  Label, zusammengesetzter als ganzer Satz `tr("Noch %d übrig") % n` (statisch `Loc.t`), Tabellen mit `# loc`, Sätze vom Server als
+  `Loc.msg`, **Spielernamen, Chat und Getipptes mit `Loc.raw(label)`**. Übersetzungen mitliefern ist nicht nötig.
 
 **Git**
 - **Aktive Entwicklung findet immer nur auf dem Branch `dev` statt.** Vor der Arbeit prüfen
@@ -114,6 +117,7 @@ automatisch ein Release** an alle Spieler.
 | Shader | `core/shaders/` (Lava, Oberflächen, Himmel), `core/surface_material.gd` |
 | Kosmetik (Hüte, Haare, Masken, Bärte, Kleidung, Schuhe, Autos, Flugzeuge) | `assets/kosmetik/<id>.json`, Code in `core/cosmetics/`, **Anleitung: [`docs/kosmetik.md`](docs/kosmetik.md)** |
 | Battle Pass (40 Stufen, EP, Mongo-Münzen; gespeichert auf dem Server) | `core/battle_pass/battle_pass.gd`, Fenster `ui/battle_pass_panel.gd`, **Anleitung: [`docs/battle_pass.md`](docs/battle_pass.md)** |
+| Sprachen (Übersetzungen als JSON, eigene Sprache, Serversprache) | `locale/<Kennung>/`, `core/languages.gd`, `core/loc.gd`, **Anleitung: [`docs/sprachen.md`](docs/sprachen.md)** |
 | Emotes (Winken, Tanzen …), freischaltbar mit Seltenheit wie Kosmetik, Rad im Spind belegen | `assets/emotes/<id>.json`, Code in `core/emotes/`, gemeinsam mit Kosmetik `core/unlockable.gd`, **Anleitung: [`docs/emotes.md`](docs/emotes.md)** |
 | Vorschauvideos vom Server (Cache, Download, Dienst, Rendern) | `core/preview_videos.gd` (Autoload `PreviewVideos`), `tools/render_preview.sh`, `tools/vorschau_veroeffentlichen.sh`, **Anleitung: [`docs/release.md`](docs/release.md#vorschauvideos-vom-server)** |
 | Stücke für Klavier-Hero | `assets/klavier/<id>/`, **Anleitung: [`docs/klavier.md`](docs/klavier.md)** |

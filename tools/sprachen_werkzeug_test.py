@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""Test für tools/sprachen_sammeln.py und tools/sprachen_pruefen.py (docs/sprachen.md)."""
+import json, pathlib, subprocess, sys, tempfile, unittest
+
+sys.dont_write_bytecode = True
+TOOLS = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(TOOLS))
+import sprachen_lib as lib
+
+SCRIPT = '''class_name Beispiel
+extends Control
+## Kommentar mit "Nicht sammeln eins"
+const Helfer := preload("res://ui/helfer.gd")
+const NAMES := { # loc
+	"key": "Aus der Tabelle",
+	"zwei": "Zweite Zeile",
+}
+const INTERN := ["Interner Name"] # noloc
+const OFFEN := ["Vielleicht Text"]
+
+func _ready() -> void:
+	var label := Label.new()
+	label.text = "Fester Text"
+	label.text = "Noch %d übrig" % get_node("Nicht sammeln zwei").get_child_count()
+	label.text = "Wahr oder" if data["Nicht sammeln drei"] else \\
+			"falsch hier"
+	box.add_child(_section("Durch zwei Funktionen"))
+	box.add_child(Helfer.title("Aus anderer Datei", 3))
+	print("Nicht sammeln vier")
+	NetworkManager.log_info("Nicht sammeln fünf %s" % "Nicht sammeln sechs")
+	_note("Kein sichtbarer Aufruf")
+	button.pressed.connect(func() -> void:
+		label.tooltip_text = "In der Funktion"
+		value = "Danach Unsicheres")
+	label.text = tr("Mit tr %s") % tr("Schloss", "Tür")
+	label.text = Loc.n("%d Punkt", "%d Punkte", 3) % 3
+	Loc.msg_n("%d Leben", "%d Leben übrig", 2, [2], "Spiel")
+	label.text = "%d ms" % 3
+
+func _section(text: String) -> Label:
+	return _make(text, 5)
+
+func _make(content: String, size: int) -> Label:
+	var label := Label.new()
+	label.text = content
+	return label
+
+func _note(what: String) -> void:
+	names.append(what)
+'''
+HELPER = 'static func title(content: String, size: int) -> Label:\n\tlabel.text = content\n'
+SCENE = '''[node name="A" type="Label"]
+text = "Aus der Szene
+zweite Zeile mit \\"Zitat\\""
+
+[node name="B" type="Label"]
+auto_translate_mode = 2
+text = "Nicht sammeln sieben"
+'''
+INFO = '[resource]\nid = "tor"\ntitle = "Torwand"\ndescription = "Schieß!"\nteam_names = PackedStringArray("Rote", "Blaue")\n'
+FILES = {
+    "ui/beispiel.gd": SCRIPT, "ui/helfer.gd": HELPER, "ui/a.tscn": SCENE, "minigames/tor/info.tres": INFO,
+    "assets/kosmetik/hut.json": '{"name": "Hut", "description": "Ein Hut.", "slot": "hair"}',
+    "assets/emotes/winken.json": '{"name": "Winken", "description": "Hallo sagen", "text": "Moin!"}',
+    "export_presets.cfg": 'include_filter="assets/x.json, locale/*.json"\n',
+    "locale/de/language.json": '{"id": "de", "name": "Deutsch", "finished": true}',
+    "locale/en/language.json": '{"id": "en", "name": "English", "finished": false, "content": ["tor"]}',
+}
+
+
+class Tools(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = pathlib.Path(folder.name)
+        for name, content in FILES.items():
+            self.write(name, content)
+
+    def write(self, name, content):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content if isinstance(content, str) else json.dumps(content, ensure_ascii=False), encoding="utf-8")
+
+    def read(self, name):
+        return json.loads((self.root / name).read_text(encoding="utf-8"))
+
+    def run_tool(self, tool, *args):
+        done = subprocess.run([sys.executable, "-B", TOOLS / tool, "--ordner", self.root, *args], capture_output=True, text=True)
+        self.assertNotIn("Traceback", done.stderr)
+        return done.returncode, done.stdout + done.stderr
+
+    def check(self, content, *args):
+        self.write("locale/en/x.json", content)
+        return self.run_tool("sprachen_pruefen.py", *args)
+
+    def test_collects_what_players_see(self):
+        project = lib.Project(self.root)
+        sure = {t.key for t in project.sure()}
+        self.assertEqual(sure, {
+            "Aus der Tabelle", "Zweite Zeile", "Fester Text", "Noch %d übrig", "Wahr oder", "falsch hier",
+            "Durch zwei Funktionen", "Aus anderer Datei", "In der Funktion", "Mit tr %s", "Schloss", "%d Punkt", "%d Leben",
+            'Aus der Szene\nzweite Zeile mit "Zitat"', "Torwand", "Schieß!", "Rote", "Blaue", "Hut", "Ein Hut.",
+            "Winken", "Hallo sagen", "Moin!"})
+        self.assertEqual({t.key for t in project.unsure()}, {"Vielleicht Text", "Kein sichtbarer Aufruf", "Danach Unsicheres"})
+        self.assertIn(lib.Text("Schloss", "Tür", None), project.sure())
+        self.assertIn(lib.Text("%d Leben", "Spiel", "%d Leben übrig"), project.sure())
+
+    def test_adds_missing_and_keeps_existing(self):
+        self.write("locale/en/alt.json", {"Hut": "Hat", "Schloss": "castle", "Weg": "gone"})
+        code, out = self.run_tool("sprachen_sammeln.py", "en", "--schreiben")
+        self.assertEqual(code, 0, out)
+        old = self.read("locale/en/alt.json")
+        self.assertEqual(old, {"Hut": "Hat", "Schloss": {"text": "castle", "contexts": {"Tür": ""}}, "Weg": "gone"})
+        area = self.read("locale/en/runde.json")
+        self.assertEqual(area["%d Punkt"], {"plural": "%d Punkte", "forms": ["", ""]})
+        self.assertEqual(area["%d Leben"], {"contexts": {"Spiel": {"plural": "%d Leben übrig", "forms": ["", ""]}}})
+        self.assertEqual(self.read("locale/en/kosmetik.json"), {"Ein Hut.": ""})
+        before = {p: p.read_text(encoding="utf-8") for p in (self.root / "locale/en").iterdir()}
+        code, out = self.run_tool("sprachen_sammeln.py", "en", "--schreiben")
+        self.assertIn("0 Texte fehlen", out)
+        self.assertEqual(before, {p: p.read_text(encoding="utf-8") for p in (self.root / "locale/en").iterdir()})
+        code, out = self.run_tool("sprachen_pruefen.py")
+        self.assertEqual(code, 0, out)
+        self.assertIn("verwaist: alt.json: 'Weg'", out)
+        self.assertNotIn("verwaist: alt.json: 'Hut'", out)
+
+    def test_new_language(self):
+        code, out = self.run_tool("sprachen_sammeln.py", "--neu", "fr", "Français")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.read("locale/fr/language.json")["name"], "Français")
+        self.assertEqual(self.run_tool("sprachen_pruefen.py")[0], 0)
+        self.assertNotEqual(self.run_tool("sprachen_sammeln.py", "--neu", "fr", "Français")[0], 0)
+        self.assertNotEqual(self.run_tool("sprachen_sammeln.py", "--neu", "../x", "X")[0], 0)
+
+    def test_missing_is_only_a_note(self):
+        code, out = self.check({"Hut": "Hat", "Winken": ""}, "--fehlend")
+        self.assertEqual(code, 0, out)
+        self.assertIn("1 von 23 Texten übersetzt, 22 fehlen", out)
+        self.assertIn("fehlt in emotes: 'Winken'", out)
+
+    def test_errors(self):
+        for content, message in (
+                ('{"Hut": "Hat",}', "x.json"), ('{"Hut": "Hat", "Hut": "Cap"}', "doppelt"), ('["Hut"]', "beginnen"),
+                ({"Noch %d übrig": "left"}, "Platzhalter"), ({"Noch %d übrig": "%s left"}, "Platzhalter"),
+                ({"Hut": "Hat {name}"}, "Platzhalter"), ({"Hut": 5}, "Format"), ({"Hut": {"txt": "Hat"}}, "Format"),
+                ({"%d Punkt": {"plural": "%d Punkte", "forms": ["%d point"]}}, "2 Mehrzahlformen"),
+                ({"%d Punkt": {"plural": "%d Punkte", "forms": ["%d point", ""]}}, "Mehrzahlform fehlt"),
+                ({"%d Punkt": {"text": "a", "plural": "%d Punkte", "forms": ["%d point", "%d points"]}}, "Format")):
+            code, out = self.check(content)
+            self.assertEqual(code, 1, (content, out))
+            self.assertIn(message, out)
+        self.write("locale/en/y.json", {"Hut": "Cap"})
+        self.assertIn("anders übersetzt", self.check({"Hut": "Hat"})[1])
+
+    def test_head_and_export(self):
+        self.check({})
+        for change, message in (({"id": "fr"}, "Ordner"), ({"name": ""}, "name"), ({"finished": "ja"}, "finished"),
+                                ({"content": ["gibtsnicht"]}, "kein Minispiel"), ({"plural_rules": "x"}, "Mehrzahlregel"),
+                                ({"fertig": True}, "kennt das Spiel nicht")):
+            self.write("locale/en/language.json", {"id": "en", "name": "English", **change})
+            code, out = self.run_tool("sprachen_pruefen.py")
+            self.assertEqual(code, 1, change)
+            self.assertIn(message, out)
+        self.write("locale/en/language.json", FILES["locale/en/language.json"])
+        self.write("export_presets.cfg", 'include_filter="assets/x.json"\n')
+        self.assertIn("include_filter", self.run_tool("sprachen_pruefen.py")[1])
+
+
+if __name__ == "__main__":
+    unittest.main()

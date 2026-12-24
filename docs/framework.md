@@ -13,6 +13,8 @@ Lobby, Rundenablauf, Rekorde, Mutationen, Grafik, Spielfigur, Einstellungen, Net
   ein Modus bleibt an. Mongo Royale ist anfangs aus. Passt keiner zur Spielerzahl, lässt sich
   die Partie nicht starten (gehen erst während der Partie Spieler, endet sie mit der
   Siegerehrung). Die Einstellungen bleiben auf dem Server, bis er neu startet.
+- **Serversprache** (Spielleiter, nur zwischen den Partien): Sprache der Wörter, die alle gemeinsam tippen, hören und raten.
+  Die Auswahl erscheint erst ab der zweiten fertigen Sprache ([sprachen.md](sprachen.md#eigene-sprache-und-serversprache)).
 - Hauptmenü und Lobby sind ein Bildschirm mit Reiterleiste (`ui/hub_bar.gd`): **Spielen/Lobby · Spind ·
   Shop · Battle Pass** (Shop nur mit Konto). In der Lobby stehen alle Spieler als große Figuren vorn
   (`PartyBackground.show_lineup`, bis 6 eine Reihe, ab 7 zwei versetzte Reihen), mit Krone (Spielleiter)
@@ -398,6 +400,7 @@ Tests: `godot --headless --path . --script tools/emote_test.gd`.
 ## Einstellungen
 
 - Knopf „Einstellungen“ im Hauptmenü, in der Lobby (auch ESC) und im Spiel im Pausenmenü (ESC).
+- Sprache: „Sprache / Language“, wirkt sofort, Abschnitt `general` ([sprachen.md](sprachen.md)).
 - Grafik: Vollbild (auch F11), VSync, Qualität Hoch / Mittel (ohne SSAO) / Niedrig (ohne
   SSAO und Leuchten, 3D-Auflösung 75 %). Audio: Gesamtlautstärke (Bus „Master“; das Spiel
   hat bisher keine Sounds). Gespeichert in den Abschnitten `graphics` und `audio`,

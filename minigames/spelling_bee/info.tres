@@ -39,5 +39,6 @@ supports_solo = true
 supports_teams = false
 min_players = 1
 max_players = 12
+content_languages = PackedStringArray("de")
 max_duration = 720.0
 mutations = Array[ExtResource("2_mutation")]([SubResource("Gleichzeitig"), SubResource("Schwaebisch"), SubResource("Zeichensalat")])

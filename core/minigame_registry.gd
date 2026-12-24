@@ -135,6 +135,12 @@ static func all_infos() -> Array[MinigameInfo]:
 	return result
 
 
+## Kennungen der Minispiele ohne Inhalte in dieser Serversprache; sie kommen nicht dran.
+static func without_content(language: String) -> Array:
+	return all_infos().filter(func(info: MinigameInfo) -> bool: return not info.has_content_in(language)) \
+			.map(func(info: MinigameInfo) -> String: return info.id)
+
+
 static func _paths(include_test: bool) -> Array[String]:
 	var paths: Array[String] = MINIGAMES.duplicate()
 	if include_test or paths.is_empty():

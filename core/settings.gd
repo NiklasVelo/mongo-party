@@ -1,13 +1,16 @@
 class_name Settings
 extends RefCounted
 ## Spielereinstellungen, gespeichert in user://settings.cfg (gleiche Datei wie Name/IP):
-## Grafik (Vollbild, VSync, Qualität), Lautstärke und Mausempfindlichkeit getrennt nach Art
+## Sprache, Grafik (Vollbild, VSync, Qualität), Lautstärke und Mausempfindlichkeit getrennt nach Art
 ## des Minispiels (Faktor, 1.0 = Standard). main.gd ruft beim Start apply_all() auf.
 
+const CmdLine := preload("res://core/cmdline.gd")
 const PATH := "user://settings.cfg"
+## Tests nehmen eine andere Datei.
+static var path := PATH
 
 ## Arten -> Anzeigename im Einstellungsfenster
-const MOUSE_KINDS := {
+const MOUSE_KINDS := { # loc
 	"third_person": "Lauf-Spiele (Third-Person)",
 	"first_person": "Ego-Sicht (Scharfschützen)",
 	"flight": "Flugspiel",
@@ -18,8 +21,10 @@ const MAX_FACTOR := 3.0
 
 ## Grafikqualität: 0 niedrig (ohne SSAO und Leuchten, 75 % 3D-Auflösung), 1 mittel (ohne
 ## SSAO), 2 hoch (alles an)
-const QUALITY_NAMES: Array[String] = ["Niedrig", "Mittel", "Hoch"]
+const QUALITY_NAMES: Array[String] = ["Niedrig", "Mittel", "Hoch"] # loc
 
+## Eigene Sprache (Kennung, siehe Languages), "" = noch nie gewählt: dann gilt die des Systems.
+static var language := ""
 static var fullscreen := false
 static var vsync := true
 static var quality := 2
@@ -55,6 +60,12 @@ static func apply_all(tree: SceneTree) -> void:
 			apply_quality(env)
 
 
+## Sprache beim Start: --lang, sonst die gewählte, sonst die des Systems (Languages.choose_start).
+static func start_language() -> String:
+	_ensure_loaded()
+	return Languages.choose_start(CmdLine.get_value("lang"), language, OS.get_locale())
+
+
 static func _apply_volume(bus: StringName, value: float) -> void:
 	var index := AudioServer.get_bus_index(bus)
 	if index < 0:
@@ -84,9 +95,11 @@ static func set_mouse(kind: String, factor: float) -> void:
 ## Speichert die Mauswerte; andere Abschnitte der Datei bleiben erhalten.
 static func save() -> void:
 	var cfg := ConfigFile.new()
-	cfg.load(PATH)
+	cfg.load(path)
 	for kind: String in _mouse:
 		cfg.set_value("mouse", kind, _mouse[kind])
+	if language != "":
+		cfg.set_value("general", "language", language)
 	cfg.set_value("graphics", "fullscreen", fullscreen)
 	cfg.set_value("graphics", "vsync", vsync)
 	cfg.set_value("graphics", "quality", quality)
@@ -94,7 +107,7 @@ static func save() -> void:
 	cfg.set_value("audio", "music", music_volume)
 	cfg.set_value("audio", "sfx", sfx_volume)
 	cfg.set_value("audio", "delay_ms", audio_delay_ms)
-	cfg.save(PATH)
+	cfg.save(path)
 
 
 static func _ensure_loaded() -> void:
@@ -102,10 +115,11 @@ static func _ensure_loaded() -> void:
 		return
 	_loaded = true
 	var cfg := ConfigFile.new()
-	if cfg.load(PATH) != OK:
+	if cfg.load(path) != OK:
 		return
 	for kind: String in MOUSE_KINDS:
 		_mouse[kind] = clampf(float(cfg.get_value("mouse", kind, 1.0)), MIN_FACTOR, MAX_FACTOR)
+	language = str(cfg.get_value("general", "language", ""))
 	fullscreen = bool(cfg.get_value("graphics", "fullscreen", false))
 	vsync = bool(cfg.get_value("graphics", "vsync", true))
 	quality = clampi(int(cfg.get_value("graphics", "quality", 2)), 0, 2)

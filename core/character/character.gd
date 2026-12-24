@@ -433,6 +433,7 @@ func play_emote(emote: Emote) -> void:
 	if emote.text != "":
 		# Wie das Namensschild (gleiche Shader-Variante), eine Zeile darüber
 		_emote_label = _name_tag.duplicate()
+		_emote_label.auto_translate_mode = AUTO_TRANSLATE_MODE_INHERIT # anders als der Name
 		_emote_label.text = emote.text
 		_emote_label.visible = true
 		_emote_label.modulate = Color(1.0, 0.9, 0.35)
@@ -452,6 +453,7 @@ func _add_hand_label(arm: Node3D, text: String) -> void:
 	if text == "":
 		return
 	var label: Label3D = _name_tag.duplicate()
+	label.auto_translate_mode = AUTO_TRANSLATE_MODE_INHERIT # anders als der Name darüber
 	label.text = text
 	label.visible = true
 	label.modulate = Color(1.0, 0.9, 0.35)

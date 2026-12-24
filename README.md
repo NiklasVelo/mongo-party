@@ -45,7 +45,8 @@ stehen in [docs/entwicklung.md](docs/entwicklung.md).
 - **Version** nach Umfang wählen (Major: Bruch, Minor: neues Minispiel/Modus, Patch: Fixes).
   Änderungsnotizen in `docs/patchnotes/<Version>.md` nennen **keine Namen** von Minispielen,
   Modi oder Mutationen (`tools/patchnotes_pruefen.py`). Details: [docs/release.md](docs/release.md).
-- **Sprache:** Code-Bezeichner Englisch; Kommentare, Doku, Commits und Spieltexte Deutsch.
+- **Sprache:** Code-Bezeichner Englisch; Kommentare, Doku, Commits und Spieltexte Deutsch. Neue Spieltexte
+  übersetzbar halten, Spielernamen und Getipptes nie übersetzen ([docs/sprachen.md](docs/sprachen.md)).
 - **Server ist autoritativ:** Clients schicken Eingaben (`rpc_server`), der Server schickt
   Zustand (`rpc_clients`). Was überall gleich aussehen muss, mit fester Saat bauen
   (`RandomNumberGenerator`), nie mit dem globalen Zufall.
@@ -68,6 +69,7 @@ Für KI-Agenten gilt zusätzlich [AGENTS.md](AGENTS.md).
 | [docs/framework.md](docs/framework.md) | Lobby, Runden, Rekorde, Mutationen, Grafik, Spielfigur, Einstellungen, Netz-Sync |
 | [docs/release.md](docs/release.md) | Bauen, Version, Release, experimenteller Build, Server betreiben |
 | [docs/kosmetik.md](docs/kosmetik.md), [docs/emotes.md](docs/emotes.md), [docs/klavier.md](docs/klavier.md) | Kosmetik, Emotes, Klavierstücke anlegen |
+| [docs/sprachen.md](docs/sprachen.md) | Sprachen: neue Sprache hinzufügen, Regeln für Texte, Serversprache |
 | [docs/battle_pass.md](docs/battle_pass.md) | Battle Pass: Stufen, Erfahrung, Belohnungen, Mongo-Münzen |
 | [docs/tests.md](docs/tests.md), [docs/bots.md](docs/bots.md) | Test-Suite, Testbots |
 | [docs/panzer.md](docs/panzer.md) | Panzer-Vorlage (Modell, Fahrmodell, Lackierungen) für Panzermodi |

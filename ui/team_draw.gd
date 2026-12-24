@@ -203,6 +203,7 @@ func _make_card(id: int, team_index: int) -> Control:
 	if id == NetworkManager.local_id():
 		player_name += "  (du)"
 	var label := _make_label(player_name, 22, Color.WHITE)
+	Loc.raw(label)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	row.add_child(label)
 	return panel
