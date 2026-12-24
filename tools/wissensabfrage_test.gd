@@ -153,13 +153,34 @@ func _write(file: String, data: Dictionary) -> void:
 
 
 func _test_numbers() -> void:
-	for row: Array in [["sch-002", 1912.0, "1.912", "1912"], ["sch-005", 384400.0, "384.400 km", "384,400 km"],
+	for row: Array in [["sch-002", 1912.0, "1912", "1912"], ["neu-346", 800.0, "800", "800"],
+			["neu-078", 1306.0, "1.306", "1,306"], ["neu-088", 1538.0, "1.538 °C", "1,538 °C"], ["sch-005", 384400.0, "384.400 km", "384,400 km"],
 			["neu-371", 96.0, "96 %", "96%"], ["sch-006", 83.5, "83,5 Mio.", "83.5 million"], ["neu-364", 7.3, "7,3 m", "7.3 m"]]:
 		var message := _message(QuestionBank.find(row[0]))
 		for i in 2:
 			Languages.apply(LANGUAGES[i])
 			_equal(QuestionBank.format_answer(QuestionBank.localized(message, "de"), row[1]), row[2 + i], "Zahl in " + LANGUAGES[i])
+	_test_years()
 	_done += 1
+
+
+## Jede Frage nach einem Jahr zeigt alle Zahlen ohne Tausenderpunkt: Regler, Enden, Schätzung an der Figur.
+func _test_years() -> void:
+	var asks_year := RegEx.create_from_string("(?i)welche[ms] jahr|^wann ")
+	var hud: QuizHud = _game._hud
+	var years := 0
+	for q: Dictionary in _all():
+		if q["type"] != "estimate" or asks_year.search(q["question"]) == null:
+			continue
+		years += 1
+		for language: String in LANGUAGES:
+			Languages.apply(language)
+			var data := QuestionBank.localized(_message(q), "de")
+			hud.show_question(data, true, "")
+			_equal([hud._min_label.text, hud._max_label.text], [str(int(q["min"])), str(int(q["max"]))], "Regler-Enden von " + q["id"])
+			_check(hud._value_label.text.is_valid_int(), "Regler von %s: %s" % [q["id"], hud._value_label.text])
+			_equal(QuestionBank.format_guess(data, q["answer"]), str(int(q["answer"])), "Jahreszahl von " + q["id"])
+	_check(years >= 12, "nur %d Fragen nach einem Jahr" % years)
 
 
 ## Stärke mittel: 55 % wissen es, der Rest rät (Auswahlfrage also 55 % + 45 % / 4), in jeder Sprache.

@@ -45,6 +45,9 @@ Die Reihenfolge der Antworten wird im Spiel zufällig gemischt.
 Gewertet wird der Abstand auf dem Schieberegler. Bei `"log"` zählt also das Verhältnis
 (doppelt so viel ist genauso falsch wie halb so viel).
 
+Fragen nach einer Jahreszahl müssen mit **„In welchem Jahr“** beginnen: Nur daran erkennt das Spiel, dass es `1912` statt
+`1.912` schreiben muss.
+
 ```json
 {"id": "sch-005", "type": "estimate", "category": "Weltall", "difficulty": 2,
  "question": "Wie weit ist der Mond im Durchschnitt von der Erde entfernt?",
