@@ -284,6 +284,13 @@ func get_phase_time_left() -> float:
 	return maxf(0.0, (_phase_end_msec - Time.get_ticks_msec()) / 1000.0)
 
 
+## Nur Server: gibt dem laufenden Minispiel mehr Zeit, z. B. für eine Probephase davor (minigames/shared/practice.gd).
+func extend_play_time(seconds: float) -> void:
+	if NetworkManager.is_server() and phase == Phase.PLAYING:
+		_phase_time_left += seconds
+		_phase_end_msec += int(seconds * 1000.0)
+
+
 ## Team-Index eines Spielers in der aktuellen Runde oder -1.
 func get_team_of(id: int) -> int:
 	for i in teams.size():

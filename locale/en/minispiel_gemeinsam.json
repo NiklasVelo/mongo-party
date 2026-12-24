@@ -67,5 +67,8 @@
 	"%s ist raus": "%s is out",
 	"Raketenwerfer": "Rocket Launcher",
 	"bereit": "ready",
-	"Auto": "Car"
+	"Auto": "Car",
+	"PROBE": "TRIAL",
+	"zählt nicht": "doesn't count",
+	"Jetzt gilt's!": "Now it's for real!"
 }

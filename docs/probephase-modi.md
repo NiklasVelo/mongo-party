@@ -1,0 +1,96 @@
+# Versteht man einen Modus beim ersten Mal?
+
+Stand: 24.12.2026. Anlass ist die Rückmeldung von Niklas' Bruder nach seiner ersten Partie:
+
+> „Es ist absolut unmöglich rechtzeitig die Regeln von einem Modus durchzulesen, in der partie ist man dann aufgeschmissen,
+> wenn es nicht etwas super simples ist. Ritterturnier hat das ehrlicherweise perfekt gelöst“
+
+Ziel: Wer einen Modus zum ersten Mal spielt, versteht ihn durch Ausprobieren, ohne Regeltext zu lesen. Der Baustein für
+Probephasen ist `minigames/shared/practice.gd` ([framework.md](framework.md#probephase)). Grundlage der Einschätzung sind Code,
+Doku und Hinweise jedes Modus sowie [konzept-verstaendlichkeit.md](konzept-verstaendlichkeit.md), nicht Spielen mit Neulingen.
+
+## Wann welche Lösung passt
+
+- **Probephase**, wenn ein früher Fehler das Aus bedeutet und man danach lange zuschaut. Sie ist kurz, alle machen mit, nichts zählt.
+- **Führung in der echten Runde** (Wegweiser, nächster Schritt, Erklärung, wenn eine Regel greift: `game_help.gd`), wenn man
+  weiterspielt oder wiederkommt. Eine Probe wäre dort nur Wartezeit.
+- **Nichts**, wenn die ersten Sekunden sich selbst erklären oder der erste Durchgang schon wie eine Probe wirkt.
+
+## Alle Modi
+
+„Fehler“: Was kostet ein Anfängerfehler? Paket 1 ist umgesetzt, Paket 2 bis 4 sind Vorschläge.
+
+| Modus | Sofort klar? | Fehler | Woran es hakt | Lösung |
+|---|---|---|---|---|
+| Plattform-Fallen | ja | Schicht tiefer | – | bleibt: drei Schichten und zwei Durchgänge verzeihen genug |
+| Wissensabfrage | ja | 1 von 3 Leben | – | bleibt |
+| Lampenfieber | ja | raus | Ein Fehler reicht, aber Stufe 1 hat nur 2 Lampen | bleibt |
+| Scharfschützen | ja | raus im Durchgang | – | bleibt (wird gerade woanders bearbeitet) |
+| Jump and Run | ja | zurück zur Fahne | – | bleibt (wird gerade woanders bearbeitet) |
+| Flieger | teils | raus | Mausflug, Trefferzonen | bleibt auf Wunsch, wie es ist |
+| Sumo-Ring | ja | raus im Durchgang | – | bleibt |
+| Verstecken | teils | gefunden, sucht mit | Dass man sich verwandeln muss, steht im Hinweis; 20 s Versteckzeit sind Übung genug | bleibt |
+| Malerei-Arena | ja | nichts | – | bleibt |
+| Kartrennen | ja | Zeit | Driften entdeckt man nebenbei | bleibt |
+| Bodenlava | ja | raus | – | bleibt (wird gerade umgebaut) |
+| Heiße Kartoffel | fast | raus | Wer sie zuerst bekommt, weiß nicht, dass Berühren hilft | **Paket 2:** Übungskartoffel, die nur verpufft; jeder Neuling hat sie einmal |
+| Kritzel-Raten | ja | nichts | – | bleibt |
+| **Spelling Bee** | nein | raus, oft minutenlang | Wort kommt nur als Ton, Groß/klein zählt, wenig Zeit | **Paket 1:** Probewort, alle tippen gleichzeitig |
+| Klavier-Hero | ja | Punkte | – | bleibt |
+| Fast Typers | ja | Zeit | – | bleibt |
+| **Showdown** | nein | Turnier vorbei | Zu früh ziehen verliert; zwei Tasten in der richtigen Reihenfolge | **Paket 1:** Schießbude, jeder zieht auf einen Holzcowboy |
+| Seifenkistenrennen | fast | Zeit | Anschieben am Start | **Paket 4:** Tastenbild {jump} blinkt, bis die Kiste rollt |
+| Lasertag | ja | kurz weg | – | bleibt |
+| Sniper vs Runner | teils | raus im Durchgang | Runner sehen das Ziel nicht, Sniper kennen das Kar98k nicht | **Paket 3:** Wegweiser „ZIEL“ für Runner, Zielscheiben auf der Strecke, solange der erste Durchgang noch nicht läuft |
+| Tasten-Duell | ja | nichts | – | bleibt |
+| Mongo Date | ja | nichts | – | bleibt |
+| Mongo Royale (aus) | teils | raus | Viele Systeme auf einmal | **Paket 4:** Erklärung, wenn etwas zum ersten Mal vorkommt (Kiste, Zone, Inventar) |
+| **Woolblock** | fast | raus | Beim ersten Ansagen weiß man nicht, was mit den anderen Blöcken passiert | **Paket 1:** ein Probedurchgang mit Wegweiser, wer fällt, kommt zurück |
+| Pferderennen | ja | nichts | – | bleibt |
+| Tung Tung Tung Sahur | teils | raus | Klar, wovor man wegläuft; Kisten und Fallen findet kaum einer | **Paket 3:** Wegweiser zur nächsten Kiste, bis man die erste Falle geworfen hat |
+| Kaiju-Alarm | teils | kommt wieder | Fahrzeuge übersieht man | **Paket 3:** Wegweiser zum nächsten freien Fahrzeug, bis man das erste Mal eingestiegen ist |
+| Mongo-Panzer | fast | raus im Durchgang | Abpraller und Minen; die Ziellinie zeigt sie schon | bleibt: drei Durchgänge |
+| Ritterturnier | ja | – | – | Vorbild, bleibt unverändert |
+| Liga der Mongos (aus) | nein | kommt wieder | Laufen mit Rechtsklick, vier Fähigkeiten, eigenes Team unklar | **Paket 4:** Übungsplatz in der eigenen Basis während der Champion-Wahl, erster Schritt: „hierhin laufen“ |
+| **Mongo Fighters** | nein | Turnier vorbei | Vier Angriffs- und Blocktasten, der Hinweis zeigt nur zwei | **Paket 1:** Übungskampf am Sandsack mit vier Schritten |
+| Kissenschlacht | fast | raus im Durchgang | Der Farbring unter den Figuren („Zerzaust“) | **Paket 4:** Erklärung beim ersten eigenen Ring in Gelb |
+| Rocket Mongos | fast | nichts | Welches Tor ist meins? | **Paket 4:** Wegweiser auf dem gegnerischen Tor bis zum ersten Ballkontakt |
+| Flugzeuge abschießen | teils | nichts | Vorhalt | bleibt auf Wunsch, wie es ist |
+| Mongo-Mechs | fast | Punkte | Nach dem Bauen kennt man die eigenen Tasten nicht | **Paket 4:** beim Bauen einmal ausprobieren, Klick aufs Teil führt es vor |
+| Piratenschiffe | nein | raus | Sechs Stationen, Schwert, Entern; Sprung ins Wasser tötet | **Paket 2:** Hafenmanöver vor dem Auslaufen: jede Mannschaft versenkt mit ihren Kanonen ein Fass |
+| Stichfest | nein | Punkte | Ansage, Bedienen, Trumpf und Sonderkarten zugleich | **Paket 2:** Übungsstich mit offenen Karten, jeder sagt an und legt eine Karte, alle gleichzeitig |
+| **Leck im U-Boot** | nein | raus nach 14 s | Dass Tropfen und Strahlen etwas bedeuten, merkt man erst beim Absaufen | **Paket 1:** Probealarm mit allen vier Stufen |
+| Mongo-Börse | fast | Geld | Ein Knopf, die erste Erklärung steht | bleibt |
+| Brückenbauer | teils | Platz | Dreiecke; es gibt schon die Probefahrt | bleibt |
+| Pointen-Battle | ja | nichts | – | bleibt |
+| Mongo-Imbiss | fast | Geld | Die Runde dauert nur 60 s, da bleibt kaum Zeit zum Lernen | **Paket 3:** der erste Kunde zeigt mit einem Pfeil auf die Ware, die erste Ratte wird erklärt |
+| Mongo-Küche | nein | Zeit fürs Team | Kette Zutat, Brett, Herd, Teller, Ausgabe | **Paket 2:** Probegericht: Wegweiser führen jeden einmal durch die ganze Kette, die Küche steht dabei still |
+| Mongo-Taktik | teils | Kampf | Auto-Battler kennt nicht jeder | **Paket 3:** im ersten Einkauf drei Schritte zum Abhaken: kaufen, aufs Brett ziehen, „Bereit“ |
+| Schleuder-Mongos | ja | Schuss | – | bleibt |
+| Chaos-Minigolf | ja | Schlag | – | bleibt |
+| U-Boot im Dunkeln | ja | kurz weg | – | bleibt, Maßstab |
+| Schwerkraft-Billard | fast | kurz weg | Der gestrichelte Sog-Ring | **Paket 4:** Erklärung, wenn man das erste Mal hineingerät |
+| Sand Run | ja | Ebene tiefer | – | bleibt: drei Ebenen verzeihen genug |
+
+## Paket 1 (umgesetzt)
+
+| Modus | Dauer höchstens | Was man tut |
+|---|---|---|
+| Showdown | 16 s, früher nach zwei Treffern aller | An einer Schießbude warten, bei „ZIEH!“ ziehen, treffen. Zu früh: rotes Kreuz und der Satz, dass man im Duell verloren hätte. |
+| Mongo Fighters | 22 s, früher, wenn alle fertig sind | Mit dem gewählten Helden am Sandsack Schlag, starken Schlag und Spezial landen, dann blocken, wenn er zurückschwingt. |
+| Woolblock | 12 s | Ein Durchgang mit Wegweiser zur Farbe. Wer fällt, sieht es und steht gleich wieder oben. |
+| Leck im U-Boot | 19 s | Probealarm: Die Räume haben alle vier Stufen, der schlimmste läuft voll. |
+| Spelling Bee | rund 13 s | Ein leichtes Wort mit großem Anfang, alle tippen gleichzeitig, 4 s mehr Zeit. |
+
+Dazu kommt danach je 1,6 s „Jetzt gilt's!“. Kennt jeder den Modus, gibt es nichts davon.
+
+**Einmal für alle:** Wer diese Modi schon vor dem Update gespielt hat, gilt beim ersten Mal trotzdem als neu, weil sich das Spiel das bisher
+nicht gemerkt hat (außer im U-Boot). Die Probe kommt also einmal und dann nie wieder.
+
+## Vorschlag für die nächsten Pakete
+
+- **Paket 2, die schwersten Brocken:** Mongo-Küche, Piratenschiffe, Stichfest, Heiße Kartoffel. Je Modus eine eigene Probe mit `practice.gd`.
+- **Paket 3, Wegweiser in der echten Runde:** Kaiju-Alarm, Sniper vs Runner, Tung Tung Tung Sahur, Mongo-Imbiss, Mongo-Taktik. Kleiner,
+  weil `game_help.gd` alles dafür hat.
+- **Paket 4, Kleinigkeiten:** Kissenschlacht, Rocket Mongos, Schwerkraft-Billard, Mongo-Mechs, Seifenkistenrennen; Mongo Royale und Liga der Mongos
+  erst, wenn sie wieder von Anfang an eingeschaltet sein sollen.

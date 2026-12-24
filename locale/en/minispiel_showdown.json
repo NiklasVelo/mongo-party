@@ -24,5 +24,13 @@
 	"APOTHEKE": "PHARMACY",
 	"LADEN": "STORE",
 	"POST": "POST",
-	"TELEGRAF": "TELEGRAPH"
+	"TELEGRAF": "TELEGRAPH",
+	"Genau so! %s s": "Just like that! %s s",
+	"Finger weg, bis „ZIEH!“ kommt …": "Hands off until it says “DRAW!” …",
+	"Schießübung": "Target practice",
+	"Zu langsam! {primary}: schießen.": "Too slow! {primary}: shoot.",
+	"Zu langsam! {jump} oder {aim}: ziehen.": "Too slow! {jump} or {aim}: draw.",
+	"Fehlstart!": "False start!",
+	"Zu früh! Im Duell hättest du jetzt verloren.": "Too early! In a duel you'd have lost.",
+	"Getroffen!": "Hit!"
 }

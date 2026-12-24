@@ -10,11 +10,16 @@ extends Minigame
 ##
 ## Server: sagt die Farbe an, löst das Verschwinden aus, erkennt Stürze und beendet das Spiel.
 ## Clients: steuern ihre Figur und bauen dieselbe Plattform aus der Saat des Servers.
+##
+## Probe (minigames/shared/practice.gd), nur wenn jemand Woolblock noch nicht kennt: ein Durchgang mit der Nummer 0,
+## in dem niemand ausscheidet. Ein Schild zeigt auf die nächste passende Fläche; wer fällt, wird zurückgeholt.
 
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const Rules := preload("res://minigames/woolblock/woolblock_rules.gd")
 
 const Scenery := preload("res://minigames/woolblock/naehzimmer.gd")
+const Practice := preload("res://minigames/shared/practice.gd")
+const GameHelp := preload("res://minigames/shared/game_help.gd")
 
 ## Mutation „Falsche Farbe“: Das Farbwort steht in einer anderen Farbe da, es gilt das Wort.
 const WRONG_COLOR := "falsche_farbe"
@@ -31,6 +36,9 @@ const START_DELAY := 2.5
 const BETWEEN_DELAY := 2.0
 ## Nach dem Siegtext: so lange bleibt das Ergebnis stehen, bevor das Framework weitermacht.
 const END_DELAY := 2.5
+## Probe: Pause davor und Countdown. Danach fallen die Blöcke wie sonst (HOLD_TIME).
+const PRACTICE_LEAD := 1.5
+const PRACTICE_COUNTDOWN := 7.0
 
 enum Phase { WAITING, COUNTDOWN, FALLING, BETWEEN, OVER }
 
@@ -61,6 +69,12 @@ var _timer := 0.0
 ## Noch dabei (auf allen Rechnern gepflegt).
 var _alive: Array[int] = []
 var _spectate_index := 0
+
+# Probe
+var _practice: Practice
+var _help: GameHelp # nur für den Wegweiser in der Probe
+var _home: Array = [] # eigener Startplatz: [Position, Blickrichtung]
+var _judged := false # hat der eigene Spieler in der Probe schon Haken oder Kreuz?
 
 # Nur Server
 var _alive_before: Array[int] = [] # Wer zu Beginn der laufenden Runde noch dabei war
@@ -100,6 +114,11 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		positions.append(pos)
 		facings.append(atan2(pos.x, pos.z) if pos.length() > 0.1 else 0.0)
 	_avatars.spawn(p_players, positions, facings)
+	if is_participant():
+		_home = [positions[p_players.find(local_id())], facings[p_players.find(local_id())]]
+	_practice = Practice.make(self, "woolblock")
+	_practice.ended.connect(_on_practice_ended)
+	_help = GameHelp.make(self, "woolblock")
 	if _avatars.local_avatar and _avatars.local_avatar.bot:
 		_avatars.local_avatar.bot_brain = _bot_brain
 
@@ -120,6 +139,9 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 func start() -> void:
 	_running = true
 	_timer = START_DELAY
+	if _practice.wanted():
+		_timer = PRACTICE_LEAD
+		_practice.begin(PRACTICE_LEAD + PRACTICE_COUNTDOWN + HOLD_TIME + 1.0) # die letzte Sekunde ist nur Reserve
 	if _avatars.local_avatar:
 		_avatars.local_avatar.controls_enabled = true
 		if can_capture_mouse():
@@ -140,6 +162,7 @@ func on_player_left(id: int) -> void:
 
 ## Zeitlimit des Frameworks: Wer noch steht, gewinnt gemeinsam.
 func force_finish() -> void:
+	_practice.stop(false)
 	# Ohne die Wartezeit von END_DELAY: Tests und das Framework wollen sofort ein Ergebnis.
 	if not _ending:
 		_ending = true
@@ -152,6 +175,8 @@ func _physics_process(delta: float) -> void:
 	if _phase == Phase.COUNTDOWN:
 		_countdown = maxf(0.0, _countdown - delta)
 	_wobble_warning()
+	if _practice.running:
+		_practice_tick()
 	_update_camera()
 	_update_hud()
 
@@ -162,7 +187,9 @@ func _server_tick(delta: float) -> void:
 	match _phase:
 		Phase.WAITING, Phase.BETWEEN:
 			_timer -= delta
-			if _timer <= 0.0:
+			if _timer <= 0.0 and _practice.running:
+				_begin_practice()
+			elif _timer <= 0.0:
 				_begin_round()
 		Phase.COUNTDOWN:
 			if _countdown <= 0.0:
@@ -170,6 +197,10 @@ func _server_tick(delta: float) -> void:
 				_timer = HOLD_TIME
 				_vanish()
 				rpc_clients(&"_rpc_vanish")
+		Phase.FALLING when _practice.running:
+			_timer -= delta
+			if _timer <= 0.0:
+				_practice.stop()
 		Phase.FALLING:
 			_eliminate(_fallen_players(ELIMINATION_Y))
 			_timer -= delta
@@ -189,6 +220,14 @@ func _begin_round() -> void:
 	var seconds := Rules.countdown_for(round_number)
 	_on_round(round_number, seed_value, color, seconds)
 	rpc_clients(&"_rpc_round", round_number, seed_value, color, seconds)
+
+
+## Probe: ein Durchgang auf der Startplattform, eine beliebige Farbe. Der Zufall der echten Runden bleibt unberührt.
+func _begin_practice() -> void:
+	var seed_value := _start_seed(players)
+	var color := randi() % Rules.COLORS.size()
+	_on_round(0, seed_value, color, PRACTICE_COUNTDOWN)
+	rpc_clients(&"_rpc_round", 0, seed_value, color, PRACTICE_COUNTDOWN)
 
 
 ## Die Blöcke sind weg und die Stürze gezählt: weiter oder Spielende.
@@ -231,6 +270,7 @@ func _end_game(winners: Array[int]) -> void:
 	if _ending:
 		return
 	_ending = true
+	_practice.stop(false)
 	var present: Array[int] = []
 	for id in winners:
 		if NetworkManager.players.has(id):
@@ -297,6 +337,9 @@ func _on_round(round_number: int, seed_value: int, color: int, seconds: float) -
 		_add_feed("Endphase: Jede Runde bleiben weniger Blöcke stehen, nahe der Mitte!")
 	elif Rules.is_final_round(round_number):
 		_add_feed("Letzte Runde: nur noch ein Block!")
+	if _practice.running and _avatars.local_avatar:
+		var goal := _bodies[_nearest_target(_avatars.local_avatar.global_position)]
+		_help.add_marker(goal, "▼", Rules.COLORS[color]["color"], 2.6, true, 3.0)
 	Sfx.play("gong", -14.0, 0.0, self)
 
 
@@ -329,6 +372,62 @@ func _on_game_over(winners: Array[int]) -> void:
 		_center_label.text = tr("Alle sind runtergefallen!\nEs gewinnen alle aus der letzten Runde:\n%s") % ", ".join(names)
 	else:
 		_center_label.text = tr("%s gewinnen gemeinsam") % ", ".join(names)
+
+
+# --- Probe ------------------------------------------------------------------------
+
+## Jeder prüft nur sich selbst: Wer fällt, bekommt ein Kreuz und steht gleich wieder auf einem Block der Farbe.
+func _practice_tick() -> void:
+	var own := _avatars.local_avatar
+	if own == null:
+		return
+	if _phase == Phase.FALLING and not _judged:
+		if own.global_position.y < -1.5:
+			_judged = true
+			_practice.verdict(false, "Runtergefallen! Ab gleich bist du damit raus.") # loc
+		elif _falling_since() > 1.0:
+			_judged = true
+			_practice.verdict(true, "Genau so: rechtzeitig auf die Farbe!") # loc
+	if own.global_position.y < -7.0:
+		own.teleport(_cell_center(_nearest_target(Vector3.ZERO)) + Vector3.UP * 0.6, own.facing)
+
+
+## Sekunden, seit die Blöcke fallen (aus der Restzeit der Probe, gilt auf allen Rechnern).
+func _falling_since() -> float:
+	return HOLD_TIME + 1.0 - _practice.left
+
+
+## Nächster Block der angesagten Farbe, am liebsten mitten in einer Fläche.
+func _nearest_target(pos: Vector3) -> int:
+	var best := -1
+	var best_cost := INF
+	for cell in _layout.size():
+		if _layout[cell] == _target:
+			var cost := _cell_center(cell).distance_to(Vector3(pos.x, 0, pos.z)) + (0.0 if _is_interior(cell) else 4.0)
+			if cost < best_cost:
+				best_cost = cost
+				best = cell
+	return maxi(best, 0)
+
+
+## Probe vorbei: alles wie vor dem Start, die echte Runde 1 beginnt nach der üblichen Pause.
+func _on_practice_ended(real: bool) -> void:
+	_help.clear()
+	if not real:
+		return
+	_round = 0
+	_target = -1
+	_countdown = 0.0
+	_phase = Phase.WAITING
+	_timer = START_DELAY
+	_judged = false
+	_layout = Rules.make_layout(_n, _start_seed(players))
+	_apply_layout(true)
+	var own := _avatars.local_avatar
+	if own:
+		own.teleport(_home[0], _home[1])
+	if is_server() and players.size() > 1 and _alive.size() <= 1:
+		_end_game(_alive.duplicate()) # die anderen sind während der Probe gegangen
 
 
 # --- Blöcke ------------------------------------------------------------------------
@@ -409,6 +508,7 @@ func _restore_block(cell: int) -> void:
 
 ## Alle Blöcke, die nicht die angesagte Farbe haben, fallen gleichzeitig weg.
 func _vanish() -> void:
+	_help.clear()
 	Sfx.play("faellt", -10.0, 0.05, self)
 	if _scenery:
 		_scenery.puff()
@@ -481,6 +581,8 @@ func _update_hud() -> void:
 		_color_label.add_theme_color_override("font_color", Rules.COLORS[_shown_color]["color"])
 	_countdown_label.text = str(ceili(_countdown)) if _phase == Phase.COUNTDOWN else ""
 	_status_label.text = tr("Runde %d   ·   %d von %d übrig") % [maxi(_round, 1), _alive.size(), players.size()]
+	if _practice.running:
+		_status_label.text = "Probedurchgang"
 	if Rules.tiles_for(_round) > 0 and _target >= 0 and _phase != Phase.OVER:
 		var tiles := Rules.cells_per_color(_layout)[_target]
 		# Eigene Zeile, sonst reicht sie bis an die Farbe
@@ -496,7 +598,7 @@ func _update_hud() -> void:
 		var watched := get_player_name(_alive[posmod(_spectate_index, _alive.size())])
 		var prefix := tr("Du bist raus!") if own else tr("Du schaust zu.")
 		_hint_label.text = tr("%s Du siehst %s zu  –  %s") % [prefix, watched, Keybinds.fill(tr("{spectate_prev} / {spectate_next}: wechseln"))]
-	elif not _running or _phase == Phase.WAITING:
+	elif not _running or _phase == Phase.WAITING or _practice.running:
 		_hint_label.text = "Stell dich auf die angesagte Farbe, bevor der Countdown abläuft!"
 	elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		_hint_label.text = "Klicken, um die Kamera mit der Maus zu steuern"

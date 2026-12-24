@@ -17,6 +17,7 @@ extends Node
 ##   --letzte          letzte Runde der Partie (Finale) statt der ersten
 ##   --ohne-bot        die eigene Figur steht still (sonst spielt sie der Bot des Minispiels)
 ##   --ohne-anzeigen   ohne HUD
+##   --probe           als wäre man neu: mit Probephase davor (minigames/shared/practice.gd), sonst nie; dazu --ohne-bot
 ##   --lang en         Anzeigen in dieser Sprache (docs/sprachen.md)
 ##   --lagen a,b       statt nur zuzusehen, je Lage ein Durchlauf: vorher ruft das Werkzeug
 ##                     res://tools/schau/<ID>.gd auf, siehe unten
@@ -31,6 +32,7 @@ extends Node
 const CmdLine := preload("res://core/cmdline.gd")
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const Teams := preload("res://core/teams.gd")
+const Practice := preload("res://minigames/shared/practice.gd")
 const NAMES := ["Josh", "Niklas", "Mika", "Alexandra-Marie W", "Tim", "Nora", "Finn", "Paula", "Olli", "Emma", "Ben", "Ida", "Max"]
 const HATS := ["zylinder", "", "partyhut", "", "", "koenigskrone"]
 
@@ -45,6 +47,7 @@ func _ready() -> void:
 	Languages.apply(CmdLine.get_value("lang", Languages.ORIGINAL))
 	get_tree().node_added.connect(VisualStyle.on_node_added)
 	PartyTheme.install()
+	Practice.test_mode = 1 if CmdLine.has_flag("probe") else 0
 	get_tree().node_added.connect(PartyTheme.on_node_added)
 	_info = MinigameRegistry.get_info(CmdLine.get_value("modus"))
 	if _info == null:

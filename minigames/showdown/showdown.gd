@@ -7,6 +7,9 @@ extends Minigame
 ## Wertung: wer weiter im Turnier kommt, ist besser; Verlierer derselben Runde teilen sich
 ## den Platz. Nur solo.
 ##
+## Probe (minigames/shared/practice.gd), nur wenn jemand den Showdown noch nicht kennt: Vor dem ersten Duell übt jeder
+## für sich an einem Holzcowboy (schiessbude.gd): warten, ziehen, treffen. Rechnet nur der eigene Rechner, nichts zählt.
+##
 ## Server: Turnierbaum, Zeitpunkte, prüft Schüsse (Strahl gegen Körperbox).
 ## Clients: Ego-Sicht für die Duellanten, Tribünen-Kamera für alle anderen.
 ##
@@ -24,6 +27,8 @@ const BotLevel := preload("res://core/bot_level.gd")
 const Ride := preload("ride.gd")
 const Horse := preload("horse.gd")
 const ServerClock := preload("res://minigames/shared/server_clock.gd")
+const Practice := preload("res://minigames/shared/practice.gd")
+const ShootingRange := preload("schiessbude.gd")
 
 const INTRO_TIME := 3.0
 const WAIT_MIN := 3.0
@@ -48,11 +53,14 @@ const MOUSE_SENSITIVITY := 0.0022
 const RIDE_FIGHT_TIME := 10.0 # statt FIGHT_TIME
 const RIDE_SLOWER := 0.2 # so viel langsamer wird es bei jeder Wiederholung
 const RIDE_MIN_RATE := 0.4
+## Probe: höchstens so lange; wer so oft getroffen hat, ist bereit
+const PRACTICE_TIME := 16.0
+const PRACTICE_HITS := 2
 ## Der Server prüft den Schuss gegen den Augenblick, den der Schütze gesehen hat, aber nie
 ## weiter zurück als so viele Sekunden.
 const MAX_REWIND := 0.6
 
-enum State { WAITING, INTRO, READY, FIGHT, RESULT, DONE }
+enum State { WAITING, INTRO, READY, FIGHT, RESULT, DONE, PRACTICE }
 
 var _state := State.WAITING
 var _timer := 0.0
@@ -106,6 +114,9 @@ var _horses: Array[Horse] = []
 var _fallen := -1 # vom Pferd gefallen (Peer-ID)
 var _last_center := 0.0
 
+var _practice: Practice
+var _range: ShootingRange # nur während der Probe
+
 
 # --- Lebenszyklus ----------------------------------------------------------------------
 
@@ -127,6 +138,9 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		_score[id] = 0
 	if has_mutation("zu_pferd"):
 		process_priority = 1 # nach den Figuren, deren Beine die Reithaltung überschreibt
+	_practice = Practice.make(self, "showdown")
+	_practice.began.connect(_on_practice_began)
+	_practice.ended.connect(_on_practice_ended)
 	if NetworkManager.is_dedicated_server():
 		return
 	if has_mutation("zu_pferd"):
@@ -154,7 +168,10 @@ func start() -> void:
 	_tour_round = 1
 	_pair_index = 0
 	_next_round.clear()
-	_next_duel()
+	if _practice.wanted():
+		_practice.begin(PRACTICE_TIME, true)
+	else:
+		_next_duel()
 
 
 func on_player_left(id: int) -> void:
@@ -174,6 +191,7 @@ func on_player_left(id: int) -> void:
 
 
 func force_finish() -> void:
+	_practice.stop(false)
 	_finish_tournament()
 	finish_now()
 
@@ -339,9 +357,7 @@ func _shoot(id: int, origin: Vector3, dir: Vector3, time := 0.0) -> void:
 		var own_pos := _duel_position(index)
 		if origin.distance_to(own_pos + Vector3.UP * EYE) > 2.0:
 			origin = own_pos + Vector3.UP * EYE
-		var target := _duel_position(1 - index)
-		var box := AABB(target + Vector3(-0.38, 0.0, -0.38), Vector3(0.76, 1.95, 0.76))
-		hit = box.intersects_ray(origin, dir.normalized())
+		hit = body_box(_duel_position(1 - index)).intersects_ray(origin, dir.normalized())
 	var end: Vector3 = hit if hit != null else origin + dir.normalized() * 60.0
 	_on_shot(id, end)
 	rpc_clients(&"_rpc_shot", id, end)
@@ -486,10 +502,14 @@ func _on_duel(data: Dictionary) -> void:
 
 func _on_ready() -> void:
 	_state = State.READY
-	if _center_label == null:
-		return
+	if _center_label:
+		_show_ready()
+
+
+func _show_ready() -> void:
 	_scenery.mood(0.0) # alle halten den Atem an
 	_center_label.text = "Bereit …"
+	_center_label.modulate = Color.WHITE
 	_sub_label.text = "Nicht zu früh ziehen!"
 
 
@@ -497,14 +517,18 @@ func _on_signal() -> void:
 	_state = State.FIGHT
 	if _center_label == null:
 		return
+	_show_signal()
+	if _duel.has(local_id()) and _is_bot:
+		_bot_reaction = BotLevel.reaction(randf_range(0.3, 0.7))
+
+
+func _show_signal() -> void:
 	_scenery.ring_bell()
 	_center_label.text = "ZIEH!"
 	PartyTheme.pop(_center_label, 1.7, 0.35)
 	_center_label.modulate = Color(1, 0.35, 0.25)
 	_sub_label.text = ""
 	_flash.color = Color(1, 0.9, 0.6, 0.35)
-	if _duel.has(local_id()) and _is_bot:
-		_bot_reaction = BotLevel.reaction(randf_range(0.3, 0.7))
 
 
 func _on_shot(shooter: int, end: Vector3) -> void:
@@ -587,17 +611,102 @@ func _on_game_over(text: Variant, champion: int) -> void:
 	_sub_label.text = ""
 
 
+# --- Probe: jeder für sich an der Schießbude ----------------------------------------------
+
+func _on_practice_began() -> void:
+	_state = State.PRACTICE
+	if _camera == null:
+		return
+	_scenery.mood(0.2)
+	_sheet.visible = false
+	_range = ShootingRange.new()
+	add_child(_range)
+	_range.build(_duel_position(1))
+	if is_participant():
+		_viewmodel.visible = true
+		if can_capture_mouse() and not _is_bot:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	else:
+		_center_label.text = "Schießübung"
+		_sub_label.text = ""
+
+
+func _on_practice_ended(real: bool) -> void:
+	if _camera:
+		_range.queue_free()
+		_range = null
+		_viewmodel.visible = false
+		_sheet.visible = true
+		_drawn_local = false
+		_center_label.text = ""
+		_sub_label.text = ""
+		_tribune_camera()
+	_state = State.WAITING
+	if is_server() and real:
+		_next_duel()
+
+
+func _practice_tick(delta: float) -> void:
+	match _range.tick(delta):
+		"bereit":
+			_drawn_local = false
+			_draw_left = 0.0
+			_yaw = _center_yaw(0) + randf_range(0.18, 0.32) * (1 if randf() < 0.5 else -1)
+			_pitch = randf_range(-0.3, -0.18)
+			_show_ready()
+		"zieh":
+			_show_signal()
+		"zu_langsam":
+			_practice.verdict(false, "Zu langsam! {primary}: schießen." if _drawn_local else "Zu langsam! {jump} oder {aim}: ziehen.") # loc
+
+
+func _practice_draw() -> void:
+	if _drawn_local or not _range.is_open():
+		return
+	_drawn_local = true
+	_draw_left = DRAW_TIME
+	if _range.draw():
+		_center_label.text = "Fehlstart!"
+		_center_label.modulate = Color(1, 0.35, 0.25)
+		_sub_label.text = ""
+		_practice.verdict(false, "Zu früh! Im Duell hättest du jetzt verloren.") # loc
+
+
+func _practice_shoot() -> void:
+	if not _drawn_local or _draw_left > 0.0 or _cooldown > 0.0 or not _range.is_fight():
+		return
+	_cooldown = SHOT_COOLDOWN
+	_kick = 1.0
+	var from := _camera.global_position
+	var dir := -_camera.global_basis.z
+	var hit = body_box(_duel_position(1)).intersects_ray(from, dir)
+	var end: Vector3 = hit if hit != null else from + dir * 60.0
+	var muzzle := _viewmodel.global_position + dir * 0.4
+	_smoke_puff(muzzle)
+	_tracer(muzzle, end)
+	Sfx.play_at("revolver", muzzle, 0.0, 25.0)
+	if hit == null:
+		return
+	var time := _range.hit()
+	_scenery.hit(_duel_position(1))
+	_center_label.text = "Getroffen!"
+	_center_label.modulate = Color(1, 0.85, 0.3)
+	_practice.verdict(true, tr("Genau so! %s s") % Loc.decimal("%.2f" % time))
+	if _range.hits >= PRACTICE_HITS:
+		_practice.done()
+
+
 # --- Lokal: Eingabe, Kamera, Bots -------------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _camera == null or not _duel.has(local_id()) or _is_bot:
+	if _camera == null or _my_index() < 0 or _is_bot:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if _drawn_local:
 			var sens := MOUSE_SENSITIVITY * Settings.mouse("first_person")
 			_yaw -= event.relative.x * sens
 			_pitch = clampf(_pitch - event.relative.y * sens, -MAX_LOOK_PITCH, MAX_LOOK_PITCH)
-			var center := _center_yaw(_duel.find(local_id()))
+			var center := _center_yaw(_my_index())
 			_yaw = center + clampf(angle_difference(center, _yaw), -MAX_LOOK_YAW, MAX_LOOK_YAW)
 	elif event is InputEventMouseButton and event.pressed:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
@@ -610,7 +719,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		_try_shoot()
 
 
+## Mein Platz im Duell (0 links, 1 rechts, -1: ich schaue zu). In der Probe steht jeder für sich links.
+func _my_index() -> int:
+	if _state == State.PRACTICE:
+		return 0 if is_participant() else -1
+	return _duel.find(local_id())
+
+
 func _try_draw() -> void:
+	if _state == State.PRACTICE:
+		_practice_draw()
+		return
 	if _drawn_local or not _state in [State.READY, State.FIGHT]:
 		return
 	_drawn_local = true
@@ -619,6 +738,9 @@ func _try_draw() -> void:
 
 
 func _try_shoot() -> void:
+	if _state == State.PRACTICE:
+		_practice_shoot()
+		return
 	if not _drawn_local or _draw_left > 0.0 or _cooldown > 0.0 or _state != State.FIGHT:
 		return
 	_cooldown = SHOT_COOLDOWN
@@ -634,8 +756,10 @@ func _local_tick(delta: float) -> void:
 	_draw_left = maxf(0.0, _draw_left - delta)
 	_kick = maxf(0.0, _kick - delta * 6.0)
 	_flash.color.a = maxf(0.0, _flash.color.a - delta * 0.8)
-	var me := _duel.find(local_id())
-	if me >= 0 and _state in [State.INTRO, State.READY, State.FIGHT]:
+	var me := _my_index()
+	if _state == State.PRACTICE and me >= 0:
+		_practice_tick(delta)
+	if me >= 0 and _state in [State.INTRO, State.READY, State.FIGHT, State.PRACTICE]:
 		_camera.global_position = _eye_position(me)
 		_bot_tick(delta)
 		if _state == State.RESULT: # Treffer im Host-Modus: Die Kamera steht schon auf der Tribüne
@@ -646,7 +770,7 @@ func _local_tick(delta: float) -> void:
 		_viewmodel.position = Vector3(0.22, lerpf(-0.75, -0.2, up), lerpf(-0.3, -0.55, up))
 		_viewmodel.rotation = Vector3(lerpf(-1.2, 0.0, up) + _kick * 0.35, 0, 0)
 	_crosshair.visible = me >= 0 and _drawn_local \
-			and _draw_left <= 0.0 and _state == State.FIGHT
+			and _draw_left <= 0.0 and (_state == State.FIGHT or _state == State.PRACTICE and _range.is_fight())
 	_update_hint(me)
 
 
@@ -655,6 +779,9 @@ func _update_hint(me: int) -> void:
 		_hint_label.text = "Du schaust von der Tribüne zu." if _state != State.DONE else ""
 		return
 	match _state:
+		State.PRACTICE:
+			_hint_label.text = "" if not _range.is_open() else tr("Finger weg, bis „ZIEH!“ kommt …") if not _range.is_fight() \
+					else Keybinds.fill(tr("{primary}: schießen!") if _drawn_local else tr("{jump} oder {aim}: ziehen!"))
 		State.INTRO, State.READY:
 			_hint_label.text = Keybinds.fill(tr("Warte auf „ZIEH!“ · dann {jump}/{aim} ziehen · {primary} schießen"))
 		State.FIGHT:
@@ -695,6 +822,11 @@ func _tribune_camera() -> void:
 
 func _duel_position(index: int) -> Vector3:
 	return Vector3(-DUEL_DISTANCE if index == 0 else DUEL_DISTANCE, 0, 0)
+
+
+## Trefferzone eines Duellanten zu Fuß (auch des Holzcowboys in der Probe).
+static func body_box(feet: Vector3) -> AABB:
+	return AABB(feet + Vector3(-0.38, 0.0, -0.38), Vector3(0.76, 1.95, 0.76))
 
 
 ## Füße eines Duellanten, so wie er gerade zu sehen ist.
