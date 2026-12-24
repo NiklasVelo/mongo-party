@@ -50,6 +50,8 @@ const FINALE_TIME := 4.0
 ## Weicht der weitergerechnete Balken so viel vom Server ab, springt er: Brett (Anteil), Herd (Sekunden)
 const SNAP_BOARD := 0.25
 const SNAP_STOVE := 1.0
+## Höchstes Tempo der Schollen, wenn sie ihre Uhr nachholen (1 = normal)
+const FLOE_CATCH_UP := 2.0
 
 ## R.Kitchen: Laster, Eisschollen oder Sahur
 var variant: int = R.Kitchen.TRUCK
@@ -83,6 +85,7 @@ var _refills: Array[int] = []
 var _truck_events: Array = []
 var _truck_index := 0
 var _last_push := -10.0
+var _floe_clock := 0.0 # Nur Client: Uhr der Schollen, siehe _move_floe_clock
 var _seed := 0
 # Nur Server
 var _workers: Dictionary = {} # id -> [Station, gültig bis]
@@ -234,6 +237,7 @@ func setup(p_players: Array[int], p_teams: Array) -> void:
 func start() -> void:
 	_running = true
 	clock = 0.0
+	_floe_clock = 0.0
 	# Erst jetzt: in setup() lief die Ansage hinter dem Ladescreen ab
 	_show_message("%s\n%s" % [tr(R.KITCHEN_NAMES[variant]), tr(R.KITCHEN_HINTS[variant])], 6.0)
 	_start_help()
@@ -267,6 +271,7 @@ func _physics_process(delta: float) -> void:
 		_server_tick(delta)
 	else:
 		_predict(delta)
+		_move_floe_clock(delta)
 	_move_kitchens()
 
 
@@ -405,7 +410,7 @@ func _in_reach(id: int, k: int, s: int) -> bool:
 func station_world(k: int, s: int) -> Vector3:
 	var pos: Vector3 = R.kitchen_origin(k, members.size()) + stations[s]["pos"]
 	if variant == R.Kitchen.FLOES:
-		pos.x += R.floe_offset(stations[s]["side"], clock)
+		pos.x += R.floe_offset(stations[s]["side"], floe_time())
 	return pos
 
 
@@ -512,7 +517,7 @@ func _rpc_state(server_clock: float, flat_items: PackedStringArray, flat_progres
 	for k in mini(scores.size(), raw_scores.size()):
 		raw_scores[k] = scores[k]
 		served[k] = new_served[k]
-	# Uhr nachziehen: kleine Abweichungen weich, große sofort
+	# Uhr nachziehen: kleine Abweichungen weich, große sofort (die Schollen folgen ihr ohne Sprung)
 	if absf(server_clock - clock) > 0.5:
 		clock = server_clock
 	else:
@@ -756,7 +761,7 @@ func _line_up(fair: Array) -> void:
 	# Im Durchgang zwischen den Inseln; bei den Schollen auf der rechten, denn dazwischen ist Wasser
 	var middle := R.kitchen_origin(home, members.size()) + Vector3(0, 0, -2.0)
 	if variant == R.Kitchen.FLOES:
-		middle.x += 2.9 + R.floe_offset(1, clock)
+		middle.x += 2.9 + R.floe_offset(1, floe_time())
 	for i in ids.size():
 		var row := i / 3 # höchstens drei nebeneinander, dahinter auf Lücke (die Kamera steht etwas seitlich)
 		var wide := mini(3, ids.size() - row * 3)
@@ -785,12 +790,24 @@ func _kitchen_name(k: int) -> String:
 
 # --- Bewegung der Küche ---------------------------------------------------------------------
 
+## Zeit, nach der die Schollen stehen. Die Uhr des Servers springt nie, die eines Clients schon (_rpc_state).
+func floe_time() -> float:
+	return clock if is_server() else _floe_clock
+
+
+## Nur Client: Die Uhr der Schollen folgt clock. Stellt der Server clock, holt sie das mit höchstens
+## FLOE_CATCH_UP-fachem Tempo ein (bzw. wartet), statt zu springen: Rückt eine Scholle auf einmal weiter,
+## gibt sie dem, der gerade abspringt, dieses Tempo mit und schleudert ihn durch die Küche.
+func _move_floe_clock(delta: float) -> void:
+	_floe_clock += clampf(clock - _floe_clock, 0.0, delta * FLOE_CATCH_UP)
+
+
 func _move_kitchens() -> void:
 	if variant == R.Kitchen.FLOES:
 		for kitchen: Dictionary in _kitchens:
 			for side: int in kitchen["bodies"]:
 				var body: Node3D = kitchen["bodies"][side]
-				body.position.x = R.floe_offset(side, clock)
+				body.position.x = R.floe_offset(side, floe_time())
 
 
 ## Laster: Kurven und Bremsungen schubsen die eigene Figur (jeder Rechner für seine).
@@ -829,7 +846,7 @@ func _check_fall(delta: float) -> void:
 	var spots := R.spawn_spots()
 	var spot: Vector3 = spots[members[k].find(own.player_id) % spots.size()]
 	if variant == R.Kitchen.FLOES:
-		spot.x += R.floe_offset(-1 if spot.x < 0.0 else 1, clock)
+		spot.x += R.floe_offset(-1 if spot.x < 0.0 else 1, floe_time())
 	own.teleport(R.kitchen_origin(k, members.size()) + spot + Vector3(0, 0.5, 0), 0.0)
 
 
@@ -1103,7 +1120,7 @@ func _bot_brain(pos: Vector3) -> Vector2:
 	var st: Dictionary = stations[_bot_goal]
 	var target: Vector3 = st["pos"]
 	if variant == R.Kitchen.FLOES:
-		target.x += R.floe_offset(st["side"], clock)
+		target.x += R.floe_offset(st["side"], floe_time())
 	# Wo man davor steht
 	if target.z < -3.0:
 		target.z = -3.35
@@ -1114,7 +1131,7 @@ func _bot_brain(pos: Vector3) -> Vector2:
 	var goal := target
 	# Schollen: auf die andere Seite nur, wenn der Spalt zu ist
 	if variant == R.Kitchen.FLOES:
-		var gap := R.floe_gap(clock)
+		var gap := R.floe_gap(floe_time())
 		var my_side := -1 if p.x < 0.0 else 1
 		if my_side != int(st["side"]):
 			var edge := Vector3(my_side * (gap / 2.0 + 0.7), 0, clampf(target.z, -3.3, 3.3))

@@ -84,6 +84,8 @@ static func _place(game: Minigame, rooms: Dictionary) -> void:
 
 static func _stand(game: Minigame, id: int, pos: Vector3, facing: float) -> void:
 	var avatar: PlayerAvatar = game._avatars.get_avatar(id)
+	if avatar == null: # Lage mit mehr Plätzen als Spielern (--spieler)
+		return
 	avatar.teleport(pos, facing)
 	game._avatars._latest[id] = [pos, facing, "idle", 0.0]
 	if avatar.is_local:

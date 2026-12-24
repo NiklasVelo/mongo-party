@@ -7,7 +7,8 @@ extends Node
 ## Herd, Teller, Ausgabe), Reichweite, verfallene Bestellungen, Bestellungen gehen nie aus, Sahurs
 ## Treffer, Wasser, Punkteausgleich bei ungleichen Teams, Rangliste solo und im Team, Verlassen,
 ## Zeitablauf, die Entscheidungen des Bots, ein Bot kocht wirklich, 12 Spieler und die Hinweise (Tasten-Hinweis an
-## der Station, passende Stationen, Schild über der Figur, Pfanne in Ampelfarbe, Bestell-Ampel).
+## der Station, passende Stationen, Schild über der Figur, Pfanne in Ampelfarbe, Bestell-Ampel). Stellt der Server
+## die Uhr eines Clients, fahren dessen Schollen ohne Sprung weiter und schleudern niemanden weg.
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const GameScene := preload("res://minigames/mongo_kueche/mongo_kueche.tscn")
@@ -51,6 +52,7 @@ func _ready() -> void:
 	await _test_reach_and_expiry()
 	await _test_endless_orders()
 	await _test_floes()
+	await _test_floe_clock()
 	await _test_truck()
 	await _test_sahur()
 	await _test_uneven()
@@ -59,7 +61,7 @@ func _ready() -> void:
 	await _test_bot_decisions()
 	await _test_bot_cooks()
 	await _test_twelve()
-	_check(_done.size() == 19, "nicht bis zum Ende gekommen: %s" % [_done])
+	_check(_done.size() == 20, "nicht bis zum Ende gekommen: %s" % [_done])
 	print("mongo_kueche_test: %d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -578,6 +580,60 @@ func _test_floes() -> void:
 	game.force_finish()
 	await _stop(game)
 	_done.append("floes")
+
+
+## Client, dessen Uhr vom Server gestellt wird, während die Scholle am schnellsten fährt: Sie darf nicht springen,
+## und wer genau dann abspringt, landet neben seiner Absprungstelle (vorher mit 22 m/s quer durch die Küche).
+func _test_floe_clock() -> void:
+	NetworkManager.mode = NetworkManager.Mode.CLIENT
+	GameManager.phase = GameManager.Phase.LOBBY # keine Positionen ans Netz melden, es gibt keins
+	var top_speed := 1.5 * R.FLOE_GAP / 2.0 / 4.0 # aus R.floe_gap
+	for shift: float in [1.0, -1.0, 0.3, -0.3]: # so weit geht der Client nach (+) oder vor (-)
+		var what := "Uhr um %+.1f s gestellt: " % shift
+		var game := _start(4, 2, R.Kitchen.FLOES)
+		game.set_process(false)
+		var server := R.FLOE_START + 1.5
+		game.clock = server - shift
+		game._floe_clock = game.clock
+		game._move_kitchens()
+		for i in 2:
+			await get_tree().physics_frame
+		var body: Node3D = game._kitchens[0]["bodies"][1]
+		var own: PlayerAvatar = game._avatars.local_avatar
+		own.bot = true
+		own.bot_brain = func(_pos: Vector3) -> Vector2: return Vector2.ZERO
+		own.teleport(R.kitchen_origin(0, 2) + body.position + Vector3(2.0, 0.02, -2.2), 0.0)
+		for i in 10:
+			await get_tree().physics_frame
+			server += 1.0 / 60.0
+		var start := own.position.x - body.position.x
+		var last := body.position.x
+		var fastest := 0.0
+		var pushed := 0.0
+		var jumped := false
+		for step in 150:
+			if step % 30 == 0:
+				var state := game._state()
+				state[0] = server
+				game._rpc_state.callv(state)
+			if step == 1:
+				own.bot_wants_jump = true
+			await get_tree().physics_frame
+			server += 1.0 / 60.0
+			jumped = jumped or own.position.y > 0.5
+			fastest = maxf(fastest, absf(body.position.x - last) * 60.0)
+			pushed = maxf(pushed, Vector2(own.velocity.x, own.velocity.z).length())
+			last = body.position.x
+		var off := absf(own.position.x - body.position.x - start)
+		_check(jumped, what + "Figur springt ab")
+		_check(fastest > top_speed * 0.8 and fastest < top_speed * Game.FLOE_CATCH_UP * 1.05, what + "Scholle fährt %.2f m/s" % fastest)
+		_check(pushed < top_speed * Game.FLOE_CATCH_UP * 1.05, what + "Abspringender bekommt %.2f m/s mit" % pushed)
+		_check(off < 0.7, what + "Figur landet %.2f m daneben" % off)
+		_check(absf(game._floe_clock - game.clock) < 0.05, what + "Schollen hinken %.2f s hinterher" % (game.clock - game._floe_clock))
+		await _stop(game)
+	NetworkManager.mode = NetworkManager.Mode.HOST
+	GameManager.phase = GameManager.Phase.PLAYING
+	_done.append("floe_clock")
 
 
 func _test_truck() -> void:
