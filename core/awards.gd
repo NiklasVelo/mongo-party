@@ -9,7 +9,7 @@ extends RefCounted
 const MAX_AWARDS := 5
 ## Unter so vielen gespielten Runden gibt es keine Preise, das wäre reiner Zufall.
 const MIN_ROUNDS := 3
-const TITLES := {
+const TITLES := { # loc
 	"pechvogel": "Pechvogel",
 	"finalheld": "Finalheld",
 	"aufholjagd": "Aufholjagd",
@@ -30,7 +30,7 @@ const TITLES := {
 ## history: je Runde { "team": bool, "results": [{ "key", "place", "points" }] } (key = Name klein,
 ## place 0 = nicht gewertet). standings: Endstand, bester zuerst, mit "key" und "total".
 ## extras: key -> { "emotes", "wishes", "records" }.
-## Liefert [{ "id", "key", "title", "text" }] in der Reihenfolge der Verleihung.
+## Liefert [{ "id", "key", "title", "text" }] (title und text als Servernachricht, Loc.msg) in der Reihenfolge der Verleihung.
 static func build(history: Array, standings: Array, extras: Dictionary) -> Array:
 	if history.size() < MIN_ROUNDS or standings.size() < 2:
 		return []
@@ -61,12 +61,12 @@ static func build(history: Array, standings: Array, extras: Dictionary) -> Array
 			free.erase(winner)
 			result.append(_award(id, winner, _text(id, facts[winner])))
 	if free.has(last) and result.size() < MAX_AWARDS:
-		result.append(_award("trostpreis", last, "Punkte sind auch nur Zahlen."))
+		result.append(_award("trostpreis", last, Loc.msg("Punkte sind auch nur Zahlen.")))
 	return result
 
 
-static func _award(id: String, key: String, text: String) -> Dictionary:
-	return { "id": id, "key": key, "title": TITLES[id], "text": text }
+static func _award(id: String, key: String, text: Dictionary) -> Dictionary:
+	return { "id": id, "key": key, "title": Loc.msg(TITLES[id]), "text": text }
 
 
 ## Wie gut passt der Preis zum Spieler? 0 = gar nicht.
@@ -102,37 +102,39 @@ static func _score(id: String, f: Dictionary, rounds: int) -> float:
 	return 0.0
 
 
-static func _text(id: String, f: Dictionary) -> String:
+static func _text(id: String, f: Dictionary) -> Dictionary:
 	match id:
 		"pechvogel":
-			return "%d× Letzter. Irgendwer muss den Job ja machen." % f["lasts"]
+			return Loc.msg("%d× Letzter. Irgendwer muss den Job ja machen.", [f["lasts"]])
 		"finalheld":
-			return "Das Finale gewonnen, als es doppelt zählte."
+			return Loc.msg("Das Finale gewonnen, als es doppelt zählte.")
 		"aufholjagd":
-			return "Von Platz %d auf Platz %d vorgekämpft." % [f["worst_rank"], f["rank"]]
+			return Loc.msg("Von Platz %d auf Platz %d vorgekämpft.", [f["worst_rank"], f["rank"]])
 		"rekord":
-			return "Einen ewigen Rekord geknackt." if f["records"] == 1 else "%d ewige Rekorde geknackt." % f["records"]
+			return Loc.msg("Einen ewigen Rekord geknackt.") if f["records"] == 1 \
+					else Loc.msg_n("%d ewigen Rekord geknackt.", "%d ewige Rekorde geknackt.", f["records"])
 		"achterbahn":
-			return "%d× Erster, %d× Letzter. Festhalten!" % [f["wins"], f["lasts"]]
+			return Loc.msg("%d× Erster, %d× Letzter. Festhalten!", [f["wins"], f["lasts"]])
 		"rampensau":
-			return "%d Emotes gezündet. Applaus!" % f["emotes"]
+			return Loc.msg_n("%d Emote gezündet. Applaus!", "%d Emotes gezündet. Applaus!", f["emotes"])
 		"zweiter":
-			return "%d× Zweiter. So nah und doch so fern." % f["seconds"]
+			return Loc.msg("%d× Zweiter. So nah und doch so fern.", [f["seconds"]])
 		"wunschkonzert":
-			return "%d× das Wunschspiel durchgesetzt." % f["wishes"]
+			return Loc.msg("%d× das Wunschspiel durchgesetzt.", [f["wishes"]])
 		"sturzflug":
-			return "Von Platz %d auf Platz %d durchgereicht." % [f["best_rank"], f["rank"]]
+			return Loc.msg("Von Platz %d auf Platz %d durchgereicht.", [f["best_rank"], f["rank"]])
 		"teamgeist":
-			return "%d Punkte in Teamrunden geholt." % f["team_points"]
+			return Loc.msg_n("%d Punkte in Teamrunden geholt.", "%d Punkte in Teamrunden geholt.", f["team_points"])
 		"nullnummer":
-			return "%d Runden ganz ohne Punkte. Respekt." % f["zeros"]
+			return Loc.msg_n("%d Runde ganz ohne Punkte. Respekt.", "%d Runden ganz ohne Punkte. Respekt.", f["zeros"])
 		"uhrwerk":
 			if f["low"] == f["high"]:
-				return "Jede Runde Platz %d. Verdächtig." % f["low"]
-			return "Immer zwischen Platz %d und Platz %d." % [f["low"], f["high"]]
+				return Loc.msg("Jede Runde Platz %d. Verdächtig.", [f["low"]])
+			return Loc.msg("Immer zwischen Platz %d und Platz %d.", [f["low"], f["high"]])
 		"knapp":
-			return "Nur %s hinter dem nächsten Platz." % ("einen Punkt" if f["gap"] == 1 else "%d Punkte" % f["gap"])
-	return ""
+			return Loc.msg("Nur einen Punkt hinter dem nächsten Platz.") if f["gap"] == 1 \
+					else Loc.msg_n("Nur %d Punkt hinter dem nächsten Platz.", "Nur %d Punkte hinter dem nächsten Platz.", f["gap"])
+	return {}
 
 
 static func _facts(history: Array, keys: Array, extras: Dictionary) -> Dictionary:

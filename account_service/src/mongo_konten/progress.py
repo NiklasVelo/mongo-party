@@ -11,6 +11,7 @@ from pathlib import Path
 
 from . import accounts, db
 from .errors import ApiError
+from .messages import text
 from .rules import battle_pass, catalog, stats
 
 MAX_DATA = 64 * 1024
@@ -41,13 +42,13 @@ def load(conn: sqlite3.Connection, account_id: int, rules: Rules) -> dict:
 
 
 def save(conn: sqlite3.Connection, account_id: int, data: dict) -> None:
-    text = json.dumps(data, separators=(",", ":"))
-    if len(text) > MAX_DATA:
-        raise ApiError(507, "progress_too_big", "Fortschritt zu groß.")
+    raw = json.dumps(data, separators=(",", ":"))
+    if len(raw) > MAX_DATA:
+        raise ApiError(507, "progress_too_big", text("progress_too_big"))
     conn.execute(
         "INSERT INTO progress (account_id, data, updated_at) VALUES (?, ?, ?) "
         "ON CONFLICT(account_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at",
-        (account_id, text, db.now()),
+        (account_id, raw, db.now()),
     )
 
 
@@ -173,9 +174,9 @@ def apply_event(conn: sqlite3.Connection, server_id: int, body: dict, rules: Rul
     ids = _accounts(conn, [ident], allow_number) if ident else {}
     account_id = ids.get(ident)
     if account_id is None:
-        raise ApiError(404, "unknown_account", "Konto unbekannt.")
+        raise ApiError(404, "unknown_account", text("unknown_account"))
     if body["key"] not in stats.EVENT_COUNTS:
-        raise ApiError(422, "unknown_count", "Unbekannter Zähler.")
+        raise ApiError(422, "unknown_count", text("unknown_count"))
     data = load(conn, account_id, rules)
     fresh: list[str] = []
     if _claim(conn, server_id, "event:" + body["event_key"], account_id, {"kind": "event", **body}):

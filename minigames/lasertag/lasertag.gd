@@ -387,12 +387,7 @@ func _finish_game() -> void:
 	else:
 		ranking = make_ranking(_points)
 	var best: Array = ranking[0] if not ranking.is_empty() else []
-	var names: Array = []
-	for id: int in best:
-		var n := _group_name(_group_of(id))
-		if not names.has(n):
-			names.append(n)
-	var text := "%s %s!" % [" & ".join(names), "gewinnt" if names.size() == 1 else "gewinnen"]
+	var text := winner_message(winner_labels(best))
 	_on_game_over(text, best)
 	rpc_clients(&"_rpc_game_over", text, best)
 	finish_after(ranking)
@@ -426,7 +421,7 @@ func _rpc_player_left(id: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_game_over(text: String, winners: Array) -> void:
+func _rpc_game_over(text: Variant, winners: Array) -> void:
 	_on_game_over(text, winners)
 
 
@@ -558,7 +553,7 @@ func _on_player_left(id: int) -> void:
 	_hitboxes.erase(id)
 
 
-func _on_game_over(text: String, winners: Array) -> void:
+func _on_game_over(text: Variant, winners: Array) -> void:
 	_state = State.DONE
 	if _core:
 		_core.stop()
@@ -568,7 +563,7 @@ func _on_game_over(text: String, winners: Array) -> void:
 		avatar.visible = true
 		avatar.forced_anim = "cheer" if winners.has(avatar.player_id) else "idle"
 	if _center_label:
-		_center_label.text = text
+		_center_label.text = Loc.render(text)
 
 
 # --- Lokal: Kamera, Waffe, Eingabe -------------------------------------------------

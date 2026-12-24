@@ -1,17 +1,19 @@
 extends "res://minigames/shared/hud_kit.gd".Widget
 ## Turnierblatt der K.-o.-Modi (Ritterturnier, Showdown): erste Zeile Überschrift, dann die Paarungen; das laufende
-## Duell ist hervorgehoben. text kommt aus _bracket_text() des Servers.
+## Duell ist hervorgehoben. text (Servernachricht) kommt aus _bracket_text() des
+## Servers. Zwischen zwei Namen steht immer VERSUS, daran erkennt das Blatt das laufende Duell.
 
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const LINE := 25.0
+const VERSUS := "  vs  "
 
 var _lines: PackedStringArray = []
 var _current := ""
 
 
-func set_sheet(text: String, a: String, b: String) -> void:
-	_lines = text.split("\n")
-	_current = "%s  vs  %s" % [a, b]
+func set_sheet(text: Variant, a: String, b: String) -> void:
+	_lines = Loc.render(text).split("\n")
+	_current = a + VERSUS + b
 	size = Vector2(286, 40 + (_lines.size() - 1) * LINE + 6)
 	touch()
 

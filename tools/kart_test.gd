@@ -373,7 +373,7 @@ func _test_race() -> void:
 		NetworkManager.players[id] = { "name": "S%d" % id, "color": id, "ready": true, "order": id, "cosmetics": {} }
 	GameManager._start_round()
 	await get_tree().process_frame
-	_check(GameManager.board == { "title": "Schnellste Runde", "entries": [] }, "Bestenliste vorher: %s" % GameManager.board)
+	_check(GameManager.board == { "title": Loc.msg("Schnellste Runde"), "entries": [] }, "Bestenliste vorher: %s" % GameManager.board)
 	var game := GameManager.minigame
 	GameManager._set_phase(GameManager.Phase.PLAYING)
 	game.set_process(false)

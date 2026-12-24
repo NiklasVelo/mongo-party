@@ -409,7 +409,9 @@ func _add_record(info: MinigameInfo) -> void:
 	var record := GameManager.record
 	if info == null or record.is_empty():
 		return
-	var variant: String = " (%s)" % record["variant"] if record["variant"] != "" else ""
+	var variant := Loc.render(record["variant"])
+	if variant != "":
+		variant = " (%s)" % variant
 	if not record.has("name"):
 		_add_text("Rekord%s: noch keiner, hol ihn dir!" % variant, RECORD_COLOR)
 	else:
@@ -423,9 +425,9 @@ func _add_board(info: MinigameInfo, count: int, with_date: bool) -> void:
 		return
 	var entries: Array = board["entries"]
 	if entries.is_empty():
-		_add_text("%s: noch kein Eintrag, hol dir Platz 1!" % board["title"], RECORD_COLOR)
+		_add_text("%s: noch kein Eintrag, hol dir Platz 1!" % Loc.render(board["title"]), RECORD_COLOR)
 		return
-	_add_text("%s%s" % [board["title"], " – NEUER REKORD!" if entries[0].has("new") else ""], RECORD_COLOR)
+	_add_text("%s%s" % [Loc.render(board["title"]), " – NEUER REKORD!" if entries[0].has("new") else ""], RECORD_COLOR)
 	var grid := GridContainer.new()
 	grid.columns = 4 if with_date else 3
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

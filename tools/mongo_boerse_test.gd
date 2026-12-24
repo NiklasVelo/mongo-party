@@ -94,7 +94,7 @@ func _test_rumors() -> void:
 			m.step(0.25)
 		var before := m.price
 		var rumor := m.make_rumor()
-		_check(rumor["text"].contains("„") and rumor["text"].length() < 120, "Gerücht kaputt: %s" % rumor)
+		_check(Loc.german(rumor["text"]).contains("„") and Loc.german(rumor["text"]).length() < 120, "Gerücht kaputt: %s" % rumor)
 		for i in int((Market.DELAY.y + Market.DURATION.y) / 0.25) + 1:
 			m.step(0.25)
 		var change := log(m.price / before)

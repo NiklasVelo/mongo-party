@@ -344,8 +344,14 @@ static func reaches_goal(map: Dictionary, plan: PackedInt32Array, path: Array[in
 ## Wonach der Rekord getrennt ist: je Karte, und je schwerstem Fahrzeug. Mit dem Elefanten heißt er wie immer nur nach der
 ## Karte; ohne ihn ist alles leichter, solche Rekorde dürfen die alten nicht verdrängen.
 static func record_variant(map: Dictionary) -> String:
+	return Loc.german(record_label(map))
+
+
+## Dasselbe als Servernachricht
+static func record_label(map: Dictionary) -> Dictionary:
 	var last: Dictionary = CONVOY[-1]
-	return map["name"] if last["id"] == ELEPHANT["id"] else "%s, bis %s" % [map["name"], last["name"]]
+	var place := Loc.msg(map["name"])
+	return place if last["id"] == ELEPHANT["id"] else Loc.msg("%s, bis %s", [place, Loc.msg(last["name"])])
 
 
 ## Punktzahl: erst wie viele Fahrzeuge drüben sind, dann wie weit das nächste kam, dann das gesparte Geld.

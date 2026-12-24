@@ -332,15 +332,11 @@ func _finish_game() -> void:
 	if best_kills > 0 and champions.size() == 1:
 		report_record(champions, best_kills)
 	var winners: Array = ranking[0] if not ranking.is_empty() else []
-	var names: Array = winners.map(get_player_name)
-	var text := "%s %s!" % [" & ".join(names), "gewinnt" if names.size() == 1 else "gewinnen"]
-	if best_kills == 0:
-		text = "Niemand wurde versenkt – Unentschieden!"
 	NetworkManager.log_info("U-Boot im Dunkeln: Endstand %s, Ereignisse %s" % [str(scores), str(event_counts)])
 	var kills: Array = _order.map(func(id: int) -> int: return int(_subs[id]["kills"]))
-	_on_game_over(text, winners, kills)
-	rpc_clients(&"_rpc_game_over", text, winners, kills)
-	var note := "Niemand wurde versenkt" if best_kills == 0 else "%d %s versenkt" % [best_kills, "Boot" if best_kills == 1 else "Boote"]
+	_on_game_over(winners, kills)
+	rpc_clients(&"_rpc_game_over", winners, kills)
+	var note := Loc.msg("Niemand wurde versenkt") if best_kills == 0 else Loc.msg_n("%d Boot versenkt", "%d Boote versenkt", best_kills)
 	_finale.play(ranking, note, FINALE_TIME)
 
 
@@ -463,8 +459,8 @@ func _rpc_player_left(id: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_game_over(text: String, winners: Array, kills: Array) -> void:
-	_on_game_over(text, winners, kills)
+func _rpc_game_over(winners: Array, kills: Array) -> void:
+	_on_game_over(winners, kills)
 
 
 # --- Ereignisse (alle Rechner) -------------------------------------------------------
@@ -606,7 +602,7 @@ func _on_player_left(id: int) -> void:
 		(look["hum"] as AudioStreamPlayer3D).stop()
 
 
-func _on_game_over(_text: String, winners: Array, kills: Array) -> void:
+func _on_game_over(winners: Array, kills: Array) -> void:
 	_state = State.DONE
 	final_kills = kills.duplicate()
 	for i in mini(kills.size(), _order.size()):

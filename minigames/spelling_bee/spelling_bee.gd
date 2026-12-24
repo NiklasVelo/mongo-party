@@ -274,14 +274,14 @@ func _game_over() -> void:
 	var names := PackedStringArray()
 	for id in winners:
 		names.append(get_player_name(id))
-	var text := "%s gewinnt!" % names[0] if names.size() == 1 else "Unentschieden!"
+	var text := winner_message([names[0]]) if names.size() == 1 else Loc.msg("Unentschieden!")
 	if players.size() == 1:
-		text = "Alle Runden geschafft!" if not _rules.alive.is_empty() else "Runde %d erreicht!" % _rules.round_no
+		text = Loc.msg("Alle Runden geschafft!") if not _rules.alive.is_empty() else Loc.msg("Runde %d erreicht!", [_rules.round_no])
 	elif names.size() > 1:
-		text = "%s und %s gewinnen!" % [", ".join(names.slice(0, -1)), names[-1]]
+		text = Loc.msg("%s und %s gewinnen!", [Loc.list(names.slice(0, -1)), names[-1]])
 	_server_state = State.DONE
 	_timer = Rules.END_TIME
-	NetworkManager.log_info("Spelling Bee: nach Runde %d: %s" % [_rules.round_no, text])
+	NetworkManager.log_info("Spelling Bee: nach Runde %d: %s" % [_rules.round_no, Loc.german(text)])
 	_on_game_over(text, winners)
 	rpc_clients(&"_rpc_game_over", text, winners)
 
@@ -316,7 +316,7 @@ func _rpc_left(id: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_game_over(text: String, winners: Array) -> void:
+func _rpc_game_over(text: Variant, winners: Array) -> void:
 	_on_game_over(text, winners)
 
 
@@ -469,7 +469,7 @@ func _on_left(id: int) -> void:
 			_title_label.text = "%s ist weg" % get_player_name(id)
 
 
-func _on_game_over(text: String, winners: Array) -> void:
+func _on_game_over(text: Variant, winners: Array) -> void:
 	_state = State.DONE
 	if _big_label == null:
 		return
@@ -479,7 +479,7 @@ func _on_game_over(text: String, winners: Array) -> void:
 	_status_label.text = ""
 	_title_label.text = ""
 	_hint_label.text = ""
-	_set_big("[color=#%s]%s[/color]" % [COLOR_GOLD.to_html(false), _plain(text)], 38)
+	_set_big("[color=#%s]%s[/color]" % [COLOR_GOLD.to_html(false), _plain(Loc.render(text))], 38)
 	Sfx.play("gong", -10.0, 0.0, self)
 	for id: int in _characters:
 		if winners.has(id):

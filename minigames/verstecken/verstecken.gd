@@ -323,8 +323,7 @@ func _finish_game() -> void:
 		return
 	var ranking := make_ranking(_points)
 	var best: Array = ranking[0] if not ranking.is_empty() else []
-	var names: Array = best.map(func(id: int) -> String: return get_player_name(id))
-	var text := "%s %s!" % [" & ".join(names), "gewinnt" if names.size() == 1 else "gewinnen"]
+	var text := winner_message(best.map(get_player_name))
 	_on_game_over(text, best)
 	rpc_clients(&"_rpc_game_over", text, best)
 	finish(ranking)
@@ -373,7 +372,7 @@ func _rpc_player_left(id: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_game_over(text: String, winners: Array) -> void:
+func _rpc_game_over(text: Variant, winners: Array) -> void:
 	_on_game_over(text, winners)
 
 
@@ -574,13 +573,13 @@ func _on_round_end(result: Dictionary) -> void:
 	_update_scores()
 
 
-func _on_game_over(text: String, winners: Array) -> void:
+func _on_game_over(text: Variant, winners: Array) -> void:
 	_state = State.DONE
 	for avatar: PlayerAvatar in _avatars.avatars.values():
 		avatar.controls_enabled = false
 		avatar.forced_anim = "cheer" if winners.has(avatar.player_id) else "idle"
 	if _center_label:
-		_center_label.text = text
+		_center_label.text = Loc.render(text)
 
 
 # --- Lokal: Zielen, Antippen, Verwandeln ------------------------------------------------

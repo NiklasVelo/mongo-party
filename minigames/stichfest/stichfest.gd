@@ -70,7 +70,7 @@ var _timer := 0.0
 var _trick_pause := 0.0
 var _starter := -1 # spielt den aktuellen Stich an
 var _current := -1
-var _last_result := ""
+var _last_result := {}
 var _round_points: Dictionary = {}
 var _bonus: Dictionary = {} # id -> Bonuspunkte dieser Runde (zählen nur bei getroffener Ansage)
 var _sync_timer := 0.0
@@ -170,7 +170,7 @@ func on_player_left(id: int) -> void:
 	_hands.erase(id)
 	_bids.erase(id)
 	_reading.erase(id)
-	_last_result = "%s hat das Schiff verlassen." % get_player_name(id)
+	_last_result = Loc.msg("%s hat das Schiff verlassen.", [get_player_name(id)])
 	# Allein gäbe es keine Stiche mehr zu gewinnen
 	if _active.is_empty() or (_active.size() == 1 and _seats.size() > 1):
 		_finish_game()
@@ -254,7 +254,7 @@ func _start_round(number: int) -> void:
 	_round_points.clear()
 	_bonus.clear()
 	_current = -1
-	_last_result = "Runde %d: Wie viele Stiche glaubst du zu gewinnen?" % number
+	_last_result = Loc.msg("Runde %d: Wie viele Stiche glaubst du zu gewinnen?", [number])
 	var deck := CardDeck.create_deck()
 	CardDeck.shuffle(deck, _rng)
 	var offset := 0
@@ -291,12 +291,12 @@ func _finish_bidding() -> void:
 	_starter = _seats[(_round - 1) % _seats.size()]
 	_current = _next_player()
 	_timer = _turn_time(_current)
-	var parts: Array[String] = []
+	var parts: Array = []
 	for id in _seats:
 		if _bids.has(id):
 			parts.append("%s %d" % [get_player_name(id), _bids[id]])
-	_last_result = "Ansagen: " + ", ".join(parts)
-	NetworkManager.log_info("Stichfest: " + _last_result)
+	_last_result = Loc.msg("Ansagen: %s", [Loc.list(parts)])
+	NetworkManager.log_info("Stichfest: " + Loc.german(_last_result))
 	_sync_state()
 
 
@@ -342,7 +342,7 @@ func _play_card(id: int, card: Dictionary) -> void:
 	_send_hand(id)
 	var previous: Dictionary = {} if _trick.is_empty() else _trick[-1]["effective"]
 	_trick.append({ "id": id, "card": card, "effective": CardDeck.effective_card(card, previous) })
-	_last_result = "%s spielt %s" % [get_player_name(id), CardDeck.card_name(card)]
+	_last_result = Loc.msg("%s spielt %s", [get_player_name(id), CardDeck.card_message(card)])
 	_current = _next_player()
 	_timer = _turn_time(_current)
 	if _current < 0:
@@ -356,13 +356,14 @@ func _resolve_trick() -> void:
 	var gained := 1
 	if result["void"]:
 		gained = 0
-		_last_result = "Der Stich zählt für niemanden. %s spielt als Nächster an." % get_player_name(winner)
+		_last_result = Loc.msg("Der Stich zählt für niemanden. %s spielt als Nächster an.", [get_player_name(winner)])
 	else:
 		_tricks[winner] = int(_tricks.get(winner, 0)) + gained
 		_bonus[winner] = int(_bonus.get(winner, 0)) + int(result["bonus"])
-		_last_result = "%s gewinnt den Stich!" % get_player_name(winner)
+		_last_result = Loc.msg("%s gewinnt den Stich!", [get_player_name(winner)])
 		if int(result["bonus"]) > 0:
-			_last_result += " Bonus: +%d (nur bei getroffener Ansage)." % int(result["bonus"])
+			_last_result = Loc.msg("%s gewinnt den Stich! Bonus: +%d (nur bei getroffener Ansage).",
+					[get_player_name(winner), int(result["bonus"])])
 	NetworkManager.log_info("Stichfest: Stich an %s (%d)" % [get_player_name(winner), gained])
 	_starter = winner
 	_current = -1
@@ -379,7 +380,7 @@ func _after_trick() -> void:
 		return
 	_current = _next_player()
 	_timer = _turn_time(_current)
-	_last_result = ""
+	_last_result = {}
 	_sync_state()
 
 
@@ -387,18 +388,18 @@ func _finish_round() -> void:
 	_phase = Phase.ROUND_END
 	_timer = ROUND_RESULT_TIME
 	_current = -1
-	var parts: Array[String] = []
+	var parts: Array = []
 	for id in _active:
 		var bonus: int = int(_bonus.get(id, 0))
 		var points := CardDeck.calculate_score(_bids[id], _tricks[id], _round_cards, bonus)
 		_round_points[id] = points
 		_scores[id] += points
-		var text := "%s %+d" % [get_player_name(id), points]
 		if bonus > 0 and _tricks[id] == _bids[id]:
-			text += " (Bonus %d)" % bonus
-		parts.append(text)
-	_last_result = "Runde %d vorbei: %s" % [_round, ", ".join(parts)]
-	NetworkManager.log_info("Stichfest: Runde %d beendet: %s" % [_round, ", ".join(parts)])
+			parts.append(Loc.msg("%s %+d (Bonus %d)", [get_player_name(id), points, bonus]))
+		else:
+			parts.append(Loc.msg("%s %+d", [get_player_name(id), points]))
+	_last_result = Loc.msg("Runde %d vorbei: %s", [_round, Loc.list(parts)])
+	NetworkManager.log_info("Stichfest: " + Loc.german(_last_result))
 	_sync_state()
 
 
@@ -410,7 +411,7 @@ func _finish_game() -> void:
 	_trick.clear()
 	var ranking := make_ranking(_scores)
 	var names: Array = ranking[0].map(func(id: int) -> String: return get_player_name(id)) if not ranking.is_empty() else []
-	_last_result = "%s %s!" % [" & ".join(names), "gewinnt" if names.size() == 1 else "gewinnen"]
+	_last_result = winner_message(names)
 	_sync_state()
 	finish_after(ranking)
 
@@ -887,7 +888,7 @@ func _refresh_hud() -> void:
 	_clock.set_caption("Runde %d von %d" % [maxi(1, _state.get("round", 1)), _state.get("rounds", 3)])
 	_status_label.text = _status_text()
 	_status_label.visible = _status_label.text != ""
-	_result_label.text = str(_state.get("result", ""))
+	_result_label.text = Loc.render(_state.get("result"))
 	_result_label.visible = _result_label.text != ""
 	# Lange Zeilen (Ansagen und Punkte aller) umbrechen, kurze bestimmen die Breite selbst
 	var long := _result_label.text.length() > 60

@@ -69,7 +69,7 @@ var _next_round: Array[int] = []
 var _tour_round := 0
 var _score: Dictionary = {} # Peer-ID -> erreichte Turnierrunde
 var _byes: Dictionary = {} # Peer-ID -> Freilose in diesem Minispiel
-var _bye_note := "" # Freilos, das noch keiner gelesen hat
+var _bye_note := {} # Freilos, das noch keiner gelesen hat
 var _signal_msec := 0
 var _last_shot: Dictionary = {}
 var _drawn: Dictionary = {} # Peer-ID -> gezogen (Server)
@@ -164,7 +164,7 @@ func on_player_left(id: int) -> void:
 	_on_player_left(id)
 	if _duel.has(id) and _state in [State.INTRO, State.READY, State.FIGHT]:
 		var other := _duel[1 - _duel.find(id)]
-		_end_duel(other, id, "%s ist weg." % get_player_name(id))
+		_end_duel(other, id, Loc.msg("%s ist weg.", [get_player_name(id)]))
 		return
 	# Noch nicht gespielt: aus dem Turnier nehmen (Gegner kommt kampflos weiter)
 	var index := _bracket.find(id)
@@ -226,12 +226,12 @@ func _next_duel() -> void:
 			_byes[lucky] = int(_byes.get(lucky, 0)) + 1
 			_score[lucky] = _tour_round
 			_pair_index += 1
-			_bye_note = "%s hat ein Freilos." % get_player_name(lucky) # steht in der Ansage des nächsten Duells
+			_bye_note = Loc.msg("%s hat ein Freilos.", [get_player_name(lucky)]) # steht in der Ansage des nächsten Duells
 			continue
 		_pair_index += 1
 		_repeats = 0
 		_idle = 0
-		_start_duel(_bracket[a_index], _bracket[a_index + 1], "")
+		_start_duel(_bracket[a_index], _bracket[a_index + 1], {})
 		return
 
 
@@ -241,25 +241,25 @@ func _nobody_hit() -> void:
 	_idle = _idle + 1 if _drawn.is_empty() else 0
 	if _idle < MAX_IDLE and _repeats < MAX_REPEATS:
 		_repeats += 1
-		_start_duel(_duel[0], _duel[1], "Niemand getroffen – noch einmal!")
+		_start_duel(_duel[0], _duel[1], Loc.msg("Niemand getroffen – noch einmal!"))
 		return
 	var index := randi() % 2
-	var text := "Niemand trifft – das Los entscheidet für %s."
 	if _drawn.size() == 1:
 		index = _duel.find(_drawn.keys()[0])
-		text = "Niemand trifft – %s hat als Einziger gezogen."
-	_end_duel(_duel[index], _duel[1 - index], text % get_player_name(_duel[index]))
+	var lucky := get_player_name(_duel[index])
+	_end_duel(_duel[index], _duel[1 - index], Loc.msg("Niemand trifft – %s hat als Einziger gezogen.", [lucky]) if _drawn.size() == 1
+			else Loc.msg("Niemand trifft – das Los entscheidet für %s.", [lucky]))
 
 
-func _start_duel(a: int, b: int, note: String) -> void:
+func _start_duel(a: int, b: int, note: Dictionary) -> void:
 	_state = State.INTRO
-	_timer = (CROWD_INTRO_TIME if _is_crowd() else INTRO_TIME) if note == "" else 2.0
+	_timer = (CROWD_INTRO_TIME if _is_crowd() else INTRO_TIME) if note.is_empty() else 2.0
 	_drawn.clear()
 	_last_shot.clear()
 	var off := Vector2(randf_range(0.18, 0.32) * (1 if randf() < 0.5 else -1), randf_range(-0.3, -0.18))
 	var data := { "a": a, "b": b, "note": note, "round": _tour_round, "offset": off,
 			"bracket": _bracket_text(), "bye": _bye_note }
-	_bye_note = ""
+	_bye_note = {}
 	if has_mutation("zu_pferd"):
 		var now := _server_time()
 		var ride: Ride = Ride.create(now)
@@ -298,7 +298,7 @@ func _rpc_draw() -> void:
 		return
 	if _state == State.READY:
 		var other := _duel[1 - _duel.find(id)]
-		_end_duel(other, id, "Fehlstart von %s!" % get_player_name(id))
+		_end_duel(other, id, Loc.msg("Fehlstart von %s!", [get_player_name(id)]))
 	elif _state == State.FIGHT and not _drawn.has(id):
 		_drawn[id] = Time.get_ticks_msec()
 		_on_drawn(id)
@@ -348,10 +348,10 @@ func _shoot(id: int, origin: Vector3, dir: Vector3, time := 0.0) -> void:
 	if hit != null:
 		var reaction := (now - _signal_msec) / 1000.0
 		report_record([id], reaction)
-		_end_duel(id, other, "%s trifft nach %.2f s!" % [get_player_name(id), reaction])
+		_end_duel(id, other, Loc.msg("%s trifft nach %.2f s!", [get_player_name(id), reaction]))
 
 
-func _end_duel(winner: int, loser: int, text: String) -> void:
+func _end_duel(winner: int, loser: int, text: Variant) -> void:
 	if _state == State.RESULT or _state == State.DONE:
 		return
 	_state = State.RESULT
@@ -359,7 +359,7 @@ func _end_duel(winner: int, loser: int, text: String) -> void:
 	_next_round.append(winner)
 	_score[winner] = _tour_round
 	_score[loser] = _tour_round - 1
-	NetworkManager.log_info("Showdown: %s besiegt %s (%s)" % [get_player_name(winner), get_player_name(loser), text])
+	NetworkManager.log_info("Showdown: %s besiegt %s (%s)" % [get_player_name(winner), get_player_name(loser), Loc.german(text)])
 	_on_result(winner, loser, text)
 	rpc_clients(&"_rpc_result", winner, loser, text)
 
@@ -373,20 +373,20 @@ func _finish_tournament() -> void:
 		champion = _next_round[0]
 	if champion >= 0:
 		_score[champion] = 1000
-	var text := "%s ist der schnellste Revolver im Westen!" % get_player_name(champion) if champion >= 0 else "Turnier vorbei"
+	var text := Loc.msg("%s ist der schnellste Revolver im Westen!", [get_player_name(champion)]) if champion >= 0 else Loc.msg("Turnier vorbei")
 	_on_game_over(text, champion)
 	rpc_clients(&"_rpc_game_over", text, champion)
 	finish_after(make_ranking(_score))
 
 
-func _bracket_text() -> String:
-	var lines: Array[String] = ["Turnier – Runde %d" % _tour_round]
+func _bracket_text() -> Dictionary:
+	var lines: Array = [Loc.msg("Turnier – Runde %d", [_tour_round])]
 	for i in range(0, _bracket.size(), 2):
 		if i + 1 < _bracket.size():
-			lines.append("%s  vs  %s" % [get_player_name(_bracket[i]), get_player_name(_bracket[i + 1])])
+			lines.append(Loc.list([get_player_name(_bracket[i]), get_player_name(_bracket[i + 1])], BracketSheet.VERSUS))
 		else:
-			lines.append("%s  (Freilos)" % get_player_name(_bracket[i]))
-	return "\n".join(lines)
+			lines.append(Loc.msg("%s  (Freilos)", [get_player_name(_bracket[i])]))
+	return Loc.list(lines, "\n")
 
 
 # --- Ereignisse (Server direkt, Clients per RPC) -----------------------------------------
@@ -425,7 +425,7 @@ func _rpc_shot(shooter: int, end: Vector3) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_result(winner: int, loser: int, text: String) -> void:
+func _rpc_result(winner: int, loser: int, text: Variant) -> void:
 	_on_result(winner, loser, text)
 
 
@@ -435,7 +435,7 @@ func _rpc_player_left(id: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_game_over(text: String, champion: int) -> void:
+func _rpc_game_over(text: Variant, champion: int) -> void:
 	_on_game_over(text, champion)
 
 
@@ -477,9 +477,9 @@ func _on_duel(data: Dictionary) -> void:
 	_viewmodel.visible = me >= 0
 	_center_label.text = "%s  gegen  %s" % [get_player_name(a), get_player_name(b)]
 	_center_label.modulate = Color.WHITE
-	_sub_label.text = data["note"] if data["note"] != "" else "Runde %d" % data["round"]
-	if data["bye"] != "":
-		_sub_label.text += "\n" + data["bye"]
+	_sub_label.text = Loc.render(data["note"]) if not data["note"].is_empty() else "Runde %d" % data["round"]
+	if not data["bye"].is_empty():
+		_sub_label.text += "\n" + Loc.render(data["bye"])
 	_sheet.set_sheet(data["bracket"], get_player_name(a), get_player_name(b))
 	_scenery.mood(0.3)
 
@@ -519,7 +519,7 @@ func _on_shot(shooter: int, end: Vector3) -> void:
 	Sfx.play_at("revolver", muzzle, 0.0, 25.0)
 
 
-func _on_result(winner: int, loser: int, text: String) -> void:
+func _on_result(winner: int, loser: int, text: Variant) -> void:
 	_state = State.RESULT
 	var w: Character = _characters.get(winner)
 	var l: Character = _characters.get(loser)
@@ -552,7 +552,7 @@ func _on_result(winner: int, loser: int, text: String) -> void:
 		_scenery.hit(l.global_position)
 	_center_label.text = "%s gewinnt!" % get_player_name(winner)
 	_center_label.modulate = Color(1, 0.85, 0.3)
-	_sub_label.text = text
+	_sub_label.text = Loc.render(text)
 
 
 func _on_player_left(id: int) -> void:
@@ -562,7 +562,7 @@ func _on_player_left(id: int) -> void:
 	_characters.erase(id)
 
 
-func _on_game_over(text: String, champion: int) -> void:
+func _on_game_over(text: Variant, champion: int) -> void:
 	_state = State.DONE
 	_dismount_all()
 	for id: int in _characters:
@@ -582,7 +582,7 @@ func _on_game_over(text: String, champion: int) -> void:
 	if c:
 		_scenery.celebrate(c.global_position)
 	_sheet.visible = false # die lange Siegerzeile reicht bis unter das Turnierblatt
-	_center_label.text = text
+	_center_label.text = Loc.render(text)
 	_center_label.modulate = Color(1, 0.85, 0.3)
 	_sub_label.text = ""
 

@@ -238,7 +238,8 @@ def test_admin_name_and_list(client, register, tmp_path, monkeypatch, capsys):
 
 def test_errors_are_german_json(client):
     r = client.get("/v1/me")
-    assert r.status_code == 401 and r.json() == {"error": "not_logged_in", "message": "Bitte neu anmelden."}
+    assert r.status_code == 401 and r.json() == {"error": "not_logged_in", "message": "Bitte neu anmelden.",
+                                                 "message_code": "not_logged_in", "message_args": []}
     r = client.post("/v1/login", json={"nope": 1})
     assert r.status_code == 422 and r.json()["error"] == "invalid"
 

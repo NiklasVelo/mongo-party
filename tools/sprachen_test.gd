@@ -36,6 +36,9 @@ func _ready() -> void:
 	_test_new_language()
 	_test_broken_files()
 	_test_helper()
+	_test_untrusted_messages()
+	_test_both_languages()
+	_test_account_messages()
 	await _test_labels()
 	await _test_settings_panel()
 	_test_saving()
@@ -170,9 +173,82 @@ func _test_helper() -> void:
 	_equal(Loc.render(Loc.msg("Weiter mit {name}", { "name": Loc.msg("Grafik") })), "Dalej: Obraz", "Nachricht in Nachricht")
 	_equal(Loc.render(Loc.msg_n("%d Punkt", "%d Punkte", 5)), "5 punktów", "Nachricht mit Mehrzahl")
 	_equal(Loc.render(Loc.msg("Bank", null, "Möbel")), "ławka", "Nachricht mit Kontext")
-	_equal([Loc.render("Fertig"), Loc.render(7), Loc.render({})], ["Fertig", "7", "{  }"], "alles andere bleibt, wie es ist")
+	_equal([Loc.render("Fertig"), Loc.render(7), Loc.render({})], ["Fertig", "7", ""], "alles andere bleibt, wie es ist")
 	Languages.apply("de")
 	_equal(Loc.render(message), "Fertig ist raus, noch 3", "dieselbe Nachricht deutsch")
+
+
+## Was vom Netz kommt, darf weder abstürzen noch die Anzeige sprengen.
+func _test_untrusted_messages() -> void:
+	Languages.apply("de")
+	for test: Array in [
+			[Loc.msg("%s hat %d Punkte", ["Anna"]), "Anna hat ? Punkte"],
+			[Loc.msg("%s hat %d Punkte", []), "? hat ? Punkte"],
+			[Loc.msg("%s hat %d Punkte", ["Anna", 3, "zu viel"]), "Anna hat 3 Punkte"],
+			[Loc.msg("%d Punkte", ["viele"]), "? Punkte"],
+			[Loc.msg("%d Punkte", [NAN]), "? Punkte"],
+			[Loc.msg("%d Punkte", [3.0]), "3 Punkte"],
+			[Loc.msg("%.2f s, 100 %%", [1.234]), "1.23 s, 100 %"],
+			[Loc.msg("%s!", [["Liste"]]), "!"],
+			[Loc.msg("%s!", [null]), "!"],
+			[Loc.msg("%s!", 5), "%s!"],
+			[Loc.msg("Weiter mit {name}, {fehlt}", { "name": "{fehlt} %s" }), "Weiter mit {fehlt} %s, {fehlt}"],
+			[Loc.msg("%s und %s", ["%s", "{name}%d"]), "%s und {name}%d"],
+			[Loc.msg("Diesen Satz kennt keiner"), "Diesen Satz kennt keiner"],
+			[Loc.msg("%999999999d", [1]), "%999999999d"],
+			[Loc.msg("%s!", ["a\nb\tc"]), "a b c!"],
+			[{ "k": 5 }, ""], [{ "k": "Mehr %d", "p": 7, "n": "x", "a": [1], "c": [] }, "Mehr 1"],
+			[{ "k": "%d Punkt", "p": "%d Punkte", "n": INF, "a": [2] }, "2 Punkte"],
+			[{ "l": "keine Liste" }, ""], [{ "l": [1, null, "b"], "s": 3 }, "133b"],
+			[["Liste"], ""], [null, ""]]:
+		_equal(Loc.render(test[0]), test[1], "Nachricht aus dem Netz")
+	var deep: Variant = "tief"
+	for i in 2000:
+		deep = Loc.msg("%s", [deep])
+	_equal(Loc.render(deep), "", "zu tief verschachtelt")
+	var long := "x".repeat(100000)
+	for message: Variant in [long, Loc.msg(long), Loc.msg("%s", [long]), Loc.list(range(5000).map(func(_i: int) -> String: return long)),
+			Loc.msg("%s".repeat(5000), range(5000)), { "k": "a", "p": long, "n": 2 }]:
+		_check(Loc.render(message).length() <= Loc.MAX_TEXT, "zu langer Text: %d Zeichen" % Loc.render(message).length())
+
+
+## Dieselben Bytes vom Server, einmal deutsch und einmal englisch angezeigt. Das echte Netz: tools/sprachen_lauf.sh
+func _test_both_languages() -> void:
+	var team := NetworkManager.players.duplicate()
+	var name_as_key := "Team Türkis" # so heißt hier ein Spieler, aber auch ein Team
+	for test: Array in [
+			[Minigame.winner_message(["Anna"]), "Anna gewinnt!", "Anna wins!"],
+			[Minigame.winner_message(["Anna", "Ben"]), "Anna & Ben gewinnen!", "Anna & Ben win!"],
+			[Minigame.winner_message([name_as_key]), "Team Türkis gewinnt!", "Team Türkis wins!"],
+			[Minigame.winner_message([Loc.msg("Team Türkis")]), "Team Türkis gewinnt!", "Team Turquoise wins!"],
+			[Loc.msg("%s ist weg.", ["Mittel"]), "Mittel ist weg.", "Mittel is gone."]]:
+		var received: Variant = bytes_to_var(var_to_bytes(test[0]))
+		Languages.apply("de")
+		_equal(Loc.render(received), test[1], "deutscher Client")
+		Languages.apply("en")
+		_equal(Loc.render(received), test[2], "englischer Client")
+		_equal(Loc.german(received), test[1], "Log und Schlüssel bleiben deutsch")
+	Languages.apply("de")
+	_check(NetworkManager.players == team, "Test verändert die Spielerliste")
+
+
+func _test_account_messages() -> void:
+	Languages.apply("en")
+	var answer := { "error": "not_enough_coins", "message": "Dafür fehlen dir noch 200 Münzen.",
+			"message_code": "not_enough_coins", "message_args": [200.0] } # JSON kennt nur Kommazahlen
+	for test: Array in [
+			[answer, "You are still 200 coins short."],
+			[{ "error": "wrong_password", "message": "Das Passwort stimmt nicht." }, "Wrong password."], # älterer Dienst
+			[{ "message": "Dafür fehlen dir noch 200 Münzen." }, "Dafür fehlen dir noch 200 Münzen."],
+			[{ "message": "Ganz neue Meldung", "message_code": "neu" }, "Ganz neue Meldung"],
+			[{ "message": "Rückfall", "message_code": "not_enough_coins", "message_args": ["viele"] }, "Rückfall"],
+			[{ "message": "Rückfall", "message_code": "not_enough_coins" }, "Rückfall"],
+			[{ "message": { "k": 1 }, "message_code": [], "message_args": 5 }, "Fehler beim Anmeldedienst (503)."]]:
+		_equal(Loc.render(AccountMessages.read(test[0], 503)), test[1], "Meldung des Konto-Dienstes")
+	_equal(Loc.render(Loc.msg("Anmeldung abgelehnt: %s", [AccountMessages.read({ "message_code": "already_playing", "message_args": [] }, 409)])),
+			"Login rejected: This account is already playing.", "Meldung des Dienstes im Rauswurf")
+	Languages.apply("de")
+	_equal(Loc.render(AccountMessages.read(answer, 402)), answer["message"], "deutsch wie vom Dienst")
 
 
 ## Fester Text übersetzt sich selbst und wechselt sofort mit, Spielernamen nie.

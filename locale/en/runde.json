@@ -1,0 +1,14 @@
+{
+	"%s gewinnt!": {
+		"plural": "%s gewinnen!",
+		"forms": ["%s wins!", "%s win!"]
+	},
+	"%s ist weg.": "%s is gone.",
+	"Der Server ist voll (max. %d Spieler).": {
+		"plural": "Der Server ist voll (max. %d Spieler).",
+		"forms": ["The server is full (max. %d player).", "The server is full (max. %d players)."]
+	},
+	"Mutation %s": "Mutation %s",
+	"Team Gold": "Team Gold",
+	"Team Türkis": "Team Turquoise"
+}

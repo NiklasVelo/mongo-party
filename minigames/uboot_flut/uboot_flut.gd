@@ -347,10 +347,10 @@ func _end_game(winners: Array[int]) -> void:
 			present.append(id)
 	_on_game_over(present)
 	rpc_clients(&"_rpc_game_over", present)
-	var text := "Als Letzter im Trockenen – nach %d %s" % [_round, "Runde" if _round == 1 else "Runden"]
+	var text := Loc.msg_n("Als Letzter im Trockenen – nach %d Runde", "Als Letzter im Trockenen – nach %d Runden", _round)
 	if present.size() > 1:
-		text = "Alle auf einmal erwischt: gemeinsamer Sieg!"
-	_finale.play(make_ranking(Rules.scores(players, _out_round, present)), text if not present.is_empty() else "", 4.0)
+		text = Loc.msg("Alle auf einmal erwischt: gemeinsamer Sieg!")
+	_finale.play(make_ranking(Rules.scores(players, _out_round, present)), text if not present.is_empty() else {}, 4.0)
 
 
 # --- Ereignisse (Server ruft sie direkt auf, Clients per RPC) ------------------------

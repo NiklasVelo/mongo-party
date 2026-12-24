@@ -458,12 +458,12 @@ func _server_game_over() -> void:
 
 
 ## Klein unter dem Namen des Siegers.
-func _winner_note(winners: Array) -> String:
+func _winner_note(winners: Array) -> Dictionary:
 	if winners.is_empty():
-		return ""
+		return {}
 	if is_team_mode():
-		return "im Schnitt %d Punkte" % roundi(_team_average(teams[get_team_of(winners[0])]))
-	return "%d Punkte" % _judges[winners[0]].score
+		return Loc.msg_n("im Schnitt %d Punkte", "im Schnitt %d Punkte", roundi(_team_average(teams[get_team_of(winners[0])])))
+	return Loc.msg_n("%d Punkte", "%d Punkte", _judges[winners[0]].score)
 
 
 ## Punkte eines Teams: Durchschnitt derer, die noch da sind (niemand mehr da: -1).

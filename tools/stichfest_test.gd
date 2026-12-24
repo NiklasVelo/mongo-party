@@ -508,7 +508,7 @@ func _test_glow_display() -> void:
 	await _start_game(ids)
 	_check(_game._hint_label.text.begins_with(GameScript.BID_QUESTION) and _game._hint_label.visible,
 			"Frage bei der Ansage fehlt: %s" % _game._hint_label.text)
-	_check(String(_game._last_result).contains("glaubst du zu gewinnen"), "Rundenstart fragt nicht")
+	_check(Loc.german(_game._last_result).contains("glaubst du zu gewinnen"), "Rundenstart fragt nicht")
 	for id in ids:
 		_game._bids[id] = 1
 	_game._finish_bidding()

@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 from . import accounts, db, joining, mood, progress, security, shop
 from .api import Conn
 from .errors import ApiError
+from .messages import text
 
 TOKEN_FILE = Path(os.environ.get("MONGO_KONTEN_ADMIN_TOKEN_FILE", Path.home() / ".config/mongo-konten/admin.token"))
 WHO = "portal"
@@ -37,7 +38,7 @@ def require_admin(request: Request, authorization: Annotated[str | None, Header(
     given = (authorization or "").removeprefix("Bearer ").strip()
     if (not expected or peer not in ("127.0.0.1", "::1", "testclient")
             or request.headers.get("x-forwarded-for") or not hmac.compare_digest(given, expected)):
-        raise ApiError(404, "not_found", "Nicht gefunden.")
+        raise ApiError(404, "not_found", text("not_found"))
 
 
 router = APIRouter(prefix="/admin/v1", dependencies=[Depends(require_admin)])
@@ -51,7 +52,7 @@ def _account(conn, ident: str):
     """Spieler-ID (bevorzugt, steht nicht im Klartext-Geheimnis), Benutzername oder alte Kontonummer."""
     account = accounts.by_admin_ident(conn, ident)
     if account is None or account["status"] == "deleted":
-        raise ApiError(404, "no_account", "Kein Konto mit dieser Kennung.")
+        raise ApiError(404, "no_account", text("no_account"))
     return account
 
 

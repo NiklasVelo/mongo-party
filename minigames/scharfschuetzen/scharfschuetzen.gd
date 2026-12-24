@@ -515,7 +515,7 @@ func _finish_game() -> void:
 	_on_game_over(best)
 	rpc_clients(&"_rpc_game_over", best)
 	var points := int(_points.get(_group_of(best[0]), 0)) if not best.is_empty() else 0
-	_finale.play(ranking, "mit %d %s" % [points, "Punkt" if points == 1 else "Punkten"])
+	_finale.play(ranking, Loc.msg_n("mit %d Punkt", "mit %d Punkten", points))
 
 
 # --- Ereignisse (Server ruft direkt auf, Clients per RPC) -----------------------------

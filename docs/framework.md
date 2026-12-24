@@ -543,7 +543,7 @@ Nur beim Betroffenen aufrufen, wenn der Server den Treffer meldet. Der Bogen dre
 
 ```gdscript
 _finale = preload("res://minigames/shared/finale.gd").make(self)         # in setup(), auf JEDEM Rechner
-_finale.play(make_ranking(_scores), "mit 14 Punkten", 4.0)               # nur Server, statt finish(ranking)
+_finale.play(make_ranking(_scores), Loc.msg_n("mit %d Punkt", "mit %d Punkten", n), 4.0) # nur Server, statt finish(ranking)
 ```
 
 - Die Kamera fährt zum Sieger, er jubelt, sein Name steht groß da, Konfetti fliegt. Nach der Zeit (2,5 bis 6 s) ruft der Baustein genau

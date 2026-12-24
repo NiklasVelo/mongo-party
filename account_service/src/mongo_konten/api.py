@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from . import accounts, db, joining, limits, mood, progress, records, security, shop
 from .errors import ApiError
+from .messages import text
 
 router = APIRouter(prefix="/v1")
 
@@ -58,7 +59,7 @@ def require_auth(conn: Conn, authorization: Annotated[str | None, Header()] = No
     token = (authorization or "").removeprefix("Bearer ").strip()
     found = accounts.session_account(conn, token) if token else None
     if found is None:
-        raise ApiError(401, "not_logged_in", "Bitte neu anmelden.")
+        raise ApiError(401, "not_logged_in", text("not_logged_in"))
     return Auth(*found)
 
 
@@ -118,7 +119,7 @@ def register(body: RegisterIn, request: Request, conn: Conn) -> dict:
         if not test_mode(request):
             limits.check_register(conn, ip)
         if body.username is None and not phase_a(request):
-            raise ApiError(422, "update_required", "Bitte das Spiel aktualisieren: Konten brauchen jetzt einen Benutzernamen.")
+            raise ApiError(422, "update_required", text("update_required"))
         account, code = accounts.create(conn, body.display_name, body.password, body.username, pepper(request),
                                         reservations=phase_a(request))
         limits.log_register(conn, ip)
@@ -135,15 +136,14 @@ def login(body: LoginIn, request: Request, conn: Conn) -> dict:
     if body.username.strip():
         who = "user:" + security.username_key(body.username)[:40]
         find = lambda: accounts.by_username(conn, body.username)  # noqa: E731
-        wrong = "Benutzername oder Passwort falsch."
+        wrong = text("wrong_login")
     else:
         if not phase_a(request):
-            raise ApiError(401, "number_login_ended", "Melde dich mit deinem Benutzernamen an. Benutzernamen vergessen? "
-                           "Nutze „Passwort vergessen“ mit deinem Wiederherstellungscode.")
+            raise ApiError(401, "number_login_ended", text("number_login_ended"))
         number = security.normalize_number(body.account_number) or body.account_number[:40]
         who = "acct:" + number
         find = lambda: accounts.by_number(conn, number)  # noqa: E731
-        wrong = "Kontonummer oder Passwort falsch."
+        wrong = text("wrong_login_number")
     bremse = not test_mode(request)
     if bremse:
         limits.check_login(conn, ip, who)
@@ -190,7 +190,7 @@ def recover(body: RecoverIn, request: Request, conn: Conn) -> dict:
             token, expires = accounts.new_session(conn, account["id"], body.device)
             account = accounts.by_id(conn, account["id"])
     if failed:
-        raise ApiError(401, "wrong_recovery", "Benutzername oder Code falsch.")
+        raise ApiError(401, "wrong_recovery", text("wrong_recovery"))
     return {**accounts.public(account), "session_token": token, "expires_at": expires,
             "recovery_code": security.format_code(code)}
 
@@ -286,7 +286,7 @@ def set_username(body: UsernameIn, request: Request, auth: AuthDep, conn: Conn) 
 def new_recovery_code(body: RecoveryCodeIn, request: Request, auth: AuthDep, conn: Conn) -> dict:
     """Neuen Wiederherstellungscode erzeugen (Passwort nötig); der alte ist sofort ungültig."""
     if not security.verify_password(auth.account["pw_hash"], body.password):
-        raise ApiError(403, "wrong_password", "Das Passwort stimmt nicht.")
+        raise ApiError(403, "wrong_password", text("wrong_password"))
     with db.Tx(conn):
         code = accounts.new_recovery_code(conn, auth.account, pepper(request))
         account = accounts.by_id(conn, auth.account["id"])
@@ -303,7 +303,7 @@ def set_name(body: NameIn, auth: AuthDep, conn: Conn) -> dict:
 @router.delete("/me")
 def delete_me(body: DeleteIn, auth: AuthDep, conn: Conn) -> dict:
     if not security.verify_password(auth.account["pw_hash"], body.password):
-        raise ApiError(403, "wrong_password", "Das Passwort stimmt nicht.")
+        raise ApiError(403, "wrong_password", text("wrong_password"))
     with db.Tx(conn):
         accounts.delete(conn, auth.account)
     return {"ok": True}
@@ -329,7 +329,7 @@ class RedeemIn(BaseModel):
 @router.post("/join-ticket")
 def join_ticket(body: TicketIn, auth: AuthDep, conn: Conn) -> dict:
     if auth.account["must_change_pw"]:
-        raise ApiError(403, "must_change_pw", "Bitte zuerst ein eigenes Passwort festlegen.")
+        raise ApiError(403, "must_change_pw", text("must_change_pw"))
     with db.Tx(conn):
         ticket = joining.new_ticket(conn, auth.account["id"], body.instance, body.server)
     return {"ticket": ticket, "expires_in": joining.TICKET_SECONDS}
@@ -349,7 +349,7 @@ def redeem(body: RedeemIn, conn: Conn, rules: RulesDep, x_server_key: Annotated[
     with db.Tx(conn):
         server = joining.server_by_key(conn, x_server_key)
         if x_server_key and server is None:
-            raise ApiError(403, "bad_server_key", "Unbekannter Server-Schlüssel.")
+            raise ApiError(403, "bad_server_key", text("bad_server_key"))
         answer = joining.redeem(conn, body.ticket, server)
     account = accounts.by_player_id(conn, answer["player_id"])
     assert account is not None  # eben eingelöst
@@ -362,7 +362,7 @@ def redeem(body: RedeemIn, conn: Conn, rules: RulesDep, x_server_key: Annotated[
 def require_official(conn: Conn, x_server_key: Annotated[str | None, Header()] = None) -> sqlite3.Row:
     server = joining.server_by_key(conn, x_server_key)
     if server is None or not server["official"]:
-        raise ApiError(403, "not_official", "Nur offizielle Server dürfen Ergebnisse melden.")
+        raise ApiError(403, "not_official", text("not_official"))
     return server
 
 
@@ -411,7 +411,7 @@ def server_results(body: ResultsIn, request: Request, server: OfficialDep, conn:
     try:
         players = [model(**p).model_dump() for p in body.players]
     except (TypeError, ValueError):
-        raise ApiError(422, "invalid", "Ungültige Anfrage.")
+        raise ApiError(422, "invalid", text("invalid"))
     payload = {**body.model_dump(), "players": players}
     with db.Tx(conn):
         conn.execute("UPDATE servers SET last_seen_at = ? WHERE id = ?", (db.now(), server["id"]))
@@ -524,6 +524,6 @@ def server_worn(player_id: str, request: Request, conn: Conn, rules: RulesDep) -
     """Aktuell Getragenes (jeder Server/Host), z. B. nachdem jemand im Menü umgezogen ist."""
     account = accounts.by_ident(conn, player_id, phase_a(request))
     if account is None or account["status"] != "active":
-        raise ApiError(404, "unknown_account", "Konto unbekannt.")
+        raise ApiError(404, "unknown_account", text("unknown_account"))
     data = progress.load(conn, account["id"], rules)
     return {"equipped": progress.worn(data, rules), "unlocked": data["unlocked"]}

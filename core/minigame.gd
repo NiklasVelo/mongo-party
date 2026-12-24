@@ -20,6 +20,8 @@ extends Node3D
 ## alle Clients, die die Runde sehen; mit rpc_server() schickt ein Client Eingaben
 ## an den Server. Funktionen, die so aufgerufen werden, brauchen eine @rpc-Annotation.
 
+const TeamNames := preload("res://core/teams.gd")
+
 ## Nur auf dem Server: das Minispiel ist zu Ende.
 signal finished(ranking: Array)
 
@@ -81,6 +83,13 @@ func force_finish() -> void:
 ## für das ganze Minispiel. Läuft auf dem Server nach setup().
 func record_variant() -> String:
 	return ""
+
+
+## record_variant() zum Anzeigen, als Servernachricht. Der Rekord selbst wird immer unter dem deutschen Text geführt.
+## Nur überschreiben, wenn record_variant() selbst aus Teilen zusammengesetzt ist.
+func record_label() -> Dictionary:
+	var variant := record_variant()
+	return lineup_message() if variant == lineup() else Loc.msg(variant)
 
 
 # --- Hilfsfunktionen -----------------------------------------------------------
@@ -217,9 +226,35 @@ func is_last_party() -> bool:
 
 ## Besetzung der Runde, z. B. „4 Spieler“ oder „2 Teams zu 3“ (für record_variant).
 func lineup() -> String:
+	return Loc.german(lineup_message())
+
+
+func lineup_message() -> Dictionary:
 	if is_team_mode():
-		return "%d Teams zu %d" % [teams.size(), teams[0].size()]
-	return "%d Spieler" % players.size()
+		return Loc.msg("%d Teams zu %d", [teams.size(), teams[0].size()])
+	return Loc.msg_n("%d Spieler", "%d Spieler", players.size())
+
+
+# --- Bausteine für Servernachrichten (Loc.msg, docs/sprachen.md) ----------------------------------
+
+## Name einer Gruppe: im Team-Modus der (übersetzbare) Teamname zum Team-Index, sonst der Spielername zur ID.
+func group_label(group: int) -> Variant:
+	return Loc.msg(TeamNames.team_name(group)) if is_team_mode() else get_player_name(group)
+
+
+## Namen der Sieger, jeder einmal: im Team-Modus ihre Teams.
+func winner_labels(ids: Array) -> Array:
+	var labels: Array = []
+	for id: int in ids:
+		var label: Variant = group_label(get_team_of(id) if is_team_mode() else id)
+		if not labels.has(label):
+			labels.append(label)
+	return labels
+
+
+## „Anna gewinnt!“ bzw. „Anna & Ben gewinnen!“, labels z. B. aus winner_labels().
+static func winner_message(labels: Array) -> Dictionary:
+	return Loc.msg_n("%s gewinnt!", "%s gewinnen!", labels.size(), [Loc.list(labels, " & ")])
 
 
 ## Name eines Spielers – funktioniert auch, wenn er die Verbindung schon verloren hat.

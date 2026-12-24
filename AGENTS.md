@@ -23,8 +23,8 @@ automatisch ein Release** an alle Spieler.
 - Bezeichner im Code (Variablen, Funktionen, Klassen, Dateien): **Englisch**.
   Kommentare, README/Doku, Commit-Messages und alle Texte im Spiel: **Deutsch**.
 - **Neue Texte im Spiel übersetzbar halten** ([`docs/sprachen.md`](docs/sprachen.md#neue-texte-im-spiel)): fester Text direkt ins
-  Label, zusammengesetzter als ganzer Satz `tr("Noch %d übrig") % n` (statisch `Loc.t`), Tabellen mit `# loc`, Sätze vom Server als
-  `Loc.msg`, **Spielernamen, Chat und Getipptes mit `Loc.raw(label)`**. Übersetzungen mitliefern ist nicht nötig.
+  Label, zusammengesetzter als ganzer Satz `tr("Noch %d übrig") % n` (statisch `Loc.t`), Tabellen mit `# loc`, Sätze vom Server nie
+  fertig, sondern `Loc.msg("%s ist raus", [name])`, angezeigt mit `Loc.render` ([Servernachrichten](docs/sprachen.md#servernachrichten)), **Spielernamen, Chat und Getipptes mit `Loc.raw(label)`**. Übersetzungen mitliefern ist nicht nötig.
 
 **Git**
 - **Aktive Entwicklung findet immer nur auf dem Branch `dev` statt.** Vor der Arbeit prüfen
