@@ -108,8 +108,10 @@ var _hud: Hud
 var _help: CanvasLayer
 var _klang: Node
 var _effects_node: Node3D
-## Letzter Treffer [Schütze, Start, Ende] für die Kugelkamera
+## Letzter Treffer [Schütze, Start, Ende, Haltung des Opfers] für die Kugelkamera
 var _last_line: Array = []
+## Wem die Kugelkamera gerade entgegenfliegt (-1: niemandem)
+var _bullet_victim := -1
 ## Kamera beim Zuschauen, folgt weich
 var _watch_at := Vector3.INF
 var _bots: Bots
@@ -453,8 +455,13 @@ func _server_shot(id: int, origin: Vector3, dir: Vector3) -> void:
 		victim = -1
 	if victim >= 0 and _fight_time() < PROTECT_TIME:
 		victim = -1
-	_on_shot(id, origin, end, victim)
-	rpc_clients(&"_rpc_shot", id, origin, end, victim)
+	# Wo und wie das Opfer hier steht: Die anderen Rechner zeigen es woanders (Vorhersage, Laufzeit)
+	var pose: Array = []
+	if victim >= 0:
+		var target := _avatars.get_avatar(victim)
+		pose = [target.global_position, target.facing, target.character.anim]
+	_on_shot(id, origin, end, victim, pose)
+	rpc_clients(&"_rpc_shot", id, origin, end, victim, pose)
 	if victim >= 0:
 		_eliminate(victim, id)
 		_check_round_over()
@@ -531,8 +538,8 @@ func _rpc_fight() -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_shot(shooter: int, origin: Vector3, end: Vector3, victim: int) -> void:
-	_on_shot(shooter, origin, end, victim)
+func _rpc_shot(shooter: int, origin: Vector3, end: Vector3, victim: int, pose: Array) -> void:
+	_on_shot(shooter, origin, end, victim, pose)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -558,6 +565,7 @@ func _rpc_game_over(winners: Array) -> void:
 
 
 func _on_prepare(data: Dictionary) -> void:
+	_stop_bullet_camera() # zuerst, sonst fällt ihr Opfer erst im neuen Durchgang um
 	_state = State.PREP
 	_round = data["round"]
 	var spawn: Dictionary = data["spawn"]
@@ -581,8 +589,6 @@ func _on_prepare(data: Dictionary) -> void:
 	_scoped = false
 	if _bots:
 		_bots.reset()
-	if _effects_node:
-		_effects_node.stop_following()
 	_last_line.clear()
 	_watch_at = Vector3.INF
 	if _avatars.local_avatar:
@@ -607,9 +613,10 @@ func _on_fight() -> void:
 		_hud.center.say(tr("Los!"), "", PartyTheme.GOLD, 1.0)
 
 
-func _on_shot(shooter: int, origin: Vector3, end: Vector3, victim: int) -> void:
+## pose: [Position, Blickrichtung, Animation] des Opfers beim Server, leer ohne Treffer.
+func _on_shot(shooter: int, origin: Vector3, end: Vector3, victim: int, pose: Array = []) -> void:
 	if victim >= 0:
-		_last_line = [shooter, origin, end]
+		_last_line = [shooter, origin, end, pose]
 	if _camera == null or shooter == local_id():
 		return # den eigenen Schuss zeigt _show_own_shot schon beim Abdrücken
 	_effects_node.tracer(origin, end)
@@ -642,13 +649,28 @@ func _on_killed(victim: int, killer: int) -> void:
 	# Entscheidet dieser Schuss den Durchgang, fliegt die Kamera mit; das Ziel fällt erst beim Einschlag
 	var decided: bool = killer >= 0 and _state == State.FIGHT and _alive_groups().size() <= 1 and not _last_line.is_empty() and _last_line[0] == killer
 	if decided and _effects_node and avatar:
-		avatar.forced_anim = "idle"
 		if avatar.is_local:
 			avatar.hide_model = false # man sieht sich selbst getroffen
-		_effects_node.follow_bullet(_last_line[1], _last_line[2], _show_death.bind(victim, killer))
+		# Bis zum nächsten Durchgang steht das Ziel genau so da, wie der Server es getroffen hat
+		var pose: Array = _last_line[3]
+		if pose.is_empty():
+			pose = [avatar.global_position, avatar.facing, avatar.anim]
+		avatar.hold_pose(pose[0], pose[1], pose[2])
+		_bullet_victim = victim
+		_effects_node.follow_bullet(_last_line[1], _last_line[2], avatar.character, _show_death.bind(victim, killer))
 		_help.step("")
 	else:
 		_show_death(victim, killer)
+
+
+## Kugelkamera beenden (ihr Ziel fällt dann sofort) und das Ziel wieder freigeben.
+func _stop_bullet_camera() -> void:
+	if _effects_node:
+		_effects_node.stop_following()
+	var avatar := _avatars.get_avatar(_bullet_victim)
+	if avatar:
+		avatar.release_pose()
+	_bullet_victim = -1
 
 
 ## Figur fällt um, Meldungen dazu. Bei der Kugelkamera erst beim Einschlag.
@@ -657,8 +679,10 @@ func _show_death(victim: int, killer: int) -> void:
 	if avatar:
 		avatar.forced_anim = "fall"
 		var shooter: PlayerAvatar = _avatars.get_avatar(killer) if killer >= 0 else null
-		if DeathAnimation.play_avatar(avatar, false, shooter.global_position if shooter else Vector3.INF):
+		var corpse := DeathAnimation.play_avatar(avatar, false, shooter.global_position if shooter else Vector3.INF)
+		if corpse:
 			avatar.visible = false # die Leiche liegt an seiner Stelle
+			_effects_node.drop(corpse)
 		_after(0.8, func() -> void:
 			var gone := _avatars.get_avatar(victim)
 			if gone and not _alive.has(victim):
@@ -718,6 +742,8 @@ func _on_round_end(result: Dictionary) -> void:
 
 
 func _on_player_left(id: int) -> void:
+	if id == _bullet_victim:
+		_stop_bullet_camera() # sonst flöge die Kugel ins Leere
 	_set_hitbox(id, false)
 	_avatars.remove(id)
 	_hitboxes.erase(id)
@@ -726,8 +752,7 @@ func _on_player_left(id: int) -> void:
 func _on_game_over(winners: Array) -> void:
 	_state = State.DONE
 	_scoped = false
-	if _effects_node:
-		_effects_node.stop_following()
+	_stop_bullet_camera()
 	for avatar: PlayerAvatar in _avatars.avatars.values():
 		avatar.controls_enabled = false
 		avatar.visible = true

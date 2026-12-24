@@ -3,6 +3,7 @@ extends RefCounted
 ##   oben, panorama, hoch1, hoch2, gasse   die Karte ohne Spielerblick
 ##   ducken, mais                          eigener Blick vom Boden
 ##   clip                                  kurze Szene für den Lade-Clip (Bergdorf): laufen, zielen, Kugelkamera
+##   kugel_lauf, kugel_sprung, kugel_ducken   Kugelkamera auf ein Ziel, das dieser Rechner 1,5 m daneben zeigte (Randtreffer)
 ##   zone, treffer, erwischt, kugel, pause, finale, zuschauen, nachladen, fernrohr   Anzeigen
 
 const VIEWS := {
@@ -68,6 +69,27 @@ static func lage(game: Minigame, name: String) -> void:
 			for id: int in others.slice(1):
 				_kill(game, id, others[0])
 			_kill(game, others[0], game.local_id())
+		"kugel_lauf", "kugel_sprung", "kugel_ducken":
+			for id: int in others.slice(1):
+				_kill(game, id, others[0])
+			# Freie Bahn suchen: Durch Wände trifft im Spiel niemand
+			var space := game.get_world_3d().direct_space_state
+			var way := ahead.normalized()
+			for i in 48:
+				way = ahead.normalized().rotated(Vector3.UP, TAU * i / 48.0)
+				if [-1.0, 0.0, 1.0].all(func(x: float) -> bool:
+						var from := spot + way.cross(Vector3.UP) * x + Vector3.UP
+						return space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + way * 15.0, 33)).is_empty()):
+					break
+			_place(game, foe, spot + way * 13.0)
+			var side := way.cross(Vector3.UP)
+			var pose: Array = { "kugel_lauf": [0.0, "run", 1.2], "kugel_sprung": [1.1, "jump", 1.0], "kugel_ducken": [0.0, "crouch", 0.9] }[name]
+			var at: Vector3 = foe.global_position + Vector3.UP * pose[0]
+			_place(game, foe, foe.global_position + side * 1.5)
+			await game.get_tree().process_frame
+			game._on_shot(game.local_id(), own.global_position + Vector3.UP * 1.5, at + side * 0.38 + Vector3.UP * pose[2], others[0], [at, atan2(-side.x, -side.z), pose[1]])
+			game._eliminate(others[0], game.local_id())
+			game._check_round_over()
 		"pause":
 			for id: int in others:
 				_kill(game, id, game.local_id())
