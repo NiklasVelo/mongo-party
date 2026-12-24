@@ -32,7 +32,7 @@ const DURATION := Vector2(2.5, 4.0)
 ## So oft stimmt ein grünes oder rotes Gerücht.
 const TRUTH := 0.85
 
-const STOCK_NAME := "Mongo AG"
+const STOCK_NAME := "Mongo AG" # noloc
 ## Farbe je Stimmung: grün gut, rot schlecht, gelb unklar
 const MOOD_COLORS: Array[Color] = [Color(0.35, 1.0, 0.45), Color(1.0, 0.38, 0.32), Color(1.0, 0.85, 0.25)]
 

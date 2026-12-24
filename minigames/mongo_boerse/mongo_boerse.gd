@@ -23,7 +23,7 @@ const HELP_STEP_TIME := 20.0
 const TRADE_TIME := 90.0
 ## Hat jemand die Erklärkarte vor sich, öffnet die Börse erst, wenn alle sie zu haben, spätestens nach
 ## GameHelp.CARD_TIME Sekunden.
-const WAIT_TEXT := "Gleich öffnet die Börse. Einige lesen noch die Erklärung …"
+const WAIT_TEXT := "Gleich öffnet die Börse. Einige lesen noch die Erklärung …" # loc
 const TICK := 0.25
 ## Abstand der Gerüchte (Sekunden); das erste kommt nach FIRST_RUMOR, keins mehr kurz vor Schluss.
 const RUMOR_GAP := Vector2(4.5, 6.5)
@@ -33,7 +33,7 @@ const LAST_RUMOR := 5.0
 const TRADES_PER_SECOND := 3.0
 ## Die Figuren stehen in einer Reihe hinter dem Tresen.
 const ROW_WIDTH := 11.0
-const MOOD_HELP: Array[String] = [
+const MOOD_HELP: Array[String] = [ # loc
 	"Grünes Gerücht: Der Kurs steigt gleich. Jetzt kaufen!",
 	"Rotes Gerücht: Der Kurs fällt gleich. Jetzt verkaufen!",
 	"Gelbes Gerücht: Unklar, der Kurs wackelt gleich stark. Rauf oder runter?",
@@ -107,12 +107,12 @@ func start() -> void:
 	if not NetworkManager.is_dedicated_server():
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_refresh_hud()
-	var steps: Array = [
+	var steps: Array = [ # loc
 		"Gerüchte: grün = Kurs steigt gleich, rot = Kurs fällt gleich, gelb = unklar.",
 		"Ein Knopf: Kaufen steckt all dein Geld in die Aktie, Verkaufen macht alles wieder zu Geld.",
 		"Tief kaufen, hoch verkaufen. Am Ende gewinnt, wer das meiste Geld hat.",
 	] if is_participant() else []
-	_card_open = _help.intro("Kauf tief, verkauf hoch!", "Grün kaufen, rot verkaufen.", Color(0.6, 0.85, 1), steps)
+	_card_open = _help.intro(tr("Kauf tief, verkauf hoch!"), tr("Grün kaufen, rot verkaufen."), Color(0.6, 0.85, 1), steps)
 	if is_server():
 		_open_if_ready()
 
@@ -187,7 +187,7 @@ func _process(delta: float) -> void:
 		if _started and not _opened:
 			_help.step(WAIT_TEXT)
 		else:
-			_help.step("Grünes Gerücht? Kaufen! Rotes? Verkaufen!" \
+			_help.step(tr("Grünes Gerücht? Kaufen! Rotes? Verkaufen!") \
 					if _running and is_participant() and _elapsed < HELP_STEP_TIME else "")
 	if is_server() and _running and GameManager.phase == GameManager.Phase.PLAYING:
 		for id: int in _trade_budget:
@@ -223,7 +223,7 @@ func _server_end() -> void:
 	var text := PackedStringArray()
 	for id: int in worths:
 		report_record([id], worths[id])
-		text.append("%s %d (%d Aufträge)" % [get_player_name(id), roundi(worths[id]), _trade_count.get(id, 0)])
+		text.append("%s %d (%d Aufträge)" % [get_player_name(id), roundi(worths[id]), _trade_count.get(id, 0)]) # noloc
 	NetworkManager.log_info("Mongo-Börse: Endstand %s, %d Gerüchte" % [", ".join(text), _rumor_count])
 	_on_game_over(worths)
 	rpc_clients(&"_rpc_game_over", worths)
@@ -322,11 +322,11 @@ func _rpc_traded(bought: bool, price: float, worth: float) -> void:
 	_refresh_hud()
 	if bought:
 		_hud.chart.buy_price = price
-		_hud.show_trade("gekauft bei %d T" % roundi(price), Color(0.75, 1, 0.8))
+		_hud.show_trade(tr("gekauft bei %d T") % roundi(price), Color(0.75, 1, 0.8))
 	else:
 		_hud.chart.buy_price = 0.0
 		_hud.burst(worth >= Market.START_CASH)
-		_hud.show_trade("verkauft bei %d T" % roundi(price),
+		_hud.show_trade(tr("verkauft bei %d T") % roundi(price),
 				BoerseHud.mood_color(Market.Mood.GOOD if worth >= Market.START_CASH else Market.Mood.BAD))
 	_hud.chart.queue_redraw()
 	if CmdLine.has_flag("bot"):
@@ -353,7 +353,7 @@ func _on_game_over(worths: Dictionary) -> void:
 		if won:
 			_scenery.celebrate((_characters[id] as Character).global_position)
 	if worths.has(local_id()):
-		_hud.add_line("Handelsschluss! Dein Geld: %s" % BoerseHud.money(worths[local_id()]))
+		_hud.add_line(tr("Handelsschluss! Dein Geld: %s") % BoerseHud.money(worths[local_id()]))
 	_refresh_hud()
 
 
