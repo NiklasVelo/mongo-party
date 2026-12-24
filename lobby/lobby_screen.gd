@@ -41,14 +41,14 @@ func _ready() -> void:
 
 	var side := _build_side_panel()
 	var bottom := _build_bottom()
-	_bar = HubBar.new("Lobby", "Verlassen")
+	_bar = HubBar.new("Lobby", "Verlassen") # loc
 	_bar.home_nodes = [side, bottom]
 	_bar.settings_pressed.connect(_open_settings)
 	_bar.exit_pressed.connect(NetworkManager.leave)
 	_bar.tab_changed.connect(func(id: String) -> void: _background.set_lineup_visible(id == "home"))
 	add_child(_bar)
 
-	get_window().title = "Partyspiel – " + NetworkManager.get_player_name(NetworkManager.local_id())
+	get_window().title = tr("Partyspiel – %s") % NetworkManager.get_player_name(NetworkManager.local_id())
 	PlayerProfiles.server_info_changed.connect(_update_unofficial)
 	_update_unofficial()
 	PreferredColor.request_on_join()
@@ -82,9 +82,6 @@ func _build_side_panel() -> Control:
 	box.add_theme_constant_override("separation", 6)
 	panel.add_child(box)
 	_info_label = _label("", 14, Color(1, 1, 1, 0.7))
-	_info_label.text = ("Du bist Host (Port %d)" % NetworkManager.server_port) \
-			if NetworkManager.mode == NetworkManager.Mode.HOST \
-			else "Server %s:%d" % [NetworkManager.server_address, NetworkManager.server_port]
 	box.add_child(_info_label)
 	_unofficial_label = _label("Inoffizieller Server: Runden zählen nicht für Fortschritt.", 13,
 			Color(1.0, 0.8, 0.3))
@@ -218,6 +215,9 @@ func _refresh() -> void:
 
 	_rounds_spin.set_value_no_signal(GameManager.rounds_total)
 	_rounds_spin.editable = is_leader
+	_info_label.text = tr("Du bist Host (Port %d)") % NetworkManager.server_port \
+			if NetworkManager.mode == NetworkManager.Mode.HOST \
+			else tr("Server %s:%d") % [NetworkManager.server_address, NetworkManager.server_port]
 	_refresh_language(is_leader)
 	_modes_button.text = ModeMenu.summary()
 	_modes_button.disabled = false # Nicht-Spielleiter sehen die Auswahl nur an (ModeMenu prüft selbst)
@@ -232,16 +232,16 @@ func _refresh() -> void:
 	_start_glow.set_shader_parameter(&"active", 0.0 if _start_button.disabled else 1.0)
 	_ready_glow.set_shader_parameter(&"active", 0.15 if am_ready else 0.8)
 	if GameManager.is_blocked_by_language():
-		_hint_label.text = "Kein eingeschalteter Modus geht auf %s. Andere Serversprache oder andere Modi wählen." \
+		_hint_label.text = tr("Kein eingeschalteter Modus geht auf %s. Andere Serversprache oder andere Modi wählen.") \
 				% Languages.get_language_name(GameManager.server_language)
 	elif not playable:
-		_hint_label.text = "Kein eingeschalteter Modus passt zu %d Spielern. %s" % [total,
-				"Schalte unter „Modi“ einen dazu." if is_leader else "Der Spielleiter muss einen dazuschalten."]
+		_hint_label.text = Loc.n("Kein eingeschalteter Modus passt zu %d Spielern. %s", "Kein eingeschalteter Modus passt zu %d Spielern. %s", total) % [
+				total, tr("Schalte unter „Modi“ einen dazu.") if is_leader else tr("Der Spielleiter muss einen dazuschalten.")]
 	elif is_leader:
 		_hint_label.text = "Alle sind bereit – du kannst starten!" if everyone_ready \
-				else "Du bist Spielleiter. Warte, bis alle bereit sind (%d/%d)." % [ready_count, total]
+				else tr("Du bist Spielleiter. Warte, bis alle bereit sind (%d/%d).") % [ready_count, total]
 	else:
-		_hint_label.text = "Warte auf Spielleiter %s ... (%d/%d bereit)" % [
+		_hint_label.text = tr("Warte auf Spielleiter %s ... (%d/%d bereit)") % [
 				NetworkManager.get_player_name(leader_id), ready_count, total]
 
 	# Nur zum automatisierten Testen
@@ -249,6 +249,11 @@ func _refresh() -> void:
 	if is_leader and everyone_ready and CmdLine.has_flag("auto-start") \
 			and total >= CmdLine.get_value("auto-start", "1").to_int():
 		GameManager.request_start_game.call_deferred()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and _ready_button and is_node_ready():
+		_refresh() # zusammengesetzte Texte
 
 
 func _open_settings() -> void:

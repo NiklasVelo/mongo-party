@@ -39,7 +39,7 @@ func _ready() -> void:
 
 
 func show_name(text: String, color: Color) -> void:
-	_label.text = "Du schaust zu:  " + text
+	_label.text = tr("Du schaust zu:  %s") % text
 	_label.add_theme_color_override("font_color", color)
 	_until = Time.get_ticks_msec() + 250
 	visible = true

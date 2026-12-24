@@ -116,7 +116,7 @@ func _show(index: int) -> void:
 
 ## Nur beim Preisträger selbst: Hinweis unter der Figur.
 func _show_emote_hint() -> void:
-	var hint := _label(Keybinds.fill("Deine Bühne! {emote_menu} halten oder 1 bis 8: Emote"), 24, GOLD, false)
+	var hint := _label(Keybinds.fill(tr("Deine Bühne! {emote_menu} halten oder 1 bis 8: Emote")), 24, GOLD, false)
 	add_child(hint)
 	hint.size = Vector2(620, 40)
 	hint.position = Vector2(size.x * 0.5 + FIGURE_X * size.y * 0.5 - 310.0, size.y - 64.0)

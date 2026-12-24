@@ -5,7 +5,7 @@ extends Control
 const TITLE_FONT := preload("res://assets/fonts/title_font.tres")
 const BackShader := preload("res://core/shaders/finale.gdshader")
 const PlayerColors := preload("res://core/player_colors.gd")
-const WORD := "FINALE"
+const WORD := "FINALE" # loc
 const GOLD := Color(1.0, 0.8, 0.25)
 const FIRST_LETTER := 0.35
 const LETTER_STEP := 0.13
@@ -13,7 +13,7 @@ const LETTER_FALL := 0.22
 const FONT_SIZE := 190
 
 var _time := 0.0
-var _impact_at := FIRST_LETTER + LETTER_STEP * (WORD.length() - 1) + LETTER_FALL
+var _impact_at := FIRST_LETTER + LETTER_STEP * (tr(WORD).length() - 1) + LETTER_FALL
 var _hit := false
 var _landed := 0
 var _back: ColorRect
@@ -37,7 +37,7 @@ func _ready() -> void:
 	_stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_stage)
-	for letter in WORD:
+	for letter in tr(WORD):
 		var label := _label(letter, FONT_SIZE, GOLD, true)
 		label.modulate.a = 0.0
 		_stage.add_child(label)
@@ -150,7 +150,8 @@ func _build_leaders() -> void:
 		Loc.raw(player)
 		lines.add_child(player)
 		var behind: int = table[0]["total"] - entry["total"]
-		lines.add_child(_label("%d Punkte" % entry["total"] if behind == 0 else "%d Punkte Rückstand" % behind, 17,
+		lines.add_child(_label(Loc.n("%d Punkte", "%d Punkte", entry["total"]) % entry["total"] if behind == 0
+				else Loc.n("%d Punkte Rückstand", "%d Punkte Rückstand", behind) % behind, 17,
 				Color(0.9, 0.87, 0.95), false))
 		_leaders.add_child(panel)
 

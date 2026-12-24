@@ -41,6 +41,9 @@ func _ready() -> void:
 	_test_account_messages()
 	await _test_labels()
 	await _test_settings_panel()
+	await _test_switching()
+	await _test_window_sizes()
+	_test_title_font()
 	_test_saving()
 	await _test_server_language()
 	_test_minigames()
@@ -237,13 +240,13 @@ func _test_account_messages() -> void:
 	var answer := { "error": "not_enough_coins", "message": "Dafür fehlen dir noch 200 Münzen.",
 			"message_code": "not_enough_coins", "message_args": [200.0] } # JSON kennt nur Kommazahlen
 	for test: Array in [
-			[answer, "You are still 200 coins short."],
+			[answer, "You're still 200 coins short."],
 			[{ "error": "wrong_password", "message": "Das Passwort stimmt nicht." }, "Wrong password."], # älterer Dienst
 			[{ "message": "Dafür fehlen dir noch 200 Münzen." }, "Dafür fehlen dir noch 200 Münzen."],
 			[{ "message": "Ganz neue Meldung", "message_code": "neu" }, "Ganz neue Meldung"],
 			[{ "message": "Rückfall", "message_code": "not_enough_coins", "message_args": ["viele"] }, "Rückfall"],
 			[{ "message": "Rückfall", "message_code": "not_enough_coins" }, "Rückfall"],
-			[{ "message": { "k": 1 }, "message_code": [], "message_args": 5 }, "Fehler beim Anmeldedienst (503)."]]:
+			[{ "message": { "k": 1 }, "message_code": [], "message_args": 5 }, "Login service error (503)."]]:
 		_equal(Loc.render(AccountMessages.read(test[0], 503)), test[1], "Meldung des Konto-Dienstes")
 	_equal(Loc.render(Loc.msg("Anmeldung abgelehnt: %s", [AccountMessages.read({ "message_code": "already_playing", "message_args": [] }, 409)])),
 			"Login rejected: This account is already playing.", "Meldung des Dienstes im Rauswurf")
@@ -302,6 +305,57 @@ func _test_settings_panel() -> void:
 		_equal(again._language_option.get_item_text(again._language_option.selected), Languages.get_language_name(id), "Auswahl")
 		again.queue_free()
 	Languages.apply("de")
+
+
+## Beim Umschalten wechseln auch zusammengesetzte Texte, Tasten und offene Seiten mit.
+func _test_switching() -> void:
+	Languages.apply("de")
+	var lobby := LobbyScene.instantiate()
+	add_child(lobby)
+	await get_tree().process_frame
+	lobby._bar.select("spind")
+	await get_tree().process_frame
+	var german := [lobby._info_label.text, lobby._modes_button.text, lobby._bar.page()._count_label.text]
+	_check(german[0].begins_with("Du bist Host") and german[1].begins_with("Modi"), "deutsche Lobby: %s" % [german])
+	Languages.apply("en")
+	for i in 3:
+		await get_tree().process_frame
+	var english := [lobby._info_label.text, lobby._modes_button.text, lobby._bar.page()._count_label.text]
+	_check(english[0].begins_with("You're hosting") and english[1].begins_with("Modes") and english[2].ends_with("unlocked"),
+			"englische Lobby: %s" % [english])
+	_equal(lobby._bar._tabs["spind"].atr("Spind"), "Locker", "Reiter")
+	_equal(Keybinds.fill("{jump} · {primary}"), "Space · Left click", "Tastennamen")
+	# „Flieger“ ist ein Minispiel und ein Fach im Spind: Der Name des Minispiels bleibt
+	_equal([tr("Flieger"), tr("Flieger", "Fach")], ["Flieger", "Planes"], "gleiches Wort, andere Bedeutung")
+	Languages.apply("de")
+	for i in 3:
+		await get_tree().process_frame
+	_equal([lobby._info_label.text, lobby._modes_button.text, lobby._bar.page()._count_label.text], german, "zurück auf Deutsch")
+	_equal(Keybinds.fill("{jump} · {primary}"), "Leertaste · Linksklick", "Tastennamen")
+	lobby.queue_free()
+
+
+## Kein Fenster darf in einer Sprache größer als das Bild (1280 × 720) werden.
+func _test_window_sizes() -> void:
+	for id: String in Languages.choices(["en"]):
+		Languages.apply(id)
+		for path: String in ["res://ui/keybind_panel.gd", "res://ui/mode_menu.gd", "res://ui/net_sync_panel.gd",
+				"res://ui/credits_panel.gd"]:
+			var panel: Control = load(path).new()
+			add_child(panel)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			var need := panel.get_combined_minimum_size()
+			_check(need.x <= 1280.0 and need.y <= 720.0, "%s zu groß (%s): %s" % [path.get_file(), id, need])
+			panel.queue_free()
+	Languages.apply("de")
+
+
+## Was der Titelschrift fehlt, kommt aus der Ersatzschrift.
+func _test_title_font() -> void:
+	for letter in "ẞȘșȚțÄßŁőğ":
+		var fonts: Array = [PartyTheme.TitleFont] + PartyTheme.TitleFont.fallbacks
+		_check(fonts.any(func(font: Font) -> bool: return font.has_char(letter.unicode_at(0))), "Titelschrift ohne „%s“" % letter)
 
 
 func _test_saving() -> void:

@@ -51,6 +51,8 @@ func _build() -> void:
 	var user := Label.new()
 	user.name = "Username"
 	user.text = Account.username if Account.username != "" else "(noch keiner)"
+	if Account.username != "":
+		Loc.raw(user)
 	user.add_theme_font_size_override("font_size", 22)
 	user.add_theme_color_override("font_color", OK_COLOR)
 	_box.add_child(user)
@@ -150,11 +152,11 @@ func _build_code_section(code_box: VBoxContainer) -> void:
 		code_box.add_child(_hint("Wird nur jetzt angezeigt. Der alte Code gilt nicht mehr."))
 		Account.last_recovery_code = "" # einmal gezeigt
 		return
-	var since := "erzeugt am %s" % Time.get_date_string_from_unix_time(Account.recovery_set_at) \
-			if Account.recovery_set_at > 0 else "vorhanden"
+	var since := tr("erzeugt am %s") % Time.get_date_string_from_unix_time(Account.recovery_set_at) \
+			if Account.recovery_set_at > 0 else tr("vorhanden")
 	if Account.needs_username and Account.account_number_display != "":
-		since = "deine bisherige Kontonummer %s" % Account.account_number_display
-	code_box.add_child(_hint(("Code: %s. Damit setzt du im Anmeldefenster („Passwort vergessen?“) ein neues "
+		since = tr("deine bisherige Kontonummer %s") % Account.account_number_display
+	code_box.add_child(_hint(tr("Code: %s. Damit setzt du im Anmeldefenster („Passwort vergessen?“) ein neues "
 		+ "Passwort. Anzeigen lässt er sich nicht mehr, nur neu erzeugen.") % since))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
@@ -183,7 +185,7 @@ func _build_delete() -> void:
 	title.add_theme_color_override("font_color", ERROR_COLOR)
 	_box.add_child(title)
 	var text := Label.new()
-	text.text = ("Dein Konto %s (%s) wird gelöscht, mit allem Fortschritt, allen Freischaltungen und Münzen. "
+	text.text = tr("Dein Konto %s (%s) wird gelöscht, mit allem Fortschritt, allen Freischaltungen und Münzen. "
 		+ "Das lässt sich nicht rückgängig machen. Dein Anzeigename wird sofort wieder frei, der Benutzername nach 30 Tagen.") % [Account.display_name, Account.username]
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_box.add_child(text)
@@ -219,7 +221,7 @@ func _do_rename(new_name: String) -> void:
 	var r: Dictionary = await Account.rename(new_name)
 	_busy = false
 	if r.ok:
-		_ok("Name geändert: %s" % Account.display_name)
+		_ok(tr("Name geändert: %s") % Account.display_name)
 	else:
 		_error(r.message)
 

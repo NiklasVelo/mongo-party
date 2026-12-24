@@ -152,17 +152,17 @@ static func best_entry(entries: Array, fastest: bool) -> Dictionary:
 
 static func format_value(value: float, fastest: bool, unit: String) -> String:
 	if not fastest:
-		return ("%d %s" % [roundi(value), unit]).strip_edges()
+		return ("%d %s" % [roundi(value), Loc.t(unit)]).strip_edges()
 	var hundredths := roundi(value * 100.0)
 	if hundredths < 6000:
 		return "%d.%02d s" % [hundredths / 100, hundredths % 100]
 	return "%d:%02d.%02d" % [hundredths / 6000, hundredths / 100 % 60, hundredths % 100]
 
 
-## „2026-12-31“ -> „31.12.2026“
+## „2026-12-31“ -> „31.12.2026“ (Reihenfolge je Sprache)
 static func format_date(date: String) -> String:
 	var parts := date.split("-")
-	return "%s.%s.%s" % [parts[2], parts[1], parts[0]] if parts.size() == 3 else date
+	return Loc.t("{day}.{month}.{year}").format({ "day": parts[2], "month": parts[1], "year": parts[0] }) if parts.size() == 3 else date
 
 
 # --- Datei -------------------------------------------------------------------------------

@@ -6,7 +6,7 @@ Ein Text gilt als sicher sichtbar („sicher“), wenn er
   - einer Eigenschaft wie .text oder .tooltip_text zugewiesen wird,
   - an eine Funktion geht, die daraus so eine Beschriftung macht (_label("…"), PartyTheme.title("…"); das
     erkennt das Werkzeug selbst am Rumpf der Funktion),
-  - in einer Anweisung mit dem Kommentar „# loc“ steht (Tabellen mit Texten),
+  - in einer Anweisung mit dem Kommentar „# loc“ steht (Tabellen mit Texten; mit Kontext: „# loc: Fach“),
   - in Szenen, info.tres, Kosmetik-, Emote-, Klavier- oder Ladetipp-Dateien an der passenden Stelle steht.
 Alles andere, was nach Text aussieht, ist „unsicher“ und wird nur gezählt. „# noloc“ nimmt eine Anweisung aus.
 """
@@ -30,6 +30,9 @@ SILENT = {"print", "printerr", "prints", "print_debug", "print_rich", "push_warn
           "get_meta", "set_meta", "get_datetime_string_from_system"}
 # Inhalte statt Anzeigen: bekommen je Sprache eigene Dateien (Schritte 6 und 7), hier nur gezählt
 CONTENT = {"minigames/mongo_date/dates.gd", "minigames/fast_typers/texts.gd", "minigames/pointen_battle/rules.gd"}
+# Durchgesehen: Was hier nicht sicher sichtbar ist, sind Fehlertexte fürs Log und Knotennamen
+INTERNAL = ("core/emotes/", "core/character/", "core/props/", "core/preview_videos.gd", "core/languages.gd",
+            "core/cosmetics/cosmetic", "core/account/account_client.gd", "core/dev_bots.gd", "ui/party_theme.gd", "ui/face_thumbs.gd")
 AREAS = {
     "einstellungen": ("ui/settings_panel", "ui/keybind_panel", "core/settings.gd", "core/keybinds.gd"),
     "lobby": ("lobby/", "ui/mode_menu", "ui/net_sync_panel", "core/remote_motion.gd"),
@@ -108,7 +111,20 @@ def tokenize(source):
         if kind == "open":
             depth += 1
         line += m.group().count("\n")
-    return tokens
+    return join_strings(tokens)
+
+
+def join_strings(tokens):
+    """„"a" + "b"“ ist ein Text, auch über mehrere Zeilen."""
+    result = []
+    for t in tokens:
+        if t.kind == "string":
+            parts = [i for i in range(max(0, len(result) - 8), len(result)) if result[i].kind != "newline"][-2:]
+            if len(parts) == 2 and result[parts[1]].value == "+" and result[parts[0]].kind == "string":
+                result[parts[0]:] = [result[parts[0]]._replace(value=result[parts[0]].value + t.value)]
+                continue
+        result.append(t)
+    return result
 
 
 class Script:
@@ -128,14 +144,16 @@ class Script:
             names = [next((self.tokens[k].value for k in range(a, b) if self.tokens[k].kind == "name"), "") for a, b in args]
             end = starts[n + 1] if n + 1 < len(starts) else len(self.tokens)
             self.functions[self.tokens[i + 1].value] = [names, i, end]
+        self.contexts = {}  # Token-Nummer -> Kontext aus „# loc: Kontext“
         self.marks = {}  # Token-Nummer -> "loc" oder "noloc"
         start = 0
         for i, t in enumerate(self.tokens + [Token("newline", "\n", 0, 0)]):
             if t.kind == "newline" and t.depth == 0:
                 for c in self.tokens[start:i]:
-                    m = re.match(r"#+\s*(loc|noloc)\b", c.value) if c.kind == "comment" else None
+                    m = re.match(r"#+\s*(loc|noloc)\b(?::\s*(\w+))?", c.value) if c.kind == "comment" else None
                     if m:
                         self.marks.update(dict.fromkeys(range(start, i), m[1]))
+                        self.contexts.update(dict.fromkeys(range(start, i), m[2] or "") if m[1] == "loc" else {})
                 start = i + 1
 
     def arguments(self, i):
@@ -273,7 +291,8 @@ class Project:
             if t.kind != "name" or i + 1 >= b:
                 continue
             after = script.tokens[i + 1]
-            if after.value in ("=", "+=") and "." in t.value and t.value.split(".")[-1] in PROPERTIES:
+            if after.value in ("=", "+=") and (t.value.split(".")[-1] in PROPERTIES if "." in t.value
+                                               else t.value in ("tooltip_text", "placeholder_text")):
                 yield script.right_side(i + 1)
             elif after.value == "(" and (i == 0 or script.tokens[i - 1].value != "func"):
                 spots = self._positions(script, t.value)
@@ -297,13 +316,13 @@ class Project:
                 continue
             args = script.arguments(i + 1)
             if t.value in MARKED:
-                values = [next((tokens[k] for k in range(*args[p]) if tokens[k].kind == "string"), None)
-                          if p is not None and p < len(args) else None for p in MARKED[t.value]]
+                found = [[s for _, s in script.strings(*args[p])] if p is not None and p < len(args) else []
+                         for p in MARKED[t.value]]
                 skip.update(k for p in MARKED[t.value] if p is not None and p < len(args) for k in range(*args[p]))
-                if values[0]:
-                    self.add(Text(values[0].value, values[2].value if values[2] else "",
-                                  values[1].value if values[1] else None), area, f"{script.path}:{t.line}")
-                    self.literals.add(values[0].value)
+                for text in found[0]: # mehrere bei „a if x else b“
+                    self.add(Text(text.value, found[2][0].value if found[2] else "",
+                                  found[1][0].value if found[1] else None), area, f"{script.path}:{t.line}")
+                    self.literals.add(text.value)
             elif t.value.split(".")[-1] in SILENT and args:
                 skip.update(range(args[0][0], args[-1][1]))
         for a, b in self._shown_ranges(script, 0, len(tokens)):
@@ -317,9 +336,9 @@ class Project:
             if k in skip or mark == "noloc" or not has_words(t.value):
                 continue
             place = f"{script.path}:{t.line}"
-            if k in sure or (mark == "loc" and looks_like_text(t.value)):
-                self.add(Text(t.value, "", None), area, place, True, k in composed)
-            elif looks_like_text(t.value):
+            if k in sure or (mark == "loc" and (looks_like_text(t.value) or t.value.isupper())):
+                self.add(Text(t.value, script.contexts.get(k, ""), None), area, place, True, k in composed)
+            elif looks_like_text(t.value) and not script.path.startswith(INTERNAL) and not self._is_node_name(script, k):
                 self.add(Text(t.value, "", None), area, place, False)
 
     # --- Servernachrichten: fertige Sätze in RPCs -------------------------------------------------
@@ -384,6 +403,11 @@ class Project:
             t = tokens[i]
             if t.kind == "name" and t.value in variables and tokens[i + 1].value in ("=", ":=", "+="):
                 yield script.right_side(i + 1)
+
+    @staticmethod
+    def _is_node_name(script, k):
+        """x.name = "Knoten" ist nie zu sehen."""
+        return k > 1 and script.tokens[k - 1].value == "=" and script.tokens[k - 2].value.split(".")[-1] == "name"
 
     def _scan_resources(self):
         value = re.compile(r'^(\w+) = (?:Packed\w+Array\()?((?:(?:, )?"(?:[^"\\]|\\.)*")+)', re.M)

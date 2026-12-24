@@ -129,9 +129,9 @@ func _show(winners: Array, text: Variant) -> void:
 		_colors = tied.map(func(index: int) -> Color: return Teams.team_color(index)) + [PartyTheme.GOLD, Color.WHITE]
 	_banner = Banner.new()
 	_banner.big = _winner_text(winners, tied)
-	_banner.small = "Sieger" if winners.size() == 1 or team >= 0 else "Gleichstand"
+	_banner.small = tr("Sieger") if winners.size() == 1 or team >= 0 else tr("Gleichstand")
 	if _is_group_win(winners, tied):
-		_banner.small = "Gemeinsamer Sieg"
+		_banner.small = tr("Gemeinsamer Sieg")
 	_banner.note = Loc.render(text)
 	_banner.color = color.lightened(0.2) if winners.size() == 1 or team >= 0 else PartyTheme.GOLD
 	var layer := CanvasLayer.new()
@@ -165,11 +165,11 @@ func _is_group_win(winners: Array, tied: Array[int]) -> bool:
 
 func _winner_text(winners: Array, tied: Array[int]) -> String:
 	if not tied.is_empty():
-		return _joined(tied.map(func(team: int) -> String: return Teams.team_name(team)))
+		return _joined(tied.map(func(team: int) -> String: return tr(Teams.team_name(team))))
 	if _is_group_win(winners, tied):
-		return group_name
+		return tr(group_name)
 	if winners.size() > 3:
-		return "%d Sieger" % winners.size()
+		return tr("%d Sieger") % winners.size()
 	return _joined(winners.map(func(id: int) -> String: return _game.get_player_name(id)))
 
 

@@ -8,7 +8,7 @@ extends RefCounted
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 
 ## Seltenheitsgrade, von häufig nach selten: Grad -> [Name, Farbe]. Jede Datei nennt ihren ("rarity").
-const RARITIES := {
+const RARITIES := { # loc
 	"common": ["Gewöhnlich", Color(0.75, 0.85, 1.0)],
 	"rare": ["Selten", Color(0.35, 0.75, 1.0)],
 	"epic": ["Episch", Color(0.8, 0.45, 1.0)],
@@ -26,7 +26,7 @@ const SOURCES: Array[String] = ["start", "pass", "shop", "earned", "worn"]
 
 ## Freischalt-Bedingungen -> [Text bei 1, Text ab 2 (%d = Anzahl)].
 ## "start" (von Anfang an), "shop" und "win_minigame" haben eigene Texte in unlock_text().
-const UNLOCK_TEXTS := {
+const UNLOCK_TEXTS := { # loc
 	"rounds": ["Spiele eine Runde", "Spiele %d Runden"],
 	"wins": ["Gewinne eine Runde", "Gewinne %d Runden"],
 	"matches": ["Spiele eine Partie zu Ende", "Spiele %d Partien zu Ende"],
@@ -68,9 +68,9 @@ func read_unlock(data: Dictionary) -> String:
 		if not data.get(key) is String:
 			return "'%s' fehlt" % key
 	if not RARITIES.has(data["rarity"]):
-		return "rarity '%s' gibt es nicht" % data["rarity"]
+		return "rarity '%s' gibt es nicht" % data["rarity"] # noloc
 	if not data["source"] in SOURCES:
-		return "source '%s' gibt es nicht" % data["source"]
+		return "source '%s' gibt es nicht" % data["source"] # noloc
 	if not data.get("unlock") is Dictionary:
 		return "'unlock' fehlt"
 	rarity = data["rarity"]
@@ -82,24 +82,24 @@ func read_unlock(data: Dictionary) -> String:
 	price = maxi(0, int(data.get("price", 0)))
 	if unlock_type == "win_minigame":
 		if MinigameRegistry.get_info(unlock_minigame) == null:
-			return "Minispiel '%s' gibt es nicht" % unlock_minigame
+			return "Minispiel '%s' gibt es nicht" % unlock_minigame # noloc
 	elif unlock_type == "worn":
 		unlock_cosmetic = str(unlock.get("cosmetic", ""))
 		if not is_emote() or unlock_cosmetic == "":
-			return "'worn' gibt es nur bei Emotes, mit der Kennung einer Kosmetik"
+			return "'worn' gibt es nur bei Emotes, mit der Kennung einer Kosmetik" # noloc
 	elif unlock_type != "start" and unlock_type != "shop" and not UNLOCK_TEXTS.has(unlock_type):
-		return "Bedingung '%s' gibt es nicht" % unlock_type
+		return "Bedingung '%s' gibt es nicht" % unlock_type # noloc
 	if source == "shop" and price <= 0:
-		return "Shop-Stück ohne price"
+		return "Shop-Stück ohne price" # noloc
 	for fixed: String in ["start", "pass", "shop", "worn"]:
 		if (source == fixed) != (unlock_type == fixed):
-			return "source '%s' passt nicht zur Bedingung '%s'" % [source, unlock_type]
+			return "source '%s' passt nicht zur Bedingung '%s'" % [source, unlock_type] # noloc
 	return ""
 
 
 ## Name des Seltenheitsgrads, z. B. „Episch“.
 func rarity_name() -> String:
-	return RARITIES[rarity][0]
+	return Loc.t(RARITIES[rarity][0])
 
 
 func rarity_color() -> Color:
@@ -124,14 +124,14 @@ static func rarer_first(a: Variant, b: Variant) -> bool: # zwei Unlockable (Kosm
 ## Bedingung als Satz, z. B. „Gewinne 5 Runden“.
 func unlock_text() -> String:
 	if unlock_type == "start":
-		return "Von Anfang an dabei"
+		return Loc.t("Von Anfang an dabei")
 	if unlock_type == "shop":
-		return "Im Shop für %d Mongo-Münzen" % price
+		return Loc.n("Im Shop für %d Mongo-Münzen", "Im Shop für %d Mongo-Münzen", price) % price
 	if unlock_type == "worn":
-		return "Gehört zu einem Kosmetikstück"
+		return Loc.t("Gehört zu einem Kosmetikstück")
 	if unlock_type == "win_minigame":
 		var info := MinigameRegistry.get_info(unlock_minigame)
-		var text := "Gewinne „%s“" % (info.title if info else unlock_minigame)
-		return text if unlock_count == 1 else "%s %d-mal" % [text, unlock_count]
+		var game := Loc.t(info.title) if info else unlock_minigame
+		return Loc.t("Gewinne „%s“") % game if unlock_count == 1 else Loc.t("Gewinne „%s“ %d-mal") % [game, unlock_count]
 	var texts: Array = UNLOCK_TEXTS[unlock_type]
-	return texts[0] if unlock_count == 1 else texts[1] % unlock_count
+	return Loc.t(texts[0]) if unlock_count == 1 else Loc.t(texts[1]) % unlock_count

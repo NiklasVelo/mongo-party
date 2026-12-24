@@ -192,10 +192,10 @@ func _make_card(cosmetic: Unlockable, price: int, owned: bool, big: bool) -> But
 		action.disabled = worn
 		action.pressed.connect(_wear.bind(cosmetic))
 	else:
-		action.text = "%d Münzen" % price
+		action.text = Loc.n("%d Münzen", "%d Münzen", price) % price
 		if price > _coins:
 			action.add_theme_color_override("font_color", Color(1, 1, 1, 0.45))
-			action.tooltip_text = "Dafür fehlen dir noch %d Münzen." % (price - _coins)
+			action.tooltip_text = tr("Dafür fehlen dir noch %d Münzen.") % (price - _coins)
 		else:
 			action.add_theme_color_override("font_color", GOLD)
 		action.pressed.connect(_buy.bind(cosmetic, price))
@@ -206,7 +206,7 @@ func _make_card(cosmetic: Unlockable, price: int, owned: bool, big: bool) -> But
 
 ## Art des Stücks für die Karte, z. B. „Haare & Hüte“ oder „Emote“.
 func _kind(item: Unlockable) -> String:
-	return "Emote" if item.is_emote() else Cosmetic.SLOT_NAMES.get(item.slot, item.slot)
+	return "Emote" if item.is_emote() else tr(Cosmetic.SLOT_NAMES.get(item.slot, item.slot), "Fach") # noloc
 
 
 ## Anprobieren: Stück an der großen Figur zeigen, ein Emote vorführen.
@@ -232,15 +232,15 @@ func _update_preview() -> void:
 			outfit[_try_on.slot] = _try_on.id
 			slot = _try_on.slot
 		var owned := CosmeticProgress.is_unlocked(_try_on)
-		_try_label.text = ("%s – %s" % [_try_on.title, _try_on.description]) if owned \
-				else "Anprobe: %s – %s" % [_try_on.title, _try_on.description]
+		_try_label.text = ("%s – %s" % [tr(_try_on.title), tr(_try_on.description)]) if owned \
+				else tr("Anprobe: %s – %s") % [tr(_try_on.title), tr(_try_on.description)]
 	_preview.show_outfit(outfit, slot)
 
 
 ## Gekauftes Emote auf den ersten freien Platz des Rads legen (belegt wird es im Spind).
 func _put_on_wheel(emote: Unlockable) -> void:
 	if CosmeticProgress.add_to_wheel(emote.id):
-		_status.text = "%s liegt jetzt auf deinem Emote-Rad." % emote.title
+		_status.text = tr("%s liegt jetzt auf deinem Emote-Rad.") % tr(emote.title)
 		_status.modulate = GREEN
 	else:
 		_error("Dein Emote-Rad ist voll. Mach im Spind unter „Emotes“ einen Platz frei.")
@@ -250,7 +250,7 @@ func _put_on_wheel(emote: Unlockable) -> void:
 func _wear(cosmetic: Unlockable) -> void:
 	CosmeticProgress.equip(cosmetic.slot, cosmetic.id)
 	_try_on = cosmetic
-	_status.text = "%s angezogen." % cosmetic.title
+	_status.text = tr("%s angezogen.") % tr(cosmetic.title)
 	_status.modulate = GREEN
 	_load.call_deferred()
 
@@ -260,10 +260,10 @@ func _buy(cosmetic: Unlockable, price: int) -> void:
 		return
 	_select(cosmetic)
 	if price > _coins:
-		_error("Für %s fehlen dir noch %d Münzen." % [cosmetic.title, price - _coins])
+		_error(tr("Für %s fehlen dir noch %d Münzen.") % [tr(cosmetic.title), price - _coins])
 		return
 	_busy = true
-	_status.text = "Kaufe %s …" % cosmetic.title
+	_status.text = tr("Kaufe %s …") % tr(cosmetic.title)
 	_status.modulate = Color.WHITE
 	var r: Dictionary = await Account.buy(cosmetic.id, price)
 	_busy = false
@@ -276,8 +276,8 @@ func _buy(cosmetic: Unlockable, price: int) -> void:
 		return
 	_show_offer(r.data)
 	NetworkManager.request_unlock_refresh() # der Spielserver prüft Emotes: Neues gleich bekannt machen
-	_status.text = ("%s gehört jetzt dir! Ist auf deinem Emote-Rad Platz, liegt es schon darauf." if cosmetic.is_emote()
-			else "%s gehört jetzt dir! Mit „Anziehen“ trägst du es.") % cosmetic.title
+	_status.text = (tr("%s gehört jetzt dir! Ist auf deinem Emote-Rad Platz, liegt es schon darauf.") if cosmetic.is_emote()
+			else tr("%s gehört jetzt dir! Mit „Anziehen“ trägst du es.")) % tr(cosmetic.title)
 	_status.modulate = GREEN
 
 
@@ -290,7 +290,7 @@ func _tick() -> void:
 		_next_rotation = 0
 		_load()
 		return
-	_countdown.text = "Neues Angebot in %d:%02d:%02d" % [left / 3600, (left / 60) % 60, left % 60]
+	_countdown.text = tr("Neues Angebot in %d:%02d:%02d") % [left / 3600, (left / 60) % 60, left % 60]
 
 
 ## Lange Namen nicht abschneiden: Schrift verkleinern, bis der Name in eine Zeile passt,
@@ -302,10 +302,10 @@ func _fit_name(label: Label, max_size: int) -> void:
 	var font := label.get_theme_font("font")
 	var min_size := 12
 	var font_size := max_size
-	while font_size > min_size and font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+	while font_size > min_size and font.get_string_size(tr(label.text), HORIZONTAL_ALIGNMENT_LEFT, -1,
 			font_size).x > width:
 		font_size -= 1
-	var fits := font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x <= width
+	var fits := font.get_string_size(tr(label.text), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x <= width
 	label.add_theme_font_size_override("font_size", font_size)
 	var wrap := TextServer.AUTOWRAP_OFF if fits else TextServer.AUTOWRAP_WORD_SMART
 	if label.autowrap_mode != wrap:

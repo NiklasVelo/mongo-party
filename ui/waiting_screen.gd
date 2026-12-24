@@ -80,7 +80,7 @@ func _ready() -> void:
 
 
 func _build_text() -> void:
-	var hello := PartyTheme.title("Schön, dass du da bist, %s!" % NetworkManager.get_player_name(NetworkManager.local_id()), 24, Color.WHITE)
+	var hello := PartyTheme.title(tr("Schön, dass du da bist, %s!") % NetworkManager.get_player_name(NetworkManager.local_id()), 24, Color.WHITE)
 	hello.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	hello.position = Vector2(LEFT, 62)
 	add_child(hello)
@@ -93,8 +93,8 @@ func _build_text() -> void:
 	_dots.position = Vector2(LEFT + _title.get_combined_minimum_size().x + 4.0, 92)
 	add_child(_dots)
 	var last := GameManager.round_index >= GameManager.rounds_total
-	var line := PartyTheme.text("Runde %d von %d läuft. " % [GameManager.round_index, GameManager.rounds_total]
-			+ ("Danach kommt die Siegerehrung, dann die neue Lobby." if last else "In der nächsten spielst du mit."), 20)
+	var line := PartyTheme.text((tr("Runde %d von %d läuft. Danach kommt die Siegerehrung, dann die neue Lobby.") if last
+			else tr("Runde %d von %d läuft. In der nächsten spielst du mit.")) % [GameManager.round_index, GameManager.rounds_total], 20)
 	line.position = Vector2(LEFT, 160)
 	add_child(line)
 
@@ -117,7 +117,7 @@ func _build_game() -> void:
 	clip.alignment = BoxContainer.ALIGNMENT_BEGIN
 	clip.compact(0.86)
 	clip.text.custom_minimum_size.x = WIDTH - LoadingClip.CLIP_SIZE.x * 0.86 - 50.0
-	clip.text.text = "[font_size=26][color=#%s]%s[/color][/font_size]\n%s" % [PartyTheme.GOLD.to_html(false), info.title, clip.text.text]
+	clip.text.text = "[font_size=26][color=#%s]%s[/color][/font_size]\n%s" % [PartyTheme.GOLD.to_html(false), tr(info.title), clip.text.text]
 	margin.add_child(clip)
 	PartyTheme.glow(card, PartyTheme.VIOLET, 0.6)
 
@@ -189,7 +189,7 @@ func _next_tip() -> void:
 	_tip_index = (_tip_index + 1) % _tips.size()
 	_tip_left = TIP_TIME
 	var info := _tips[_tip_index]
-	_tip.text = "[color=#%s]%s:[/color] %s" % [PartyTheme.GOLD.to_html(false), info.title,
+	_tip.text = "[color=#%s]%s:[/color] %s" % [PartyTheme.GOLD.to_html(false), tr(info.title),
 			LoadingClip.markup(LoadingClip.tip_source(info.id, info.description))]
 	_tip.modulate.a = 0.0
 	_tip.create_tween().tween_property(_tip, "modulate:a", 1.0, 0.4)
@@ -219,7 +219,7 @@ func _hop(at: Vector2) -> void:
 	_hops += 1
 	if _hop_age > HOP_TIME * 0.7:
 		_hop_age = 0.0
-	_hop_label.text = "%d %s" % [_hops, "Sprung" if _hops == 1 else "Sprünge"]
+	_hop_label.text = Loc.n("%d Sprung", "%d Sprünge", _hops) % _hops
 	PartyTheme.pop(_hop_label, 1.35, 0.3)
 	PartyTheme.burst(self, at, Vector2(8, 8), NetworkManager.get_player_color(NetworkManager.local_id()), 24)
 	Sfx.play("item", -12.0, 0.0, self, 0.9 + minf(_hops % 12, 11.0) * 0.05)

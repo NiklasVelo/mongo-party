@@ -5,7 +5,7 @@ extends RefCounted
 ## Höchstens so viele Teams; jedes Team hat mindestens MIN_TEAM_SIZE Spieler.
 const MAX_TEAMS := 4
 const MIN_TEAM_SIZE := 2
-const NAMES: Array[String] = ["Team Gold", "Team Türkis", "Team Violett", "Team Limette"]
+const NAMES: Array[String] = ["Team Gold", "Team Türkis", "Team Violett", "Team Limette"] # loc
 const COLORS: Array[Color] = [
 	Color(1.0, 0.76, 0.15), Color(0.2, 0.82, 0.86), Color(0.72, 0.45, 1.0), Color(0.62, 0.95, 0.3),
 ]
@@ -75,14 +75,14 @@ static func make_teams(ids: Array[int], count: int) -> Array:
 	return result
 
 
-## Kurzbeschreibung der Aufteilung, z. B. "Team Gold gegen Team Türkis" oder "3 Teams à 2".
+## Kurzbeschreibung der Aufteilung in der eigenen Sprache, z. B. "Team Gold gegen Team Türkis" oder "3 Teams à 2".
 static func versus_text(teams: Array) -> String:
 	if teams.size() == 2:
-		return "%s gegen %s" % [team_name(0), team_name(1)]
+		return Loc.t("%s gegen %s") % [Loc.t(team_name(0)), Loc.t(team_name(1))]
 	var sizes := teams.map(func(team: Array) -> String: return str(team.size()))
 	if sizes.count(sizes[0]) != sizes.size():
-		return "%d Teams (%s)" % [teams.size(), "/".join(sizes)]
-	return "%d Teams à %d" % [teams.size(), teams[0].size()]
+		return Loc.t("%d Teams (%s)") % [teams.size(), "/".join(sizes)]
+	return Loc.t("%d Teams à %d") % [teams.size(), teams[0].size()]
 
 
 ## Wie lange die Auslosung angezeigt wird.

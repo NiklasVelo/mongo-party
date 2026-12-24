@@ -1167,7 +1167,7 @@ func _record_variant() -> String:
 	var variant := minigame.record_variant()
 	var mutation := get_current_mutation()
 	if mutation:
-		variant += (", " if variant != "" else "") + "Mutation " + mutation.title
+		variant += (", " if variant != "" else "") + "Mutation " + mutation.title # noloc: Schlüssel in der Datenbank
 	return variant
 
 

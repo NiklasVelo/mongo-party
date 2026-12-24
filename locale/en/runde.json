@@ -1,14 +1,222 @@
 {
 	"%s gewinnt!": {
 		"plural": "%s gewinnen!",
-		"forms": ["%s wins!", "%s win!"]
+		"forms": [
+			"%s wins!",
+			"%s win!"
+		]
 	},
 	"%s ist weg.": "%s is gone.",
 	"Der Server ist voll (max. %d Spieler).": {
 		"plural": "Der Server ist voll (max. %d Spieler).",
-		"forms": ["The server is full (max. %d player).", "The server is full (max. %d players)."]
+		"forms": [
+			"The server is full (max. %d player).",
+			"The server is full (max. %d players)."
+		]
 	},
 	"Mutation %s": "Mutation %s",
 	"Team Gold": "Team Gold",
-	"Team Türkis": "Team Turquoise"
+	"Team Türkis": "Team Turquoise",
+	"Punkte sind auch nur Zahlen.": "Points are just numbers anyway.",
+	"%d× Letzter. Irgendwer muss den Job ja machen.": "Last place %d×. Hey, somebody's got to do it.",
+	"Das Finale gewonnen, als es doppelt zählte.": "Won the finale when it counted double.",
+	"Von Platz %d auf Platz %d vorgekämpft.": "Fought back from place %d to place %d.",
+	"Einen ewigen Rekord geknackt.": "Smashed an all-time record.",
+	"%d ewigen Rekord geknackt.": {
+		"plural": "%d ewige Rekorde geknackt.",
+		"forms": [
+			"Smashed %d all-time record.",
+			"Smashed %d all-time records."
+		]
+	},
+	"%d× Erster, %d× Letzter. Festhalten!": "First %d×, last %d×. Hold on tight!",
+	"%d Emote gezündet. Applaus!": {
+		"plural": "%d Emotes gezündet. Applaus!",
+		"forms": [
+			"Fired off %d emote. Take a bow!",
+			"Fired off %d emotes. Take a bow!"
+		]
+	},
+	"%d× Zweiter. So nah und doch so fern.": "Runner-up %d×. So close, yet so far.",
+	"%d× das Wunschspiel durchgesetzt.": "Got the game they voted for %d×.",
+	"Von Platz %d auf Platz %d durchgereicht.": "Slid from place %d down to place %d.",
+	"%d Punkte in Teamrunden geholt.": {
+		"plural": "%d Punkte in Teamrunden geholt.",
+		"forms": [
+			"Scored %d point in team rounds.",
+			"Scored %d points in team rounds."
+		]
+	},
+	"%d Runde ganz ohne Punkte. Respekt.": {
+		"plural": "%d Runden ganz ohne Punkte. Respekt.",
+		"forms": [
+			"%d round without a single point. Respect.",
+			"%d rounds without a single point. Respect."
+		]
+	},
+	"Jede Runde Platz %d. Verdächtig.": "Place %d in every single round. Suspicious.",
+	"Immer zwischen Platz %d und Platz %d.": "Always between place %d and place %d.",
+	"Nur einen Punkt hinter dem nächsten Platz.": "Just one point short of the next place.",
+	"Nur %d Punkt hinter dem nächsten Platz.": {
+		"plural": "Nur %d Punkte hinter dem nächsten Platz.",
+		"forms": [
+			"Just %d point short of the next place.",
+			"Just %d points short of the next place."
+		]
+	},
+	"Pechvogel": "Unlucky One",
+	"Finalheld": "Finale Hero",
+	"Aufholjagd": "Comeback Kid",
+	"Rekordjäger": "Record Hunter",
+	"Achterbahn": "Roller Coaster",
+	"Rampensau": "Show-off",
+	"Ewiger Zweiter": "Always Second",
+	"Wunschkonzert": "By Request",
+	"Sturzflug": "Nosedive",
+	"Teamgeist": "Team Spirit",
+	"Nullnummer": "Big Fat Zero",
+	"Uhrwerk": "Clockwork",
+	"Knapp daneben": "So Close",
+	"Dabei sein ist alles": "Thanks for Playing",
+	"{day}.{month}.{year}": "{year}-{month}-{day}",
+	"%d Teams zu %d": "%d teams of %d",
+	"%d Spieler": {
+		"plural": "%d Spieler",
+		"forms": [
+			"%d player",
+			"%d players"
+		]
+	},
+	"Zeitüberschreitung: Der Server antwortet nicht.": "Timed out: the server isn't responding.",
+	"Andere Spielversion: Server %s, du %s. Beide brauchen dieselbe Version.": "Different game versions: server %s, you %s. Both need the same one.",
+	"Anmeldung fehlgeschlagen. Haben du und der Server dieselbe Spielversion?": "Couldn't join. Are you and the server on the same game version?",
+	"Dieser Server verlangt ein Konto. Bitte melde dich im Hauptmenü an (aktuelle Spielversion nötig).": "This server requires an account. Please log in from the main menu (you need the latest game version).",
+	"Dieses Konto spielt schon auf diesem Server.": "This account is already playing on this server.",
+	"Dein Konto hat sich in einem anderen Fenster angemeldet.": "Your account logged in from another window.",
+	"Verbindung fehlgeschlagen. Läuft der Server? IP und Port prüfen.": "Connection failed. Is the server running? Check the IP and port.",
+	"Die Verbindung zum Server wurde getrennt.": "Lost connection to the server.",
+	"Rot": "Red",
+	"Blau": "Blue",
+	"Grün": "Green",
+	"Gelb": "Yellow",
+	"Orange": "Orange",
+	"Lila": "Purple",
+	"Türkis": "Turquoise",
+	"Pink": "Pink",
+	"Braun": "Brown",
+	"Weiß": "White",
+	"Grau": "Gray",
+	"Hellgrün": "Light green",
+	"Netz-Sync: %s": "Net sync: %s",
+	" · Verzögerung %d ms · Horizont %d ms · Glättung %.0f": " · Delay %d ms · Horizon %d ms · Smoothing %.0f",
+	" · Server misst roh": " · Server uses raw positions",
+	"%s: Alter %d ms · Rückstand %d ms · Fehler %.2f m (max %.2f)": "%s: Age %d ms · Lag %d ms · Error %.2f m (max %.2f)",
+	"Du schaust zu:  %s": "Spectating:  %s",
+	"%s gegen %s": "%s vs %s",
+	"%d Teams (%s)": "%d teams (%s)",
+	"%d Teams à %d": "%d teams of %d",
+	"Team Violett": "Team Violet",
+	"Team Limette": "Team Lime",
+	"Deine Bühne! {emote_menu} halten oder 1 bis 8: Emote": "Your stage! Hold {emote_menu} or press 1 to 8: emote",
+	"SPEZIALPREISE": "SPECIAL AWARDS",
+	"Ziehen zum Drehen": "Drag to rotate",
+	"{emote_menu} halten: Emotes": "Hold {emote_menu}: emotes",
+	"Mausrad: Seite %d/%d": "Mouse wheel: page %d/%d",
+	"Aufhören": "Stop",
+	"%d Punkte": {
+		"plural": "%d Punkte",
+		"forms": [
+			"%d point",
+			"%d points"
+		]
+	},
+	"%d Punkte Rückstand": {
+		"plural": "%d Punkte Rückstand",
+		"forms": [
+			"%d point behind",
+			"%d points behind"
+		]
+	},
+	"DOPPELTE PUNKTE": "DOUBLE POINTS",
+	"Jeder gegen jeden!": "Everyone for themselves!",
+	"Mutation „%s“:": "Mutation “%s”:",
+	"MUTATION": "MUTATION",
+	"Hat Spaß gemacht (anonym)": "That was fun (anonymous)",
+	"War nichts (anonym)": "Not for me (anonymous)",
+	"Wie war’s?": "How was it?",
+	"Danke!": "Thanks!",
+	"nach Runde %d von %d": "after round %d of %d",
+	"  ·  doppelte Punkte!": "  ·  double points!",
+	" (getrennt)": " (disconnected)",
+	"%d Pkt.": "%d pts",
+	"Vorher: %s von %s": "Before: %s by %s",
+	"ZWISCHENSTAND": "STANDINGS",
+	"ERGEBNIS": "RESULTS",
+	"NEUER REKORD!": "NEW RECORD!",
+	"Rekord": "Record",
+	"Noch keiner, hol ihn dir!": "None yet, go get it!",
+	"Der allererste Rekord hier": "The very first record here",
+	"Noch kein Eintrag, hol dir Platz 1!": "No entries yet, go for 1st place!",
+	"Weiter in %d …": "Starting in %d …",
+	"Runde %d / %d": "Round %d / %d",
+	"FINALE ×%d": "FINALE ×%d",
+	"Jeder gegen jeden": "Everyone for themselves",
+	"Runde %d von %d · %s": "Round %d of %d · %s",
+	"FINALE, doppelte Punkte · %s": "FINALE, double points · %s",
+	"Steuerung: %s": "Controls: %s",
+	"Emotes: {emote_menu} halten oder 1 bis 8": "Emotes: hold {emote_menu} or press 1 to 8",
+	"Lädt … %d %%": "Loading … %d%%",
+	"Rekord%s: noch keiner, hol ihn dir!": "Record%s: none yet, go get it!",
+	"Rekord%s: %s": "Record%s: %s",
+	"%s: noch kein Eintrag, hol dir Platz 1!": "%s: no entries yet, go for 1st place!",
+	" – NEUER REKORD!": " – NEW RECORD!",
+	"%s von %s, %s": "%s by %s, %s",
+	"Spielleiter: Vorhersage fremder Spieler je Minispiel einstellen": "Leader: set up player prediction for each minigame",
+	"LOS!": "GO!",
+	"Du schaust in dieser Runde zu.": "You're spectating this round.",
+	"Bereit!": "Ready!",
+	"Nächstes Spiel: %s": "Next game: %s",
+	"  (du)": "  (you)",
+	"Neue Lobby öffnen (%d)": "Open new lobby (%d)",
+	"Warte auf %s, der eine neue Lobby öffnet …": "Waiting for %s to open a new lobby …",
+	"%d. Platz": "Place %d",
+	"%d. · %d Pkt.": "#%d · %d pts",
+	"Neue Lobby öffnen": "Open new lobby",
+	"SIEGER": "WINNER",
+	"GLEICHSTAND": "IT'S A TIE",
+	"Noch %d Stimme fehlt …": {
+		"plural": "Noch %d Stimmen fehlen …",
+		"forms": [
+			"Waiting for %d more vote …",
+			"Waiting for %d more votes …"
+		]
+	},
+	"Niemand hat gewählt, das Los hat entschieden.": "Nobody voted, so luck decided.",
+	"Einstimmig!": "Unanimous!",
+	"Außenseitersieg mit nur %d %% Chance!": "Underdog win with only a %d%% chance!",
+	"Gewonnen mit %d %% Chance": "Won with a %d%% chance",
+	"WAS SPIELEN WIR?": "WHAT ARE WE PLAYING?",
+	"Klick deine Karte an! Jede Stimme ist ein Los. Umentscheiden geht, bis alle gewählt haben.": "Click your card! Every vote is a raffle ticket. You can change your mind until everyone has voted.",
+	"AUSLOSUNG!": "THE DRAW!",
+	"Jede Stimme ist ein Los": "Every vote is a raffle ticket",
+	"Keine Stimme abgegeben: Alle haben die gleiche Chance": "No votes: every card has the same chance",
+	"GEWÄHLT!": "CHOSEN!",
+	"AUSGELOST!": "WE HAVE A WINNER!",
+	"Schön, dass du da bist, %s!": "Good to have you here, %s!",
+	"Runde %d von %d läuft. Danach kommt die Siegerehrung, dann die neue Lobby.": "Round %d of %d is on. Then comes the award ceremony and a new lobby.",
+	"Runde %d von %d läuft. In der nächsten spielst du mit.": "Round %d of %d is on. You're in for the next one.",
+	"%d Sprung": {
+		"plural": "%d Sprünge",
+		"forms": [
+			"%d jump",
+			"%d jumps"
+		]
+	},
+	"höchstens noch": "at most",
+	"GLEICH GEHT’S LOS": "STARTING SOON",
+	"Klick mich!": "Click me!",
+	"Das Spiel läuft weiter!": "The game keeps running!",
+	"Weiterspielen": "Resume",
+	"Partie verlassen": "Leave match",
+	"FINALE": "FINALE"
 }

@@ -18,6 +18,7 @@ const HEIGHT := 58.0
 const GOLD := Color(1.0, 0.82, 0.2)
 
 ## Wird beim ersten Reiter gezeigt, bei den anderen versteckt.
+var _language := Languages.active()
 var home_nodes: Array[Control] = []
 var current := "home"
 var _home_title := ""
@@ -59,9 +60,9 @@ func _ready() -> void:
 	logo.size_flags_vertical = Control.SIZE_FILL
 	row.add_child(logo)
 	var group := ButtonGroup.new()
-	var entries: Array = [["home", _home_title], ["spind", "Spind"]]
+	var entries: Array = [["home", _home_title], ["spind", "Spind"]] # loc
 	if Account.enabled():
-		entries.append(["shop", "Shop"])
+		entries.append(["shop", "Shop"]) # loc
 	entries.append(["pass", "Battle Pass"])
 	for entry: Array in entries:
 		var tab := _tab_button(entry[1], group)
@@ -95,6 +96,18 @@ func _ready() -> void:
 		get_parent().move_child(_area, get_index())
 		_area.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_area.offset_top = HEIGHT).call_deferred()
+
+
+## Sprache gewechselt: Die Seiten setzen viele Sätze zusammen, deshalb die offene neu aufbauen.
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_TRANSLATION_CHANGED or not is_node_ready() or _language == Languages.active():
+		return
+	_language = Languages.active()
+	_refresh_pass_tab()
+	if is_instance_valid(_page):
+		var id := current
+		current = ""
+		select.call_deferred(id)
 
 
 func panel_style(style: StyleBoxFlat) -> void:
@@ -139,7 +152,7 @@ func page() -> Control:
 
 func _refresh_pass_tab() -> void:
 	var waiting := CosmeticProgress.unclaimed_tiers().size()
-	_pass_tab.text = "Battle Pass" if waiting == 0 else "Battle Pass (%d)" % waiting
+	_pass_tab.text = "Battle Pass" if waiting == 0 else tr("Battle Pass (%d)") % waiting
 	if waiting > 0 and _pulse == null:
 		_pulse = create_tween().set_loops()
 		_pulse.tween_property(_pass_tab, "self_modulate", Color(1.7, 1.5, 0.9), 0.5).set_trans(Tween.TRANS_SINE)

@@ -791,9 +791,9 @@ func _exit_tree() -> void:
 
 
 func log_info(message: String) -> void:
-	var prefix := "Offline"
+	var prefix := "Offline" # noloc: nur im Log
 	match mode:
-		Mode.SERVER: prefix = "Server"
-		Mode.HOST: prefix = "Host " + _local_name
-		Mode.CLIENT: prefix = "Client " + _local_name
+		Mode.SERVER: prefix = "Server" # noloc
+		Mode.HOST: prefix = "Host " + _local_name # noloc
+		Mode.CLIENT: prefix = "Client " + _local_name # noloc
 	print("[%s] %s" % [prefix, message])
