@@ -1,0 +1,107 @@
+{
+	"Müll": "Trash",
+	"Ausgabe": "Counter",
+	"leerer Teller": "empty plate",
+	"Teller: %s": "Plate: %s",
+	"%s (geschnitten)": "%s (chopped)",
+	"%s (gebraten)": "%s (fried)",
+	"%s (verbrannt)": "%s (burnt)",
+	"%s (roh)": "%s (raw)",
+	"servieren": "serve",
+	"Teller leeren": "empty the plate",
+	"%s wegwerfen": "throw away: %s",
+	"%s nehmen": "take: %s",
+	"%s auf den Teller": "%s onto the plate",
+	"Teller nehmen": "take a plate",
+	"auf einen Teller legen": "put on a plate",
+	"aufs Brett legen": "put on the board",
+	"auf den Herd legen": "put on the stove",
+	"ablegen": "put down",
+	"auf den Teller legen": "put on the plate",
+	"noch nicht fertig": "not done yet",
+	"fertige Gerichte hier abgeben": "drop off finished dishes here",
+	"nur Fleisch kommt auf den Herd": "only meat goes on the stove",
+	"erst die Hände frei machen": "free your hands first",
+	"passt nicht zusammen": "doesn't go together",
+	"halten: schneiden": "hold: chop",
+	"%s fertig!": "%s ready!",
+	"Teller": "Plate",
+	"Imbisslaster": "Food Truck",
+	"Eisschollen": "Ice Floes",
+	"Sahur-Besuch": "Sahur's Visit",
+	"Die Küche fährt auf einem Laster mit: Bei Kurven und Bremsungen rutschen alle.": "The kitchen rides on a truck: everyone slides when it turns or brakes.",
+	"Die Küche treibt auf zwei Eisschollen: Ab und zu reißt der Spalt auf. Springen oder warten!": "The kitchen drifts on two ice floes: every now and then the gap opens up. Jump or wait!",
+	"Sahur rennt immer wieder durch die Küche: Wen er erwischt, lässt alles fallen.": "Sahur keeps running through the kitchen: anyone he catches drops everything.",
+	"Salat": {
+		"text": "Salad",
+		"contexts": {
+			"Zutat": "lettuce"
+		}
+	},
+	"Brötchen": {
+		"contexts": {
+			"Zutat": "bun"
+		}
+	},
+	"Käse": {
+		"contexts": {
+			"Zutat": "cheese"
+		}
+	},
+	"Fleisch": {
+		"contexts": {
+			"Zutat": "meat"
+		}
+	},
+	"Käsebrötchen": "Cheese Bun",
+	"Burger": "Burger",
+	"Käseburger": "Cheeseburger",
+	"Mongo-Burger": "Mongo Burger",
+	"Linkskurve!": "Left turn!",
+	"Rechtskurve!": "Right turn!",
+	"Vollbremsung!": "Full brake!",
+	"Feierabend! %d Punkte mit %d Gericht": {
+		"plural": "Feierabend! %d Punkte mit %d Gerichten",
+		"forms": [
+			"Closing time! %d points with %d dish",
+			"Closing time! %d points with %d dishes"
+		]
+	},
+	"Feierabend! %d Punkte": "Closing time! %d points",
+	"%s serviert: +%d": "%s served: +%d",
+	"Serviert! Je schneller, desto mehr Trinkgeld.": "Served! The faster, the bigger the tip.",
+	"%s ist verfallen: %d": "%s expired: %d",
+	"Bestellung verfallen: %d Punkte! Der Balken links zeigt, wie lange ein Gast wartet.": "Order expired: %d points! The bar on the left shows how long a guest will wait.",
+	"%s hat niemand bestellt!": "%s? Nobody ordered that!",
+	"Das ist kein fertiges Gericht!": "That's not a finished dish!",
+	"Sahur erwischt %s!": "Sahur catches %s!",
+	"Küche %d": "Kitchen %d",
+	"In der Hand: %s": "In hand: %s",
+	"Hände frei": "Hands free",
+	"{spectate_prev}/{spectate_next}: andere Küche": "{spectate_prev}/{spectate_next}: other kitchen",
+	"Du kochst für %s. Heute: %s.": "You're cooking for %s. Today: %s.",
+	"Du hast deine eigene Küche. Heute: %s.": "You have your own kitchen. Today: %s.",
+	"Kocht die Bestellungen links und bringt sie zur Ausgabe!": "Cook the orders on the left and bring them to the counter!",
+	"Fleisch ist gar! Schnell vom Herd ({interact}), sonst verbrennt es.": "The meat is done! Quickly off the stove ({interact}) or it burns.",
+	"Verbrannt! Verbranntes Fleisch gehört in den Müll.": "Burnt! Burnt meat goes in the trash.",
+	"Hol eine Zutat aus einer Kiste ({interact}) oder einen Teller vom Stapel.": "Get an ingredient from a crate ({interact}) or a plate from the stack.",
+	"%s ist fertig: ab zur Ausgabe ({interact})!": "%s is ready: off to the counter ({interact})!",
+	"Leerer Teller: Geh zu einer fertigen Zutat und leg sie drauf ({interact}).": "Empty plate: go to a finished ingredient and put it on ({interact}).",
+	"Noch nicht fertig: Leg die fehlenden Zutaten aus der Bestellung drauf.": "Not done yet: add the missing ingredients from the order.",
+	"Verbrannt! Ab in den Müll ({interact}).": "Burnt! Into the trash ({interact}).",
+	"Aufs Brett legen ({interact}), dann {primary} halten: schneiden.": "Put it on the board ({interact}), then hold {primary}: chop.",
+	"Auf den Herd legen ({interact}). Rechtzeitig wieder runter, sonst verbrennt es!": "Put it on the stove ({interact}). Take it off in time or it burns!",
+	"Fertig zum Anrichten: Leg es auf einen Teller ({interact}).": "Ready to plate up: put it on a plate ({interact}).",
+	"Kiste: %s": "Crate: %s",
+	"Herd": "Stove",
+	"Ablage": "Worktop",
+	"Sahur hat dich erwischt!": "Sahur caught you!",
+	"Feierabend!": "Closing time!",
+	"Platsch! Was du getragen hast, ist weg.": "Splash! Whatever you were carrying is gone.",
+	"Küchen": "Kitchens",
+	"Der Spalt ist offen!": "The gap is open!",
+	"Zutat aus der Kiste ({interact}), dann aufs Brett ({primary} halten) oder Fleisch auf den Herd.": "Ingredient from the crate ({interact}), then onto the board (hold {primary}) or meat on the stove.",
+	"Alles auf einen Teller ({interact}). Blauer Rahmen = da passt, was du trägst.": "Everything onto one plate ({interact}). Blue frame = what you're carrying fits there.",
+	"Fertiges Gericht zur Ausgabe, bevor die Bestellung links rot wird.": "Finished dish to the counter before the order on the left turns red.",
+	"Ausgabe ▼": "Counter ▼"
+}
