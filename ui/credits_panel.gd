@@ -4,13 +4,12 @@ extends CenterContainer
 
 signal closed
 
-## [Überschrift, Text]
-const ENTRIES := [
-	["Stimme in Spelling Bee",
-		"Künstlich erzeugt: Eine Computerstimme liest die Wörter vor.\n"
-		+ "Erzeugt mit Supertonic 3 (Stimme M1), Copyright © 2026 Supertone Inc.\n"
-		+ "Modell unter der Lizenz BigScience Open RAIL-M:\n"
-		+ "huggingface.co/supertone-oss-archive/supertonic-3"],
+## [Überschrift, Text]. Die Angaben zu den Klängen stehen so auch in assets/musik/QUELLE.txt und assets/sounds/QUELLEN.md.
+const ENTRIES := [ # loc
+	["Stimme in Spelling Bee", "Künstlich erzeugt: Eine Computerstimme liest die Wörter vor.\nErzeugt mit Supertonic 3 (Stimme M1), Copyright © 2026 Supertone Inc.\nModell unter der Lizenz BigScience Open RAIL-M: huggingface.co/supertone-oss-archive/supertonic-3"],
+	["Klavier in der Einleitung", "Klang „Salamander Grand Piano V3“ von Alexander Holm, daraus gerendert\narchive.org/details/SalamanderGrandPianoV3\nLizenz CC BY 3.0: creativecommons.org/licenses/by/3.0"],
+	["Jubel", "„Strong cheering - I“ aus „Free Crowd Cheering Sounds“ von Gregor Quendel (www.gregorquendel.com), gekürzt\nopengameart.org/content/free-crowd-cheering-sounds\nLizenz CC BY 4.0: creativecommons.org/licenses/by/4.0"],
+	["Quietschende Reifen", "„Car tire squeal skid loop“ von Tom Haigh (audible-edge), Schleife von qubodup, Pegel angepasst\nopengameart.org/content/car-tire-squeal-skid-loop\nLizenz CC BY 3.0: creativecommons.org/licenses/by/3.0"],
 ]
 
 
@@ -30,7 +29,7 @@ func _ready() -> void:
 		margin.add_theme_constant_override("margin_" + side, 24)
 	panel.add_child(margin)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 12)
+	box.add_theme_constant_override("separation", 8)
 	margin.add_child(box)
 	var title := Label.new()
 	title.text = "Credits"
@@ -46,7 +45,8 @@ func _ready() -> void:
 		var text := Label.new()
 		text.text = entry[1]
 		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		text.custom_minimum_size = Vector2(560, 0)
+		text.custom_minimum_size = Vector2(800, 0)
+		text.add_theme_font_size_override("font_size", 14)
 		box.add_child(text)
 	var close := Button.new()
 	close.text = "Fertig"
