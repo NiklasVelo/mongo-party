@@ -9,6 +9,7 @@ extends CenterContainer
 signal closed
 
 const RemoteMotion := preload("res://core/remote_motion.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 ## Höchstens so oft (s) geht eine Änderung an den Server (Schieberegler)
 const SEND_INTERVAL := 0.15
 
@@ -31,6 +32,7 @@ var _default_label: Label
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	MenuPad.window(self)
 	var dim := ColorRect.new()
 	PartyTheme.make_glass(dim)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

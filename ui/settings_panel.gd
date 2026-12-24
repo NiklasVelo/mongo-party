@@ -9,6 +9,7 @@ signal closed
 const KeybindPanel := preload("res://ui/keybind_panel.gd")
 const AccountSettingsPanel := preload("res://ui/account_settings_panel.gd")
 const CreditsPanel := preload("res://ui/credits_panel.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 
 var _keys_button: Button
 var _language_option: OptionButton
@@ -17,6 +18,7 @@ var _language_option: OptionButton
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	MenuPad.window(self)
 	var dim := ColorRect.new()
 	PartyTheme.make_glass(dim)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

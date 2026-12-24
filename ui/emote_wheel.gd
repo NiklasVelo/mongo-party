@@ -101,7 +101,10 @@ func _input(event: InputEvent) -> void:
 		_mouse = event.position
 	if not _wheel.visible:
 		return
-	if event.is_action_released("emote_menu"):
+	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+		_pad_input(event)
+		get_viewport().set_input_as_handled()
+	elif event.is_action_released("emote_menu"):
 		if _held:
 			_choose_hovered()
 		get_viewport().set_input_as_handled()
@@ -114,6 +117,28 @@ func _input(event: InputEvent) -> void:
 		elif event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not _held:
 			_choose_hovered()
 		get_viewport().set_input_as_handled()
+
+
+## Offenes Rad am Controller: Stick oder Steuerkreuz zeigen auf ein Emote, A wählt, B schließt, LB/RB blättern.
+func _pad_input(event: InputEvent) -> void:
+	var button := event as InputEventJoypadButton
+	var to := Vector2(Input.get_joy_axis(event.device, JOY_AXIS_LEFT_X), Input.get_joy_axis(event.device, JOY_AXIS_LEFT_Y))
+	if to.length() < 0.5:
+		to = Vector2(int(Input.is_joy_button_pressed(event.device, JOY_BUTTON_DPAD_RIGHT)) - int(Input.is_joy_button_pressed(event.device, JOY_BUTTON_DPAD_LEFT)),
+				int(Input.is_joy_button_pressed(event.device, JOY_BUTTON_DPAD_DOWN)) - int(Input.is_joy_button_pressed(event.device, JOY_BUTTON_DPAD_UP)))
+	if to != Vector2.ZERO: # losgelassen bleibt die Wahl stehen, bis A sie auslöst
+		_mouse = _wheel.get_global_transform_with_canvas().origin + to.normalized() * RADIUS
+	if button == null or not button.pressed:
+		return
+	match button.button_index:
+		JOY_BUTTON_A:
+			_choose_hovered()
+		JOY_BUTTON_B, JOY_BUTTON_START:
+			close()
+		JOY_BUTTON_LEFT_SHOULDER:
+			_turn_page(-1)
+		JOY_BUTTON_RIGHT_SHOULDER:
+			_turn_page(1)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

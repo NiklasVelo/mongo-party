@@ -12,6 +12,7 @@ const Wardrobe := preload("res://ui/wardrobe.gd")
 const ShopPanel := preload("res://ui/shop_panel.gd")
 const BattlePassPanel := preload("res://ui/battle_pass_panel.gd")
 const CoinDisplay := preload("res://ui/coin_display.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 const TitleFont := preload("res://assets/fonts/title_font.tres")
 
 const HEIGHT := 58.0
@@ -20,6 +21,8 @@ const GOLD := Color(1.0, 0.82, 0.2)
 ## Wird beim ersten Reiter gezeigt, bei den anderen versteckt.
 var _language := Languages.active()
 var home_nodes: Array[Control] = []
+## Dorthin geht es auf dem ersten Reiter von „Einstellungen“ und „Beenden“ nach unten (sonst nimmt das Steuerkreuz Umwege)
+var home_below: Control
 var current := "home"
 var _home_title := ""
 var _exit_text := ""
@@ -27,6 +30,8 @@ var _tabs: Dictionary = {} # id -> Button
 var _page: Control
 var _area: Control
 var _pass_tab: Button
+var _exit: Button
+var _settings: Button
 var _pulse: Tween
 
 
@@ -38,6 +43,7 @@ func _init(home_title: String, exit_text: String) -> void:
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	custom_minimum_size.y = HEIGHT
+	add_to_group(BattlePassPanel.HUB)
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.08, 0.06, 0.14, 0.88)
 	style.border_color = Color(1, 1, 1, 0.08)
@@ -85,6 +91,9 @@ func _ready() -> void:
 	row.add_child(settings)
 	var exit := _small_button(_exit_text, Color(0.95, 0.35, 0.35))
 	exit.pressed.connect(exit_pressed.emit)
+	_exit = exit
+	_settings = settings
+	_link_below.call_deferred()
 	row.add_child(exit)
 	# Bereich für die Seiten unter der Leiste
 	_area = Control.new()
@@ -143,7 +152,23 @@ func select(id: String) -> void:
 		_area.add_child(_page)
 	else:
 		_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_link_below()
 	tab_changed.emit(id)
+
+
+## B am Controller: von einer Seite zurück auf den ersten Reiter, dort auf „Beenden“ bzw. „Verlassen“
+## (erst A beendet dann wirklich).
+func go_back() -> void:
+	if current != "home":
+		select("home")
+		_tabs["home"].grab_focus()
+	else:
+		_exit.grab_focus()
+
+
+func _link_below() -> void:
+	for button in [_settings, _exit]:
+		button.focus_neighbor_bottom = button.get_path_to(home_below) if home_below and current == "home" else NodePath()
 
 
 func page() -> Control:
@@ -170,7 +195,7 @@ func _tab_button(text: String, group: ButtonGroup) -> Button:
 	tab.text = text
 	tab.toggle_mode = true
 	tab.button_group = group
-	tab.focus_mode = Control.FOCUS_NONE
+	MenuPad.reach(tab)
 	tab.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	tab.custom_minimum_size = Vector2(124, 42)
 	tab.add_theme_font_override("font", TitleFont)
@@ -208,7 +233,7 @@ func _small_button(text: String, accent := Color(1, 1, 1)) -> Button:
 	var button := Button.new()
 	button.text = text
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	button.focus_mode = Control.FOCUS_NONE
+	MenuPad.reach(button)
 	button.custom_minimum_size.y = 38
 	button.add_theme_font_size_override("font_size", 16)
 	button.add_theme_color_override("font_color", Color(1, 1, 1, 0.85))

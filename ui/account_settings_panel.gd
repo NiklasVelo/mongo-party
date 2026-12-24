@@ -5,6 +5,7 @@ extends CenterContainer
 ## Konten ohne Passwort (Account.has_password) sehen nur, was ohne eines geht.
 
 const AccountPanel := preload("res://ui/account_panel.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 
 signal closed
 
@@ -19,6 +20,7 @@ var _busy := false
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	MenuPad.window(self)
 	var dim := ColorRect.new()
 	PartyTheme.make_glass(dim)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

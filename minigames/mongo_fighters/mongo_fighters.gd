@@ -47,6 +47,7 @@ const SEND_INTERVAL := 1.0 / 30.0
 const MAX_CLAIM_ERROR := 1.5
 ## So viel früher nimmt der Server nach Benommenheit oder Abklingzeit wieder Angriffe an (Paketlaufzeit).
 const TOLERANCE := 0.12
+const MenuPad := preload("res://ui/menu_pad.gd")
 const JOY_DEADZONE := 0.35
 ## So lange bleibt die Kamera nach einem K.o. nah am Verlierer, bevor sie zum Sieger schwenkt
 const KO_LOOK := 1.3
@@ -683,23 +684,23 @@ func _read_input(delta: float) -> Dictionary:
 func _joy_state() -> Dictionary:
 	var state := { "x": 0.0, "jump": false, "crouch": false, "block": false, "light": false, "heavy": false,
 			"special": false, "left": false, "right": false }
-	var pads := Input.get_connected_joypads()
-	if pads.is_empty():
+	var pad := MenuPad.pad()
+	if pad < 0:
 		return state
-	var pad: int = pads[0]
 	var ax := Input.get_joy_axis(pad, JOY_AXIS_LEFT_X)
 	var ay := Input.get_joy_axis(pad, JOY_AXIS_LEFT_Y)
-	var left := Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_LEFT) or ax < -JOY_DEADZONE
-	var right := Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_RIGHT) or ax > JOY_DEADZONE
+	var left := MenuPad.is_down(pad, JOY_BUTTON_DPAD_LEFT) or ax < -JOY_DEADZONE
+	var right := MenuPad.is_down(pad, JOY_BUTTON_DPAD_RIGHT) or ax > JOY_DEADZONE
 	state["x"] = ax if absf(ax) > JOY_DEADZONE else (-1.0 if left else (1.0 if right else 0.0))
-	state["crouch"] = Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_DOWN) or ay > 0.6
-	state["block"] = Input.is_joy_button_pressed(pad, JOY_BUTTON_LEFT_SHOULDER) \
-			or Input.is_joy_button_pressed(pad, JOY_BUTTON_RIGHT_SHOULDER) or Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_RIGHT) > 0.5
+	state["crouch"] = MenuPad.is_down(pad, JOY_BUTTON_DPAD_DOWN) or ay > 0.6
+	state["block"] = MenuPad.is_down(pad, JOY_BUTTON_LEFT_SHOULDER) \
+			or MenuPad.is_down(pad, JOY_BUTTON_RIGHT_SHOULDER) or Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_RIGHT) > 0.5
 	var held := {
-		"jump": Input.is_joy_button_pressed(pad, JOY_BUTTON_A) or Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_UP) or ay < -0.7,
-		"light": Input.is_joy_button_pressed(pad, JOY_BUTTON_X),
-		"heavy": Input.is_joy_button_pressed(pad, JOY_BUTTON_Y),
-		"special": Input.is_joy_button_pressed(pad, JOY_BUTTON_B),
+		"jump": MenuPad.is_down(pad, JOY_BUTTON_A) or MenuPad.is_down(pad, JOY_BUTTON_DPAD_UP) \
+				or (ay < -0.7 and not MenuPad.stick_spent()),
+		"light": MenuPad.is_down(pad, JOY_BUTTON_X),
+		"heavy": MenuPad.is_down(pad, JOY_BUTTON_Y),
+		"special": MenuPad.is_down(pad, JOY_BUTTON_B),
 		"left": left,
 		"right": right,
 	}

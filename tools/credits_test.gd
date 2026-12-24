@@ -9,6 +9,7 @@ extends Node
 
 const Credits := preload("res://core/credits.gd")
 const CreditsPanel := preload("res://ui/credits_panel.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 const WINDOWS: Array[Vector2i] = [Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(1280, 800), Vector2i(1024, 768),
 		Vector2i(800, 600), Vector2i(3440, 1440), Vector2i(3840, 1080)]
 
@@ -122,6 +123,9 @@ func _test_layout(window: Vector2i) -> void:
 ## Ein Knopf dahinter darf den Fokus nie bekommen; geblättert wird bis zur letzten Zeile.
 func _test_controls() -> void:
 	get_window().size = Vector2i(1280, 720) # ohne Fenster sonst 64×64
+	var pad := MenuPad.new() # wie im Spiel (main.gd): A und B, nichts hinter dem Fenster
+	add_child(pad)
+	move_child(pad, 0)
 	var behind := Button.new()
 	behind.text = "dahinter"
 	add_child(behind)
@@ -159,6 +163,7 @@ func _test_controls() -> void:
 	await _hold(_pad(JOY_BUTTON_B), 1)
 	_check(closed[0], "Der Knopf B schließt nicht")
 	behind.queue_free()
+	pad.queue_free()
 
 
 func _key(code: Key) -> InputEvent:

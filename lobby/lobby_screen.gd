@@ -9,6 +9,7 @@ const SettingsPanel := preload("res://ui/settings_panel.gd")
 const EmoteWheel := preload("res://ui/emote_wheel.gd")
 const ModeMenu := preload("res://ui/mode_menu.gd")
 const HubBar := preload("res://ui/hub_bar.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 const TitleFont := preload("res://assets/fonts/title_font.tres")
 
 const GOLD := Color(1.0, 0.82, 0.2)
@@ -47,6 +48,9 @@ func _ready() -> void:
 	_bar.exit_pressed.connect(NetworkManager.leave)
 	_bar.tab_changed.connect(func(id: String) -> void: _background.set_lineup_visible(id == "home"))
 	add_child(_bar)
+	MenuPad.page(self, _bar.go_back)
+	MenuPad.first(_ready_button)
+	_bar.home_below = _ready_button
 
 	get_window().title = tr("Partyspiel – %s") % NetworkManager.get_player_name(NetworkManager.local_id())
 	PlayerProfiles.server_info_changed.connect(_update_unofficial)
@@ -161,7 +165,7 @@ func _build_bottom() -> Control:
 	row.offset_bottom = -16
 	var emotes := Button.new()
 	emotes.text = "Emotes (T)"
-	emotes.focus_mode = Control.FOCUS_NONE
+	MenuPad.reach(emotes)
 	emotes.size_flags_vertical = Control.SIZE_SHRINK_END
 	emotes.pressed.connect(func() -> void: get_tree().call_group(EmoteWheel.GROUP, "toggle"))
 	row.add_child(emotes)
@@ -182,6 +186,8 @@ func _build_bottom() -> Control:
 	_ready_button.toggled.connect(NetworkManager.request_set_ready)
 	row.add_child(_ready_button)
 	_ready_glow = PartyTheme.glow(_ready_button, GREEN, 0.0, 12.0)
+	emotes.focus_neighbor_right = emotes.get_path_to(_start_button)
+	_start_button.focus_neighbor_left = _start_button.get_path_to(emotes)
 	return row
 
 

@@ -2673,7 +2673,7 @@ immer **1 gegen 1 im K.-o.-Turnier**.
   springen, `crouch` oder `move_back` ducken, `dash` (Shift) blocken, `primary` leichter, `aim` schwerer,
   `interact` Spezialangriff. **Gamepad** (das erste angeschlossene, feste Belegung, weil die
   Tastenbelegung keine Gamepad-Tasten kennt): Stick/Steuerkreuz laufen, A oder hoch springen, runter ducken,
-  LB/RB/RT blocken, X leicht, Y schwer, B Spezial; in der Auswahl Stick und A. Zuschauer schalten mit
+  LB/RB/RT blocken, X leicht, Y schwer, B Spezial; in der Auswahl Stick und A; Start öffnet das Pausenmenü. Zuschauer schalten mit
   `spectate_prev`/`spectate_next` zwischen den laufenden Arenen.
 - **Kampf:** Ducken senkt die Trefferzone (Feuerball fliegt drüber, außer beim großen Brummbär),
   Blocken hält nur nach vorn und lässt 20 % (Erdbeben 30 %) durch. Getroffene sind kurz benommen und

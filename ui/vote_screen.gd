@@ -15,6 +15,7 @@ const TimeRing := preload("res://ui/time_ring.gd")
 const VoteDraw := preload("res://core/vote_draw.gd")
 const VoteRays := preload("res://ui/vote_rays.gd")
 const CardShader := preload("res://core/shaders/vote_card.gdshader")
+const MenuPad := preload("res://ui/menu_pad.gd")
 const TINTS: Array[Color] = [Color(1.0, 0.42, 0.36), Color(1.0, 0.8, 0.25), Color(0.32, 0.75, 1.0)]
 const GAP := 44.0
 ## Kurzer Moment für den neuen Titel, bevor das Licht losläuft (Teil von GameManager.VOTE_DRAW_TIME)
@@ -87,6 +88,8 @@ func _ready() -> void:
 		card.chosen.connect(_choose.bind(i))
 		add_child(card)
 		_cards.append(card)
+		if i == 1:
+			MenuPad.first(card)
 	_place()
 	# Karten fallen nacheinander von oben herein; wer erst zur Auslosung kommt, sieht sie gleich an ihrem Platz
 	for i in _cards.size():

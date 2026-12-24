@@ -8,6 +8,7 @@ signal chosen
 const TITLE_FONT := preload("res://assets/fonts/title_font.tres")
 const CardShader := preload("res://core/shaders/vote_card.gdshader")
 const FaceThumbs := preload("res://ui/face_thumbs.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 const SIZE := Vector2(340, 440)
 const PICTURE := Vector2(316, 178)
 const GLOW := 40.0
@@ -60,6 +61,9 @@ func setup(info: MinigameInfo, tint: Color) -> void:
 		if clickable:
 			Sfx.play("lampe_tick", -16.0, 0.0, self, 1.3))
 	mouse_exited.connect(func() -> void: _hover = false)
+	focus_entered.connect(mouse_entered.emit)
+	focus_exited.connect(mouse_exited.emit)
+	MenuPad.reach(self)
 	var body := Panel.new()
 	body.size = SIZE
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -157,7 +161,8 @@ func setup(info: MinigameInfo, tint: Color) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
-	if clickable and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+	if clickable and (event.is_action_pressed("ui_accept")
+			or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT)):
 		chosen.emit()
 		accept_event()
 
@@ -170,7 +175,7 @@ func _process(delta: float) -> void:
 	_velocity *= exp(-17.0 * delta)
 	position += _velocity * delta
 	var hovering := _hover and clickable
-	var tilt := clampf((get_local_mouse_position().x / SIZE.x - 0.5) * 0.09, -0.045, 0.045) if hovering else 0.0
+	var tilt := clampf((get_local_mouse_position().x / SIZE.x - 0.5) * 0.09, -0.045, 0.045) if hovering and not has_focus() else 0.0
 	var weight := 1.0 - exp(-12.0 * delta)
 	rotation = lerp_angle(rotation, target_turn + tilt + clampf(_velocity.x * 0.00012, -0.2, 0.2), weight)
 	var grow := target_scale * (1.05 if hovering else 1.0) * (1.02 if active else 1.0)

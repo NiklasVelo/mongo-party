@@ -112,6 +112,7 @@ automatisch ein Release** an alle Spieler.
 | Plattform (Zwischenschicht: Sprache, Gerät, Anmeldung; nie direkt fragen) | `core/platform/` (`Platform`, `docs/framework.md`, „Plattform“) |
 | Kommandozeile | `core/cmdline.gd`, Tabelle in `docs/entwicklung.md` |
 | Tastenbelegung (InputMap, Fenster, Platzhalter `{jump}` in Hinweisen) | `core/keybinds.gd`, `ui/keybind_panel.gd` (`docs/framework.md`, „Tastenbelegung“) |
+| Menüs mit dem Controller (Fokus, A/B, neue Fenster anmelden) | `ui/menu_pad.gd` (`docs/framework.md`, „Menüs mit dem Controller“) |
 | Spielfigur | `core/character/` (`Character`, `PlayerAvatar`, `AvatarSync`, `ThirdPersonCamera`) |
 | Ladescreen: Clip und Kurztext je Modus | `ui/loading_clip.gd`, `assets/ladeclips/` (`tipps.json`, `<id>.ogv`), aufnehmen mit `tools/lade_clips.sh` (`docs/framework.md`, „Lade-Clips“) |
 | Grafikstil (Nebel, Tonemap, SSAO, Glow, Wolkenhimmel) | `core/visual_style.gd`, automatisch für jedes `WorldEnvironment` |
