@@ -145,6 +145,7 @@ func set_time(seconds: float, shown: bool) -> void:
 ## Nur ein Text in der Mitte (Rundenbeginn, Warten, Schluss).
 func show_message(text: String, sub := "") -> void:
 	_set_mode(false, false)
+	_prompt.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_INHERIT
 	_prompt.text = text
 	_status.text = sub
 
@@ -153,6 +154,7 @@ func show_message(text: String, sub := "") -> void:
 func show_answering(prompt: String, number: int, total: int, short: bool, focus := true) -> void:
 	_set_mode(true, false)
 	_short = short
+	Loc.raw(_prompt) # Lückentexte stehen schon in der Serversprache da
 	_prompt.text = prompt
 	_field.clear()
 	_field.editable = true
@@ -162,6 +164,11 @@ func show_answering(prompt: String, number: int, total: int, short: bool, focus 
 	if focus:
 		_field.grab_focus()
 		_field.edit() # Fokus allein reicht zum Tippen nicht
+
+
+## Lückentext oder Meldung, wie sie auf dem Bildschirm steht.
+func shown_prompt() -> String:
+	return _prompt.atr(_prompt.text) # übersetzt nur, wenn es das Label auch täte
 
 
 ## Was gerade im Feld steht, noch ohne Enter.
@@ -177,6 +184,7 @@ func stop_answering() -> void:
 ## Duell zeigen. can_vote: Darf man selbst abstimmen?
 func show_duel(prompt: String, left: String, right: String, can_vote: bool, status: String) -> void:
 	_set_mode(false, true)
+	Loc.raw(_prompt)
 	_prompt.text = prompt
 	_can_vote = can_vote
 	for side in 2:
