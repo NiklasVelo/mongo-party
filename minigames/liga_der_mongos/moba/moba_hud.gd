@@ -82,10 +82,10 @@ func _draw_unit(camera: Camera3D, unit) -> void:
 	_draw_shield(Rect2(at, BAR_SIZE), unit)
 	_text(at + Vector2(-10.0, BAR_SIZE.y), str(unit.level), 14, Color(1.0, 0.9, 0.3), true)
 	if unit.stun_left > 0.0 or unit.root_left > 0.0:
-		_text(at + Vector2(BAR_SIZE.x * 0.5, -6.0), "betäubt" if unit.stun_left > 0.0 else "festgehalten", 14,
+		_text(at + Vector2(BAR_SIZE.x * 0.5, -6.0), tr("betäubt") if unit.stun_left > 0.0 else tr("festgehalten"), 14,
 				Color(1.0, 0.9, 0.3) if unit.stun_left > 0.0 else Color(0.85, 0.55, 0.95), true)
 	elif unit.haste_left > 0.0:
-		_text(at + Vector2(BAR_SIZE.x * 0.5, -6.0), "schnell", 13, Color(0.6, 0.9, 1.0), true)
+		_text(at + Vector2(BAR_SIZE.x * 0.5, -6.0), tr("schnell"), 13, Color(0.6, 0.9, 1.0), true)
 	if unit.slow_left > 0.0:
 		draw_rect(Rect2(at + Vector2(0, BAR_SIZE.y + 2.0), Vector2(BAR_SIZE.x * clampf(unit.slow_left / 2.0, 0.0, 1.0), 3.0)),
 				Color(0.5, 0.75, 1.0))
@@ -109,7 +109,7 @@ func _draw_other(camera: Camera3D, unit) -> void:
 	draw_rect(Rect2(at, Vector2(size.x * clampf(unit.hp / unit.max_hp, 0.0, 1.0), size.y)),
 			Color(0.7, 0.7, 0.75) if shielded else color)
 	if shielded:
-		_text(at + Vector2(size.x * 0.5, -4.0), "geschützt", 13, Color(0.85, 0.85, 0.9), true)
+		_text(at + Vector2(size.x * 0.5, -4.0), tr("geschützt"), 13, Color(0.85, 0.85, 0.9), true)
 
 
 ## Schild als hellblauer Streifen hinter dem Leben (Breite im Verhältnis zum höchsten Leben).
@@ -268,7 +268,7 @@ func _draw_bar(_camera: Camera3D) -> void:
 			_text(rect.get_center() + Vector2(0, 12), "%.1f" % left if left < 10.0 else str(ceili(left)), 24, Color.WHITE, true)
 		draw_rect(rect, Color.WHITE if left <= 0.0 else Color(1, 1, 1, 0.3), false, 2.0)
 		_text(rect.position + Vector2(SLOT_SIZE * 0.5, 30.0), MobaActions.ability_label(slot), 26, Color.WHITE, true)
-		_text(rect.position + Vector2(SLOT_SIZE * 0.5, SLOT_SIZE - 8.0), ability.name, 12, Color(1, 1, 1, 0.9), true)
+		_text(rect.position + Vector2(SLOT_SIZE * 0.5, SLOT_SIZE - 8.0), tr(ability.name), 12, Color(1, 1, 1, 0.9), true)
 
 
 func _draw_messages() -> void:
@@ -276,7 +276,7 @@ func _draw_messages() -> void:
 		_text(Vector2(_view.x * 0.5, 60.0), top_text, 24, Color.WHITE, true)
 	var message := big_text if big_text_left > 0.0 else ""
 	if arena.respawn_left > 0.0:
-		message = "Gefallen – zurück in %d s" % ceili(arena.respawn_left)
+		message = tr("Gefallen – zurück in %d s") % ceili(arena.respawn_left)
 	if message != "":
 		_text(Vector2(_view.x * 0.5, _view.y * 0.3), message, 36, Color.WHITE, true)
 	if big_text_left > 0.0 and arena.respawn_left <= 0.0:

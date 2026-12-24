@@ -49,7 +49,7 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	_title.text = "Wähle deinen Champion – noch %d s" % ceili(arena.pick_left)
+	_title.text = tr("Wähle deinen Champion – noch %d s") % ceili(arena.pick_left)
 
 
 func _make_card(def) -> Control:
@@ -70,15 +70,15 @@ func _make_card(def) -> Control:
 	swatch.custom_minimum_size = Vector2(0.0, 10.0)
 	box.add_child(swatch)
 	box.add_child(_label(def.display_name, 26, def.color.lightened(0.3)))
-	var kind := "Nahkampf" if def.attack_range < 4.0 else "Fernkampf"
-	box.add_child(_label("%s · %s" % [def.role, kind], 15, Color(1, 1, 1, 0.85)))
+	var kind := tr("Nahkampf") if def.attack_range < 4.0 else tr("Fernkampf")
+	box.add_child(_label("%s · %s" % [tr(def.role), kind], 15, Color(1, 1, 1, 0.85)))
 	var text := _label(def.description, 14, Color(1, 1, 1, 0.8))
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.custom_minimum_size = Vector2(CARD_WIDTH - 16.0, 0.0)
 	box.add_child(text)
 	var abilities := PackedStringArray()
 	for slot in def.abilities.size():
-		abilities.append("%s  %s" % [MobaActions.ability_label(slot), def.abilities[slot].name])
+		abilities.append("%s  %s" % [MobaActions.ability_label(slot), tr(def.abilities[slot].name)])
 	var list := _label("\n".join(abilities), 14, Color(1.0, 0.92, 0.7))
 	list.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	box.add_child(list)
@@ -104,10 +104,10 @@ func refresh() -> void:
 			button.text = "Deine Wahl"
 			button.disabled = true
 		elif not arena.can_pick(me, champion_id):
-			button.text = "%s hat ihn" % _short_name(mate)
+			button.text = tr("%s hat ihn") % _short_name(mate)
 			button.disabled = true
 		else:
-			button.text = "Wählen" if mate == 0 else "Wählen (auch %s)" % _short_name(mate)
+			button.text = "Wählen" if mate == 0 else tr("Wählen (auch %s)") % _short_name(mate)
 			button.disabled = false
 		(_cards[champion_id] as Control).modulate = Color(1, 1, 1, 0.45) if button.disabled and champion_id != mine else Color.WHITE
 	var parts := PackedStringArray()
@@ -116,12 +116,12 @@ func refresh() -> void:
 	ids.sort()
 	for id: int in ids:
 		var def = Champions.get_def(arena.picks.get(id, ""))
-		parts.append("%s: %s" % [arena.host.get_player_name(id), def.display_name if def else "…"])
-	_team_line.text = "Dein Team – %s\nWer nicht wählt, bekommt einen zufälligen Champion." % "  ·  ".join(parts)
+		parts.append("%s: %s" % [arena.host.get_player_name(id), tr(def.display_name) if def else "…"])
+	_team_line.text = tr("Dein Team – %s\nWer nicht wählt, bekommt einen zufälligen Champion.") % "  ·  ".join(parts)
 
 
 func _short_name(id: int) -> String:
-	return arena.host.get_player_name(id) if id != 0 else "jemand"
+	return arena.host.get_player_name(id) if id != 0 else tr("jemand")
 
 
 func _label(text: String, size: int, color: Color) -> Label:

@@ -8,9 +8,9 @@ const ChampionDef := preload("res://minigames/liga_der_mongos/moba/champion_def.
 static func make() -> ChampionDef:
 	var c := ChampionDef.new()
 	c.id = "zunder"
-	c.display_name = "Zunder"
-	c.role = "Magier"
-	c.description = "Stab mit glühender Spitze: wenig Leben, viel Flächenschaden."
+	c.display_name = "Zunder" # loc
+	c.role = "Magier" # loc
+	c.description = "Stab mit glühender Spitze: wenig Leben, viel Flächenschaden." # loc
 	c.color = Color(1.0, 0.45, 0.12)
 	c.max_health = 560.0
 	c.armor = 15.0
@@ -18,7 +18,7 @@ static func make() -> ChampionDef:
 	c.attack_damage = 38.0
 	c.attack_range = 7.5
 	c.attack_interval = 0.8
-	c.abilities = [
+	c.abilities = [ # loc
 		_ability("Feuerball", "Ein Feuerball fliegt in Mausrichtung und trifft den Ersten.",
 				AbilityDef.Targeting.DIRECTION, { "cooldown": 4.0, "range": 14.0, "radius": 0.6, "speed": 20.0, "damage": 85.0 }),
 		_ability("Glutfeld", "Nach kurzer Warnung brennt der Boden: Schaden und langsamer.",

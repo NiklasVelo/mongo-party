@@ -8,9 +8,9 @@ const ChampionDef := preload("res://minigames/liga_der_mongos/moba/champion_def.
 static func make() -> ChampionDef:
 	var c := ChampionDef.new()
 	c.id = "pflaster"
-	c.display_name = "Pflaster"
-	c.role = "Unterstützer"
-	c.description = "Glocke an einem Stab: heilt und schützt das Team, hält Gegner fest."
+	c.display_name = "Pflaster" # loc
+	c.role = "Unterstützer" # loc
+	c.description = "Glocke an einem Stab: heilt und schützt das Team, hält Gegner fest." # loc
 	c.color = Color(0.95, 0.75, 0.85)
 	c.max_health = 520.0
 	c.armor = 15.0
@@ -18,7 +18,7 @@ static func make() -> ChampionDef:
 	c.attack_damage = 30.0
 	c.attack_range = 7.5
 	c.attack_interval = 0.9
-	c.abilities = [
+	c.abilities = [ # loc
 		AbilityDef.build("Heilwelle", "Heilt einen Verbündeten nahe der Maus (oder dich selbst).",
 				AbilityDef.Targeting.UNIT, { "cooldown": 8.0, "range": 7.0, "heal": 130.0, "target_allies": true,
 				"color": Color(0.4, 1.0, 0.55) }),

@@ -8,9 +8,9 @@ const ChampionDef := preload("res://minigames/liga_der_mongos/moba/champion_def.
 static func make() -> ChampionDef:
 	var c := ChampionDef.new()
 	c.id = "saebel"
-	c.display_name = "Säbel"
-	c.role = "Kämpfer"
-	c.description = "Breites Schwert: mittleres Leben, heilt sich im Kampf."
+	c.display_name = "Säbel" # loc
+	c.role = "Kämpfer" # loc
+	c.description = "Breites Schwert: mittleres Leben, heilt sich im Kampf." # loc
 	c.color = Color(0.85, 0.2, 0.25)
 	c.max_health = 720.0
 	c.armor = 25.0
@@ -18,7 +18,7 @@ static func make() -> ChampionDef:
 	c.attack_damage = 48.0
 	c.attack_range = 2.4
 	c.attack_interval = 0.8
-	c.abilities = [
+	c.abilities = [ # loc
 		AbilityDef.build("Wirbel", "Ein Wirbel um dich herum: Schaden an allen in der Nähe.",
 				AbilityDef.Targeting.SELF, { "cooldown": 6.0, "range": 2.5, "radius": 2.5, "damage": 75.0, "color": Color(1.0, 0.45, 0.4) }),
 		AbilityDef.build("Blutdurst", "4 Sekunden lang heilen deine Angriffe dich um die Hälfte des Schadens.",

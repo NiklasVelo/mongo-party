@@ -369,10 +369,10 @@ func _name_of(id: int) -> String:
 		MobaUnit.Kind.CHAMPION:
 			return host.get_player_name(id)
 		MobaUnit.Kind.MINION:
-			return "Vasall"
+			return "Vasall" # noloc
 		MobaUnit.Kind.TOWER:
-			return "Turm"
-	return "Kern"
+			return "Turm" # noloc
+	return "Kern" # noloc
 
 
 ## Erfahrung für die Champions des Gegners in der Nähe des Besiegten.
@@ -844,12 +844,12 @@ func _apply_assignment(assignment: Dictionary) -> void:
 	running = true
 	var own := local_unit()
 	if own and own.def and hud:
-		hud.big_text = "Du bist %s (%s)" % [own.def.display_name, own.def.role]
+		hud.big_text = tr("Du bist %s (%s)") % [tr(own.def.display_name), tr(own.def.role)]
 		hud.big_text_left = 7.0
 		var lines: Array[String] = []
 		for slot in 4:
 			var ability: AbilityDef = own.def.abilities[slot]
-			lines.append("%s  %s – %s" % [MobaActions.ability_label(slot), ability.name, ability.description])
+			lines.append("%s  %s – %s" % [MobaActions.ability_label(slot), tr(ability.name), tr(ability.description)])
 		hud.intro_lines = lines
 
 
@@ -1007,9 +1007,9 @@ func _rpc_status(id: int, kind: int, value: float, duration: float) -> void:
 	if NetworkManager.is_dedicated_server() or kind > Status.SHIELD:
 		return
 	var at := _visual_pos(id)
-	var labels := ["Betäubt", "Festgehalten", "Tempo", "Schild"]
+	var labels := ["Betäubt", "Festgehalten", "Tempo", "Schild"] # loc
 	var colors := [Color(1.0, 0.9, 0.3), Color(0.8, 0.5, 0.95), Color(0.6, 0.9, 1.0), Color(0.5, 0.8, 1.0)]
-	floaters.append({ "text": labels[kind], "pos": at + Vector3(0.0, 3.4, 0.0), "age": 0.0, "color": colors[kind] })
+	floaters.append({ "text": tr(labels[kind]), "pos": at + Vector3(0.0, 3.4, 0.0), "age": 0.0, "color": colors[kind] })
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -1543,7 +1543,7 @@ func _rpc_pack(index: int, active: bool, taker_id: int) -> void:
 		var at := _visual_pos(taker_id)
 		_spawn_burst(at + Vector3.UP, 1.6, Color(0.3, 1.0, 0.45), 0.5)
 		Sfx.play_at("item", at, -6.0, 30.0)
-		floaters.append({ "text": "Heilung", "pos": at + Vector3(0.0, 3.0, 0.0), "age": 0.0, "color": Color(0.4, 1.0, 0.55) })
+		floaters.append({ "text": tr("Heilung"), "pos": at + Vector3(0.0, 3.0, 0.0), "age": 0.0, "color": Color(0.4, 1.0, 0.55) })
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -1559,7 +1559,7 @@ func _rpc_level(id: int, level: int, max_hp: float, hp: float) -> void:
 		return
 	var at := _visual_pos(id)
 	_spawn_burst(at + Vector3.UP * 1.2, 1.8, Color(1.0, 0.9, 0.3), 0.6)
-	floaters.append({ "text": "Stufe %d" % level, "pos": at + Vector3(0.0, 3.2, 0.0), "age": 0.0, "color": Color(1.0, 0.9, 0.3) })
+	floaters.append({ "text": tr("Stufe %d") % level, "pos": at + Vector3(0.0, 3.2, 0.0), "age": 0.0, "color": Color(1.0, 0.9, 0.3) })
 	if id == NetworkManager.local_id() and hud:
 		Sfx.play("gong", -14.0)
 
