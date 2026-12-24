@@ -17,7 +17,10 @@ const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const Teams := preload("res://core/teams.gd")
 const CmdLine := preload("res://core/cmdline.gd")
+## Deutsche Wörter; andere Serversprachen haben ihre in locale/<Kennung>/content/kritzel_raten.json
 const WORDS_PATH := "res://assets/woerter/kritzel_raten.txt"
+## Steht im Wort offen da und wird nicht mitgezählt
+const OPEN_SIGNS := " -'"
 
 const TURN_TIME := 60.0
 const BETWEEN := 5.0
@@ -41,6 +44,7 @@ const SIZES: Array[float] = [4.0, 9.0, 18.0, 34.0]
 enum Phase { WAIT, DRAW, REVEAL, DONE }
 
 var _words: Array[String] = []
+var _language := Languages.ORIGINAL # Sprache der Wörter, für alle dieselbe
 var _phase := Phase.WAIT
 var _turn := 0
 var _turns_total := 0
@@ -150,7 +154,14 @@ func force_finish() -> void:
 	finish_now()
 
 
+## Alle raten in der Serversprache. Gibt es dort keine Wörter, kommen die deutschen.
 func _load_words() -> void:
+	var found: Variant = LanguageContent.read(GameManager.server_language, "kritzel_raten").get("words")
+	if found is Array:
+		_words.assign(found.filter(func(word: Variant) -> bool: return word is String and _normalize(word, GameManager.server_language) != ""))
+	if not _words.is_empty():
+		_language = GameManager.server_language
+		return
 	var file := FileAccess.open(WORDS_PATH, FileAccess.READ)
 	if file == null:
 		_words = ["Haus", "Baum", "Sonne"] # noloc
@@ -204,7 +215,9 @@ func _server_tick(delta: float) -> void:
 	match _phase:
 		Phase.DRAW:
 			var done := 1.0 - _time_left / TURN_TIME
-			var letters := _word.replace(" ", "").replace("-", "").length()
+			var letters := 0
+			for c in _word:
+				letters += 0 if OPEN_SIGNS.contains(c) else 1
 			var max_reveal := letters / 2
 			if _revealed < REVEAL_AT.size() and _revealed < max_reveal and done >= REVEAL_AT[_revealed]:
 				_revealed += 1
@@ -231,7 +244,7 @@ func _next_turn() -> void:
 	_revealed = 0
 	_mask = ""
 	for c in _word:
-		_mask += c if c == " " or c == "-" else "_"
+		_mask += c if OPEN_SIGNS.contains(c) else "_"
 	_on_turn(_turn, _turns_total, drawer, _mask)
 	rpc_clients(&"_rpc_turn", _turn, _turns_total, drawer, _mask)
 	# Das Wort bekommt nur der Zeichner
@@ -265,12 +278,12 @@ func _rpc_guess(text: String) -> void:
 	# Höchstens zwei Tipps pro Sekunde
 	if text == "" or not NetworkManager.allow_request(id, "guess", GUESS_INTERVAL_MS):
 		return
-	if _phase == Phase.DRAW and id != _drawer and _normalize(text) == _normalize(_word):
+	if _phase == Phase.DRAW and id != _drawer and _normalize(text, _language) == _normalize(_word, _language):
 		_end_turn(id)
 		return
 	# Falsch geraten (oder Zeichner/Pause): für alle im Chat. Das richtige Wort nie zeigen, auch nicht als
 	# Teil eines längeren: Das erfährt nur, wer es getippt hat.
-	if _phase == Phase.DRAW and _normalize(text).contains(_normalize(_word)):
+	if _phase == Phase.DRAW and _gives_away(text, _word, _language):
 		if id == _drawer:
 			return
 		if id == local_id():
@@ -302,12 +315,32 @@ func _finish_game() -> void:
 	finish_after(make_ranking(_points))
 
 
-## Vergleich ohne Groß-/Kleinschreibung, Umlaute wie ae/oe/ue, ß wie ss.
-static func _normalize(text: String) -> String:
+## Vergleich ohne Groß-/Kleinschreibung. Deutsch: Umlaute wie ae/oe/ue, ß wie ss. In anderen Sprachen zählen
+## nur Buchstaben und Ziffern: „T-Shirt“, „t shirt“ und „tshirt“ sind dasselbe, ebenso jede Art von Apostroph.
+static func _normalize(text: String, language := Languages.ORIGINAL) -> String:
 	var t := text.strip_edges().to_lower()
+	if language != Languages.ORIGINAL:
+		var plain := ""
+		for c in t:
+			if c != c.to_upper() or c.is_valid_int():
+				plain += c
+		return plain
 	for pair in [["ä", "ae"], ["ö", "oe"], ["ü", "ue"], ["ß", "ss"], ["-", ""], [" ", ""], [".", ""], ["!", ""]]:
 		t = t.replace(pair[0], pair[1])
 	return t
+
+
+## Steckt das Wort in einem falschen Tipp? Deutsch: egal wo. In anderen Sprachen innerhalb eines Wortes („houses“)
+## oder ab einem Wortanfang („ice creams“), aber nicht zufällig über eine Lücke hinweg („the art“ bei „heart“).
+static func _gives_away(text: String, word: String, language: String) -> bool:
+	var wanted := _normalize(word, language)
+	if language == Languages.ORIGINAL:
+		return _normalize(text).contains(wanted)
+	var parts := Array(text.split(" ", false)).map(func(part: String) -> String: return _normalize(part, language))
+	for i in parts.size():
+		if parts[i].contains(wanted) or "".join(parts.slice(i)).begins_with(wanted):
+			return true
+	return false
 
 
 # --- Zeichnen ------------------------------------------------------------------------

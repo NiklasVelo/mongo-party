@@ -101,8 +101,83 @@ func _ready() -> void:
 	_game._next_turn()
 	_check(_game._phase == _game.Phase.DONE and _game.is_ending(), "Spiel endet nicht, obwohl kein Zeichner mehr da ist")
 
+	await _test_english()
+
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
+
+
+## Englische Serversprache: eigene Wörter, Vergleich ohne die deutschen Umlautregeln, Hinweis, Bots.
+func _test_english() -> void:
+	var german: Array = _game._words
+	_check(german.size() >= 100 and german.has("Löffel") and _game._language == "de", "deutsche Wörter fehlen")
+	for pair: Array in [["LOEFFEL", "Löffel"], ["fuss ball", "Fußball"], ["T-Shirt!", "tshirt"]]:
+		_check(_game._normalize(pair[0]) == _game._normalize(pair[1]), "Deutsch: %s ist nicht %s" % pair)
+	_check(_game._gives_away("Mein Haus", "Einhau", "de"), "Deutsch: Hinweis anders als bisher")
+	_game.free()
+
+	GameManager.server_language = "en"
+	_game = GameScene.instantiate()
+	add_child(_game)
+	_game.players.assign(IDS)
+	_game.setup(_game.players, [])
+	_field = _game.get("_input")
+	await get_tree().process_frame
+	var words: Array = _game._words
+	_check(words.size() >= 300 and _game._language == "en", "nur %d englische Wörter" % words.size())
+	_check(words.has("jack-o'-lantern") and not words.has("Löffel"), "falsche Wörter: %s" % [words.slice(0, 5)])
+	var seen := {}
+	for word: String in words:
+		var plain: String = _game._normalize(word, "en")
+		_check(not seen.has(plain) and plain.length() >= 3, "doppelt oder zu kurz: " + word)
+		seen[plain] = true
+
+	for pair: Array in [["ICE cream", "ice cream"], ["icecream", "ice cream"], ["t shirt", "T-shirt"], ["TSHIRT!", "T-shirt"],
+			["Jack-O’-Lantern", "jack-o'-lantern"], ["jack o lantern?", "jack-o'-lantern"], ["bullseye", "bull's-eye"]]:
+		_check(_game._normalize(pair[0], "en") == _game._normalize(pair[1], "en"), "%s ist nicht %s" % pair)
+	for pair: Array in [["shoe", "shö"], ["goess", "göß"], ["house", "horse"]]:
+		_check(_game._normalize(pair[0], "en") != _game._normalize(pair[1], "en"), "%s zählt als %s" % pair)
+	for case: Array in [["houses", "house", true], ["a house", "house", true], ["my ice creams", "ice cream", true], ["h.o.u.s.e", "house", true],
+			["h o u s e x", "house", true], ["the art", "heart", false], ["hey everyone", "eyeball", false], ["horse", "house", false], ["!?", "house", false]]:
+		_check(_game._gives_away(case[0], case[1], "en") == case[2], "Hinweis bei „%s“ zu „%s“ falsch" % [case[0], case[1]])
+
+	# Maske: Leerzeichen, Bindestrich und Apostroph sind offen, aufgedeckt wird höchstens die Hälfte der Buchstaben
+	_game._words.assign(["bull's-eye"])
+	_game._drawers.assign([2, 3])
+	_game._turns_total = 2
+	_game._next_turn()
+	_check(_game._mask == "____'_-___", "Maske: " + _game._mask)
+	_game._words = ["bull's-eye", "volleyball", "ice cream"] as Array[String]
+	for left: float in [40.0, 28.0, 20.0, 10.0]:
+		_game._time_left = left
+		_game._server_tick(0.0)
+	_check(_game._mask.count("_") == 4 and _game._mask[4] == "'", "aufgedeckt: " + _game._mask)
+
+	# Echte Tasten: Der Tipp mit dem Wort bleibt geheim, der richtige beendet den Durchgang
+	await _type("bullseyes")
+	await _press(KEY_ENTER)
+	_check(_game._phase == _game.Phase.DRAW and _chat().contains("Knapp") and not _chat().contains("S1: bullseyes"), "Hinweis fehlt: " + _chat())
+	await _type("BULLS EYE")
+	await _press(KEY_ENTER)
+	_check(_game._phase == _game.Phase.REVEAL and _game._guessed_by == ME, "englisches Wort nicht erkannt")
+
+	# Bots raten aus denselben Wörtern
+	_game._next_turn()
+	_game._word = "ice cream"
+	_game._on_mask("___ _r___")
+	NetworkManager._last_requests.clear()
+	_game._bot_timer = 0.0
+	_game._bot_guess(0.1)
+	_check(_game._phase == _game.Phase.REVEAL and _game._guessed_by == ME, "Bot rät kein englisches Wort")
+
+	# Serversprache ohne Wörter: deutsch, mit deutschem Vergleich
+	_game.free()
+	GameManager.server_language = "xx"
+	_game = GameScene.instantiate()
+	add_child(_game)
+	_game._load_words()
+	_check(_game._words == german and _game._language == "de", "ohne Wörter nicht auf Deutsch")
+	GameManager.server_language = "de"
 
 
 func _turn(drawer: int) -> void:

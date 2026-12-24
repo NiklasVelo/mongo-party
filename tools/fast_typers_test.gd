@@ -31,6 +31,7 @@ func _ready() -> void:
 	await _test_keyboard()
 	for window: Vector2i in [Vector2i(1280, 720), Vector2i(1280, 960), Vector2i(1720, 720)]:
 		await _test_layout(window)
+	await _test_english()
 	_game.free()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
@@ -321,7 +322,7 @@ func _test_layout(window: Vector2i) -> void:
 	var panel := (label.get_parent().get_parent() as Control).get_global_rect()
 	_check(Rect2(Vector2.ZERO, screen).encloses(panel), "Textfeld ragt aus dem Bild: %s in %s" % [panel, screen])
 	_check(panel.position.y > screen.y * 0.6, "Textfeld zu hoch: %s" % panel)
-	for line in Texts.load_all():
+	for line in Texts.load_all() if GameManager.server_language == "de" else Texts.load_language(GameManager.server_language):
 		for at: int in [0, line.length() / 3, line.length() / 2, line.length()]:
 			label.text = _game.format_text(line, at, 4, true)
 			_check(label.get_content_height() <= label.size.y + 0.5, "Text zu hoch (%d px): %s" % [label.get_content_height(), line])
@@ -338,6 +339,82 @@ func _test_layout(window: Vector2i) -> void:
 			_check(feet.y < panel.position.y and head.y > 88.0 and feet.x > 60.0 and feet.x < side.position.x - 20.0,
 					"Figur nicht ganz im Bild: Füße %s, Kopf %s (Textfeld ab %d, Liste ab %d)" % [
 					feet, head, panel.position.y, side.position.x])
+
+
+## Englische Serversprache: eigene Texte mit Apostroph, QWERTY, Bots; deutsch bleibt alles beim Alten.
+func _test_english() -> void:
+	_check("".join(_game._keycaps.keys()) == "QWERTZUIOPÜASDFGHJKLÖÄYXCVBNM,.-ß", "deutsche Tastatur: " + "".join(_game._keycaps.keys()))
+	_check(Texts.get_error("a".repeat(150) + "'") != "", "Apostroph in deutschen Texten erlaubt")
+	var german := Typist.new("ab")
+	german.press("’")
+	_check(german.wrong == "’", "Apostroph zählt, wo keiner steht")
+
+	var listed: Array = LanguageContent.read("en", "fast_typers")["texts"]
+	var texts := Texts.load_language("en")
+	_check(texts.size() == listed.size() and texts.size() >= 30, "nur %d von %d englischen Texten geladen" % [texts.size(), listed.size()])
+	var seen := {}
+	var apostrophes := 0
+	for line in texts:
+		_check(not seen.has(line.to_lower()), "doppelt: " + line)
+		seen[line.to_lower()] = true
+		apostrophes += line.count("'")
+		_check(line.right(1) in [".", "!", "?"], "kein Satzzeichen am Ende: " + line)
+	_check(apostrophes >= 10, "kaum Apostrophe")
+	var allowed := Texts.allowed_in("en")
+	_check(Texts.get_error("a".repeat(150) + "'", allowed) == "", "Apostroph nicht erlaubt")
+	for bad: String in ["ä", "ß", "’", "7", "[", "\""]:
+		_check(Texts.get_error("a".repeat(150) + bad, allowed) != "", "%s im Englischen erlaubt" % bad)
+	for sign in Typist.APOSTROPHES:
+		var typist := Typist.new("I'm")
+		for c: String in ["I", sign, "m"]:
+			typist.press(c)
+		_check(typist.is_done(), "Apostroph %s nicht angenommen" % sign)
+	for other: String in ["\"", ",", "", "x"]:
+		var typist := Typist.new("'")
+		typist.press(other)
+		_check(not typist.is_done(), "„%s“ zählt als Apostroph" % other)
+
+	GameManager.server_language = "en"
+	await _start_game(2)
+	_check(texts.has(_game._text), "Text nicht englisch: " + _game._text)
+	_check("".join(_game._keycaps.keys()) == "QWERTYUIOP-ASDFGHJKL;'ZXCVBNM,.?!", "keine QWERTY-Tastatur: " + "".join(_game._keycaps.keys()))
+	var positions := {}
+	for key: String in _game._keycaps:
+		positions[_game._keycaps[key].position] = key
+	_check(positions.size() == 33, "Tasten liegen übereinander")
+
+	# Echte Tasten mit typografischem Apostroph: Spieler und Server sind sich einig, die Taste „'“ leuchtet
+	var text := "It's Bob's, don't!"
+	_game._text = text
+	_game._typist.text = text
+	_game._referees[ME].typist.text = text
+	await _type("It’")
+	_check(_game._typist.correct == 3 and _game._referees[ME].typist.correct == 3, "typografischer Apostroph kommt nicht an")
+	_check(_game._key_glow.position.x == _game._keycaps["'"].position.x and _game._key_light > 0.0, "Taste ' leuchtet nicht")
+	await _type("s Bob´s, don't!")
+	_check(_game._typist.is_done() and _game._referees[ME].typist.is_done(), "englischer Text nicht fertig getippt")
+
+	# Bot tippt den ganzen Text samt Apostrophen
+	await _start_game(2)
+	_game._bot_speed = 6.0
+	for i in 2000:
+		_game._start_msec -= 200
+		_game._bot_timer = 0.0
+		_game._play_bot(0.01)
+		_game._send_keys()
+		if _game._typist.is_done():
+			break
+	_check(_game._typist.is_done() and _game._referees[ME].typist.is_done(), "Bot wird nicht fertig")
+
+	for window: Vector2i in [Vector2i(1280, 720), Vector2i(1280, 960)]:
+		await _test_layout(window)
+	await _test_keyboard()
+
+	# Serversprache ohne Texte und die Mutation „Schwäbisch“: deutsch
+	GameManager.server_language = "xx"
+	await _start_game(1)
+	_check(Texts.load_all().has(_game._text) and _game._keycaps.has("Ü"), "ohne Texte nicht auf Deutsch")
+	GameManager.server_language = "de"
 
 
 func _finish(id: int, time: float) -> void:
