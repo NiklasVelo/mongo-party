@@ -59,6 +59,18 @@ func get_raw_position(id: int) -> Vector3:
 	return avatar.global_position if avatar else Vector3.ZERO
 
 
+## Nur Server: letzter Stand eines Spielers, ungepuffert, als [Position, Animation, Zeitstempel]. Der Zeitstempel ändert
+## sich mit jeder neuen Meldung (20x/s); vor der ersten ist er -1. Eigene Figur: jeder Physikschritt ist neu.
+func get_report(id: int) -> Array:
+	var avatar: PlayerAvatar = avatars.get(id)
+	if avatar and avatar.is_local:
+		return [avatar.global_position, avatar.anim, float(Engine.get_physics_frames())]
+	if not _latest.has(id):
+		return []
+	var latest: Array = _latest[id]
+	return [latest[0], latest[2], latest[3] if latest.size() > 3 else -1.0]
+
+
 ## Nur Server: Hat dieser Spieler in den letzten max_ms Millisekunden seine Position gemeldet?
 ## Sonst steht seine Figur womöglich noch am Startplatz, ohne dass er wirklich dort ist.
 func heard_recently(id: int, max_ms := 2000) -> bool:

@@ -266,5 +266,13 @@
 		"contexts": {
 			"Einheit": "subs sunk"
 		}
+	},
+	"Sand Run": "Sand Run",
+	"Der Sand bricht direkt hinter dir weg: Renn! Wer stehen bleibt, fällt eine Ebene tiefer, und unter der dritten wartet der Treibsand. Wer zuletzt noch läuft, gewinnt.": "The sand crumbles right behind you, so run! Stop and you drop one layer, and below the third the quicksand is waiting. Last one running wins.",
+	"{move} laufen · {jump} springen (lädt 3 s nach) · Maus: Kamera · {spectate_prev}/{spectate_next} zuschauen": "{move} move · {jump} jump (3 s recharge) · Mouse: camera · {spectate_prev}/{spectate_next} spectate",
+	"Sekunden": {
+		"contexts": {
+			"Einheit": "seconds"
+		}
 	}
 }

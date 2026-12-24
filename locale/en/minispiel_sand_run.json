@@ -1,0 +1,13 @@
+{
+	"nach %d Sekunde": {
+		"plural": "nach %d Sekunden",
+		"forms": [
+			"after %d second",
+			"after %d seconds"
+		]
+	},
+	"%s ist im Treibsand versunken!": "%s sank into the quicksand!",
+	"Nie stehen bleiben! {jump} springt über Löcher, lädt danach 3 Sekunden.": "Never stop! {jump} jumps over gaps, then recharges for 3 seconds.",
+	"Lauf!": "Run!",
+	"Versunken! Du schaust jetzt zu.": "Swallowed! You're spectating now."
+}

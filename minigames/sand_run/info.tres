@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="MinigameInfo" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+
+[resource]
+script = ExtResource("1_info")
+id = "sand_run"
+title = "Sand Run"
+description = "Der Sand bricht direkt hinter dir weg: Renn! Wer stehen bleibt, fällt eine Ebene tiefer, und unter der dritten wartet der Treibsand. Wer zuletzt noch läuft, gewinnt."
+controls = "{move} laufen · {jump} springen (lädt 3 s nach) · Maus: Kamera · {spectate_prev}/{spectate_next} zuschauen"
+scene_path = "res://minigames/sand_run/sand_run.tscn"
+supports_solo = true
+supports_teams = true
+min_players = 1
+max_players = 12
+record = 1
+record_unit = "Sekunden"
+record_max = 150.0
+max_duration = 165.0
+emotes_while_playing = true

@@ -48,7 +48,8 @@
 		"schleuder_mongos": "{primary} halten, *nach hinten ziehen und loslassen*: Alle Pokale mit möglichst wenigen Schüssen holen!",
 		"chaos_minigolf": "*Wenigste Schläge gewinnen!* {primary} halten für Kraft, loslassen schlägt.",
 		"uboot_sonar": "*Versenk die anderen mit Torpedos* ({primary}). {jump} pingt – ~verrät aber auch dich~.",
-		"schwerkraft_billard": "*Schieß die anderen in die Sonne!* {primary} halten für Kraft – ~die Schwerkraft lenkt auch dich~."
+		"schwerkraft_billard": "*Schieß die anderen in die Sonne!* {primary} halten für Kraft – ~die Schwerkraft lenkt auch dich~.",
+		"sand_run": "*Renn und bleib nie stehen!* Der Sand ~bricht direkt hinter dir weg~, {jump} rettet dich über Löcher."
 	},
 	"mutationen": {
 		"lampenfieber/kleines_feld": "Nur *vier große Lampen* – die Reihenfolge wird aber genauso lang.",

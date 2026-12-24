@@ -993,6 +993,20 @@ def scharren():
     return buf
 
 
+def sand_rieseln():
+    """Ein Sandfeld bricht weg (Sand Run): dumpfer Ruck, dann rieselt es, zum Ende hin feiner und leiser."""
+    buf = silence(0.55)
+    low = body = 0.0
+    for i in range(len(buf)):
+        t = i / R
+        x = random.uniform(-1, 1)
+        low += (x - low) * (0.42 - 0.2 * min(1.0, t / 0.5))
+        body += (x - body) * 0.03
+        grain = 1.0 if random.random() < 0.35 else 0.45  # einzelne Körner statt glattem Rauschen
+        buf[i] = (low - body) * grain * min(1.0, t / 0.012) * math.exp(-t / 0.17) + 2.6 * body * math.exp(-t / 0.05)
+    return buf
+
+
 def plopp():
     """Der Kopf geht ab oder rastet ein (Emote „Kopfkreisel“): ein Korken, kurz und hohl, mit etwas Luft dahinter."""
     buf = silence(0.26)
@@ -1037,8 +1051,8 @@ SOUNDS = [mutation, laser, laser_treffer, laser_laden, schiffshupe, lampe_ton, l
           eis_knackt, eis_bricht, verwandeln, pieps, fund, daneben, suche, farbe, item_da, item,
           rollen, wind, wind_leise, schieben, landung, boost, stroh, tung_trommel, tung_schlag, tung_wurf,
           flak_nachladen, flak_leer, flak_detonation, flak_treffer, kurbel,
-          scheinwerfer_an, scheinwerfer, bomber, jaeger, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo, tanzbeat, tropfen, scharren, plopp, wusch, fahrradklingel]
-WAVS = [mutation, tung_trommel, tung_schlag, tung_wurf, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo, tanzbeat, tropfen, scharren, plopp, wusch, fahrradklingel]
+          scheinwerfer_an, scheinwerfer, bomber, jaeger, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo, tanzbeat, tropfen, scharren, plopp, wusch, fahrradklingel, sand_rieseln]
+WAVS = [mutation, tung_trommel, tung_schlag, tung_wurf, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo, tanzbeat, tropfen, scharren, plopp, wusch, fahrradklingel, sand_rieseln]
 LOOPS = [pissen, kritzel_stift, kritzel_radierer, lava, rollen, wind, wind_leise, kurbel, scheinwerfer, bomber, jaeger]
 
 

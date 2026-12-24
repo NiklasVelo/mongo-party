@@ -689,7 +689,7 @@ godot --path . --fixed-fps 30 res://tools/modus_schau.tscn -- --modus malerei --
 - Wer ausgeschieden ist und jemandem folgt, sieht oben „Du schaust zu: <Name>“ in dessen
   Farbe. Minispiele rufen dazu in jedem Frame `Minigame.show_spectating(id)` auf
   (`core/spectate_banner.gd`, blendet sich ohne Auffrischung selbst aus). Eingebaut in
-  Bodenlava, Flieger, Heiße Kartoffel, Plattform-Fallen, Scharfschützen, Sumo-Ring,
+  Bodenlava, Flieger, Heiße Kartoffel, Plattform-Fallen, Sand Run, Scharfschützen, Sumo-Ring,
   Tung Tung Tung Sahur, Mongo Fighters (dem Kämpfer mit mehr Leben in der gezeigten Arena) und
   Kartrennen (dort folgt man dem Führenden).
 
@@ -862,7 +862,7 @@ Ergebnis also immer auf `null`. Szenen-Tests laufen im Host-Modus und hören wei
 
 Hintergrundmusik für ein Minispiel: `MinigameMusic.play(self, MinigameMusic.RACE)` in `start()`
 (`minigames/shared/minigame_music.gd`, Bus „Musik“). `RACE` läuft in Kartrennen und
-Seifenkistenrennen (Schleife), `JUMP` in Jump and Run und Bodenlava (ohne Schleife), `SUBMARINE` in Leck im U-Boot (Schleife, `-8.9` dB: lauter abgemischt und auf Wunsch 40 % leiser). `SUMO` im Sumo-Ring
+Seifenkistenrennen (Schleife), `JUMP` in Jump and Run, Bodenlava und Sand Run (ohne Schleife), `SUBMARINE` in Leck im U-Boot (Schleife, `-8.9` dB: lauter abgemischt und auf Wunsch 40 % leiser). `SUMO` im Sumo-Ring
 (startet in jedem Durchgang neu, vorher blendet `MinigameMusic.fade_out` die alte Musik aus und es ist kurz still; sie wiederholt sich mit 10 s Pause über den Parameter `repeat_pause`), `SHOWDOWN` in Showdown (läuft über alle Duelle durch, ebenfalls mit 10 s Pause), `LASERTAG` in Lasertag (bewusst gut 10 dB leiser als die anderen, 10 s Pause). `SUMO` und `SHOWDOWN` sind zurzeit abgeschaltet (`MinigameMusic.DISABLED`). `TOURNAMENT` (Ritterturnier), `PIRATES` (Piratenschiffe) und `SPACE` (Schwerkraft-Billard) laufen mit 5 s Pause; sie sind **KI-generiert** und sollen später durch menschengemachte Musik ersetzt werden. KI-Songs heißen immer `ki_*.mp3` (`ls assets/musik/ki_*`). Neue Songs nach
 `assets/musik/`, Herkunft in `assets/musik/QUELLE.txt`; ob ein Song wiederholt wird, steht im `.import` (`loop`).
 
