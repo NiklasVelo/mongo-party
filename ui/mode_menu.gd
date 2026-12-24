@@ -101,7 +101,7 @@ func _ready() -> void:
 	scroll.add_child(grid)
 	var infos := MinigameRegistry.all_infos()
 	infos.sort_custom(func(a: MinigameInfo, b: MinigameInfo) -> bool:
-		return a.title.naturalnocasecmp_to(b.title) < 0)
+		return tr(a.title).naturalnocasecmp_to(tr(b.title)) < 0)
 	# Modi mit Mutationen bekommen eine doppelt so hohe Karte. Die Reihenfolge im Baum ist auch
 	# die, in der man mit Tab durchgeht.
 	var spans: Array[int] = []

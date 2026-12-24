@@ -423,7 +423,7 @@ class Project:
                     if field in (fields if info else PROPERTIES):
                         for part in re.findall(r'"((?:[^"\\]|\\.)*)"', body):
                             if has_words(unescape(part)):
-                                self.add(Text(unescape(part), "", None), "modi" if info else area_of(name), name)
+                                self.add(Text(unescape(part), "Einheit" if field == "record_unit" else "", None), "modi" if info else area_of(name), name)
 
     def _scan_json(self):
         for pattern, area, fields in (("assets/kosmetik/*.json", "kosmetik", ("name", "description")),

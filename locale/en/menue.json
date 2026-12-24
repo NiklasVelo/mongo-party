@@ -97,7 +97,8 @@
 	"Flieger": {
 		"contexts": {
 			"Fach": "Planes"
-		}
+		},
+		"text": "Dogfight"
 	},
 	"Emote: %s": "Emote: %s",
 	"Von Anfang an dabei": "Yours from the start",
