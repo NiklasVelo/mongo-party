@@ -381,25 +381,31 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
 
 ## Verstecken
 
-- Prop Hunt auf einer von drei Karten, je 64 x 64 m (`minigames/verstecken/`, Karten in `maps.gd`).
+- Prop Hunt auf einer von drei Karten, je 78,4 x 78,4 m (`Maps.HALF_SIZE`; `minigames/verstecken/`, Karten in `maps.gd`).
   Welche drankommt, entscheidet pro Runde der Zufall: `Maps.pick(GameManager.round_seed)`, den
   Zufallswert lost der Server beim Rundenstart aus und schickt ihn an alle Clients (auch an später
   Verbundene). Jeder Rechner baut daraus dieselbe Karte mit fester Saat, die Layouts sind überall
   gleich. Erzwingen: `--map hof|wald|stadt` (Server und alle Clients). Die Karte steht in der
   ersten Ansage und im Log.
-  - **Bauernhof** (`hof`, Zaun 1,2 m): zwei Scheunen, Wohnhaus, Schuppen, Stall, Hühnerstall,
-    Geräteschuppen, Werkstatt, Silo, 14 Bäume und 220 Objekte aus 14 Arten (Kiste, Fass,
+  - **Bauernhof** (`hof`, Zaun 1,2 m): drei Scheunen, Wohnhaus, zwei Schuppen, drei Ställe, Hühnerstall,
+    Geräteschuppen, Werkstatt, zwei Silos, 21 Bäume und 330 Objekte aus 14 Arten (Kiste, Fass,
     Heuballen, Kürbis, Sack, Eimer, Busch, Milchkanne, Holzstapel, Gießkanne, Reifen, Rundballen,
     Kohlkopf, Hundehütte; `props.gd`).
-  - **Wald** (`wald`, Wildzaun 1,4 m): Lichtung in der Mitte, Waldwege, 52 Laub- und Nadelbäume
-    (Tanne mit Krone als Hüllbox), Försterhütte, Holzschuppen, Hochsitz, Teich, Felsbrocken,
-    umgestürzte Stämme und 190 Objekte (Baumstumpf, Felsen, Pilz, Farn, Laubhaufen, Busch,
+  - **Wald** (`wald`, Wildzaun 1,4 m): Lichtung in der Mitte, Waldwege, 78 Laub- und Nadelbäume
+    (Tanne mit Krone als Hüllbox), Försterhütte, zwei Holzschuppen, zwei Hochsitze, Teich, acht Felsbrocken,
+    sechs umgestürzte Stämme und 285 Objekte (Baumstumpf, Felsen, Pilz, Farn, Laubhaufen, Busch,
     Holzstapel). Grünlicher Nebel.
-  - **Stadt** (`stadt`, Backsteinmauer 2,5 m): Kreuzung mit Zebrastreifen in der Mitte, elf
-    Häuser mit Fensterreihen (Hochhaus 16 m, Kiosk), Park mit Brunnen und Bäumen, parkende Autos,
-    Parkplatz, Baustelle und 180 Objekte (Mülltonne, Hydrant, Briefkasten, Parkbank,
+  - **Stadt** (`stadt`, Backsteinmauer 2,5 m): Kreuzung mit Zebrastreifen in der Mitte, 17
+    Häuser mit Fensterreihen (Hochhaus 16 m, zwei Kioske), Park mit Brunnen und Bäumen, parkende Autos,
+    zwei Parkplätze, Baustelle und 270 Objekte (Mülltonne, Hydrant, Briefkasten, Parkbank,
     Verkehrshütchen, Litfaßsäule, Blumenkübel, Müllcontainer, Kiste, Fass, Sack, Busch, Reifen).
     Auch in die Autos kann man sich verwandeln.
+- **Kartengröße:** Boden, Zaun, Wand, Verteilung und Umland folgen `Maps.HALF_SIZE`, die Häuser und Bäume stehen auf
+  festen Plätzen. Wer die Größe ändert, verteilt auch sie neu und passt die Reichweite der Pfiffe an
+  (`_play_whistle`). `scatter` legt jedes dritte Objekt in den äußeren Streifen (ab `INNER_HALF`), sonst bliebe der
+  Rand leer. `tools/verstecken_messen.tscn` zählt Objekte, Zeichenaufrufe und Dreiecke, lässt Bots in einem Prozess
+  suchen (`--spieler 4,12 --saaten 12`, mit `--suchzeit` auch bei anderer Suchzeit) und rechnet mit `--bilder ORDNER`
+  ohne Grafikkarte Bilder von oben.
 - Hinter dem Zaun geht die Welt weiter (`umland.gd`, nur Bild, ohne Kollision, einige Meter Abstand zum
   Zaun): Felder und Hügel, dichter Wald mit Bergen, Häuserzeilen mit Kränen. Auf den Karten selbst steht keine
   Deko, die kein Objekt ist: Sie sähe sonst aus wie ein Versteck.
@@ -412,7 +418,8 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
   niemand über den Rand springt oder fliegt; nichts auf den Karten ist höher als 25 m.
   Tests: `godot --headless --path . res://tools/verstecken_wand_test.tscn` (Wand je Karte) und
   `res://tools/verstecken_karten_test.tscn` (Startplätze für 12, Objekte innerhalb, Figuren am Rand
-  laufen/springen/fallen/fliegen nach außen und bleiben drin, zufällige Auswahl und gleiches Layout).
+  laufen/springen/fallen/fliegen nach außen und bleiben drin, zufällige Auswahl und gleiches Layout; Fläche, Objektdichte am Rand,
+  jede freie Stelle vom Start aus erreichbar).
 - Ab 4 Spielern, nur solo. Pro Durchgang sucht genau 1 Spieler, der Sucher wechselt
   reihum (3 Durchgänge, niemand sucht doppelt).
 - Ablauf: 3 s Vorbereitung, 20 s Verstecken (Sucher sehen nur Schwarz), 90 s Suchen.

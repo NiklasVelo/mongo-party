@@ -7,6 +7,8 @@ extends Node
 ## außen laufen, springen, von oben herunterfallen oder weggeschleudert werden, bleiben auf der
 ## Karte. Dazu die zufällige Auswahl: aus dem gemeinsamen Zufallswert der Runde, jede Karte kommt
 ## vor, gleicher Wert = gleiche Karte und gleiches Layout, `--map` erzwingt eine.
+## Seit #3025 außerdem: Fläche (das 1,5-fache von 64 x 64 m), Boden, Zaun und Wand in dieser Größe, Objekte auch im
+## äußeren Streifen dicht genug, und jede freie Stelle ist vom Startplatz aus zu Fuß erreichbar.
 ## Endet mit 0 (alles gut) oder 1.
 
 const GameScene := preload("res://minigames/verstecken/verstecken.tscn")
@@ -19,6 +21,12 @@ const SPEED := 6.5
 const JUMP_VELOCITY := 8.0
 const GRAVITY := 24.0
 const SIM_SECONDS := 3.0
+## Fläche jeder Karte: 64 x 64 m mal 1,5
+const AREA := 6144.0
+## Früher halbe Kantenlänge: Was außerhalb liegt, ist der neue Streifen
+const OLD_HALF := 32.0
+## Raster für die Erreichbarkeit (m)
+const CELL := 0.5
 
 var _failed := 0
 var _checks := 0
@@ -42,6 +50,8 @@ func _ready() -> void:
 		_check(game._map_id == Maps.IDS[index], "Karte %d heißt %s" % [index, game._map_id])
 		_check_layout(game, Maps.IDS[index])
 		_check_spawns(game, Maps.IDS[index])
+		_check_area(game, Maps.IDS[index])
+		_check_reachable(game, Maps.IDS[index])
 		await _check_edges(game, Maps.IDS[index])
 		game.free()
 	await _check_same_layout()
@@ -90,7 +100,7 @@ func _check_same_layout() -> void:
 		add_child(b)
 		a._build_map(index)
 		b._build_map(index)
-		_check(a._prop_spots.size() >= 100, "%s: zu wenige Objekte (%d)" % [Maps.IDS[index], a._prop_spots.size()])
+		_check(a._prop_spots.size() >= 270, "%s: zu wenige Objekte (%d)" % [Maps.IDS[index], a._prop_spots.size()])
 		_check(a._prop_spots == b._prop_spots, "%s: Layout nicht auf allen Rechnern gleich" % Maps.IDS[index])
 		_check(a.get_node("World").get_child_count() == b.get_node("World").get_child_count(),
 				"%s: verschieden viele Teile" % Maps.IDS[index])
@@ -115,6 +125,65 @@ func _check_layout(game: Node, map_id: String) -> void:
 			var top := _top_of(col as CollisionShape3D)
 			_check(top < Maps.WALL_HEIGHT - 15.0, "%s: %s ragt bis %.1f m hoch" % [map_id, body.name, top])
 	_check(kinds.size() >= 6, "%s: nur %d Objektarten zum Verwandeln" % [map_id, kinds.size()])
+
+
+## Boden, Zaun und Wand passen zur Fläche, und der Rand ist nicht leerer als die Mitte.
+func _check_area(game: Node, map_id: String) -> void:
+	var half := Maps.HALF_SIZE
+	_check(absf(pow(half * 2.0, 2.0) / AREA - 1.0) < 0.005, "%s: Fläche %.0f statt %.0f m²" % [map_id, pow(half * 2.0, 2.0), AREA])
+	var space := (game as Node3D).get_world_3d().direct_space_state
+	for dir: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]:
+		# Zaun genau am Rand: von außen über dem Boden nach innen
+		var ray := PhysicsRayQueryParameters3D.create(dir * (half + 0.29) + Vector3.UP * 0.6, dir * (half - 2.0) + Vector3.UP * 0.6, 1)
+		var fence := space.intersect_ray(ray)
+		_check(not fence.is_empty() and absf((fence["position"] as Vector3).dot(dir) - half) < 0.3, "%s: kein Zaun am Rand %s" % [map_id, dir])
+		var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(dir * (half - 1.0) + Vector3.UP * 30.0, dir * (half + 5.0) + Vector3.UP * 30.0, 1))
+		_check(not wall.is_empty() and absf((wall["position"] as Vector3).dot(dir) - half - 0.3) < 0.05, "%s: Wand steht falsch bei %s" % [map_id, dir])
+		for t in [-0.97, 0.0, 0.97]:
+			var spot: Vector3 = dir * (half - 0.4) + dir.cross(Vector3.UP) * t * half + Vector3.UP * 20.0
+			var ground := space.intersect_ray(PhysicsRayQueryParameters3D.create(spot, spot + Vector3.DOWN * 25.0, 1))
+			_check(not ground.is_empty() and ground["position"].y > -0.1, "%s: kein Boden bei %s" % [map_id, spot])
+	var outside := 0
+	for spot: Vector3 in game._prop_spots:
+		outside += 1 if maxf(absf(spot.x), absf(spot.z)) > OLD_HALF else 0
+	# Verteilt wird bis 1 m vor den Rand
+	var per_outside := outside / (pow((half - 1.0) * 2.0, 2.0) - pow(OLD_HALF * 2.0, 2.0))
+	var per_inside: float = (game._prop_spots.size() - outside) / pow(OLD_HALF * 2.0, 2.0)
+	print("%s: %d Objekte verteilt, je 100 m² innen %.1f, im neuen Streifen %.1f" % [map_id, game._prop_spots.size(), per_inside * 100.0, per_outside * 100.0])
+	_check(per_outside > per_inside * 0.8, "%s: der Rand ist zu leer" % map_id)
+
+
+## Jede freie Stelle ist vom Startplatz aus zu Fuß erreichbar. Lücken unter 2 m² zwischen zwei Kisten zählen nicht:
+## Aus denen springt man heraus.
+func _check_reachable(game: Node, map_id: String) -> void:
+	var space := (game as Node3D).get_world_3d().direct_space_state
+	var reach := int((Maps.HALF_SIZE - 0.5) / CELL)
+	var open := {}
+	for x in range(-reach, reach + 1):
+		for z in range(-reach, reach + 1):
+			if _free(space, Vector3(x * CELL, HEIGHT / 2.0 + 0.05, z * CELL)):
+				open[Vector2i(x, z)] = true
+	_check(open.size() * CELL * CELL > AREA * 0.6, "%s: nur %.0f m² begehbar" % [map_id, open.size() * CELL * CELL])
+	_flood(open, Vector2i.ZERO)
+	while not open.is_empty():
+		var start: Vector2i = open.keys()[0]
+		var size := _flood(open, start) * CELL * CELL
+		_check(size < 2.0, "%s: %.1f m² bei %s sind nicht erreichbar" % [map_id, size, Vector2(start) * CELL])
+
+
+## Entfernt alles, was mit start zusammenhängt, und zählt es.
+func _flood(open: Dictionary, start: Vector2i) -> int:
+	var queue: Array[Vector2i] = [start]
+	var count := 0
+	open.erase(start)
+	while not queue.is_empty():
+		var at: Vector2i = queue.pop_back()
+		count += 1
+		for step: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			if open.has(at + step):
+				open.erase(at + step)
+				queue.append(at + step)
+	return count
 
 
 func _top_of(col: CollisionShape3D) -> float:

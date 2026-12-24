@@ -520,7 +520,7 @@ func _on_hint(points: Dictionary, spots: Dictionary) -> void:
 		if _hiders.has(id) and spots[id] is Vector3:
 			var pos: Vector3 = spots[id]
 			_burst(pos + Vector3(0, 1.2, 0), 8, Color(0.9, 0.95, 1.0, 0.35), 0.07, 1.1)
-			_play_whistle(pos, -8.0, 7.0)
+			_play_whistle(pos, -8.0, 8.5)
 	_update_scores()
 	if _hint_label and _seekers.has(local_id()):
 		_add_feed("Horch! Die Versteckten pfeifen.")
@@ -545,7 +545,7 @@ func _on_whistle(id: int, points: Dictionary, spots: Dictionary) -> void:
 	if spots.get(id) is Vector3:
 		var pos: Vector3 = spots[id]
 		_burst(pos + Vector3(0, 1.0, 0), 22, Color(0.92, 0.94, 0.97, 0.55), 0.2, 2.2)
-		_play_whistle(pos, 3.0, 18.0)
+		_play_whistle(pos, 3.0, 22.0)
 	_update_scores()
 	if id == local_id():
 		_whistle_left = WHISTLE_COOLDOWN
