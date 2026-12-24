@@ -18,7 +18,7 @@ const FOLDER := "res://locale"
 const HEAD_FILE := "language.json"
 const DEFAULT_PLURAL_RULES := "nplurals=2; plural=(n != 1);"
 
-## Kennung -> { "id", "name", "finished", "content": [Minispiele], "plural_rules", "decimal", "folder" }
+## Kennung -> { "id", "name", "finished", "plural_rules", "decimal", "folder" }
 static var _languages: Dictionary = {}
 static var _loaded := false
 static var _active := ORIGINAL
@@ -57,10 +57,9 @@ static func choices(extra: Array = []) -> Array[String]:
 	return result
 
 
-## Bringt diese Sprache eigene Inhalte (Wörter, Stimmen …) für das Minispiel mit? Laut ihrer language.json;
-## was mit dem Spiel selbst kommt, steht in MinigameInfo.content_languages.
-static func has_content(id: String, minigame_id: String) -> bool:
-	return exists(id) and _languages[id]["content"].has(minigame_id)
+## Ordner mit den Dateien der Sprache ("" = gibt es nicht). Inhalte der Sprachspiele: core/language_content.gd
+static func get_folder(id: String) -> String:
+	return _languages[id]["folder"] if exists(id) else ""
 
 
 ## Eigene Sprache, die gerade angezeigt wird.
@@ -115,7 +114,7 @@ static func read_folders(folders: Array = [FOLDER]) -> void:
 			if not head.is_empty():
 				_languages[id] = head
 	if not _languages.has(ORIGINAL): # Deutsch steckt im Code und geht immer
-		_languages[ORIGINAL] = { "id": ORIGINAL, "name": "Deutsch", "finished": true, "content": [],
+		_languages[ORIGINAL] = { "id": ORIGINAL, "name": "Deutsch", "finished": true,
 				"plural_rules": DEFAULT_PLURAL_RULES, "decimal": ",", "folder": "" }
 
 
@@ -126,7 +125,7 @@ static func _ensure_loaded() -> void:
 
 static func _read_head(folder: String, id: String) -> Dictionary:
 	var path := folder.path_join(HEAD_FILE)
-	var raw := _read_json(path)
+	var raw := read_json(path)
 	if raw.is_empty():
 		return {}
 	var error := ""
@@ -138,8 +137,6 @@ static func _read_head(folder: String, id: String) -> Dictionary:
 		error = "„name“ fehlt"
 	elif not raw.get("finished", false) is bool:
 		error = "„finished“ muss true oder false sein"
-	elif not raw.get("content", []) is Array:
-		error = "„content“ muss eine Liste sein"
 	elif plural_forms(raw.get("plural_rules", DEFAULT_PLURAL_RULES)) == 0:
 		error = "„plural_rules“ ist keine Mehrzahlregel"
 	elif not raw.get("decimal", ".") in [".", ","]:
@@ -147,7 +144,7 @@ static func _read_head(folder: String, id: String) -> Dictionary:
 	if error != "":
 		push_warning("Sprache %s wird übergangen: %s" % [path, error])
 		return {}
-	return { "id": id, "name": raw["name"], "finished": raw.get("finished", false), "content": raw.get("content", []),
+	return { "id": id, "name": raw["name"], "finished": raw.get("finished", false),
 			"plural_rules": raw.get("plural_rules", DEFAULT_PLURAL_RULES), "decimal": raw.get("decimal", "," if id == ORIGINAL else "."), "folder": folder }
 
 
@@ -159,7 +156,7 @@ static func _read_texts(head: Dictionary) -> Translation:
 	var forms := plural_forms(head["plural_rules"])
 	for file in _json_files(head["folder"]):
 		var path: String = head["folder"].path_join(file)
-		var texts := _read_json(path)
+		var texts := read_json(path)
 		var problems: Array[String] = []
 		for key: String in texts:
 			_add_entry(result, key, &"", texts[key], forms, problems)
@@ -233,7 +230,8 @@ static func plural_forms(rules: Variant) -> int:
 	return found.get_string(1).to_int() if found else 0
 
 
-static func _read_json(path: String) -> Dictionary:
+## Wörterbuch aus einer JSON-Datei. Kaputtes gibt eine Warnung und ist leer.
+static func read_json(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
 		push_warning("Sprachdatei %s fehlt" % path)
 		return {}

@@ -250,7 +250,7 @@ Einem Minispiel eine Mutation geben:
 
    `chance` ist die Wahrscheinlichkeit in Prozent, die der Spielleiter ändern kann. Optional:
    `controls` (andere Steuerung im Ladescreen), `replaces_description = true` (die Beschreibung
-   des Minispiels gilt gar nicht mehr) und `min_players`. Mehrere Mutationen: mehrere
+   des Minispiels gilt gar nicht mehr) und `min_players`, `server_languages` (nur in diesen Serversprachen, [sprachen.md](sprachen.md#minispiele-mit-sprachinhalt)). Mehrere Mutationen: mehrere
    `sub_resource` in der Liste, mit Komma getrennt. `load_steps` oben darf fehlen.
 2. **Im Skript des Minispiels abfragen**, ab `setup()` und auf allen Rechnern gleich:
 

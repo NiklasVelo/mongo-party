@@ -9,6 +9,7 @@ id = "schwaebisch"
 title = "Schwäbisch"
 description = "Heit wird gschwätzt wie im Ländle: Alle Texte sind auf Schwäbisch. Genau so abtippen, wie es dasteht!"
 chance = 20
+server_languages = PackedStringArray("de")
 
 [resource]
 script = ExtResource("1_info")

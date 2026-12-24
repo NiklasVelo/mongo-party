@@ -66,8 +66,7 @@ def new_language(root, code, name):
     if not re.fullmatch(r"[a-z]{2,3}(_[A-Z]{2})?", code) or folder.exists():
         sys.exit("Die Kennung muss wie „fr“ oder „pt_BR“ aussehen und darf noch nicht vergeben sein.")
     folder.mkdir(parents=True)
-    lib.write_json(folder / lib.HEAD, {"id": code, "name": name, "finished": False, "content": [],
-                                       "plural_rules": lib.DEFAULT_PLURAL})
+    lib.write_json(folder / lib.HEAD, {"id": code, "name": name, "finished": False, "plural_rules": lib.DEFAULT_PLURAL})
     print(f"{folder / lib.HEAD} angelegt. Weiter: tools/sprachen_sammeln.py {code} --schreiben")
     return 0
 
@@ -85,7 +84,7 @@ def overview(root, project):
     for area in sorted(count | unsure, key=lambda a: (a.startswith("minispiel_"), a)):
         print(f"{area:30} {count[area]:6} {words[area]:7} {composed[area]:12} {unsure[area]:9}")
     print(f"{'Summe':30} {sum(count.values()):6} {sum(words.values()):7} {sum(composed.values()):12} {sum(unsure.values()):9}")
-    print("\nInhalte (je Sprache eigene Dateien, nicht in den Sprachdateien):")
+    print("\nInhalte (je Sprache eigene Dateien in locale/<Kennung>/content/, tools/sprachen_inhalte.py):")
     for name, number in sorted(project.content.items()):
         print(f"  {name:45} {number:6}")
     return 0

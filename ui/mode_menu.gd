@@ -224,6 +224,9 @@ func _make_mutation(entry: Dictionary, info: MinigameInfo, mutation: MutationInf
 		beside.add_child(text)
 	else:
 		lines.add_child(text)
+	var note := _label("", 13, AMBER) # warum sie gerade nicht vorkommt
+	note.visible = false
+	lines.add_child(note)
 	var row := HBoxContainer.new()
 	lines.add_child(row)
 	row.add_child(_label("Chance", 13, GRAY))
@@ -240,7 +243,7 @@ func _make_mutation(entry: Dictionary, info: MinigameInfo, mutation: MutationInf
 	percent.custom_minimum_size.x = 48
 	percent.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(percent)
-	entry["mutations"].append({ "mutation": mutation, "on": on, "slider": slider, "percent": percent, "box": box })
+	entry["mutations"].append({ "mutation": mutation, "on": on, "slider": slider, "percent": percent, "box": box, "note": note })
 	return box
 
 
@@ -318,7 +321,9 @@ func _refresh_card(entry: Dictionary, settings: Dictionary, leader: bool, active
 			Color(0.52, 0.46, 0.88) if on else Color(0.26, 0.26, 0.29), 2)
 	style.set_content_margin_all(8)
 	card.add_theme_stylebox_override("panel", style)
-	entry["picture"].modulate = Color.WHITE if on else Color(0.35, 0.35, 0.38)
+	var server_language := GameManager.server_language
+	var has_content := info.has_content_in(server_language)
+	entry["picture"].modulate = Color.WHITE if on and has_content else Color(0.35, 0.35, 0.38)
 	entry["title"].add_theme_color_override("font_color", Color.WHITE if on else GRAY)
 	var toggle: CheckButton = entry["on"]
 	toggle.set_pressed_no_signal(on)
@@ -328,9 +333,9 @@ func _refresh_card(entry: Dictionary, settings: Dictionary, leader: bool, active
 	var fits := count >= info.min_players and count <= info.max_players
 	var players: Label = entry["players"]
 	players.text = _players_text(info) + ("" if fits else tr(" – passt nicht zu %d") % count)
-	if not info.has_content_in(GameManager.server_language):
+	if not has_content:
 		fits = false
-		players.text += tr(" – gibt es nicht auf %s") % Languages.get_language_name(GameManager.server_language)
+		players.text += tr(" – gibt es nicht auf %s") % Languages.get_language_name(server_language)
 	players.add_theme_color_override("font_color", GRAY if fits else AMBER)
 	for item: Dictionary in entry["mutations"]:
 		var mutation: MutationInfo = item["mutation"]
@@ -340,7 +345,10 @@ func _refresh_card(entry: Dictionary, settings: Dictionary, leader: bool, active
 		item["slider"].set_value_no_signal(ModeSettings.get_chance(settings, info, mutation))
 		item["slider"].editable = leader
 		item["percent"].text = "%d %%" % ModeSettings.get_chance(settings, info, mutation)
-		item["box"].modulate.a = 1.0 if on and mutation_on and master else 0.45
+		var possible := has_content and mutation.fits_language(server_language)
+		item["note"].visible = has_content and not possible # sonst steht es schon beim Minispiel
+		item["note"].text = tr("Gibt es nicht auf %s") % Languages.get_language_name(server_language)
+		item["box"].modulate.a = 1.0 if on and mutation_on and master and possible else 0.7 if item["note"].visible else 0.45
 
 
 func _players_text(info: MinigameInfo) -> String:
