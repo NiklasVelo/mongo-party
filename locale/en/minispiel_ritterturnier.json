@@ -44,7 +44,7 @@
 	"Gleich geht es los · {primary} oder {jump}: Lanze senken, wenn der Zeiger in der Mitte ist": "Starting soon · {primary} or {jump}: lower the lance when the pointer is in the middle",
 	"Lanze gesenkt!": "Lance lowered!",
 	"{primary} oder {jump}: Lanze senken!": "{primary} or {jump}: lower the lance!",
-	"Senk die Lanze, wenn der Zeiger in der blauen Mitte steht!": "Lower your lance when the pointer is in the blue middle!",
+	"Senk die Lanze, wenn der Zeiger in der blauen Mitte steht!": "Lower your lance when the pointer hits the blue middle!",
 	"K.-o.-Turnier: Wer sein Duell verliert, schaut ab da zu.": "Knockout tournament: lose your duel and you watch from then on.",
 	"Immer zwei Ritter reiten gegeneinander, alle anderen sitzen auf der Tribüne.": "It's always two knights against each other, everyone else sits in the stands.",
 	"Unten pendelt ein Zeiger: {primary} oder {jump} drücken, wenn er in der blauen Mitte steht. Nur einmal pro Ritt!": "A pointer swings at the bottom: press {primary} or {jump} when it's in the blue middle. Only once per pass!",
