@@ -1493,7 +1493,7 @@ func _start_help() -> void:
 		"Alles auf einen Teller ({interact}). Blauer Rahmen = da passt, was du trägst.",
 		"Fertiges Gericht zur Ausgabe, bevor die Bestellung links rot wird.",
 	] if own else []
-	_kitchen_hint_after_card = _help.intro(tr("Kocht die Bestellungen links und bringt sie zur Ausgabe!"), team, color, steps)
+	_kitchen_hint_after_card = _help.intro("Kocht die Bestellungen links und bringt sie zur Ausgabe!", team, color, steps) # loc
 
 
 ## Nächster Schritt passend zur Hand, Warnung vor verbranntem Fleisch, Schild über der Ausgabe.

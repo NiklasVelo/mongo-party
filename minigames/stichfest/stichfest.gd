@@ -154,7 +154,7 @@ func start() -> void:
 		"Spielen: Bedienen ist Pflicht, Schwarz ist Trumpf. Maus auf eine Karte: ihre Regel. Leuchtende Karten gewinnen gerade.",
 		"Genau getroffen: 10 + 5 je Stich. Daneben: −5 je Stich Abstand. Ansage 0: +10 oder −10 je Karte.",
 	] if is_participant() else []
-	_card_open = _help.intro(tr("Sag an, wie viele Stiche du machst, und triff es genau!"), "", Color.WHITE, steps)
+	_card_open = _help.intro("Sag an, wie viele Stiche du machst, und triff es genau!", "", Color.WHITE, steps) # loc
 	if _card_open:
 		rpc_server(&"_rpc_reading", true)
 

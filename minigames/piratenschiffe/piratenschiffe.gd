@@ -2686,7 +2686,7 @@ func _start_help() -> void:
 		return
 	var person := _local_person()
 	if person.is_empty():
-		_help.intro(tr("Die Mannschaften kämpfen, bis nur eine übrig ist. Wer stirbt, ist raus."))
+		_help.intro("Die Mannschaften kämpfen, bis nur eine übrig ist. Wer stirbt, ist raus.") # loc
 		return
 	var crew: Dictionary = _crews[person["home"]]
 	var members: Array = crew["members"]

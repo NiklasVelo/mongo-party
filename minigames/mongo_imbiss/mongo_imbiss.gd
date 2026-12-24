@@ -591,7 +591,7 @@ static func help_steps() -> Array[String]:
 func _start_help() -> void:
 	var mine := _own_row()
 	if mine.is_empty():
-		_help.intro(tr("Jeder führt eine Imbissbude. Wer am Ende am meisten Geld hat, gewinnt."))
+		_help.intro("Jeder führt eine Imbissbude. Wer am Ende am meisten Geld hat, gewinnt.") # loc
 		return
 	var team := tr("Deine Bude: %s") % tr(Rules.shop_name(int(mine[Rules.Col.SHOP])))
 	var color := NetworkManager.get_player_color(local_id())
@@ -603,7 +603,7 @@ func _start_help() -> void:
 	if _plague:
 		steps[2] = tr("Rattenplage: Ratten kosten nur %d T und rennen alle %d s von selbst zur längsten Schlange. Schnell wegklicken!") % [
 				int(Rules.PLAGUE_RAT_COST), int(Rules.PLAGUE_EVERY)]
-	_help.intro(tr("Bediene deine Kunden schneller als die Konkurrenz!"), team, color, steps)
+	_help.intro("Bediene deine Kunden schneller als die Konkurrenz!", team, color, steps) # loc
 	if _stands.has(local_id()):
 		_help.add_marker(_stands[local_id()], "Deine Bude ▼", Color(1, 0.95, 0.5), 4.4, false) # loc
 

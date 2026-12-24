@@ -112,7 +112,7 @@ func start() -> void:
 		"Ein Knopf: Kaufen steckt all dein Geld in die Aktie, Verkaufen macht alles wieder zu Geld.",
 		"Tief kaufen, hoch verkaufen. Am Ende gewinnt, wer das meiste Geld hat.",
 	] if is_participant() else []
-	_card_open = _help.intro(tr("Kauf tief, verkauf hoch!"), tr("Grün kaufen, rot verkaufen."), Color(0.6, 0.85, 1), steps)
+	_card_open = _help.intro("Kauf tief, verkauf hoch!", tr("Grün kaufen, rot verkaufen."), Color(0.6, 0.85, 1), steps) # loc
 	if is_server():
 		_open_if_ready()
 
