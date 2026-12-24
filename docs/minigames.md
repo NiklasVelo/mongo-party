@@ -35,6 +35,7 @@ Alle Minispiele mit Regeln und technischen Details (Steuerung, Netz, Bots, Rekor
 - [Pointen-Battle](#pointen-battle)
 - [Ritterturnier](#ritterturnier)
 - [Rocket Mongos](#rocket-mongos)
+- [Sand Run](#sand-run)
 - [Scharfschützen](#scharfschützen)
 - [Schleuder-Mongos](#schleuder-mongos)
 - [Schwerkraft-Billard](#schwerkraft-billard)
@@ -82,7 +83,7 @@ Ton (`Character.set_red`). Auf dem dedizierten Server passiert nichts. Test:
 | Showdown | Verlierer kippt wie bisher nach hinten, jetzt rot und mit Ton (`flash_red`) |
 | Tung Tung Tung Sahur | Weggeschleuderte Figur kurz rot und mit Ton (`flash_red`), Flug wie bisher |
 
-Bewusst ohne: Abstürze, Wasser und Lava (Plattform-Fallen, Woolblock, Sumo-Ring, Kissenschlacht,
+Bewusst ohne: Abstürze, Wasser und Lava (Plattform-Fallen, Sand Run, Woolblock, Sumo-Ring, Kissenschlacht,
 Bodenlava, Leck im U-Boot, Mongo-Küche), alle Fahrzeug-Modi (Flieger, Mongo-Panzer, Mongo-Mechs,
 Piratenschiffe, U-Boot im Dunkeln, Kart, Seifenkiste, Rocket Mongos, Schwerkraft-Billard, Ritterturnier),
 Heiße Kartoffel (die Figur zerplatzt in der Explosion), Mongo Fighters (eigenes K.-o. im
@@ -145,6 +146,46 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 
 - **Aussehen:** Uhrwerk am Himmel (`himmelswerk.gd`): Strudel in der Tiefe, schwebende Inseln, Zahnräder, Splitter beim Absturz.
   Platten in `platte.gdshader`: oben Emaille mit Messing, Mitte Gartenstein mit Moos, unten Kristall; `heat` = ausgelöst.
+
+## Sand Run
+
+Der Sand bricht direkt hinter den Läufern weg (Kennung `sand_run`, `minigames/sand_run/`). Idee von Niklas vom
+24.12.2026. Bei Plattform-Fallen steht man auf einer Platte, bis sie wackelt, und wechselt dann; hier gibt es kein
+Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich und den anderen den Weg abschneidet.
+
+- **Spieler:** 1 bis 12, solo und im Team (es gewinnt das Team, von dem zuletzt noch jemand läuft). Ein Durchgang, kein
+  Zeitdruck: Der Letzte gewinnt, spätestens nach 150 s ist Schluss (kommt nicht vor, der Sand ist vorher weg).
+- **Feld** (`sand_field.gd`, reine Rechnung): drei runde Ebenen, 7 m übereinander, aus Feldern von 1,2 m. Durchmesser der
+  obersten `√(78 × Spieler + 130)` Felder (2 Spieler 17, 4: 21, 8: 27, 12: 33). Jede Ebene ragt ringsum 2,5 Felder über
+  die darüber hinaus: Wer oben über den Rand rennt und bremst, landet auf der nächsten. Startplätze liegen auf einem Kreis,
+  alle gleich weit von Mitte und Rand.
+- **Sand:** Ein betretenes Feld sackt sofort ab und bricht nach 0,4 s weg (`SINK_TIME`); wer rennt (6,5 m/s), ist dann
+  zwei Felder weiter. Nur das Feld unter der Mitte der Figur zählt, ein Läufer zieht also eine Spur von einem Feld.
+  Steht die Mitte über einem Loch, zählen die Felder, auf deren Kante die Figur noch steht. Die erste Sekunde nach „Los!“
+  hält der Sand.
+- **Springen** reicht aus dem Lauf über zwei fehlende Felder (`JUMP_FACTOR` 0,85) und lädt danach 3 s nach (Ring unten
+  rechts). Dauerspringen bringt deshalb nichts: höchstens ein Fünftel der Zeit in der Luft.
+- **Raus** ist, wer im Treibsand unter der letzten Ebene ankommt. Im selben Augenblick versunken = gleicher Platz. Danach schaut
+  man zu (`spectate_prev`/`spectate_next`). Dem Sieger gibt der Server den Sand unter den Füßen zurück (`rescue`), damit er beim
+  Jubeln nicht einbricht; das Schlussbild macht `minigames/shared/finale.gd`.
+- **Netz:** Nur der Server entscheidet über den Sand. Er wertet jede gemeldete Position einmal aus, und zwar die ganze Strecke
+  seit der vorigen (`AvatarSync.get_report`): Auch bei verlorenen Paketen fehlt kein Feld der Spur. Alle 0,05 s schickt er
+  zuverlässig und geordnet, welche Felder absacken und welche weg sind (`_rpc_sand`). Kein Client nimmt etwas vorweg, auch
+  nicht unter den eigenen Füßen: Mit hohem Ping kommt dieselbe Reihenfolge nur später an.
+- **Anzeigen:** Uhr und Köpfe oben, links die Karte aller drei Ebenen mit Löchern und Spielern (`sand_hud.gd`).
+- **Aussehen:** versunkener Tempel in der Wüste (`wuestentempel.gd`): Säulen mit Ringen in den Farben der Ebenen, Katzenstatuen,
+  rieselnder Sand (`sandfall.gdshader`), unten der Treibsandtrichter (`treibsand.gdshader`). Alle Felder einer Ebene sind ein
+  MultiMesh; Absacken, Zittern und Zerfallen in Klumpen rechnet `sand.gdshader` aus der Uhr (`sand_view.gd`). Die Kollision
+  liegt ohne Knoten im PhysicsServer3D.
+- **Rekord:** am längsten durchgehalten, je Besetzung (die Feldgröße hängt daran).
+- **Bots:** siehe [bots.md](bots.md). Messreihe ohne Netz: `tools/sand_run_messreihe.tscn` (Dauer, Rest an Sand, Startplätze).
+- **Gemessen mit Bots** (mittel, 24.12.2026, 19 bis 99 Runden je Zahl; Mitte der Rundendauer, in Klammern kürzeste und
+  längste): 1 Spieler 69 s (41–95), 2: 49 s (33–70), 4: 47 s (36–56), 8: 43 s (34–51), 12: 43 s (36–65). Der Erste ist bei 4
+  Spielern nach 37 s raus, bei 12 nach 26 s. Kein Startplatz ist bevorzugt (99 Runden zu zwölft: 4 bis 14 Siege je Platz, mit
+  Zufall allein genauso zu erwarten, Chi-Quadrat 9,2 bei 11 Freiheitsgraden).
+- Tests: `tools/sand_run_test.tscn` (Feld, Regeln, verspätete Meldungen, Laufen und Springen mit echter Physik, Ende in allen
+  Fällen, Bot-Runden), über das Netz `tools/sand_run_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (am Ende überall Feld für Feld
+  derselbe Sand).
 
 ## Wissensabfrage
 

@@ -10,7 +10,7 @@ rennen_musik_goofy.mp3: von Josh geliefert (song.wav, eigene Aufnahme aus goofy.
 (160 kbit/s) gespeichert. Läuft in Kartrennen und Seifenkistenrennen (minigames/shared/minigame_music.gd, RACE).
 
 spring_musik.mp3: von Josh geliefert (song.wav, eigene Aufnahme aus jump.mid), als MP3
-(160 kbit/s) gespeichert. Läuft in Jump and Run und Bodenlava (minigames/shared/minigame_music.gd, JUMP).
+(160 kbit/s) gespeichert. Läuft in Jump and Run, Bodenlava und Sand Run (minigames/shared/minigame_music.gd, JUMP).
 
 uboot_musik.mp3: von Josh geliefert (uboot.mp3, trauriges Streichquartett), unverändert übernommen.
 Läuft in Leck im U-Boot in Schleife (minigames/shared/minigame_music.gd, SUBMARINE).

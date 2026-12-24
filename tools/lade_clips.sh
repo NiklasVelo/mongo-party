@@ -85,6 +85,7 @@ schleuder_mongos/mondschwerkraft 3 8
 chaos_minigolf 3 6
 uboot_sonar 3 8
 schwerkraft_billard 3 8
+sand_run 3 6
 X
 )
 
