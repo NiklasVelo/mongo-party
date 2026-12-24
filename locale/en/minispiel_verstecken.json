@@ -14,7 +14,7 @@
 	"Wohnblock": "Apartment Block",
 	"Stadthaus": "Townhouse",
 	"Bürohaus": "Office Building",
-	"Kiosk": "Newsstand",
+	"Kiosk": "Kiosk",
 	"Hochhaus": "High-Rise",
 	"Brunnen": "Fountain",
 	"Kiste": "Crate",
@@ -42,7 +42,6 @@
 	"Briefkasten": "Mailbox",
 	"Parkbank": "Park Bench",
 	"Müllcontainer": "Dumpster",
-	"Auto": "Car",
 	"Litfaßsäule": "Ad Column",
 	"Blumenkübel": "Planter",
 	"Durchgang %d / %d – Du suchst!": "Round %d / %d – You're seeking!",
@@ -63,7 +62,6 @@
 			"Phase": "Seeking"
 		}
 	},
-	"Gleich geht's los": "Starting soon",
 	"Augen zu!\nDie anderen verstecken sich …  %d": "Eyes shut!\nThe others are hiding …  %d",
 	"{interact}: verwandeln in %s": "{interact}: turn into %s",
 	"Du bist: %s  ·  Objekt anschauen + {interact}: anderes Objekt": "You are: %s  ·  Look at an object + {interact}: other object",

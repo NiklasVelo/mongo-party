@@ -14,7 +14,7 @@ const GOLD := Color(0.95, 0.75, 0.25)
 static func attach(character: Node3D, type: String) -> void:
 	match type:
 		"trommler": # Trommel vor dem Bauch, Schlägel in der Hand
-			var drum := _on(character, "Model", Vector3(0.0, 0.95, -0.48))
+			var drum := _on(character, "Model", Vector3(0.0, 0.95, -0.48)) # noloc
 			MobaGear._cylinder(drum, Vector3.ZERO, 0.32, 0.34, Color(0.75, 0.2, 0.25), PLASTER)
 			MobaGear._cylinder(drum, Vector3(0.0, 0.18, 0.0), 0.34, 0.05, Color(0.95, 0.92, 0.85), PLASTER)
 			MobaGear._cylinder(drum, Vector3(0.0, -0.18, 0.0), 0.34, 0.05, GOLD, PLASTER)

@@ -1,7 +1,6 @@
 {
 	"Modul": "Module",
 	"läuft": "active",
-	"bereit": "ready",
 	"Tempo %d %%": "Speed %d%%",
 	"Sprung: nein": "Jump: no",
 	"Sprung %d %%": "Jump %d%%",
@@ -40,7 +39,6 @@
 	"Waffe feuert 35 % schneller": "Weapon fires 35% faster",
 	"Maschinenkanone": "Autocannon",
 	"Dauerfeuer, wenig Schaden je Treffer": "Rapid fire, little damage per hit",
-	"Raketenwerfer": "Rocket Launcher",
 	"Langsame Raketen, explodieren mit Flächenschaden": "Slow rockets that explode with area damage",
 	"Schrotkanone": "Scatter Cannon",
 	"Breiter Fächer, nur aus der Nähe stark": "Wide spread, only strong up close",

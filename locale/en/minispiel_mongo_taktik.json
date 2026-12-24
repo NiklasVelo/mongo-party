@@ -6,7 +6,6 @@
 	"Endstand: %d Siegpunkte": "Final score: %d victory points",
 	"Einkaufen und aufstellen": "Shop and set up",
 	"Ergebnis": "Result",
-	"Gleich geht's los": "Starting soon",
 	"Endspurt! Alles tut mehr weh": "Final stretch! Everything hurts more",
 	"Kampf gegen %s": "Fight against %s",
 	"Dein Kampf ist vorbei, ein anderer läuft noch.": "Your fight is over, one more is still going.",
@@ -25,7 +24,6 @@
 	"Verkaufen": "Sell",
 	"Such dir ein Fundstück aus!": "Pick a treasure!",
 	"Warte auf andere …": "Waiting for others …",
-	"Gold": "Gold",
 	"Brett": {
 		"text": "Board",
 		"contexts": {

@@ -3,7 +3,7 @@
 	"%s trifft!": "%s scores!",
 	"TOR für %s!": "GOAL for %s!",
 	"Unterzahl: mehr Boost, schwerer": "Outnumbered: more boost, heavier",
-	"{move_forward.1}/{move_back.1} Gas/Bremse (in der Luft: kippen) · {move_left.1}/{move_right.1} lenken · {aim} springen, zweimal: Salto · {dash} Boost · {jump} Ballkamera": "{move_forward.1}/{move_back.1} throttle/brake (airborne: tilt) · {move_left.1}/{move_right.1} steer · {aim} jump, twice: flip · {dash} boost · {jump} ball cam",
+	"{move_forward.1}/{move_back.1} Gas/Bremse (in der Luft: kippen) · {move_left.1}/{move_right.1} lenken · {aim} springen, zweimal: Salto · {dash} Boost · {jump} Ballkamera": "{move_forward.1}/{move_back.1} gas/brake (airborne: tilt) · {move_left.1}/{move_right.1} steer · {aim} jump, twice: flip · {dash} boost · {jump} ball cam",
 	"Verlängerung: Golden Goal!": "Overtime: golden goal!",
 	"Anstoß": "Kickoff",
 	"Ballkamera an": "Ball camera on",
