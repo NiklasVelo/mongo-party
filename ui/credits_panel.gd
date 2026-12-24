@@ -1,13 +1,13 @@
 extends CenterContainer
 ## Fenster „Credits und Lizenzen“ (aus den Einstellungen): erst die Namensnennungen, auf der zweiten Seite die
 ## vollen Lizenztexte. Die Angaben selbst stehen in core/credits.gd, dieselben wie in der Datei neben dem Spiel.
-## Hoch/runter, Bild auf/ab, Pos1/Ende und der linke Stick blättern, links/rechts wechselt den Knopf;
-## am Controller drückt A den Knopf und B schließt.
+## Hoch/runter, Bild auf/ab, Pos1/Ende und der linke Stick blättern, links/rechts wechselt den Knopf.
 ## Schließen gibt closed, danach zeigt sich der Aufrufer wieder.
 
 signal closed
 
 const Credits := preload("res://core/credits.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 const TEXT_WIDTH := 800.0
 ## Passt mit Überschrift und Knöpfen in 720 Zeilen, weniger hat die Oberfläche in keinem Fenster (project.godot)
 const LIST_HEIGHT := 500.0
@@ -24,6 +24,7 @@ var _scroll_rest := 0.0
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	MenuPad.window(self)
 	var dim := ColorRect.new()
 	PartyTheme.make_glass(dim)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -121,16 +122,9 @@ func _process(delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	var page := int(_scroll.size.y * 0.9)
-	# Godots ui_accept und ui_cancel kennen A und B am Controller nicht
-	var pad := event as InputEventJoypadButton
-	if event.is_action_pressed("ui_cancel") or (pad and pad.pressed and pad.button_index == JOY_BUTTON_B):
+	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		_close()
-	elif pad and pad.pressed and pad.button_index == JOY_BUTTON_A:
-		get_viewport().set_input_as_handled()
-		var focused := get_viewport().gui_get_focus_owner() as Button
-		if focused and is_ancestor_of(focused):
-			focused.pressed.emit()
 	elif event.is_action_pressed("ui_page_down", true):
 		_scroll.scroll_vertical += page
 	elif event.is_action_pressed("ui_page_up", true):

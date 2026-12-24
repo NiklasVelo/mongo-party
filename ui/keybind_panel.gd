@@ -6,6 +6,7 @@ extends CenterContainer
 
 signal closed
 
+const MenuPad := preload("res://ui/menu_pad.gd")
 const WAIT_TEXT := "… Taste drücken …" # loc
 const CLASH_COLOR := Color(1.0, 0.55, 0.45)
 const NORMAL_COLOR := Color(1, 1, 1)
@@ -22,6 +23,7 @@ var _reset: Button
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	MenuPad.window(self)
 	var dim := ColorRect.new()
 	PartyTheme.make_glass(dim)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -148,6 +150,13 @@ func _stop_waiting() -> void:
 ## Vor der Oberfläche: Die nächste Taste oder Maustaste ist die neue Belegung.
 func _input(event: InputEvent) -> void:
 	if _waiting.is_empty():
+		return
+	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+		get_viewport().set_input_as_handled()
+		if event.is_pressed() and event is InputEventJoypadButton and event.button_index == JOY_BUTTON_B:
+			_stop_waiting()
+			_show_status("Abgebrochen.")
+			_refresh()
 		return
 	var key := event as InputEventKey
 	var button := event as InputEventMouseButton

@@ -70,9 +70,19 @@ func _ready() -> void:
 	_all.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_all.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_all.pressed.connect(_collect.bind(true))
+	# _click füllt das ganze Bild, von selbst findet das Steuerkreuz den Knopf darin nicht
+	_click.focus_neighbor_right = _click.get_path_to(_all)
+	_click.focus_neighbor_bottom = _click.get_path_to(_all)
+	_all.focus_neighbor_left = _all.get_path_to(_click)
+	_all.focus_neighbor_top = _all.get_path_to(_click)
 	_sparks = Sparks.new()
 	_sparks.material = additive()
 	_add_full(_sparks, self)
+
+
+## Dunkle Bühne mit der Belohnung; sichtbar, solange eine schwebt.
+func stage() -> Control:
+	return _stage
 
 
 ## Funken an einer Stelle des Bildschirms.

@@ -5,6 +5,7 @@ extends Control
 
 const TITLE_FONT := preload("res://assets/fonts/title_font.tres")
 const CmdLine := preload("res://core/cmdline.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 const UP := Color(0.36, 0.88, 0.48)
 const DOWN := Color(1.0, 0.38, 0.38)
 const SIZE := Vector2(166, 128)
@@ -53,8 +54,12 @@ func _ready() -> void:
 		thumb.draw.connect(_draw_thumb.bind(thumb, i))
 		thumb.mouse_entered.connect(func() -> void: _hover[i] = true)
 		thumb.mouse_exited.connect(func() -> void: _hover[i] = false)
+		thumb.focus_entered.connect(func() -> void: _hover[i] = true)
+		thumb.focus_exited.connect(func() -> void: _hover[i] = false)
+		MenuPad.reach(thumb, true) # nie von selbst: Wer noch auf A hämmert, soll nicht aus Versehen bewerten
 		thumb.gui_input.connect(func(event: InputEvent) -> void:
-			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			if event.is_action_pressed("ui_accept") \
+					or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
 				_rate(1 if i == 0 else -1))
 		add_child(thumb)
 		_thumbs.append(thumb)

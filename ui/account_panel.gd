@@ -14,6 +14,7 @@ signal finished
 
 enum Page { LOGIN, REGISTER, RECOVERY_CODE, NEW_PASSWORD, RECOVER, CHOOSE_USERNAME }
 
+const MenuPad := preload("res://ui/menu_pad.gd")
 const TitleFont := preload("res://assets/fonts/title_font.tres")
 const ERROR_COLOR := Color(1.0, 0.5, 0.5)
 const WINDOW_TITLE := "Mongo Party – Anmelden" # noloc: danach suchen Passwortmanager, in jeder Sprache gleich
@@ -38,6 +39,7 @@ func _ready() -> void:
 	_old_title = get_window().title
 	get_window().title = WINDOW_TITLE
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	MenuPad.window(self, _go_back)
 	var dim := ColorRect.new()
 	dim.color = Color(0.03, 0.02, 0.08, 0.82)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -99,8 +101,17 @@ func _show(page: Page) -> void:
 		var quit := Button.new()
 		quit.text = "Beenden"
 		quit.flat = true
+		quit.name = "Quit"
 		quit.pressed.connect(func() -> void: get_tree().quit())
 		_box.add_child(quit)
+
+
+## B am Controller: zurück zum Anmelden, dort auf „Beenden“ (wegklicken lässt sich das Fenster nicht).
+func _go_back() -> void:
+	if _page in [Page.REGISTER, Page.RECOVER]:
+		_show(Page.LOGIN)
+	elif _box.has_node("Quit"):
+		_box.get_node("Quit").grab_focus()
 
 
 func _add_tabs(active: Page) -> void:
@@ -143,7 +154,7 @@ func _build_login() -> void:
 	forgot.name = "Forgot"
 	forgot.text = "Passwort vergessen?"
 	forgot.flat = true
-	forgot.focus_mode = Control.FOCUS_NONE # nicht in der Tab-Kette (Auto-Type)
+	MenuPad.reach(forgot) # nicht in der Tab-Kette (Auto-Type)
 	forgot.pressed.connect(_show.bind(Page.RECOVER), CONNECT_DEFERRED)
 	_box.add_child(forgot)
 	_box.add_child(_hint("Noch mit Kontonummer unterwegs? Gib sie statt des Benutzernamens ein, "

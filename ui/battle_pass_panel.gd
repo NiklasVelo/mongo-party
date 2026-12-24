@@ -10,7 +10,11 @@ const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
 const CosmeticThumbs := preload("res://ui/cosmetic_thumbs.gd")
 const CoinIcon := preload("res://ui/coin_icon.gd")
 const Reveal := preload("res://ui/battle_pass_reveal.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 const TitleFont := preload("res://assets/fonts/title_font.tres")
+
+## Gruppe der Reiterleiste (hub_bar.gd)
+const HUB := &"hub_bar"
 
 const PER_PAGE := 8
 static var PAGES := ceili(float(BattlePass.TIERS) / PER_PAGE)
@@ -128,6 +132,7 @@ func _ready() -> void:
 	else:
 		bottom.add_child(_label("Gast: Fortschritt wird nicht gespeichert", 13, GRAY))
 	if not embedded:
+		MenuPad.window(self)
 		var close := Button.new()
 		close.text = "Fertig"
 		close.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -137,6 +142,7 @@ func _ready() -> void:
 	CosmeticProgress.changed.connect(_refresh)
 	_reveal = Reveal.new()
 	add_child(_reveal)
+	MenuPad.window(_reveal.stage(), _leave_reveal)
 	# Die Leiste steht erst dort, wo man sie zuletzt gesehen hat, und wächst dann bis zum Stand
 	var target := _bar_value(CosmeticProgress.get_pass()["xp"])
 	var last_seen := CosmeticProgress.get_pass_bar_xp()
@@ -148,6 +154,14 @@ func _ready() -> void:
 	_track.value = start
 	_jump_to(_page_of(mini(_claimed_tier() + 1, BattlePass.TIERS)))
 	_refresh()
+
+
+## B am Controller, während eine Belohnung schwebt: Fenster zu, der Rest wartet weiter (wie Esc).
+func _leave_reveal() -> void:
+	if embedded:
+		get_tree().call_group(HUB, "go_back")
+	else:
+		_close()
 
 
 func _page_button(text: String, step: int) -> Button:

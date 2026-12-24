@@ -38,6 +38,7 @@ const TAB_MIN_PADDING := 4.0
 
 signal closed
 
+const MenuPad := preload("res://ui/menu_pad.gd")
 const PlayerColors := preload("res://core/player_colors.gd")
 
 ## In der Reiterleiste (Spind) statt als Fenster: kein Abdunkeln, kein „Fertig“, große Figur,
@@ -172,6 +173,7 @@ func _ready() -> void:
 		style.bg_color.a = 0.6
 		style.border_color.a = 0.0
 	else:
+		MenuPad.window(self)
 		var close := Button.new()
 		close.text = "Fertig"
 		close.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -234,7 +236,7 @@ func _build_colors(parent: Control) -> void:
 		var button := Button.new()
 		button.custom_minimum_size = Vector2(32, 32)
 		button.tooltip_text = PlayerColors.NAMES[i]
-		button.focus_mode = Control.FOCUS_NONE
+		MenuPad.reach(button)
 		button.pressed.connect(_pick_color.bind(i))
 		row.add_child(button)
 		_color_buttons.append(button)
@@ -704,7 +706,7 @@ func _build_wheel_editor(parent: Control, width: float) -> void:
 	for action: Array in [["Platz leeren", _clear_wheel_slot], ["Wie am Anfang", _reset_wheel]]: # loc
 		var button := Button.new()
 		button.text = action[0]
-		button.focus_mode = Control.FOCUS_NONE
+		MenuPad.reach(button)
 		button.add_theme_font_size_override("font_size", 13)
 		button.pressed.connect(action[1])
 		head.add_child(button)
@@ -716,7 +718,7 @@ func _build_wheel_editor(parent: Control, width: float) -> void:
 			var button := Button.new()
 			button.custom_minimum_size = Vector2((width - 4 * (WHEEL_PER_ROW - 1)) / WHEEL_PER_ROW, 46)
 			button.clip_text = true
-			button.focus_mode = Control.FOCUS_NONE
+			MenuPad.reach(button)
 			button.add_theme_font_size_override("font_size", 12)
 			button.pressed.connect(_pick_wheel_slot.bind(row * WHEEL_PER_ROW + i))
 			line.add_child(button)
