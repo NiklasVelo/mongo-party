@@ -2114,19 +2114,24 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   zeigt den gerade verlorenen Teil und läuft langsam nach.
 - **Rückmeldung** (`kaiju_melder.gd`, nur auf dem eigenen Rechner, ohne Einfluss auf die Regeln): Kreuz und Ton beim eigenen
   Treffer, roter Bogen zur Richtung des eigenen Schadens (auch am Monster; ein Absturz zeigt einen Kreis ohne Richtung). Soldaten sehen
-  „Dein Schaden 420 · Platz 2“ (Platz unter den Soldaten, danach wird die Armee bei einer Niederlage gewertet). Die Startmeldung nennt die
+  „Dein Schaden 420 · Platz 2“ (Platz unter den Soldaten, danach wird die Armee bei einer Niederlage und in der letzten Runde gewertet). Die Startmeldung nennt die
   Rolle („Du bist das MONSTER!“ bzw. „Haltet das Monster auf!“), jede Rolle hat beim ersten Mal ihre eigene Karte. In den ersten 20 s
   zeigen Pfeile auf den nächsten freien Panzer, das nächste freie Flugzeug und den Mecha. Fehlen dem Monster noch 10 % der Stadt, heult einmal
   die Sirene; die letzten 10 s ticken; unter 30 % Lebenspunkten dampft das Monster.
 - **Schlussbild** (`kaiju_schluss.gd` mit `minigames/shared/finale.gd`, 4 s vor der Ergebnistafel): Gewinnt die Armee, fällt das Monster
   dorthin um, wo am wenigsten steht, sonst brüllt es. Die Kamera sucht sich eine Stelle ohne Häuser im Blick. Längste Partie
   200 s + 4 s, `max_duration` bleibt 240 s. Ist das Monster nicht mehr da, zeigt das Bild die Soldaten.
-  Die Armee gewinnt gemeinsam: Dann steht dort „Gemeinsamer Sieg: Die Armee“ (`group_name`), kein Gleichstand.
+  Die Armee gewinnt gemeinsam: Dann steht dort „Gemeinsamer Sieg: Die Armee“ (`group_name`), kein Gleichstand. In der letzten
+  Runde steht dort der Soldat mit dem meisten Schaden.
 - **Sieg:** Ist die Hälfte der Stadt (nach Lebenspunkten) kaputt, gewinnt das Monster; fällt es,
   gewinnt die Armee gemeinsam (alle teilen den ersten Platz, das Monster ist Letzter). Gewinnt das
   Monster, kommt die Armee nach Schaden am Monster dahinter. Zeitlimit 150 s + 5 s je Spieler über
   zwei; läuft es ab, gewinnt, wer seinem Ziel näher ist (Anteil zerstörter Stadt am Ziel gegen
   Anteil verlorener Lebenspunkte). Rekord: meister Schaden eines Soldaten (je Besetzung).
+- **Letzte Runde einer Partie** (`GameManager.is_last_round`, Nutzervorgabe: jeder muss realistisch mehr Punkte als alle anderen
+  holen können): Gewinnt die Armee, wird sie nach Schaden am Monster gereiht, gleicher Schaden teilt den Platz, das Monster bleibt
+  Letzter. Die Startmeldung der Soldaten sagt es an. Alles andere bleibt gleich. Test: `tools/kaiju_melder_test.tscn`, Prüfbilder:
+  `tools/modus_schau.tscn` mit `--letzte`.
 - **Netzwerk:** Laufen, Fahren und Fliegen sind client-autoritativ (`AvatarSync`: Position und
   Richtung, ohne Vorhersage; im Panzer und im Flugzeug ist die Physik der Figur aus, das Spiel bewegt
   sie selbst). Dazu meldet der Fahrer 10-mal je Sekunde unzuverlässig Turm und Rohr bzw. Nase und
