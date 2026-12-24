@@ -171,6 +171,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Fragen: `assets/fragen/wissensabfrage.json`. Format und eine Vorlage zum Erzeugen mit
   einer KI stehen in `assets/fragen/README.md`. Prüfen: `python3 tools/fragen_pruefen.py`.
   Gestellte Fragen wiederholen sich erst, wenn alle einmal dran waren (solange der Server läuft).
+- **Sprache:** Jeder liest Fragen und Antworten in seiner eigenen Sprache (alle 412 auch auf Englisch, `locale/en/content/wissensabfrage.json`).
+  Über das Netz gehen nur Kennung und Reihenfolge der Antworten, den Text setzt jeder Rechner selbst ein (`QuestionBank.localized`).
+  Netztest mit einem deutschen und einem englischen Client: `tools/wissensabfrage_lauf.sh`.
 
 ## Lampenfieber
 
@@ -628,7 +631,8 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Rater sehen das Wort als Unterstriche (mit Buchstabenzahl). Nach 30/50/65/80 % der Zeit
   (60 s) deckt der Server je einen Buchstaben auf, höchstens die Hälfte. Nur der Zeichner
   bekommt das Wort (`rpc_id`).
-- Raten: Groß-/Kleinschreibung, Leerzeichen und ä/ae, ö/oe, ü/ue, ß/ss sind egal. Der erste
+- **Sprache:** Wörter in der Serversprache; auf Englisch 433 eigene in `locale/en/content/kritzel_raten.json`. Auch die Bots raten daraus.
+- Raten: Groß-/Kleinschreibung, Leerzeichen und (auf Deutsch) ä/ae, ö/oe, ü/ue, ß/ss sind egal. Der erste
   richtige Rater beendet den Durchgang: +3 für ihn, +1 für den Zeichner. Falsche Versuche
   sieht jeder im Chat. Enthält ein Versuch das Wort („Eiszapfen“ bei „Eis“), erfährt es nur der Rater: „Knapp, das Wort
   steckt darin!“. `max_duration` 345 s: fünf Durchgänge zu 60 + 5 s, dazu 3 s Siegerbild.
@@ -652,9 +656,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   sehen große und kleine Buchstaben gleich aus.
 - Die Spieler stehen auf einer Bühne und sind nacheinander dran (`minigames/spelling_bee/`), nur
   solo, 1–12 Spieler. Das Wort wird **vorgelesen** (nicht angezeigt) und
-  muss danach eingetippt werden (3 s + 0,4 s je Buchstabe). Falsch oder zu langsam = raus. Groß- und
-  Kleinschreibung zählt („Hund“ richtig, „hund“ falsch; Idee aus dem Discord), ebenso Umlaute
-  und ß; nur ein großes ẞ gilt als ß. Die Ansage sagt das, und wer nur an Groß/klein scheitert,
+  muss danach eingetippt werden (3 s + 0,4 s je Buchstabe). Falsch oder zu langsam = raus. Bei deutscher Serversprache zählt
+  Groß- und Kleinschreibung („Hund“ richtig, „hund“ falsch; Idee aus dem Discord), ebenso Umlaute
+  und ß; nur ein großes ẞ gilt als ß. In anderen Serversprachen ist Groß/klein egal, Regeln und Ladetipp sagen das dazu. Die Ansage sagt das, und wer nur an Groß/klein scheitert,
   bekommt das als Hinweis. Was bei Zeitablauf dasteht, gilt auch ohne Enter.
 - Kurze Wörter: Wird vorgelesen (Sprachdatei da, nicht Schwäbisch/Zeichensalat), zieht `WordList.pick(level, MIN_SPOKEN_LENGTH)`
   nur Wörter mit mindestens 4 Buchstaben (die Stimme spricht kürzere schlecht aus). Die Liste bleibt unverändert;
@@ -676,9 +680,11 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Lizenz der Stimme: Supertonic 3, BigScience Open RAIL-M. Der Hersteller beansprucht keine Rechte an der
   Ausgabe, verlangt aber den klaren Hinweis, dass sie künstlich erzeugt ist. Er steht in den Credits
   (Einstellungen → „Credits …“, `core/credits.gd`) und darf nicht entfallen, solange die Stimme im Spiel ist.
-- Englische Wörter gibt es noch nicht. Sie können später mit derselben Stimme entstehen: Supertonic 3 spricht
-  auch Englisch, dafür in `supertonic_speaker` `lang="en"` statt `"de"` übergeben und eine eigene Zieldatei nehmen.
-- Alle sehen mit, was der Spieler tippt. Für Tastaturen ohne Umlaute gibt es Knöpfe für ä, ö, ü,
+- **Sprache:** Wörter und Aufnahmen gehören zur Serversprache, die Hinweise liest jeder in seiner. Englisch: 1200 Wörter in
+  `locale/en/content/spelling_bee.json`, dieselbe Stimme in `spelling_bee.bin` daneben. Neu erzeugen und prüfen wie oben mit
+  `--sprache en`, Schreibweisen für die Stimme in `tools/spelling_bee_aussprache_en.json`. Die Mutation „Schwäbisch“ gibt es nur auf
+  Deutsch, „Zeichensalat“ lässt sonst Zeichen weg, die nur auf deutschen Tastaturen stehen. Tests: `spelling_bee_englisch_test.tscn`, übers Netz `tools/spelling_bee_lauf.sh`.
+- Alle sehen mit, was der Spieler tippt. Für Tastaturen ohne Umlaute gibt es (bei deutschen Wörtern) Knöpfe für ä, ö, ü,
   ß, Ä, Ö und Ü.
 - Sechs Stufen, jede Runde wird schwieriger; die schwierigste läuft dreimal, dann gewinnen alle,
   die noch leben. Bis 4 Spieler kommen alle Stufen dran, ab 5 fehlt Stufe 2, ab 7 geht es über
@@ -748,7 +754,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 
 ## Fast Typers
 
-- Alle tippen denselben zufälligen deutschen Text ab, ihre Figuren laufen dabei um die Wette. Wer
+- Alle tippen denselben zufälligen Text ab, ihre Figuren laufen dabei um die Wette. Wer
   zuerst fertig ist, gewinnt. Nur solo, 1 bis 12 Spieler.
 - Ist der Erste fertig, läuft für die anderen ein Countdown von 30 Sekunden. Wer dann nicht fertig
   ist, wird nach Fortschritt gewertet. Wird niemand fertig, ist nach 150 Sekunden Schluss; sind alle
@@ -759,6 +765,9 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
   geht es weiter; richtig Getipptes kann man nicht versehentlich löschen. Groß- und Kleinschreibung zählt.
 - Texte: `assets/woerter/fast_typers.txt`, einer pro Zeile, 140 bis 170 Zeichen. Erlaubt sind nur
   Buchstaben (auch Umlaute und ß), Leerzeichen und `. , ! ? : ; -`. Ungültige Zeilen werden übersprungen.
+- **Sprache:** Text und Riesentastatur gehören zur Serversprache. Englisch: 60 eigene Texte in `locale/en/content/fast_typers.json`, QWERTY,
+  Apostroph erlaubt (auch als ’ getippt). Der **Rekord** (Anschläge pro Minute) zählt je Serversprache: Deutsch wie seit jeher unter
+  `fast_typers`, Englisch unter `fast_typers/en`.
 - **Netzwerk:** Jede Taste wirkt beim Spieler sofort und geht an den Server. Der tippt sie selbst nach
   (`typist.gd`) und misst die Zeit. Es gibt kein Textfeld, Einfügen geht also nicht. Mehr als 18 Zeichen
   pro Sekunde (mit etwas Reserve für Netzwerk-Hänger) lehnt er ab, setzt den Spieler auf seinen letzten
@@ -767,7 +776,7 @@ Bewegung der eigenen Figur berechnet der eigene Rechner (client-autoritativ).
 - Bots tippen verschieden schnell, vertun sich manchmal und bessern es aus.
 
 - **Mutation „Schwäbisch“ (20 %):** Texte aus `assets/woerter/fast_typers_schwaebisch.txt`
-  (gleiche Regeln wie die normalen Texte, geprüft im `fast_typers_test`), eigener Rekord.
+  (gleiche Regeln wie die normalen Texte, geprüft im `fast_typers_test`), eigener Rekord. Nur bei deutscher Serversprache.
 
 ## Woolblock
 
@@ -895,6 +904,9 @@ Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
   Die Figuren sind Platzhalter aus einfachen Formen (`date_figure.gd`), eine Liste von Bauteilen
   pro Figur. Neue Figur: Eintrag in `DATES` ergänzen, der Test prüft Vollständigkeit, Herzen
   und Längen.
+- **Sprache:** Jeder liest sein Date in seiner eigenen Sprache, Englisch steht vollständig in `locale/en/content/mongo_date.json`. Neue oder
+  geänderte Texte dort nachtragen (`tools/sprachen_inhalte.py en mongo_date --schreiben`), sonst erscheinen sie deutsch.
+- Prüfbilder der Abschiedsszene: `tools/modus_schau.tscn -- --modus mongo_date --lagen sieg,niederlage,gleichstand --zeiten 2.5`.
 - **Netzwerk:** Welche Figur, welche Fragen und welche Reihenfolge der Antworten jeder bekommt,
   folgt aus der Saat der Runde (`make_plan`), auf allen Rechnern gleich. Clients schicken nur die
   Nummer der angeklickten Antwort, die Herzen rechnet der Server und schickt sie mit der Auflösung.
@@ -1138,6 +1150,8 @@ Passt gut zu Mongo Date: albern, nie anzüglich.
 - **Lückentexte:** `PROMPTS` in `rules.gd` (über 70; innerhalb eines Spiels kommt keiner
   doppelt). Neue einfach ergänzen: genau eine Lücke `___`, höchstens 110 Zeichen, jugendfrei; der
   Test prüft das.
+- **Sprache:** Lückentexte, Ersatzpointen und Bot-Antworten gehören zur Serversprache, damit alle über dasselbe lachen. Englisch: 77 eigene
+  Lückentexte in `locale/en/content/pointen_battle.json`. Über das Netz gehen nur Plätze in der Liste, die Sprache hält jeder Rechner beim Aufbau fest.
 - **Netz:** Den Ablauf führt nur der Server. Er lost die Duelle mit der Saat der Runde aus, schickt
   jedem nur seine eigenen Lückentexte (`_rpc_prompts`), prüft Pointen (`_rpc_answer`: eigenes Duell,
   nur einmal, gesäubert) und Stimmen (`_rpc_vote`: kein Autor, nur einmal), schickt das Duell ohne
@@ -1146,7 +1160,7 @@ Passt gut zu Mongo Date: albern, nie anzüglich.
 - **Bots:** siehe `docs/bots.md`.
 - Tests: `godot --headless --path . res://tools/pointen_battle_test.tscn` (Texte, Duell-Auslosung,
   Säubern, Punkte, zwei ganze Runden mit ungültigen Eingaben, Ersatz- und gleichen Pointen, Abgang,
-  Mutation, Bild mit 12 Spielern), über das Netz `tools/pointen_battle_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
+  Mutation, Bild mit 12 Spielern), über das Netz `tools/pointen_battle_lauf.sh AUSGABEORDNER [PORT [BOTS [SERVERSPRACHE]]]`.
 
 ## Mongo-Imbiss
 

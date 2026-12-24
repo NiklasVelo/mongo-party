@@ -32,6 +32,7 @@ func _ready() -> void:
 	for window: Vector2i in [Vector2i(1280, 720), Vector2i(1280, 960), Vector2i(1720, 720)]:
 		await _test_layout(window)
 	await _test_english()
+	await _test_records()
 	_game.free()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
@@ -415,6 +416,50 @@ func _test_english() -> void:
 	await _start_game(1)
 	_check(Texts.load_all().has(_game._text) and _game._keycaps.has("Ü"), "ohne Texte nicht auf Deutsch")
 	GameManager.server_language = "de"
+
+
+## Der Rekord zählt je Serversprache; der bisherige bleibt der deutsche.
+func _test_records() -> void:
+	const Highscores := preload("res://core/highscores.gd")
+	var before: Array = [GameManager._highscores, GameManager._remote_records_loaded, GameManager.test_records_local]
+	var scores := Highscores.new()
+	scores.load_data({ "records": { "fast_typers": { "value": 500.0, "name": "Anna", "date": "2026-12-01" } } })
+	GameManager._highscores = scores
+	GameManager._remote_records_loaded = true
+	GameManager.test_records_local = true
+	GameManager.minigame_id = "fast_typers"
+	# Serversprache -> Schlüssel in der Datenbank, Anzeige, bisheriger Rekord. „xx“ hat keine Texte, spielt also deutsch
+	for row: Array in [["de", "fast_typers", "", 500.0], ["en", "fast_typers/en", "English", null], ["xx", "fast_typers", "", 500.0]]:
+		GameManager.server_language = row[0]
+		await _start_game(1)
+		GameManager.minigame = _game
+		for own: String in ["de", "en"]: # die eigene Sprache ändert daran nichts
+			Languages.apply(own)
+			_check(GameManager._record_key() == row[1], "Rekordschlüssel (%s, %s): %s" % [row[0], own, GameManager._record_key()])
+			_check(Loc.render(GameManager._record_label()) == row[2], "Rekordname (%s): %s" % [row[0], Loc.render(GameManager._record_label())])
+		Languages.apply("de")
+		_check(scores.get_record(GameManager._record_key()).get("value") == row[3], "bisheriger Rekord (%s)" % row[0])
+	# Ein langsamerer englischer Text ist der erste englische Rekord und lässt den deutschen stehen
+	GameManager.server_language = "en"
+	await _start_game(1)
+	GameManager.minigame = _game
+	_game.report_record([ME], 300.0)
+	GameManager._update_record()
+	_check(scores.get_record("fast_typers/en").get("value") == 300.0, "englischer Rekord fehlt")
+	_check(scores.get_record("fast_typers").get("value") == 500.0 and scores.get_record("fast_typers")["name"] == "Anna", "deutscher Rekord verändert")
+	# Mutation: wie bisher ein eigener, deutscher Schlüssel
+	GameManager.server_language = "de"
+	GameManager.mutation_id = "schwaebisch"
+	await _start_game(1)
+	GameManager.minigame = _game
+	_check(GameManager._record_key() == "fast_typers/Mutation Schwäbisch", "Rekord der Mutation: " + GameManager._record_key())
+	GameManager.mutation_id = ""
+	GameManager.minigame_id = ""
+	GameManager.minigame = null
+	GameManager.record = {}
+	GameManager._highscores = before[0]
+	GameManager._remote_records_loaded = before[1]
+	GameManager.test_records_local = before[2]
 
 
 func _finish(id: int, time: float) -> void:

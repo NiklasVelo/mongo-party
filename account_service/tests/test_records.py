@@ -43,6 +43,17 @@ def test_record_only_when_better(client, register, tmp_path, monkeypatch, capsys
     assert client.get("/v1/records").json()["records"]["kart"]["name"] == "Bert"
 
 
+def test_record_per_server_language(client, register, tmp_path, monkeypatch, capsys):
+    """Fast Typers meldet je Serversprache unter einem eigenen Schlüssel; der alte bleibt der deutsche."""
+    server, anna, bert = setup(client, register, tmp_path, monkeypatch, capsys)
+    post(client, server, key="fast_typers", record=[rec(anna["player_id"], value=500)])
+    english = post(client, server, key="fast_typers/en", record=[rec(bert["player_id"], value=300)])
+    assert english["record"]["broken"] and english["record"]["old"] is None
+    found = client.get("/v1/records").json()["records"]
+    assert {k: (r["value"], r["name"]) for k, r in found.items()} == {
+        "fast_typers": (500, "Anna"), "fast_typers/en": (300, "Bert")}
+
+
 def test_team_and_ties(client, register, tmp_path, monkeypatch, capsys):
     server, anna, bert = setup(client, register, tmp_path, monkeypatch, capsys)
     a, b = anna["player_id"], bert["player_id"]

@@ -162,6 +162,16 @@ func force_finish() -> void:
 	finish(_server_ranking())
 
 
+## Jede Sprache hat eigene Texte, also auch einen eigenen Rekord. Der deutsche steht wie seit jeher unter dem
+## Minispiel allein, damit er erhalten bleibt.
+func record_variant() -> String:
+	return "" if _language == Languages.ORIGINAL else _language
+
+
+func record_label() -> Dictionary:
+	return Loc.list([Languages.get_language_name(_language)]) # der Name der Sprache wird nicht übersetzt
+
+
 # --- Tippen ------------------------------------------------------------------------
 
 ## _input statt _unhandled_input: Beim Tippen soll keine Taste bei einem Knopf oder dem

@@ -165,7 +165,7 @@ func _on_result(text: Variant) -> void:
 | Zeile im Schlussbild | `_finale.play(ranking, Loc.msg_n("mit %d Punkt", "mit %d Punkten", n))` |
 | kein Text | `{}` (nicht mit `""` vergleichen, sondern `is_empty()` oder das Ergebnis von `Loc.render`) |
 | Log | `Loc.german(text)`: immer deutsch |
-| Rekord unter einem Namen | `record_variant()` bleibt deutsch, denn es ist der Schlüssel in der Datenbank; angezeigt wird `record_label()` |
+| Rekord unter einem Namen | `record_variant()` bleibt deutsch, denn es ist der Schlüssel in der Datenbank; angezeigt wird `record_label()`. Hängt der Wert am Inhalt der Serversprache, gehört deren Kennung hinein, Deutsch bleibt leer (`fast_typers`, `fast_typers/en`) |
 
 - **Nie nach dem Satz entscheiden.** Muss der Client wissen, was passiert ist, bekommt er eine Kennung oder ein Enum dazu
   (`Verdict.KO` in Mongo Fighters), nicht `if text == "K.O.!"`.
@@ -205,7 +205,7 @@ locale/en/content/             Inhalte der Sprachspiele, eine Datei je Minispiel
 {
 	"id": "en",
 	"name": "English",
-	"finished": false,
+	"finished": true,
 	"plural_rules": "nplurals=2; plural=(n != 1);"
 }
 ```
@@ -326,3 +326,7 @@ in jeder übersetzten Sprache, dass in Modusauswahl, Abstimmung, Ladescreen, Spi
 Beschreibung abgeschnitten ist (mit `-- --bilder ORDNER` samt Bildern), auch auf Deutsch.
 `tools/sprachen_spiele_test.tscn` prüft dasselbe in den Minispielen, für die es schon eine Datei gibt ([oben](#anzeigen-eines-minispiels-übersetzen)). `tools/sprachen_lauf.sh` schickt zwei Clients
 über das echte Netz dieselben Nachrichten, einer zeigt sie deutsch, einer englisch. Alles läuft im Standardlauf.
+
+Das Zusammenspiel prüft `tools/sprach_partie_lauf.sh AUSGABEORDNER` (langer Lauf, gut zehn Minuten): eine ganze Partie mit allen sechs
+Sprachspielen auf einem englischen Server, vier Bots mit abwechselnd deutschen und englischen Menüs. Jeder schreibt jeden sichtbaren Text
+mit, `tools/sprach_partie.py` vergleicht ihn mit den Inhalten und sucht deutsche Reste beim englischen Client.

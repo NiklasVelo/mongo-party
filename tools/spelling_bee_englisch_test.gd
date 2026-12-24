@@ -28,6 +28,7 @@ func _ready() -> void:
 	_test_content()
 	_test_comparison()
 	_test_letters()
+	_test_rules_text()
 	for language: String in ["de", "en"]:
 		Languages.apply(language)
 		await _test_round(language)
@@ -89,6 +90,21 @@ func _test_comparison() -> void:
 	for typed: String in ["", "rhytm", "rhythms", "rhythm-", "rythm", "rhythn"]:
 		_check(not Rules.is_correct(typed, "rhythm", false), "„%s“ gilt auf Englisch" % typed)
 	_check(not Rules.is_correct("hund", "Hund") and Rules.is_correct("Hund", "Hund"), "auf Deutsch zählt Groß/klein nicht mehr")
+
+
+## Groß/klein zählt nur mit deutschen Wörtern (_test_comparison): Regeln und Ladetipp sagen das dazu.
+func _test_rules_text() -> void:
+	const LoadingClip := preload("res://ui/loading_clip.gd")
+	for row: Array in [["de", "groß", "auf deutschen servern"], ["en", "capitals", "on a german server"]]:
+		Languages.apply(row[0])
+		for german: String in [Info.description, Info.get_mutation("gleichzeitig").description, LoadingClip.load_tips()["modi"]["spelling_bee"]]:
+			var text := Loc.t(german).to_lower()
+			_check(row[0] == "de" or text != german.to_lower(), "nicht übersetzt: " + german)
+			var at := text.find(row[1])
+			var limit := text.find(row[2])
+			_check(limit >= 0 and at > limit and not "." in text.substr(limit, at - limit), "%s, ohne Einschränkung: %s" % [row[0], text])
+			_check(not "lower case" in text and not "kleinschreibung" in text, "alte Regel: " + text)
+	Languages.apply("de")
 
 
 ## Sprachen mit eigenen Buchstaben („letters“ in der Datei).

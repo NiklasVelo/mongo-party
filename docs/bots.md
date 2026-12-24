@@ -12,6 +12,9 @@ Bots sind Gäste ohne Konto; ein Server mit Konten lässt sie nur mit `--allow-b
 | `--bot-staerke leicht\|mittel\|schwer` | gemeinsame Schwierigkeit, Standard `mittel` (= bisheriges Verhalten) |
 | `--bot-fehler N` | nur Spelling Bee: Prozent falscher Wörter; überschreibt den Standard der Stärke |
 
+Bots nehmen wie jeder Client `--lang ID` (eigene Sprache der Anzeigen) an. Was sie in den gemeinsamen Sprachspielen tippen und raten,
+kommt aus der Serversprache (`--server-lang` am Server), unabhängig von `--lang` ([sprachen.md](sprachen.md#eigene-sprache-und-serversprache)).
+
 Die Stärke gilt pro Bot-Prozess. Zentral gelesen wird sie in `core/bot_level.gd`
 (`const BotLevel := preload("res://core/bot_level.gd")`). Ein Minispiel ruft nur den Helfer auf und
 gibt dabei die Werte von „mittel“ an:
@@ -32,15 +35,17 @@ dieselben Aufrufe benutzen, damit `--bot-staerke` überall dasselbe heißt.
 | Minispiel | Wirkung der Stärke |
 |---|---|
 | Wissensabfrage | Bot kennt die Lösung (aus der Fragendatei, `QuestionBank.find`) mit 55 % (mittel; leicht ≈ 21 %, schwer ≈ 87 %), sonst rät er. Schätzfragen: nah an der Lösung, Streuung nach Stärke. Antwortzeit ×Reaktion. **Änderung zu vorher:** mittel antwortet jetzt etwas besser als reines Raten (vorher 25 % bei Auswahlfragen). |
-| Spelling Bee | Fehlerquote 20 % (mittel; leicht 35 %, schwer 8 %), Startverzögerung und Tipptempo je nach Stärke. Ausdrückliches `--bot-fehler` gilt unverändert. |
-| Fast Typers | Tipptempo ×0,7 / ×1 / ×1,4, Vertipper 4 % (leicht 7 %, schwer 1,6 %). |
+| Spelling Bee | Tippt das Wort der Serversprache, ohne es zu hören. Fehlerquote 20 % (mittel; leicht 35 %, schwer 8 %), Startverzögerung und Tipptempo je nach Stärke. Falsch heißt: Ein Buchstabe fehlt oder ist ein anderer, er tippt gar nichts oder (nur bei deutschen Wörtern) der Anfang ist falsch groß/klein. Ausdrückliches `--bot-fehler` gilt unverändert. |
+| Fast Typers | Tippt den Text der Serversprache. Tipptempo ×0,7 / ×1 / ×1,4, Vertipper 4 % (leicht 7 %, schwer 1,6 %). |
 | Tasten-Duell | Drückintervall ×Reaktion, falsche Taste 8 % (mittel) skaliert. |
 | Pferderennen | Tippverzögerung ×Reaktion. Es gibt keine Quoten (der Sieger ist rein zufällig), also tippt jeder Bot zufällig. |
 | Klavier-Hero | Trefferquote 80 % (mittel; leicht 65 %, schwer 94 %), Zeitfehler ±35 ms/±50 ms nach Stärke. |
 | Showdown | Reaktion nach „ZIEH!“ und Nachladepause ×Reaktion, Zielfehler nach Stärke. |
 | Stichfest | Wartezeit vor Ansage und Karte ×Reaktion. Ansage: Totenkopf-König, Piraten und Trumpf ab 8 zählen als ein Stich, andere Zahlen ab 11 als halber. Braucht der Bot noch Stiche, spielt er die stärkste erlaubte Karte, sonst die schwächste (Wal und Kraken gelten als schwächste Karten und werden so losgeworden; dieselbe Wahl trifft der Server für Spieler, deren Zeit abläuft). |
 | Mongo-Börse | Glaubt dem letzten Gerücht nach 0,4–1,2 s ×Reaktion (85 % nach Stärke): grün kauft, rot verkauft, gelb nach Münzwurf. Sonst alle 0,8–1,6 s ×Reaktion: Gewinn ab +20 % über dem Kaufkurs mitnehmen (50 %), ohne Aktien ab und zu auf gut Glück kaufen (12 %). |
-| Pointen-Battle | Schickt jede Pointe nach 2–7 s ×Reaktion ab, eine zufällige aus `BOT_ANSWERS` in `rules.gd` (höchstens drei Wörter, passt also auch zur Mutation). Stimmt nach 1–4 s ×Reaktion für eine zufällige Seite. Kein Humor, nur Zufall. |
+| Kritzel-Raten | Ohne Stärke. Kritzelt Schleifen bzw. rät Wörter aus der Liste der Serversprache, die zu Länge und aufgedeckten Buchstaben passen. |
+| Mongo Date | Ohne Stärke. Klickt nach 1,5 bis 5 s irgendeine Antwort. |
+| Pointen-Battle | Schickt jede Pointe nach 2–7 s ×Reaktion ab, eine zufällige aus `BOT_ANSWERS` in `rules.gd`, bei anderer Serversprache aus `bot_answers` in `locale/<Kennung>/content/pointen_battle.json` (höchstens drei Wörter, passt also auch zur Mutation). Stimmt nach 1–4 s ×Reaktion für eine zufällige Seite. Kein Humor, nur Zufall. |
 | Mongo-Taktik | Beim Einkaufen alle 0,4–0,9 s ×Reaktion eine Handlung (`taktik_bot.gd`, bekommt nur den Stand, den auch ein Spieler sieht): Fundstück zufällig wählen, freie Brettplätze mit den stärksten Helden füllen (Nahkämpfer vorn), tauschen, wenn Sterne, Preis und Banden zusammen besser werden, den Stärksten aufs Kraftfeld stellen, dann kaufen (bevorzugt, was er schon hat oder was eine Bande voller macht; Trefferquote 90 % nach Stärke), mit Gold ≥ 3 oft neu würfeln, sonst „Bereit“. Den Kampf steuert niemand. |
 | Ritterturnier | Senkt die Lanze, wenn der Zeiger die Mitte kreuzt, mit einem Zeitfehler von bis zu ±0,08 s ×Zielfehler (mittel meist Treffer, ab und zu ein Volltreffer; leicht öfter Streifschüsse). Spätestens 0,15 s vor dem Zusammenstoß senkt er sie in jedem Fall. |
 | Scharfschützen | Läuft von Deckung zu Deckung, nutzt erhöhte Stellungen, hält bei Sichtkontakt an (nicht durch Wände oder Mais), schießt, duckt sich 1–2 s und zieht vor der Zone nach innen. Reaktion und Zielfehler nach Stärke. |
