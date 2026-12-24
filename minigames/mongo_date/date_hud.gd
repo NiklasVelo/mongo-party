@@ -141,6 +141,9 @@ func _ready() -> void:
 		button.pressed.connect(_on_button.bind(i))
 		_choices.add_child(button)
 		_buttons.append(button)
+	# Date-Texte kommen schon in der richtigen Sprache an, Godot darf sie nicht noch einmal übersetzen
+	for shown: Control in [_name, _title, _text, _choices]:
+		Loc.raw(shown)
 	_feedback = _label(26, Color.WHITE)
 	_feedback.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_feedback.custom_minimum_size = Vector2(0, 34)
