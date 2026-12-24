@@ -7,6 +7,7 @@ const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const ModeSettings := preload("res://core/mode_settings.gd")
 const CmdLine := preload("res://core/cmdline.gd")
 const CardGrid := preload("res://ui/card_grid.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 
 const COLUMNS := 3
 const CARD_WIDTH := 368.0
@@ -45,6 +46,7 @@ static func summary() -> String:
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	MenuPad.window(self)
 	_send_timer = Timer.new()
 	_send_timer.one_shot = true
 	_send_timer.wait_time = SEND_DELAY

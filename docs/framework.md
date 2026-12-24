@@ -451,6 +451,27 @@ Anmeldung bei der Plattform (`player_name()`, `can_login()`, `await login_proof(
   („Leertaste“), `{move}` zu „WASD“, `{move_forward.1}` nur zur ersten Belegung. Im HUD per
   `Keybinds.fill("{reload}: nachladen")`, `controls` füllt der Ladescreen selbst.
 
+### Menüs mit dem Controller
+
+`ui/menu_pad.gd` (Knoten in `core/main.gd`) macht alle Menüs mit dem Controller bedienbar: A bestätigt, B geht
+zurück, Steuerkreuz und linker Stick bewegen den Fokus (gehalten wiederholt es sich), Start wirkt wie Esc
+(Pausenmenü, Einstellungen in der Lobby). Godot belegt `ui_accept`/`ui_cancel` am Controller nicht selbst; der Knoten
+trägt A und B nur ein, solange ein Menü bedient werden kann. Im Minispiel haben sie allein ihre Spielfunktion.
+
+- Neuer Bildschirm: `MenuPad.page(self)`, neues Fenster darüber: `MenuPad.window(self)`, beides mit einem zweiten
+  Argument, wenn B etwas anderes tun soll als Esc. Solange ein Fenster sichtbar ist, bleibt der Fokus darin, nach dem
+  Schließen liegt er wieder, wo er war.
+- `MenuPad.first(knopf)`: Hier liegt der Fokus beim Öffnen (ohne: das erste Element, oder was das Fenster selbst wählt).
+- Statt `focus_mode = FOCUS_NONE`: `MenuPad.reach(knopf)`. Maus und Tastatur geben ihm weiter keinen Fokus, der
+  Controller schon. Eigene Karten ohne `Button` reagieren in `_gui_input` zusätzlich auf `ui_accept`.
+- Liegt ein Knopf in einem anderen (Shop) oder weit weg, braucht er `focus_neighbor_…`, sonst findet ihn das Steuerkreuz nicht.
+- Minispiele fragen Controller-Knöpfe über `MenuPad.is_down(MenuPad.pad(), JOY_BUTTON_A)` ab, nicht über `Input`: Was
+  noch vom Bedienen eines Menüs gedrückt ist, zählt dort erst nach dem Loslassen.
+- Tippen (Name, Adresse, Anmeldung, Chat) und neue Tasten belegen geht nur mit der Tastatur; aus einem Textfeld kommt man mit
+  dem Steuerkreuz oder B immer wieder heraus.
+- Tests: `tools/menue_controller_test.tscn` (jedes Menü: alles erreichbar, überall ein Weg zurück) und
+  `tools/controller_spiel_test.tscn` (nichts löst doppelt aus). Ein neues Menü dort eintragen.
+
 ## Hilfen im Spiel
 
 Damit man einen Modus beim ersten Spielen sofort versteht (Konzept: `docs/konzept-verstaendlichkeit.md`,

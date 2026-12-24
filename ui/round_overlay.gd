@@ -20,6 +20,7 @@ const NetSyncPanel := preload("res://ui/net_sync_panel.gd")
 const LoadingClip := preload("res://ui/loading_clip.gd")
 const ResultsBoard := preload("res://ui/results_board.gd")
 const WaitingScreen := preload("res://ui/waiting_screen.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 const GlassShader := preload("res://core/shaders/glass.gdshader")
 const BarShader := preload("res://core/shaders/shine_bar.gdshader")
 const WaveShader := preload("res://core/shaders/shockwave.gdshader")
@@ -125,6 +126,9 @@ func _ready() -> void:
 		add_child(panel))
 	%LeaveButton.add_sibling(_net_sync_button)
 	_net_sync_button.get_parent().move_child(_net_sync_button, %LeaveButton.get_index())
+	MenuPad.page(self, func() -> void: pass) # B öffnet kein Menü, das macht Start
+	MenuPad.window(_pause_menu, _set_menu_open.bind(false))
+	MenuPad.first(%ResumeButton)
 	_refresh()
 
 

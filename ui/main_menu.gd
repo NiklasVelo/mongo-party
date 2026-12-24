@@ -13,6 +13,7 @@ const BattlePassPanel := preload("res://ui/battle_pass_panel.gd")
 const AccountPanel := preload("res://ui/account_panel.gd")
 const ShopPanel := preload("res://ui/shop_panel.gd")
 const HubBar := preload("res://ui/hub_bar.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 const PlayerColors := preload("res://core/player_colors.gd")
 
 @onready var _name_edit: LineEdit = %NameEdit
@@ -56,6 +57,12 @@ func _ready() -> void:
 	_bar.exit_pressed.connect(func() -> void: get_tree().quit())
 	_bar.tab_changed.connect(_on_tab_changed)
 	add_child(_bar)
+	MenuPad.page(self, func() -> void:
+		if _cancel_button.visible:
+			_on_cancel_pressed()
+		else:
+			_bar.go_back())
+	MenuPad.first(_join_button)
 	_coin_display = _bar
 	CosmeticProgress.changed.connect(_show_self)
 	Account.account_changed.connect(_show_self)

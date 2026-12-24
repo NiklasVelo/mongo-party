@@ -10,6 +10,7 @@ signal closed
 const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
 const CosmeticThumbs := preload("res://ui/cosmetic_thumbs.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 const TitleFont := preload("res://assets/fonts/title_font.tres")
 const EmoteRegistry := preload("res://core/emotes/emote_registry.gd")
 const CosmeticStats := preload("res://core/cosmetics/cosmetic_stats.gd")
@@ -95,6 +96,7 @@ func _ready() -> void:
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	right.add_child(_status)
 	if not embedded:
+		MenuPad.window(self)
 		var close := Button.new()
 		close.text = "Fertig"
 		close.pressed.connect(_close)
@@ -200,6 +202,10 @@ func _make_card(cosmetic: Unlockable, price: int, owned: bool, big: bool) -> But
 			action.add_theme_color_override("font_color", GOLD)
 		action.pressed.connect(_buy.bind(cosmetic, price))
 	col.add_child(action)
+	# Der Knopf liegt in der Karte, von selbst findet das Steuerkreuz ihn nicht
+	card.ready.connect(func() -> void:
+		card.focus_neighbor_bottom = card.get_path_to(action)
+		action.focus_neighbor_top = action.get_path_to(card))
 	card.set_meta(&"cosmetic_id", cosmetic.id)
 	return card
 

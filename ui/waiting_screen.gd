@@ -12,6 +12,8 @@ const LoadingClip := preload("res://ui/loading_clip.gd")
 const PlayerColors := preload("res://core/player_colors.gd")
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 
+const MenuPad := preload("res://ui/menu_pad.gd")
+
 const LEFT := 44.0
 const WIDTH := 730.0
 const TIP_TIME := 7.0
@@ -205,7 +207,10 @@ func _build_hop() -> void:
 	area.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	area.gui_input.connect(func(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-			_hop(area.position + event.position))
+			_hop(area.position + event.position)
+		elif event.is_action_pressed("ui_accept"):
+			_hop(area.position + area.size / 2.0))
+	MenuPad.reach(area)
 	add_child(area)
 	_hop_label = PartyTheme.title("Klick mich!", 26, Color.WHITE)
 	_hop_label.anchor_left = 0.62
