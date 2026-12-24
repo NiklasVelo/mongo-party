@@ -13,6 +13,7 @@ core/props/  wiederverwendbare Modelle (z. B. Sessel)
 assets/fragen/   Fragen der Wissensabfrage (JSON) mit Formatbeschreibung
 assets/kosmetik/ Hüte, Haare, Masken, Bärte, Kleidung, Schuhe und Autos (je eine JSON-Datei, siehe docs/kosmetik.md)
 assets/emotes/   Emotes (je eine JSON-Datei, siehe docs/emotes.md)
+locale/      Übersetzungen (je Sprache ein Ordner mit JSON-Dateien, siehe docs/sprachen.md)
 assets/klavier/  Stücke für Klavier-Hero (je ein Ordner, siehe docs/klavier.md)
 docs/tests.md   Test-Suite: Standardlauf und langer Lauf (`tools/tests.sh`)
 docs/bots.md    Testbots: Stärke (`--bot-staerke`), Verhalten je Minispiel, offene Punkte
@@ -92,6 +93,7 @@ Nur für den Server (bzw. Host):
 
 | Argument            | Wirkung                                                        |
 |---------------------|----------------------------------------------------------------|
+| `--server-lang ID`  | Serversprache: Sprache der gemeinsamen Wörter und Stimmen, Standard `de` (docs/sprachen.md) |
 | `--rounds N`        | Standard-Rundenzahl in der Lobby                               |
 | `--records DATEI`   | Rekorde in dieser Datei führen (voller Pfad), z. B. für Testläufe |
 | `--quick`           | Intro, Ergebnis usw. dauern nur 1 Sekunde                      |
@@ -99,6 +101,7 @@ Nur für den Server (bzw. Host):
 | `--track ID`        | Klavier-Hero: dieses Stück erzwingen (Server und alle Clients)  |
 | `--map ID`          | Verstecken: diese Karte erzwingen, `hof`, `wald` oder `stadt`; Chaos-Minigolf: `wiese`, `reichstag` oder `schloss` (Server und alle Clients) |
 | `--chase-cam`       | Flieger: eigenes Flugzeug von außen zeigen                      |
+| `--lang ID`         | eigene Sprache, z. B. `--lang en`, auch unfertige (docs/sprachen.md); nicht zu verwechseln mit `tools/tests.sh --lang` |
 | `--no-intro`        | Einleitung (Logo, Kamerafahrt, Titel) beim Start überspringen   |
 | `--accounts-url URL` | anderen Konto-Dienst nehmen (Standard `https://konten.halluzinator.de`), z. B. den Testdienst aus `tools/konten_dev.sh` |
 | `--test-account NAME` | Nur Testläufe mit Konten: legt im Testdienst ein Konto „NAME <Zahl>“ an (nur im Speicher) und tritt damit bei; auch für `--bot`. |
@@ -180,6 +183,7 @@ Das Framework selbst musst du nicht anfassen. Vorlage: `minigames/tasten_duell/`
    Spielerzahl gleichmäßig auf ihre Teams aufteilen lässt (`MinigameInfo.is_team_blocked`); bleibt sonst nichts übrig, gilt die Sperre nicht.
    `emotes_while_playing` (siehe „Emotes“) und `off_by_default` (anfangs ausgeschaltet, kommt
    erst dran, wenn der Spielleiter es im Menü „Modi & Mutationen“ einschaltet).
+   Tippen, hören oder raten alle gemeinsam Wörter, gehört `content_languages` dazu ([sprachen.md](sprachen.md#minispiele-mit-sprachinhalt)).
    In der Regel gilt `max_players = 12` (so viele lässt der Server zu); mit 2 bis 12 Spielern prüft es
    `godot --headless --path . res://tools/zwoelf_test.tscn`, über das echte Netz `tools/zwoelf_lauf.sh`.
    `max_duration` ist eine Absicherung: Danach beendet das Framework das

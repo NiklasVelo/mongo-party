@@ -1,567 +1,574 @@
 extends RefCounted
-## Aussehen der Minigolf-Karte „Reichstag“ (um 1925): das Gebäude mit Ecktürmen, Portikus und der
-## alten Glas-Stahl-Kuppel von 1894 (Dachbahnen), dazu je Innenbahn ein Raum im Stil der Weimarer
-## Zeit: Holzvertäfelung, Stuckdecke, Kronleuchter, Fahnen in Schwarz-Rot-Gold, im Plenarsaal
-## Abgeordnetenbänke, Präsidium und Rednerpult. Alles aus Code, alle Materialien beim Laden.
-## Die Lage der Bahnen kommt aus golf_course.gd; golf_look.gd baut die Bahnen selbst und ruft für
-## die Reichstag-Teile (Schornsteine, Säulen, Schächte, Drehtür, Bänke, Fahne am Loch) hierher.
+## Aussehen der Minigolf-Karte „Reichstag“: das heutige Gebäude mit Säulenportal, Ecktürmen und begehbarer
+## Glaskuppel. Jede Bahn hat eine eigene Bühne (Kulissen in reichstag_kulisse.gd), zu sehen ist nur die der
+## gespielten. Hier stehen die Teile, die der Ball berührt: Säulen, Treppe, Lichthöfe, Solarpaneele, Rollsteig,
+## Rohrpost, Abstimmungstüren, Sesselreihen, Glocke, Wagen. Bunte Low-Poly-Formen aus Code, alle Materialien beim
+## Laden. Keine Personen, Parteien oder Hoheitszeichen, nur die Farben Schwarz-Rot-Gold.
 
 const Course := preload("res://minigames/chaos_minigolf/golf_course.gd")
+const LowPoly := preload("res://minigames/shared/low_poly.gd")
+const Scenery := preload("res://minigames/chaos_minigolf/reichstag_kulisse.gd")
 
-## Dach: Oberkante der Dachfläche, Gebäudekante, Boden des Platzes davor.
-const ROOF_Y := -0.4
-const BUILDING := Rect2(-14.0, -16.0, 80.0, 88.0)
-const GROUND_Y := -26.0
-const DOME := Vector2(26.0, 53.0)
-## Räume drinnen: Höhe, halbe Breite, Abstand vor dem Abschlag und hinter dem Bahnende.
-const ROOM_HEIGHT := 7.5
-const ROOM_HALF := 11.5
-const ROOM_BEFORE := 9.0
-const ROOM_AFTER := 6.0
-const PANEL_HEIGHT := 2.6
+const SAND := Color(0.87, 0.79, 0.64)
+const TRIM := Color(0.96, 0.91, 0.8)
+const GOLD := Color(1.0, 0.76, 0.26)
+const RED := Color(0.88, 0.22, 0.24)
+const BLACK := Color(0.12, 0.12, 0.15)
+const SEAT := Color(0.34, 0.38, 0.86)
+const WOOD := Color(0.6, 0.4, 0.25)
+const STEEL := Color(0.72, 0.77, 0.82)
+const LAMP := Color(1.9, 1.4, 0.75)
+const WALL_HEIGHT := 0.3
+const WALL_THICK := 0.18
 
-var _stone: Material
-var _roof: Material
-var _copper: Material
-var _glass: StandardMaterial3D
-var _iron: StandardMaterial3D
-var _oak: Material
-var _dark_oak: Material
-var _plaster: Material
-var _parquet: Material
-var _brass: StandardMaterial3D
-var _brick: Material
-var _leather: StandardMaterial3D
-var _bulb: StandardMaterial3D
-var _window: StandardMaterial3D
-var _skylight: StandardMaterial3D
-var _flag: Array[StandardMaterial3D] = []
+## Farben je Bahn (Nummer auf der Karte): Bande, Kante, Rasen bzw. Teppich
+const STYLES: Array = [
+	{ "wall": Color(0.8, 0.7, 0.54), "rail": Color(1.0, 0.95, 0.84), "turf": Color(0.3, 0.6, 0.24) },
+	{ "wall": Color(0.36, 0.5, 0.58), "rail": Color(1.0, 0.82, 0.36), "turf": Color(0.24, 0.56, 0.36) },
+	{ "wall": Color(0.62, 0.68, 0.74), "rail": Color(1.0, 1.0, 1.0), "turf": Color(0.2, 0.5, 0.56) },
+	{ "wall": Color(0.52, 0.33, 0.2), "rail": Color(1.0, 0.8, 0.36), "turf": Color(0.2, 0.44, 0.34) },
+	{ "wall": Color(0.45, 0.27, 0.18), "rail": Color(1.0, 0.84, 0.45), "turf": Color(0.2, 0.31, 0.5) },
+	{ "wall": Color(0.46, 0.49, 0.56), "rail": Color(0.96, 0.97, 1.0), "turf": Color(0.42, 0.46, 0.54) },
+]
+## Abstimmungstüren: Aufschrift und Farbe
+const VOTES: Array = [["JA", Color(0.25, 0.68, 0.36)], ["NEIN", Color(0.86, 0.25, 0.27)], ["ENTHALTUNG", Color(0.95, 0.72, 0.22)]]
+## Rohrpost: Farbe je Rohr (Saugöffnung und Auswurf gleich)
+const TUBE_COLORS: Array[Color] = [Color(1.0, 0.72, 0.16), Color(0.24, 0.56, 0.95)]
+const ARROW_GAP := 1.3
 
-
-static func _box(parent: Node3D, size: Vector3, pos: Vector3, material: Material) -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	var node := MeshInstance3D.new()
-	node.mesh = mesh
-	node.material_override = material
-	node.position = pos
-	parent.add_child(node)
-	return node
+var _stages: Array[Node3D] = []
+var _moving: Array[Dictionary] = [] # je Bahn: doors, rovers, bells (Knoten), arrows ([Knoten, Schräge, Lage])
+var _tops: Array = [] # je Bahn: [[Knoten, Rect2]] hohe Teile, die verschwinden, wenn sie vor dem Ball stehen
 
 
-static func _cylinder(parent: Node3D, radius: float, height: float, pos: Vector3, material: Material,
-		top := -1.0, sides := 16) -> MeshInstance3D:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = radius if top < 0.0 else top
-	mesh.bottom_radius = radius
-	mesh.height = height
-	mesh.radial_segments = sides
-	var node := MeshInstance3D.new()
-	node.mesh = mesh
-	node.material_override = material
-	node.position = pos
-	parent.add_child(node)
-	return node
-
-
-static func _flat(color: Color, roughness := 0.6, metallic := 0.0) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = roughness
-	mat.metallic = metallic
-	return mat
-
-
-static func _glow(color: Color, energy: float) -> StandardMaterial3D:
-	var mat := _flat(color, 0.4)
-	mat.emission_enabled = true
-	mat.emission = color
-	mat.emission_energy_multiplier = energy
-	return mat
-
-
-func _init() -> void:
-	_stone = SurfaceMaterial.make(Color(0.74, 0.68, 0.57), SurfaceMaterial.Kind.STONE)
-	_roof = SurfaceMaterial.make(Color(0.5, 0.5, 0.48), SurfaceMaterial.Kind.STONE)
-	_copper = SurfaceMaterial.make(Color(0.36, 0.58, 0.5), SurfaceMaterial.Kind.PLASTER)
-	_glass = _flat(Color(0.55, 0.68, 0.75), 0.15, 0.5)
-	_iron = _flat(Color(0.2, 0.23, 0.24), 0.5, 0.6)
-	_oak = SurfaceMaterial.make(Color(0.42, 0.27, 0.15), SurfaceMaterial.Kind.WOOD)
-	_dark_oak = SurfaceMaterial.make(Color(0.27, 0.16, 0.09), SurfaceMaterial.Kind.WOOD)
-	_plaster = SurfaceMaterial.make(Color(0.9, 0.85, 0.74), SurfaceMaterial.Kind.PLASTER)
-	_parquet = SurfaceMaterial.make(Color(0.5, 0.33, 0.18), SurfaceMaterial.Kind.WOOD)
-	_brass = _flat(Color(0.85, 0.66, 0.3), 0.3, 0.8)
-	_brick = SurfaceMaterial.make(Color(0.55, 0.27, 0.2), SurfaceMaterial.Kind.STONE)
-	_leather = _flat(Color(0.2, 0.32, 0.22), 0.7)
-	_bulb = _glow(Color(1.0, 0.85, 0.55), 3.0)
-	_window = _glow(Color(0.75, 0.85, 0.95), 0.9)
-	_skylight = _glow(Color(0.95, 0.93, 0.85), 1.1)
-	# Fahne der Weimarer Republik: Schwarz, Rot, Gold
-	for c: Color in [Color(0.06, 0.06, 0.06), Color(0.8, 0.08, 0.08), Color(0.95, 0.75, 0.1)]:
-		_flag.append(_flat(c, 0.8))
-
-
-## Materialien für die Bahnen selbst: [Rasen, Bande, Kante der Bande].
-func lane_materials(inside: bool) -> Array:
-	if inside:
-		return [SurfaceMaterial.make(Color(0.55, 0.1, 0.12), SurfaceMaterial.Kind.PLASTER), _dark_oak, _brass]
-	return [SurfaceMaterial.make(Color(0.25, 0.58, 0.3), SurfaceMaterial.Kind.GRASS), _stone, _copper]
-
-
-# --- Gebäude und Dach ---------------------------------------------------------------------------
-
-## Gebäude, Platz davor, Kuppel und Räume für die gespielten Innenbahnen.
 func build(world: Node3D) -> void:
-	_build_building(world)
-	_build_dome(world)
-	var rooms: Array[int] = []
+	# Sonne von schräg hinten: Die Front des Gebäudes liegt im Licht
+	var sun := world.get_parent().get_node_or_null("Sun") as DirectionalLight3D
+	if sun:
+		sun.basis = Basis.looking_at(Vector3(0.45, -0.75, 0.6))
 	for i in Course.HOLE_COUNT:
-		var h := Course.hole(i)
-		if h["inside"] and not rooms.has(Course.hole_number(i)):
-			rooms.append(Course.hole_number(i))
-			_build_room(world, Course.hole_number(i), h)
-
-
-func _build_building(world: Node3D) -> void:
-	var b := BUILDING
-	var c := b.get_center()
-	var height := ROOF_Y - GROUND_Y
-	# Platz der Republik: Rasen, Wege, Bäume
-	_box(world, Vector3(420.0, 1.0, 420.0), Vector3(c.x, GROUND_Y - 0.5, c.y), SurfaceMaterial.make(Color(0.3, 0.48, 0.22), SurfaceMaterial.Kind.GRASS))
-	_box(world, Vector3(b.size.x + 16.0, 0.1, b.size.y + 16.0), Vector3(c.x, GROUND_Y + 0.05, c.y), SurfaceMaterial.make(Color(0.62, 0.6, 0.55), SurfaceMaterial.Kind.STONE))
-	_box(world, Vector3(14.0, 0.1, 120.0), Vector3(c.x, GROUND_Y + 0.05, b.position.y - 68.0), SurfaceMaterial.make(Color(0.62, 0.6, 0.55), SurfaceMaterial.Kind.STONE))
-	_build_trees(world)
-	# Baukörper: Sockel, Mauern, Gesims, Dachfläche
-	_box(world, Vector3(b.size.x, height, b.size.y), Vector3(c.x, GROUND_Y + height * 0.5, c.y), _stone)
-	_box(world, Vector3(b.size.x + 1.2, 3.0, b.size.y + 1.2), Vector3(c.x, GROUND_Y + 1.5, c.y), SurfaceMaterial.make(Color(0.6, 0.55, 0.47), SurfaceMaterial.Kind.STONE))
-	_box(world, Vector3(b.size.x + 0.8, 0.8, b.size.y + 0.8), Vector3(c.x, ROOF_Y - 1.2, c.y), _stone)
-	_box(world, Vector3(b.size.x, 0.2, b.size.y), Vector3(c.x, ROOF_Y - 0.1, c.y), _roof)
-	# Fensterreihen an allen vier Seiten (zwei Geschosse)
-	var dark := _flat(Color(0.12, 0.14, 0.16), 0.3, 0.3)
-	for floor_y: float in [GROUND_Y + 7.0, GROUND_Y + 15.0]:
-		for side in 4:
-			var along := b.size.x if side < 2 else b.size.y
-			var count := int(along / 4.0) - 3
-			for k in count:
-				var f := (k - (count - 1) * 0.5) * 4.0
-				var pos: Vector3
-				var size := Vector3(1.6, 3.6, 0.2)
-				match side:
-					0: pos = Vector3(c.x + f, floor_y, b.position.y - 0.05)
-					1: pos = Vector3(c.x + f, floor_y, b.end.y + 0.05)
-					2:
-						pos = Vector3(b.position.x - 0.05, floor_y, c.y + f)
-						size = Vector3(0.2, 3.6, 1.6)
-					3:
-						pos = Vector3(b.end.x + 0.05, floor_y, c.y + f)
-						size = Vector3(0.2, 3.6, 1.6)
-				_box(world, size, pos, dark)
-	# Brüstung um das Dach (die Bahnen haben eigene Banden)
-	for side in 4:
-		var size := Vector3(b.size.x, 0.9, 0.35) if side < 2 else Vector3(0.35, 0.9, b.size.y)
-		var pos := Vector3(c.x, ROOF_Y + 0.45, b.position.y if side == 0 else b.end.y) if side < 2 \
-				else Vector3(b.position.x if side == 2 else b.end.x, ROOF_Y + 0.45, c.y)
-		_box(world, size, pos, _stone)
-	# Ecktürme mit Fahnen
-	for corner: Vector2 in [b.position, Vector2(b.end.x, b.position.y), Vector2(b.position.x, b.end.y), b.end]:
-		var tc := corner + Vector2(5.0 if corner.x < c.x else -5.0, 5.0 if corner.y < c.y else -5.0)
-		_box(world, Vector3(10.0, 7.0, 10.0), Vector3(tc.x, ROOF_Y + 3.5, tc.y), _stone)
-		_box(world, Vector3(10.8, 0.6, 10.8), Vector3(tc.x, ROOF_Y + 7.2, tc.y), _stone)
-		for k in 4:
-			var a := k * PI / 2.0
-			var turret := tc + Vector2(cos(a), sin(a)).rotated(PI / 4.0) * 6.2
-			_cylinder(world, 0.6, 2.4, Vector3(turret.x, ROOF_Y + 8.7, turret.y), _stone, 0.35, 8)
-		var cap := PrismMesh.new()
-		cap.size = Vector3(8.0, 3.0, 8.0)
-		var top := MeshInstance3D.new()
-		top.mesh = cap
-		top.material_override = _copper
-		top.position = Vector3(tc.x, ROOF_Y + 9.0, tc.y)
-		world.add_child(top)
-		_flagpole(world, Vector3(tc.x, ROOF_Y + 10.5, tc.y), 6.0, 2.4)
-	# Portikus an der Westseite (hinter den Abschlägen): Säulen, Gebälk, Giebel
-	var front := b.position.y
-	for k in 6:
-		var x := c.x + (k - 2.5) * 4.2
-		_cylinder(world, 0.8, height - 3.0, Vector3(x, GROUND_Y + 3.0 + (height - 3.0) * 0.5, front - 4.0), _stone)
-	_box(world, Vector3(25.0, 2.0, 5.0), Vector3(c.x, ROOF_Y - 1.0, front - 3.0), _stone)
-	var gable := PrismMesh.new()
-	gable.size = Vector3(26.0, 4.5, 5.0)
-	var pediment := MeshInstance3D.new()
-	pediment.mesh = gable
-	pediment.material_override = _stone
-	pediment.position = Vector3(c.x, ROOF_Y + 2.25, front - 3.0)
-	world.add_child(pediment)
-	_box(world, Vector3(18.0, 2.2, 0.3), Vector3(c.x, GROUND_Y + 1.1 + 3.0, front - 0.1), dark)
-
-
-## Bäume rund um das Gebäude (feste Saat).
-func _build_trees(world: Node3D) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 1925
-	var leaves := SurfaceMaterial.make(Color(0.22, 0.44, 0.2), SurfaceMaterial.Kind.FOLIAGE)
-	var bark := SurfaceMaterial.make(Color(0.35, 0.24, 0.15), SurfaceMaterial.Kind.WOOD)
-	var keep_out := BUILDING.grow(14.0)
-	for i in 90:
-		var x := rng.randf_range(BUILDING.position.x - 70.0, BUILDING.end.x + 70.0)
-		var z := rng.randf_range(BUILDING.position.y - 90.0, BUILDING.end.y + 70.0)
-		if keep_out.has_point(Vector2(x, z)) or absf(x - BUILDING.get_center().x) < 12.0 and z < BUILDING.position.y:
+		var stage := Node3D.new()
+		stage.visible = i == 0
+		world.add_child(stage)
+		_stages.append(stage)
+		_moving.append({ "doors": [], "rovers": [], "bells": [], "arrows": [] })
+		_tops.append([])
+		if NetworkManager.is_dedicated_server():
 			continue
-		var height := rng.randf_range(6.0, 10.0)
-		_cylinder(world, 0.35, height * 0.5, Vector3(x, GROUND_Y + height * 0.25, z), bark)
-		var crown := SphereMesh.new()
-		crown.radius = height * 0.3
-		crown.height = height * 0.6
-		var node := MeshInstance3D.new()
-		node.mesh = crown
-		node.material_override = leaves
-		node.position = Vector3(x, GROUND_Y + height * 0.65, z)
-		world.add_child(node)
+		var scenery := Scenery.new()
+		scenery.position.x = Course.origin_x(i)
+		stage.add_child(scenery)
+		scenery.build(Course.hole_number(i))
+		if Course.hole_number(i) == 2:
+			_tops[i].append([scenery.cone_top, Rect2(Course.origin_x(i) - 1.5, 15.5, 3.0, 3.0)])
 
 
-## Die Kuppel von 1894: viereckiger Tambour, Glas zwischen Stahlrippen, oben die Laterne mit Krone.
-func _build_dome(world: Node3D) -> void:
-	var base := ROOF_Y
-	_box(world, Vector3(18.0, 4.0, 18.0), Vector3(DOME.x, base + 2.0, DOME.y), _stone)
-	_box(world, Vector3(18.8, 0.6, 18.8), Vector3(DOME.x, base + 4.2, DOME.y), _stone)
-	# Glasflächen: vier gewölbte Seiten, angenähert durch eine viereckige Halbkugel
-	var shell := SphereMesh.new()
-	shell.radius = 11.6
-	shell.height = 11.6 # Halbkugel: height = Radius
-	shell.is_hemisphere = true
-	shell.radial_segments = 4
-	shell.rings = 8
-	var dome := MeshInstance3D.new()
-	dome.mesh = shell
-	dome.material_override = _glass
-	dome.position = Vector3(DOME.x, base + 4.5, DOME.y)
-	dome.rotation.y = PI / 4.0
-	dome.scale = Vector3(1.0, 0.85, 1.0)
-	world.add_child(dome)
-	# Rippen auf den Kanten und in der Mitte jeder Seite
-	for k in 8:
-		var a := k * PI / 4.0
-		var corner := k % 2 == 0
-		var reach := 11.6 if corner else 11.6 * 0.7071
-		var rib := Node3D.new()
-		rib.position = Vector3(DOME.x, base + 4.5, DOME.y)
-		rib.rotation.y = a + PI / 4.0
-		world.add_child(rib)
-		var steps := 10
-		for s in steps:
-			var t0 := float(s) / steps * PI / 2.0
-			var t1 := float(s + 1) / steps * PI / 2.0
-			var p0 := Vector2(cos(t0) * reach, sin(t0) * 11.6 * 0.85)
-			var p1 := Vector2(cos(t1) * reach, sin(t1) * 11.6 * 0.85)
-			var seg := _box(rib, Vector3(p0.distance_to(p1) + 0.05, 0.22, 0.22), Vector3((p0.x + p1.x) * 0.5, (p0.y + p1.y) * 0.5, 0.0), _iron)
-			seg.rotation.z = (p1 - p0).angle()
-	# Waagerechte Ringe
-	for ring_y: float in [3.0, 6.0, 8.2]:
-		var f := sqrt(maxf(0.0, 1.0 - pow(ring_y / (11.6 * 0.85), 2.0)))
-		var half := 11.6 * f * 0.7071
-		for side in 4:
-			var bar := _box(world, Vector3(half * 2.0, 0.18, 0.18), Vector3(DOME.x, base + 4.5 + ring_y, DOME.y), _iron)
-			bar.rotation.y = side * PI / 2.0
-			bar.position += Vector3(sin(side * PI / 2.0), 0.0, cos(side * PI / 2.0)) * half
-	# Laterne mit Krone
-	var top := base + 4.5 + 11.6 * 0.85
-	_cylinder(world, 1.6, 2.6, Vector3(DOME.x, top + 1.0, DOME.y), _glass, -1.0, 8)
-	for k in 8:
-		var a := k * TAU / 8.0
-		_box(world, Vector3(0.15, 2.6, 0.15), Vector3(DOME.x + cos(a) * 1.62, top + 1.0, DOME.y + sin(a) * 1.62), _iron)
-	_cylinder(world, 1.9, 0.3, Vector3(DOME.x, top + 2.45, DOME.y), _copper, -1.0, 8)
-	_cylinder(world, 1.4, 1.6, Vector3(DOME.x, top + 3.4, DOME.y), _copper, 0.4, 8)
-	var orb := SphereMesh.new()
-	orb.radius = 0.45
-	orb.height = 0.9
-	var crown := MeshInstance3D.new()
-	crown.mesh = orb
-	crown.material_override = _brass
-	crown.position = Vector3(DOME.x, top + 4.5, DOME.y)
-	world.add_child(crown)
-	_flagpole(world, Vector3(DOME.x, top + 4.9, DOME.y), 4.0, 2.0)
+## Bühne der Bahn index (Kulisse und Bahn hängen darunter).
+func stage(index: int) -> Node3D:
+	return _stages[index]
 
 
-## Fahnenmast mit Fahne in Schwarz-Rot-Gold (Fuß bei foot).
-func _flagpole(world: Node3D, foot: Vector3, height: float, width: float) -> void:
-	_cylinder(world, 0.07, height, foot + Vector3(0.0, height * 0.5, 0.0), _iron, -1.0, 8)
-	var stripe := width * 0.6 / 3.0
-	for k in 3:
-		_box(world, Vector3(0.04, stripe, width), foot + Vector3(0.0, height - 0.2 - stripe * (k + 0.5), width * 0.5 + 0.07), _flag[k])
-
-
-# --- Räume drinnen -------------------------------------------------------------------------------
-
-func _build_room(world: Node3D, number: int, h: Dictionary) -> void:
-	var x0: float = h["x0"]
-	var bounds: Rect2 = h["bounds"]
-	var z0 := bounds.position.y - ROOM_BEFORE
-	var z1 := bounds.end.y + ROOM_AFTER
-	var zc := (z0 + z1) * 0.5
-	var depth := z1 - z0
-	var width := ROOM_HALF * 2.0
-	# Boden, Decke
-	_box(world, Vector3(width, 0.3, depth), Vector3(x0, -0.2, zc), _parquet)
-	_box(world, Vector3(width, 0.4, depth), Vector3(x0, ROOM_HEIGHT + 0.2, zc), _plaster)
-	# Wände: unten Holzvertäfelung, oben Putz, dazwischen ein Messingband
-	for side in 4:
-		var along_x := side < 2
-		var length := width if along_x else depth
-		var pos := Vector3(x0, 0.0, z0 if side == 0 else z1) if along_x else Vector3(x0 + (-ROOM_HALF if side == 2 else ROOM_HALF), 0.0, zc)
-		var size := Vector3(length, 1.0, 0.3) if along_x else Vector3(0.3, 1.0, length)
-		var inward := Vector3(0.0, 0.0, 1.0 if side == 0 else -1.0) if along_x else Vector3(1.0 if side == 2 else -1.0, 0.0, 0.0)
-		_box(world, size * Vector3(1.0, ROOM_HEIGHT, 1.0), pos + Vector3(0.0, ROOM_HEIGHT * 0.5, 0.0), _plaster)
-		_box(world, size * Vector3(1.0, PANEL_HEIGHT, 1.0) + Vector3(0.1, 0.0, 0.1), pos + inward * 0.08 + Vector3(0.0, PANEL_HEIGHT * 0.5, 0.0), _oak)
-		_box(world, size * Vector3(1.0, 0.12, 1.0) + Vector3(0.14, 0.0, 0.14), pos + inward * 0.1 + Vector3(0.0, PANEL_HEIGHT, 0.0), _brass)
-		_box(world, size * Vector3(1.0, 0.35, 1.0) + Vector3(0.3, 0.0, 0.3), pos + inward * 0.12 + Vector3(0.0, ROOM_HEIGHT - 0.2, 0.0), _plaster)
-		# Pilaster entlang der Wand
-		var count := int(length / 5.0)
-		for k in count + 1:
-			var f := (k - count * 0.5) * (length / maxf(count, 1)) * 0.9
-			var at := pos + inward * 0.25 + (Vector3(f, 0.0, 0.0) if along_x else Vector3(0.0, 0.0, f))
-			_box(world, Vector3(0.6, ROOM_HEIGHT, 0.6), at + Vector3(0.0, ROOM_HEIGHT * 0.5, 0.0), _dark_oak if number == 5 else _plaster)
-	# Kassettendecke: Holzbalken
-	var beams := int(depth / 4.0)
-	for k in beams + 1:
-		_box(world, Vector3(width, 0.35, 0.3), Vector3(x0, ROOM_HEIGHT - 0.15, z0 + k * depth / beams), _oak)
-	for k in 5:
-		_box(world, Vector3(0.3, 0.35, depth), Vector3(x0 + (k - 2) * width / 5.0, ROOM_HEIGHT - 0.15, zc), _oak)
-	# Hohe Fenster an den Seitenwänden (Tageslicht)
-	for side: float in [-1.0, 1.0]:
-		var wx := x0 + side * (ROOM_HALF - 0.18)
-		var n := int(depth / 8.0)
-		for k in n:
-			var wz := z0 + (k + 0.5) * depth / n
-			_box(world, Vector3(0.08, 3.4, 1.8), Vector3(wx, PANEL_HEIGHT + 2.1, wz), _window)
-			_box(world, Vector3(0.12, 3.4, 0.1), Vector3(wx, PANEL_HEIGHT + 2.1, wz), _dark_oak)
-			_box(world, Vector3(0.12, 0.1, 1.8), Vector3(wx, PANEL_HEIGHT + 2.6, wz), _dark_oak)
-	# Kronleuchter
-	var lamps := 3
-	for k in lamps:
-		_chandelier(world, Vector3(x0, ROOM_HEIGHT - 1.8, z0 + depth * (k + 0.5) / lamps))
-	# Fahnen an der Stirnwand hinter dem Loch
-	for side: float in [-1.0, 1.0]:
-		_banner(world, Vector3(x0 + side * 6.5, 3.6, z1 - 0.3))
-	match number:
-		3: _portal_hall(world, h, z0, z1)
-		4: _promenade(world, h, z0, z1)
-		5: _plenary(world, h, z0, z1)
-
-
-## Kronleuchter: Kette, Messingring, Lichter; ein warmes Licht ohne Schatten.
-func _chandelier(world: Node3D, at: Vector3) -> void:
-	_cylinder(world, 0.03, ROOM_HEIGHT - at.y, at + Vector3(0.0, (ROOM_HEIGHT - at.y) * 0.5, 0.0), _brass, -1.0, 6)
-	var torus := TorusMesh.new()
-	torus.inner_radius = 0.85
-	torus.outer_radius = 0.95
-	var ring := MeshInstance3D.new()
-	ring.mesh = torus
-	ring.material_override = _brass
-	ring.position = at
-	world.add_child(ring)
-	_cylinder(world, 0.2, 0.5, at + Vector3(0.0, -0.1, 0.0), _brass, 0.05, 8)
-	var bulb := SphereMesh.new()
-	bulb.radius = 0.1
-	bulb.height = 0.2
-	for k in 8:
-		var a := k * TAU / 8.0
-		var node := MeshInstance3D.new()
-		node.mesh = bulb
-		node.material_override = _bulb
-		node.position = at + Vector3(cos(a) * 0.9, 0.15, sin(a) * 0.9)
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		world.add_child(node)
-	var light := OmniLight3D.new()
-	light.light_color = Color(1.0, 0.82, 0.55)
-	light.light_energy = 1.6
-	light.omni_range = 13.0
-	light.position = at + Vector3(0.0, -0.3, 0.0)
-	world.add_child(light)
-
-
-## Hängende Fahne in Schwarz-Rot-Gold an der Wand (Mitte bei at).
-func _banner(world: Node3D, at: Vector3) -> void:
-	var stripe := 1.0
-	_box(world, Vector3(2.0, 0.08, 0.08), at + Vector3(0.0, stripe * 1.5 + 0.1, 0.0), _brass)
-	for k in 3:
-		_box(world, Vector3(1.8, stripe, 0.05), at + Vector3(0.0, stripe * (1.0 - k), 0.0), _flag[k])
-
-
-## Portal: Windfang-Wand mit der Drehtür (die baut door()), Säulen bis zur Decke, Bänke an den Wänden.
-func _portal_hall(world: Node3D, h: Dictionary, _z0: float, _z1: float) -> void:
-	var x0: float = h["x0"]
-	var mill: Dictionary = h["mill"]
-	var z: float = mill["z"]
-	var half: float = mill["half"]
-	var lane: Rect2 = h["bounds"]
-	# Wand mit Durchgang quer durch den Raum, nur halb hoch (die Kamera schaut darüber)
-	for side: float in [-1.0, 1.0]:
-		var inner := half + 0.25
-		var outer := ROOM_HALF
-		var w := outer - inner
-		_box(world, Vector3(w, 2.2, 2.0), Vector3(x0 + side * (inner + w * 0.5), 1.1, z + 1.0), _dark_oak)
-		_box(world, Vector3(w + 0.1, 0.12, 2.1), Vector3(x0 + side * (inner + w * 0.5), 2.25, z + 1.0), _brass)
-	_box(world, Vector3(half * 2.0 + 0.6, 0.5, 2.2), Vector3(x0, 2.45, z + 1.0), _dark_oak)
-	for side: float in [-1.0, 1.0]:
-		_bench(world, Vector3(x0 + side * (lane.size.x * 0.5 + 3.5), 0.0, 5.0), true)
-		_bench(world, Vector3(x0 + side * (lane.size.x * 0.5 + 3.5), 0.0, 22.0), true)
-
-
-## Wandelhalle: Gemälde an den Wänden, Bänke und Topfpalmen.
-func _promenade(world: Node3D, h: Dictionary, z0: float, z1: float) -> void:
-	var x0: float = h["x0"]
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 1919
-	var frame := _brass
-	for side: float in [-1.0, 1.0]:
-		var wx := x0 + side * (ROOM_HALF - 0.3)
-		for k in 4:
-			var wz := z0 + 6.0 + k * (z1 - z0 - 12.0) / 3.0
-			var paint := _flat(Color.from_hsv(rng.randf_range(0.05, 0.35), rng.randf_range(0.3, 0.6), rng.randf_range(0.35, 0.6)), 0.9)
-			_box(world, Vector3(0.1, 1.5, 2.0), Vector3(wx, PANEL_HEIGHT + 1.3, wz), frame)
-			_box(world, Vector3(0.14, 1.3, 1.8), Vector3(wx, PANEL_HEIGHT + 1.3, wz), paint)
-			_bench(world, Vector3(x0 + side * 7.5, 0.0, wz), true)
-	var pot := _flat(Color(0.5, 0.3, 0.2), 0.8)
-	var palm := SurfaceMaterial.make(Color(0.2, 0.42, 0.18), SurfaceMaterial.Kind.FOLIAGE)
-	for side: float in [-1.0, 1.0]:
-		for wz: float in [z0 + 3.0, z1 - 3.0]:
-			var at := Vector3(x0 + side * 8.5, 0.0, wz)
-			_cylinder(world, 0.4, 0.8, at + Vector3(0.0, 0.4, 0.0), pot, 0.5)
-			for k in 5:
-				var leaf := _box(world, Vector3(0.3, 0.05, 1.4), at + Vector3(0.0, 1.3, 0.0), palm)
-				leaf.rotation = Vector3(0.5, k * TAU / 5.0, 0.0)
-
-
-## Plenarsaal: Bankreihen zu beiden Seiten steigen an, vorn das Präsidium, darüber ein Oberlicht.
-func _plenary(world: Node3D, h: Dictionary, _z0: float, z1: float) -> void:
-	var x0: float = h["x0"]
-	var lane: Rect2 = h["bounds"]
-	# Ansteigende Bankreihen links und rechts der Bahn
-	for side: float in [-1.0, 1.0]:
-		for row in 3:
-			var x := x0 + side * (lane.size.x * 0.5 + 1.6 + row * 1.6)
-			var floor_y := row * 0.45
-			_box(world, Vector3(1.6, floor_y + 0.1, 20.0), Vector3(x, (floor_y + 0.1) * 0.5 - 0.05, 13.0), _dark_oak)
-			for k in 5:
-				_desk(world, Vector3(x, floor_y, 4.6 + k * 4.0), Vector3(1.0, 0.0, 3.6), side)
-	# Präsidium hinter dem Rednerpult: Podest, langer Tisch, Stühle
-	var back := z1 - 2.5
-	_box(world, Vector3(12.0, 1.2, 3.6), Vector3(x0, 0.6, back), _dark_oak)
-	_box(world, Vector3(12.2, 0.1, 3.7), Vector3(x0, 1.22, back), _brass)
-	_box(world, Vector3(8.0, 1.0, 0.9), Vector3(x0, 1.7, back - 0.6), _oak)
-	_box(world, Vector3(8.2, 0.08, 1.1), Vector3(x0, 2.22, back - 0.6), _dark_oak)
-	for k in 5:
-		var cx := x0 + (k - 2) * 1.5
-		_box(world, Vector3(0.6, 1.4, 0.15), Vector3(cx, 1.9, back + 0.5), _leather)
-	# Oberlicht (Glasdecke unter der Kuppel)
-	_box(world, Vector3(10.0, 0.1, 18.0), Vector3(x0, ROOM_HEIGHT - 0.02, 16.0), _skylight)
-	for k in 7:
-		_box(world, Vector3(10.0, 0.14, 0.12), Vector3(x0, ROOM_HEIGHT - 0.06, 7.0 + k * 3.0), _iron)
-	for k in 5:
-		_box(world, Vector3(0.12, 0.14, 18.0), Vector3(x0 + (k - 2) * 2.5, ROOM_HEIGHT - 0.06, 16.0), _iron)
-	# Zuschauertribünen oben an den Seitenwänden
-	for side: float in [-1.0, 1.0]:
-		var gx := x0 + side * (ROOM_HALF - 1.2)
-		_box(world, Vector3(2.4, 0.3, 26.0), Vector3(gx, 4.4, 15.0), _dark_oak)
-		_box(world, Vector3(0.12, 0.8, 26.0), Vector3(gx - side * 1.15, 4.95, 15.0), _brass)
-	# Große Fahne über dem Präsidium
-	for k in 3:
-		_box(world, Vector3(5.0, 0.8, 0.05), Vector3(x0, 5.6 - k * 0.8, z1 - 0.3), _flag[k])
-
-
-## Abgeordnetenpult mit Bank dahinter. at = Mitte auf dem Boden, size.x = Tiefe, size.z = Länge.
-## facing: Richtung (in x), in die die Abgeordneten schauen (zur Bahnmitte = -side).
-func _desk(world: Node3D, at: Vector3, size: Vector3, side: float) -> void:
-	var front := -side
-	_box(world, Vector3(0.12, 0.8, size.z), at + Vector3(front * 0.3, 0.4, 0.0), _oak)
-	_box(world, Vector3(0.6, 0.06, size.z), at + Vector3(front * 0.1, 0.82, 0.0), _dark_oak)
-	_box(world, Vector3(0.45, 0.45, size.z), at + Vector3(-front * 0.35, 0.225, 0.0), _leather)
-	_box(world, Vector3(0.1, 0.6, size.z), at + Vector3(-front * 0.6, 0.75, 0.0), _oak)
-
-
-## Holzbank an der Wand (Länge in z).
-func _bench(world: Node3D, at: Vector3, along_z: bool) -> void:
-	var size := Vector3(0.6, 0.12, 2.4) if along_z else Vector3(2.4, 0.12, 0.6)
-	_box(world, size, at + Vector3(0.0, 0.45, 0.0), _oak)
-	for k: float in [-1.0, 1.0]:
-		var leg := Vector3(0.0, 0.0, k * 1.0) if along_z else Vector3(k * 1.0, 0.0, 0.0)
-		_box(world, Vector3(0.5, 0.42, 0.1) if along_z else Vector3(0.1, 0.42, 0.5), at + leg + Vector3(0.0, 0.21, 0.0), _dark_oak)
-
-
-# --- Teile der Bahnen ----------------------------------------------------------------------------
-
-## Pfosten: draußen ein Schornstein, drinnen eine Säule bis zur Decke.
-func post(world: Node3D, center: Vector2, radius: float, inside: bool) -> void:
-	if inside:
-		_cylinder(world, radius, ROOM_HEIGHT, Vector3(center.x, ROOM_HEIGHT * 0.5, center.y), _plaster, -1.0, 20)
-		_box(world, Vector3(radius * 2.6, 0.3, radius * 2.6), Vector3(center.x, 0.15, center.y), _stone)
-		_box(world, Vector3(radius * 2.6, 0.4, radius * 2.6), Vector3(center.x, ROOM_HEIGHT - 0.6, center.y), _plaster)
-		_cylinder(world, radius + 0.03, 0.12, Vector3(center.x, 0.36, center.y), _brass, -1.0, 20)
-	else:
-		_cylinder(world, radius, 1.4, Vector3(center.x, 0.7, center.y), _brick, -1.0, 8)
-		_cylinder(world, radius + 0.08, 0.15, Vector3(center.x, 1.45, center.y), _stone, -1.0, 8)
-		_cylinder(world, radius * 0.5, 0.3, Vector3(center.x, 1.65, center.y), _iron, -1.0, 8)
-
-
-## Lichtschacht in der Dachfläche: dunkle Öffnung mit Steinrand (der Rand liegt außen um den Schacht).
-func shaft(world: Node3D, r: Rect2) -> void:
-	var c := r.get_center()
-	_box(world, Vector3(r.size.x, 0.4, r.size.y), Vector3(c.x, -0.21, c.y), _flat(Color(0.015, 0.015, 0.02), 1.0))
-	var rim := 0.12
-	for side in 4:
-		var size := Vector3(r.size.x + rim * 2.0, 0.06, rim) if side < 2 else Vector3(rim, 0.06, r.size.y)
-		var pos := Vector3(c.x, 0.0, r.position.y - rim * 0.5 if side == 0 else r.end.y + rim * 0.5) if side < 2 \
-				else Vector3(r.position.x - rim * 0.5 if side == 2 else r.end.x + rim * 0.5, 0.0, c.y)
-		_box(world, size, pos, _stone)
-
-
-## Drehtür im Portal: Gehäuse mit Messingpfosten, vier Glasflügel um eine senkrechte Achse.
-## Steht ein Flügel quer im Eingang, ist zu (mill_blocked). Gibt die drehende Achse zurück.
-func door(world: Node3D, mill: Dictionary) -> Node3D:
-	var x: float = mill["x"]
-	var z: float = mill["z"]
-	var half: float = mill["half"]
-	var center := Vector3(x, 0.0, z + half)
-	for k in 4:
-		var a := PI / 4.0 + k * PI / 2.0
-		_cylinder(world, 0.07, 2.4, center + Vector3(cos(a) * half, 1.2, sin(a) * half), _brass, -1.0, 8)
-	_cylinder(world, half + 0.1, 0.2, center + Vector3(0.0, 2.45, 0.0), _brass, -1.0, 24)
-	var hub := Node3D.new()
-	hub.position = center
-	world.add_child(hub)
-	_cylinder(hub, 0.08, 2.3, Vector3(0.0, 1.2, 0.0), _brass, -1.0, 8)
-	var pane := _flat(Color(0.6, 0.75, 0.8), 0.1, 0.4)
-	for k in 4:
-		var wing := Node3D.new()
-		wing.rotation.y = k * PI / 2.0
-		hub.add_child(wing)
-		# Flügel zeigt bei Winkel 0 nach -z (in den Eingang)
-		_box(wing, Vector3(0.05, 2.0, half - 0.1), Vector3(0.0, 1.2, -(half - 0.1) * 0.5 - 0.08), pane)
-		_box(wing, Vector3(0.08, 0.12, half - 0.1), Vector3(0.0, 0.25, -(half - 0.1) * 0.5 - 0.08), _dark_oak)
-		_box(wing, Vector3(0.08, 0.12, half - 0.1), Vector3(0.0, 2.15, -(half - 0.1) * 0.5 - 0.08), _dark_oak)
-	return hub
-
-
-## Abgeordnetenbank oder Rednerpult auf der Bahn (Banden liegen genau darum).
-func block(world: Node3D, r: Rect2, lectern: bool) -> void:
-	var c := r.get_center()
-	var size := Vector3(r.size.x + 0.2, 0.0, r.size.y + 0.2)
-	if lectern:
-		_box(world, Vector3(size.x, 1.15, size.z), Vector3(c.x, 0.575, c.y), _oak)
-		var top := _box(world, Vector3(size.x + 0.1, 0.08, size.z * 0.8), Vector3(c.x, 1.22, c.y + 0.05), _dark_oak)
-		top.rotation.x = 0.25
-		_box(world, Vector3(size.x * 0.6, 0.5, 0.06), Vector3(c.x, 0.6, r.position.y - 0.12), _brass)
+## Alles auf der Bahn außer Loch, Drehkreuz und Schild (die baut golf_look.gd).
+func furnish(index: int, h: Dictionary, turf: Material) -> void:
+	if NetworkManager.is_dedicated_server():
 		return
-	# Pultreihe: Vorderwand, Pultplatte, Sitze dahinter
-	_box(world, Vector3(size.x, 0.75, size.z), Vector3(c.x, 0.375, c.y), _oak)
-	_box(world, Vector3(size.x + 0.06, 0.06, size.z + 0.06), Vector3(c.x, 0.78, c.y), _dark_oak)
-	var seats := int(r.size.x / 1.0)
-	for k in seats:
-		var sx := r.position.x + (k + 0.5) * r.size.x / seats
-		_box(world, Vector3(0.6, 0.5, 0.12), Vector3(sx, 1.05, r.end.y + 0.02), _leather)
+	var world := _stages[index]
+	var number := Course.hole_number(index)
+	var style: Dictionary = STYLES[number]
+	if not h["deck"].is_empty():
+		_deck(world, h, turf)
+	var poly := LowPoly.new(700 + number)
+	for i in h["walls"].size():
+		if not h["masked"].has(i):
+			_wall(poly, h["walls"][i][0], h["walls"][i][1], style)
+	for r: Rect2 in h["lava"]:
+		_shaft(poly, r, number)
+	for p: Array in h["posts"]:
+		_post(poly, p[0], p[1], number)
+	for k in h["blocks"].size():
+		_block(poly, h["blocks"][k][0], h["blocks"][k][1], number, k)
+	for outline: PackedVector2Array in h["rows"]:
+		_seat_row(poly, outline)
+	for outline: PackedVector2Array in h["panels"]:
+		_solar_panel(poly, outline)
+	for ramp: Dictionary in h["ramps"]:
+		_ramp(poly, world, index, ramp)
+	for st: Dictionary in h["stompers"]:
+		_warning_ring(poly, st["rect"].get_center(), 0.98)
+	poly.commit(world)
+	for k in h["doors"].size():
+		_door(world, index, h["doors"][k], k)
+	for k in h["tubes"].size():
+		_tube(world, h["tubes"][k], TUBE_COLORS[k % TUBE_COLORS.size()])
+	for rv: Dictionary in h["rovers"]:
+		_moving[index]["rovers"].append(_rover(world, number))
+	for st: Dictionary in h["stompers"]:
+		_moving[index]["bells"].append(_bell(world, st["rect"].get_center()))
 
 
-## Fahne am Loch: Schwarz-Rot-Gold statt Rot.
-func cup_flag(world: Node3D, cup: Vector2) -> void:
+## Bewegliche Teile zur Bahnzeit t; nur die gespielte Bühne ist zu sehen.
+func animate(index: int, t: float) -> void:
+	for i in _stages.size():
+		_stages[i].visible = i == index
+	var h := Course.hole(index)
+	var parts := _moving[index]
+	for k in parts["doors"].size():
+		var gap := Course.door_gap(h["doors"][k], t)
+		for leaf: Node3D in parts["doors"][k]:
+			leaf.scale.x = maxf(0.04, 1.0 - gap)
+	for k in parts["rovers"].size():
+		var at := Course.rover_pos(h["rovers"][k], t)
+		var node: Node3D = parts["rovers"][k]
+		node.position = Vector3(at.x, 0.0, at.y)
+		node.rotation.z = 0.05 * sin(t * 9.0)
+	for k in parts["bells"].size():
+		var node: Node3D = parts["bells"][k]
+		var high := Course.stomper_height(h["stompers"][k], t)
+		node.position.y = high
+		node.rotation.z = 0.1 * sin(t * 5.0) * high / Course.STOMP_UP
+	for arrow: Array in parts["arrows"]:
+		_place_arrow(arrow[0], arrow[1], arrow[2], t)
+	for top: Array in _tops[index]:
+		(top[0] as Node3D).visible = not _in_view(top[0], top[1])
+
+
+## Steht das Teil zwischen Kamera und Ball? (Der Ball liegt gut 4 m vor der Kamera in Blickrichtung.)
+func _in_view(node: Node3D, area: Rect2) -> bool:
+	var camera := node.get_viewport().get_camera_3d()
+	if camera == null:
+		return false
+	var from := Vector2(camera.global_position.x, camera.global_position.z)
+	var ahead := Vector2(-camera.global_basis.z.x, -camera.global_basis.z.z).normalized()
+	for k in 10:
+		if area.grow(0.25).has_point(from + ahead * (k * 0.5)):
+			return true
+	return false
+
+
+# --- Boden und Banden ------------------------------------------------------------------------------
+
+static func _v(p: Vector2, y := 0.0) -> Vector3:
+	return Vector3(p.x, y, p.y)
+
+
+## Boden mit eigenem Umriss (Kuppel), ausgeschnitten an den Lichtöffnungen.
+func _deck(world: Node3D, h: Dictionary, turf: Material) -> void:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tool.set_normal(Vector3.UP)
+	var b: Rect2 = h["bounds"]
+	var zs: Array[float] = [b.position.y, b.end.y]
+	for r: Rect2 in h["lava"]:
+		for z: float in [r.position.y, r.end.y]:
+			if not zs.has(z):
+				zs.append(z)
+	zs.sort()
+	for k in zs.size() - 1:
+		var xs: Array[float] = [b.position.x, b.end.x]
+		var holes: Array = h["lava"].filter(func(r: Rect2) -> bool: return r.position.y < zs[k + 1] - 0.01 and r.end.y > zs[k] + 0.01)
+		for r: Rect2 in holes:
+			xs.append_array([r.position.x, r.end.x])
+		xs.sort()
+		for j in xs.size() - 1:
+			var cell := Rect2(xs[j], zs[k], xs[j + 1] - xs[j], zs[k + 1] - zs[k])
+			if holes.any(func(r: Rect2) -> bool: return r.has_point(cell.get_center())):
+				continue
+			var corners := PackedVector2Array([cell.position, Vector2(cell.end.x, cell.position.y), cell.end, Vector2(cell.position.x, cell.end.y)])
+			for part: PackedVector2Array in Geometry2D.intersect_polygons(h["deck"][0], corners):
+				var order := Geometry2D.triangulate_polygon(part)
+				for n in range(0, order.size(), 3):
+					var a := part[order[n]]
+					var c := part[order[n + 1]]
+					var d := part[order[n + 2]]
+					# von oben im Uhrzeigersinn
+					for p: Vector2 in ([a, c, d] if (c - a).cross(d - a) > 0.0 else [a, d, c]):
+						tool.add_vertex(_v(p))
+	var node := MeshInstance3D.new()
+	node.mesh = tool.commit()
+	node.material_override = turf
+	world.add_child(node)
+
+
+func _wall(poly: LowPoly, a: Vector2, b: Vector2, style: Dictionary) -> void:
+	var mid := (a + b) * 0.5
+	var turn := Vector3(0.0, -(b - a).angle(), 0.0)
+	var length := a.distance_to(b)
+	poly.block(Vector3(length + WALL_THICK * 0.6, WALL_HEIGHT, WALL_THICK), _v(mid, WALL_HEIGHT * 0.5), style["wall"], turn)
+	poly.block(Vector3(length + WALL_THICK * 0.8, 0.05, WALL_THICK + 0.05), _v(mid, WALL_HEIGHT + 0.02), style["rail"], turn)
+
+
+## Öffnung im Boden: auf dem Dach ein Lichthof mit hellen Fenstern, in der Kuppel der Blick in den Plenarsaal.
+## Ein rot-weißer Rand macht die Kante auch aus flachem Winkel sichtbar.
+func _shaft(poly: LowPoly, r: Rect2, number: int) -> void:
+	var deep := 7.0
+	var p: Array[Vector2] = [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]
+	var paint := SAND.darkened(0.3) if number == 1 else Color(0.3, 0.34, 0.42)
+	for i in 4:
+		var a := p[i]
+		var b := p[(i + 1) % 4]
+		poly.quad(_v(a), _v(b), _v(b, -deep), _v(a, -deep), paint.darkened(0.12 * (i % 2)))
+		var length := a.distance_to(b)
+		var turn := Vector3(0.0, -(b - a).angle(), 0.0)
+		var inward := (r.get_center() - (a + b) * 0.5).normalized()
+		var windows := int(length / 1.1)
+		for k in windows:
+			for row in 3:
+				var at := a.lerp(b, (k + 0.5) / windows) + inward * 0.03
+				poly.block(Vector3(0.5, 0.95, 0.05), _v(at, -1.5 - row * 1.8), LAMP if (k + row + i) % 3 else Color(0.35, 0.5, 0.66), turn, (k + row + i) % 3 > 0)
+		var bits := maxi(2, roundi(length / 0.4))
+		for k in bits:
+			poly.block(Vector3(length / bits, 0.035, 0.12), _v(a.lerp(b, (k + 0.5) / bits) - inward * 0.06, 0.012), RED if k % 2 else Color.WHITE, turn)
+	poly.quad(_v(p[0], -deep), _v(p[1], -deep), _v(p[2], -deep), _v(p[3], -deep), Color(0.2, 0.3, 0.22) if number == 1 else SEAT.darkened(0.45))
+
+
+# --- Hindernisse -----------------------------------------------------------------------------------
+
+func _post(poly: LowPoly, center: Vector2, radius: float, number: int) -> void:
+	var at := _v(center)
+	match number:
+		0:
+			if radius < 0.3: # Mitte des Drehkreuzes
+				poly.cone(radius, radius, 0.95, at, STEEL, 12)
+				poly.rock(Vector3.ONE * 0.2, at + Vector3(0, 1.0, 0), RED, 0.0, 10)
+			elif center.y < 20.0: # Blumenkübel
+				poly.cone(radius * 0.85, radius, 0.5, at, TRIM, 12)
+				poly.cone(radius * 1.04, radius * 1.04, 0.08, at + Vector3(0, 0.46, 0), SAND, 12)
+				for k in 9:
+					poly.rock(Vector3.ONE * 0.13, at + Vector3(cos(k * 2.4) * 0.07 * (k % 4), 0.62 + 0.05 * (k % 3), sin(k * 2.4) * 0.07 * (k % 4)),
+							[RED, GOLD, Color.WHITE][k % 3], 0.1, 6)
+			else: # Säule des Portals
+				poly.cone(radius, radius, 0.16, at, TRIM, 16)
+				poly.cone(radius, radius * 0.92, 0.2, at + Vector3(0, 0.16, 0), SAND, 16)
+				for k in 12:
+					var a := TAU * k / 12.0
+					poly.block(Vector3(0.09, 3.9, 0.09), at + Vector3(cos(a) * radius * 0.8, 2.3, sin(a) * radius * 0.8), TRIM, Vector3(0, -a, 0))
+				poly.cone(radius * 0.86, radius * 0.78, 3.9, at + Vector3(0, 0.35, 0), SAND, 16)
+				poly.cone(radius * 0.8, radius * 1.15, 0.35, at + Vector3(0, 4.2, 0), TRIM, 12)
+				poly.block(Vector3(1.0, 0.14, 1.0), at + Vector3(0, 4.6, 0), TRIM)
+		1: # Lüfter auf dem Dach
+			poly.cone(radius, radius, 0.7, at, STEEL, 14)
+			poly.cone(radius * 1.02, radius * 1.02, 0.1, at + Vector3(0, 0.25, 0), GOLD, 14)
+			poly.cone(radius * 1.25, radius * 0.2, 0.3, at + Vector3(0, 0.74, 0), STEEL.darkened(0.15), 14)
+		2: # Fuß des Spiegelkegels (oben breiter: reichstag_kulisse.gd)
+			poly.cone(radius, radius, 0.12, at, Color.WHITE, 24)
+			poly.cone(radius * 0.96, radius * 0.96, 0.62, at + Vector3(0, 0.12, 0), STEEL, 24)
+			poly.cone(radius, radius, 0.1, at + Vector3(0, 0.72, 0), GOLD, 24)
+		3: # Messingpfosten mit Lampe
+			poly.cone(radius, radius, 0.14, at, WOOD.darkened(0.3), 14)
+			poly.cone(radius * 0.95, radius * 0.8, 0.5, at + Vector3(0, 0.14, 0), GOLD.darkened(0.15), 14)
+			poly.cone(0.06, 0.06, 0.9, at + Vector3(0, 0.6, 0), GOLD, 8)
+			poly.rock(Vector3(0.24, 0.2, 0.24), at + Vector3(0, 1.55, 0), Color(0.35, 0.75, 0.5), 0.0, 10)
+		_: # Zählpult des Hammelsprungs
+			poly.cone(radius, radius, 0.12, at, WOOD.darkened(0.35), 14)
+			poly.cone(radius * 0.94, radius * 0.94, 0.66, at + Vector3(0, 0.12, 0), WOOD, 14)
+			poly.cone(radius, radius, 0.08, at + Vector3(0, 0.78, 0), GOLD, 14)
+			poly.block(Vector3(0.34, 0.03, 0.26), at + Vector3(0, 0.88, 0), Color.WHITE, Vector3(0, 0.4, 0))
+
+
+func _block(poly: LowPoly, r: Rect2, lectern: bool, number: int, pick: int) -> void:
+	var c := _v(r.get_center())
+	var wide := Vector3(r.size.x + 0.06, 0.0, r.size.y + 0.06)
+	if lectern: # Rednerpult
+		poly.block(Vector3(wide.x, 1.0, wide.z), c + Vector3(0, 0.5, 0), WOOD)
+		poly.block(Vector3(wide.x + 0.12, 0.08, wide.z + 0.1), c + Vector3(0, 1.02, 0), WOOD.darkened(0.3))
+		for k in 3: # Farbband vorn, keine Zeichen
+			poly.block(Vector3(wide.x * 0.7, 0.14, 0.03), c + Vector3(0, 0.66 - k * 0.14, -wide.z * 0.5 - 0.01), [BLACK, RED, GOLD][k])
+		for x: float in [-0.25, 0.25]:
+			poly.block(Vector3(0.03, 0.45, 0.03), c + Vector3(x, 1.26, -0.2), BLACK, Vector3(-0.35, 0, 0))
+			poly.rock(Vector3.ONE * 0.06, c + Vector3(x, 1.48, -0.28), BLACK, 0.0, 6)
+		return
+	match number:
+		0:
+			if r.size.x < 1.0: # Treppenwange
+				poly.block(Vector3(wide.x, 0.62, wide.z), c + Vector3(0, 0.31, 0), SAND)
+				poly.block(Vector3(wide.x + 0.1, 0.1, wide.z + 0.1), c + Vector3(0, 0.66, 0), TRIM)
+				for z: float in [-1.0, 1.0]:
+					poly.rock(Vector3.ONE * 0.3, c + Vector3(0, 0.95, z * (r.size.y * 0.5 - 0.3)), TRIM, 0.0, 12)
+			else: # Hecke
+				poly.block(Vector3(wide.x, 0.5, wide.z), c + Vector3(0, 0.25, 0), Color(0.22, 0.46, 0.22))
+				for k in 7:
+					poly.rock(Vector3(0.3, 0.22, 0.34), c + Vector3(-0.55 + k * 0.18, 0.52, 0.15 * (k % 3 - 1)), Color(0.3, 0.58, 0.27), 0.15, 6)
+		3:
+			var high := 0.45 if r.size.y < 0.6 else 0.7
+			poly.block(Vector3(wide.x, high, wide.z), c + Vector3(0, high * 0.5, 0), WOOD)
+			poly.block(Vector3(wide.x + 0.1, 0.07, wide.z + 0.1), c + Vector3(0, high + 0.03, 0), WOOD.darkened(0.3))
+			var fields := maxi(1, int(r.size.x / 0.9)) # Schubladen
+			for k in fields:
+				var x := -r.size.x * 0.5 + (k + 0.5) * r.size.x / fields
+				poly.block(Vector3(r.size.x / fields - 0.14, high * 0.62, 0.04), c + Vector3(x, high * 0.48, -wide.z * 0.5), WOOD.lightened(0.16))
+				poly.block(Vector3(0.2, 0.05, 0.05), c + Vector3(x, high * 0.5, -wide.z * 0.5 - 0.03), GOLD)
+				if (k + pick) % 2 and r.size.y > 0.6: # Päckchen und Briefstapel
+					poly.block(Vector3(0.42, 0.28, 0.4), c + Vector3(x, high + 0.2, 0), [Color(0.8, 0.6, 0.38), RED, TUBE_COLORS[1]][k % 3], Vector3(0, k, 0))
+		_: # Wände der Abstimmung
+			poly.block(Vector3(wide.x, 0.8, wide.z), c + Vector3(0, 0.4, 0), WOOD.darkened(0.12))
+			poly.block(Vector3(wide.x + 0.08, 0.09, wide.z + 0.08), c + Vector3(0, 0.83, 0), GOLD.darkened(0.05))
+			if r.size.x > 1.5 and r.size.y > 1.0:
+				poly.block(Vector3(r.size.x - 0.5, 0.45, 0.05), c + Vector3(0, 0.42, -wide.z * 0.5), WOOD.lightened(0.12))
+
+
+## Sesselreihe des Plenums: gebogenes Pult, dahinter blaue Sessel (alles innerhalb der Banden).
+func _seat_row(poly: LowPoly, outline: PackedVector2Array) -> void:
+	var half := outline.size() / 2
+	for i in half - 1:
+		var a := outline[i]
+		var b := outline[i + 1]
+		var c := outline[outline.size() - 2 - i]
+		var d := outline[outline.size() - 1 - i]
+		# Pult vorn, Sitzfläche dahinter
+		var am := a.lerp(d, 0.45)
+		var bm := b.lerp(c, 0.45)
+		_slab(poly, a, b, bm, am, 0.62, Color(0.8, 0.82, 0.86), TRIM)
+		_slab(poly, am, bm, c, d, 0.3, Color(0.42, 0.45, 0.52), SEAT.darkened(0.25))
+		var seat := (am + bm + c + d) * 0.25
+		var turn := Vector3(0, -(b - a).angle(), 0)
+		poly.block(Vector3(0.62, 0.14, 0.36), _v(seat, 0.38), SEAT, turn)
+		poly.block(Vector3(0.62, 0.62, 0.11), _v(c.lerp(d, 0.5).lerp(seat, 0.22), 0.72), SEAT.lightened(0.08), turn)
+
+
+## Vierkantiger Klotz über dem Grundriss a-b-c-d (a-b vorn).
+func _slab(poly: LowPoly, a: Vector2, b: Vector2, c: Vector2, d: Vector2, high: float, side: Color, top: Color) -> void:
+	var p: Array[Vector2] = [a, b, c, d]
+	if (b - a).cross(c - a) < 0.0:
+		p.reverse()
+	poly.quad(_v(p[0], high), _v(p[1], high), _v(p[2], high), _v(p[3], high), top)
+	for i in 4:
+		var q := p[i]
+		var r := p[(i + 1) % 4]
+		poly.quad(_v(q), _v(r), _v(r, high), _v(q, high), side.darkened(0.06 * i))
+
+
+## Solarpaneel: blaue Felder auf einem Rahmen, nach vorn geneigt.
+func _solar_panel(poly: LowPoly, outline: PackedVector2Array) -> void:
+	var a := (outline[0] + outline[3]) * 0.5
+	var b := (outline[1] + outline[2]) * 0.5
+	var turn := Basis(Vector3.UP, -(b - a).angle())
+	var length := a.distance_to(b)
+	poly.box(Vector3(length, 0.3, 0.5), Transform3D(turn, _v((a + b) * 0.5, 0.15)), Color(0.5, 0.54, 0.6))
+	var lean := turn * Basis(Vector3.RIGHT, 0.7 if b.x > a.x else -0.7)
+	poly.box(Vector3(length, 0.06, 0.62), Transform3D(lean, _v((a + b) * 0.5, 0.52)), Color(0.93, 0.95, 0.98))
+	for k in 5:
+		for row: float in [-0.14, 0.14]:
+			var at := a.lerp(b, (k + 0.5) / 5.0)
+			poly.box(Vector3(length / 5.0 - 0.06, 0.08, 0.24), Transform3D(lean, _v(at, 0.53) + lean * Vector3(0, 0, row)), Color(0.12, 0.28, 0.66))
+
+
+# --- Schrägen -------------------------------------------------------------------------------------
+
+## Schräge: Stufen (Freitreppe), Rollsteig oder Rampe, dazu wandernde Pfeile in Rollrichtung.
+func _ramp(poly: LowPoly, world: Node3D, index: int, ramp: Dictionary) -> void:
+	if ramp.has("rect"):
+		var r: Rect2 = ramp["rect"]
+		var steps := 10
+		for k in steps:
+			var z := r.position.y + (k + 0.5) * r.size.y / steps
+			poly.block(Vector3(r.size.x - 0.1, 0.012, r.size.y / steps - 0.02), Vector3(r.get_center().x, 0.004, z), SAND.lerp(TRIM, float(k) / steps))
+			poly.block(Vector3(r.size.x - 0.1, 0.016, 0.07), Vector3(r.get_center().x, 0.006, z - r.size.y / steps * 0.5 + 0.03), SAND.darkened(0.45))
+	else:
+		var strong: bool = ramp["push"] > Course.ROLL_DECEL
+		var bars := 26 if strong else 14
+		for k in bars:
+			var a0 := lerpf(ramp["a0"], ramp["a1"], float(k) / bars)
+			var a1 := lerpf(ramp["a0"], ramp["a1"], (k + 0.86) / bars)
+			var tone := Color(0.3, 0.34, 0.4).lightened(0.12 * (k % 2)) if strong else Color(0.84, 0.88, 0.92).darkened(0.1 * (k % 2))
+			var p0 := Course._polar(ramp["c"], ramp["r0"] + 0.12, a0)
+			var p1 := Course._polar(ramp["c"], ramp["r1"] - 0.12, a0)
+			var q0 := Course._polar(ramp["c"], ramp["r0"] + 0.12, a1)
+			var q1 := Course._polar(ramp["c"], ramp["r1"] - 0.12, a1)
+			var flip := (p1 - p0).cross(q1 - p0) < 0.0
+			if flip:
+				poly.quad(_v(p0, 0.01), _v(q0, 0.01), _v(q1, 0.01), _v(p1, 0.01), tone)
+			else:
+				poly.quad(_v(p0, 0.01), _v(p1, 0.01), _v(q1, 0.01), _v(q0, 0.01), tone)
+	# Pfeile: bei der Treppe zeigen sie bergab, auf dem Rollsteig nach vorn
+	var tone := GOLD if float(_strength(ramp)) > Course.ROLL_DECEL else Color(0.4, 0.62, 0.86)
+	var mesh := LowPoly.new(1)
+	for s: float in [-1.0, 1.0]:
+		mesh.block(Vector3(0.42, 0.012, 0.13), Vector3(s * 0.15, 0.03, 0.0), tone, Vector3(0, -s * 0.8, 0))
+	var lanes := 3 if ramp.has("rect") else 2
+	var count := int(_ramp_length(ramp) / ARROW_GAP)
+	var first: MeshInstance3D = null
+	for lane in lanes:
+		for k in count:
+			var node: MeshInstance3D
+			if first == null:
+				node = mesh.commit(world, false)
+				first = node
+			else:
+				node = MeshInstance3D.new()
+				node.mesh = first.mesh
+				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				world.add_child(node)
+			_moving[index]["arrows"].append([node, ramp, Vector2((lane + 0.5) / lanes, float(k) / count)])
+
+
+static func _strength(ramp: Dictionary) -> float:
+	return ramp["push"].length() if ramp.has("rect") else float(ramp["push"])
+
+
+static func _ramp_length(ramp: Dictionary) -> float:
+	if ramp.has("rect"):
+		return ramp["rect"].size.y
+	return (float(ramp["a1"]) - float(ramp["a0"])) * (float(ramp["r0"]) + float(ramp["r1"])) * 0.5
+
+
+## Pfeil an die Stelle spot (x = quer 0–1, y = Anteil des Wegs) setzen; er wandert in Rollrichtung.
+func _place_arrow(node: Node3D, ramp: Dictionary, spot: Vector2, t: float) -> void:
+	var f := fposmod(spot.y + t * 0.9 / _ramp_length(ramp), 1.0)
+	if ramp.has("rect"): # Treppe: bergab, also gegen +z
+		var r: Rect2 = ramp["rect"]
+		node.position = Vector3(r.position.x + r.size.x * spot.x, 0.0, r.end.y - 0.2 - (r.size.y - 0.4) * f)
+		node.rotation.y = 0.0
+		return
+	var a := lerpf(float(ramp["a0"]) + 0.03, float(ramp["a1"]) - 0.03, f)
+	node.position = _v(Course._polar(ramp["c"], lerpf(ramp["r0"], ramp["r1"], spot.x), a))
+	var way := Vector2(cos(a), -sin(a)) # Richtung wachsender Winkel
+	node.rotation.y = atan2(-way.x, -way.y)
+
+
+# --- Bewegliche Teile -----------------------------------------------------------------------------
+
+## Abstimmungstür: farbiger Rahmen mit Aufschrift (verschwindet, wenn er vor dem Ball steht) und zwei Flügel, die
+## zur Seite aufgehen. Die Flügel bleiben niedrig, damit man sieht, was dahinter liegt.
+func _door(world: Node3D, index: int, door: Dictionary, pick: int) -> void:
+	var a: Vector2 = door["a"]
+	var b: Vector2 = door["b"]
+	var middle := (a + b) * 0.5
+	var color: Color = VOTES[pick][1]
+	var poly := LowPoly.new(2)
+	poly.block(Vector3(a.distance_to(b), 0.012, 1.3), _v(middle, 0.006), color.darkened(0.25)) # Schwelle
+	poly.commit(world, false)
+	var frame := Node3D.new()
+	world.add_child(frame)
+	var arch := LowPoly.new(3)
+	for x: float in [a.x - 0.12, b.x + 0.12]:
+		arch.block(Vector3(0.26, 2.5, 0.4), Vector3(x, 1.25, middle.y), color)
+		arch.block(Vector3(0.34, 0.16, 0.48), Vector3(x, 2.5, middle.y), TRIM)
+	arch.block(Vector3(2.7, 0.62, 0.34), _v(middle, 2.86), color.darkened(0.12))
+	arch.block(Vector3(2.8, 0.1, 0.44), _v(middle, 3.2), GOLD)
+	arch.commit(frame, false)
+	var text := _text(VOTES[pick][0], 0.0052, Color.WHITE)
+	text.position = _v(middle, 2.86) - Vector3(0, 0, 0.19)
+	frame.add_child(text)
+	_tops[index].append([frame, Rect2(a.x - 0.4, 12.0, 2.6, 1.4)])
+	var leaves: Array = []
+	for side: float in [-1.0, 1.0]:
+		var leaf := Node3D.new() # Drehpunkt am Rahmen, schrumpft beim Öffnen dorthin
+		leaf.position = _v(a if side < 0.0 else b)
+		world.add_child(leaf)
+		var part := LowPoly.new(4)
+		part.block(Vector3(0.9, 0.86, 0.12), Vector3(-side * 0.45, 0.45, 0), color)
+		part.block(Vector3(0.66, 0.5, 0.14), Vector3(-side * 0.45, 0.48, 0), color.lightened(0.25))
+		part.block(Vector3(0.08, 0.2, 0.2), Vector3(-side * 0.8, 0.45, 0), GOLD)
+		part.commit(leaf)
+		leaves.append(leaf)
+	_moving[index]["doors"].append(leaves)
+
+
+static func _text(words: String, size: float, color: Color) -> Label3D:
+	var label := Label3D.new()
+	label.text = words
+	label.font = PartyTheme.TitleFont
+	label.font_size = 96
+	label.outline_size = 18
+	label.pixel_size = size
+	label.modulate = color
+	label.rotation.y = PI # zum Abschlag hin
+	return label
+
+
+## Rohrpost: Trichter über der Saugöffnung, Glasrohr mit Messingringen, bunter Auswurf mit Pfeil.
+func _tube(world: Node3D, tube: Dictionary, color: Color) -> void:
+	var poly := LowPoly.new(5)
+	var from := _v(tube["in"])
+	var to := _v(tube["out"])
+	var high: float = tube["high"]
+	poly.cone(Course.TUBE_RADIUS + 0.16, Course.TUBE_RADIUS + 0.16, 0.02, from, color, 24)
+	poly.cone(Course.TUBE_RADIUS, Course.TUBE_RADIUS, 0.03, from, BLACK, 24)
+	poly.cone(Course.TUBE_RADIUS + 0.16, Course.TUBE_RADIUS + 0.16, 0.02, to, color, 24)
+	var dir: Vector2 = tube["dir"]
+	for k in 3: # Pfeil: hier geht es hinaus
+		poly.block(Vector3(0.34 - k * 0.09, 0.02, 0.2), to + _v(dir) * (0.75 + k * 0.22) + Vector3(0, 0.02, 0), color, Vector3(0, atan2(dir.x, dir.y), 0))
+	for foot: Vector3 in [from, to]:
+		poly.cone(0.44, 0.24, 0.45, foot + Vector3(0, 0.75, 0), color, 16)
+		poly.cone(0.47, 0.47, 0.07, foot + Vector3(0, 0.7, 0), GOLD, 16)
+		for k in 3: # dünne Beine
+			var a := TAU * k / 3.0 + 0.5
+			poly.block(Vector3(0.05, 0.75, 0.05), foot + Vector3(cos(a) * 0.46, 0.37, sin(a) * 0.46), GOLD.darkened(0.2))
+	var glass := MeshInstance3D.new()
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var corners: Array[Vector3] = [from + Vector3(0, 1.15, 0), from + Vector3(0, high, 0), to + Vector3(0, high, 0), to + Vector3(0, 1.15, 0)]
 	for k in 3:
-		_box(world, Vector3(0.7, 0.15, 0.02), Vector3(cup.x + 0.35, 1.9 - k * 0.15, cup.y), _flag[k])
+		_pipe(tool, corners[k], corners[k + 1], 0.24)
+		var length := corners[k].distance_to(corners[k + 1])
+		var rings := maxi(1, int(length / 1.5))
+		var along := (corners[k + 1] - corners[k]).normalized()
+		var basis := Basis(Quaternion(Vector3.UP, along))
+		for n in rings + 1:
+			poly.cone(0.28, 0.28, 0.09, corners[k].lerp(corners[k + 1], float(n) / rings) - along * 0.045, color if n % 2 else GOLD, 12, basis.get_euler())
+	for k: int in [1, 2]:
+		poly.rock(Vector3.ONE * 0.33, corners[k], GOLD, 0.0, 12)
+	poly.commit(world)
+	glass.mesh = tool.commit()
+	glass.material_override = Scenery.glass(Color(0.75, 0.92, 1.0, 0.28))
+	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(glass)
+
+
+static func _pipe(tool: SurfaceTool, a: Vector3, b: Vector3, radius: float) -> void:
+	var basis := Basis(Quaternion(Vector3.UP, (b - a).normalized()))
+	for i in 12:
+		var u := basis * Vector3(cos(TAU * i / 12.0), 0, sin(TAU * i / 12.0))
+		var v := basis * Vector3(cos(TAU * (i + 1) / 12.0), 0, sin(TAU * (i + 1) / 12.0))
+		for p: Array in [[a, u], [b, v], [b, u], [a, u], [a, v], [b, v]]:
+			tool.set_normal(p[1])
+			tool.add_vertex(p[0] + p[1] * radius)
+
+
+## Fahrender Wagen, Stoßring genau so breit wie das Hindernis: Putzroboter (Dach) oder Aktenwagen (Rohrpost).
+func _rover(world: Node3D, number: int) -> Node3D:
+	var root := Node3D.new()
+	world.add_child(root)
+	var poly := LowPoly.new(6)
+	poly.cone(0.5, 0.5, 0.2, Vector3(0, 0.06, 0), BLACK, 18)
+	if number == 1:
+		poly.cone(0.47, 0.42, 0.22, Vector3(0, 0.26, 0), Color(0.97, 0.98, 1.0), 18)
+		poly.cone(0.2, 0.17, 0.12, Vector3(0, 0.48, 0), Color(0.24, 0.6, 0.95), 14)
+		for x: float in [-0.14, 0.14]: # Augen
+			poly.block(Vector3(0.12, 0.12, 0.04), Vector3(x, 0.37, -0.44), Color(0.6, 1.6, 1.9), Vector3.ZERO, true)
+		poly.block(Vector3(0.03, 0.4, 0.03), Vector3(0, 0.75, 0), STEEL)
+		poly.block(Vector3.ONE * 0.1, Vector3(0, 0.98, 0), Color(1.9, 0.7, 0.3), Vector3(0.6, 0.6, 0), true)
+	else:
+		poly.block(Vector3(0.7, 0.08, 0.6), Vector3(0, 0.3, 0), WOOD)
+		for k in 6:
+			poly.block(Vector3(0.09, 0.42, 0.44), Vector3(-0.27 + k * 0.11, 0.55, 0), [RED, TUBE_COLORS[1], GOLD, Color(0.35, 0.7, 0.42)][k % 4], Vector3(0, 0, 0.06 * (k % 3 - 1)))
+			poly.block(Vector3(0.05, 0.12, 0.02), Vector3(-0.27 + k * 0.11, 0.62, -0.225), Color.WHITE)
+		for x: float in [-0.36, 0.36]:
+			poly.block(Vector3(0.05, 0.7, 0.05), Vector3(x, 0.6, 0.27), GOLD)
+		poly.block(Vector3(0.77, 0.05, 0.05), Vector3(0, 0.95, 0.27), GOLD)
+	poly.commit(root)
+	return root
+
+
+## Präsidentenglocke: hängt am Seil, senkt sich vor dem Loch auf den Boden.
+func _bell(world: Node3D, center: Vector2) -> Node3D:
+	var root := Node3D.new()
+	root.position = _v(center)
+	world.add_child(root)
+	var poly := LowPoly.new(7)
+	var profile: Array = [[0.84, 0.84, 0.12], [0.84, 0.66, 0.2], [0.66, 0.54, 0.35], [0.54, 0.46, 0.3], [0.46, 0.2, 0.2], [0.12, 0.12, 0.16]]
+	var y := 0.02
+	for k in profile.size():
+		poly.cone(profile[k][0], profile[k][1], profile[k][2], Vector3(0, y, 0), GOLD.darkened(0.12) if k == 0 else GOLD, 20)
+		y += profile[k][2]
+	poly.cone(0.57, 0.57, 0.05, Vector3(0, 0.62, 0), RED, 20)
+	poly.block(Vector3(0.05, 8.0, 0.05), Vector3(0, y + 4.0, 0), RED.darkened(0.2))
+	poly.commit(root)
+	return root
+
+
+## Gelb-schwarzer Ring auf dem Boden: Hier kommt gleich etwas herunter.
+func _warning_ring(poly: LowPoly, c: Vector2, radius: float) -> void:
+	for k in 24:
+		var a := TAU * (k + 0.5) / 24.0
+		poly.block(Vector3(0.24, 0.014, 0.14), _v(c, 0.01) + Vector3(cos(a), 0, sin(a)) * radius, GOLD if k % 2 else BLACK, Vector3(0, -a - PI / 2.0, 0))

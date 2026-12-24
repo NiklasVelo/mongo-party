@@ -1,14 +1,20 @@
 extends RefCounted
 ## Landschaften von „Brückenbauer“: je Karte Schlucht, Boden, Licht und Himmel, je Spieler eine Spur mit Straße,
-## Ankern, Felssäulen, Eisbogen oder Ballons. Bäume, Berge, Wasserfälle usw. stehen in bruecken_deko.gd.
+## Ankern, Felssäulen, Eisbogen oder Ballons. Bäume, Berge, Wasserfälle usw. stehen in bruecken_deko.gd und, ab der siebten
+## Karte, in bruecken_biome.gd; was dort die Anker trägt (Urwaldriesen, Pilze, Kräne …), in bruecken_anker.gd.
 ## Alles aus Code mit fester Saat, also auf jedem Rechner gleich.
 
 const Rules := preload("res://minigames/brueckenbauer/bruecken_rules.gd")
 const Poly := preload("res://minigames/brueckenbauer/bruecken_poly.gd")
 const Deko := preload("res://minigames/brueckenbauer/bruecken_deko.gd")
+const Biome := preload("res://minigames/brueckenbauer/bruecken_biome.gd")
+const Anker := preload("res://minigames/brueckenbauer/bruecken_anker.gd")
+const LowPoly := preload("res://minigames/shared/low_poly.gd")
 const FluidShader := preload("res://minigames/brueckenbauer/bruecken_fluss.gdshader")
 
 ## Farben je Karte: oben auf der Kante, zwei Gesteinsschichten, Boden der Schlucht, Himmel, Horizont, Sonne, Umgebungslicht.
+## Dazu, wo nötig: splash (Ton beim Aufprall, sonst „platsch“), fog (Nebeldichte), plain (einfarbiger Himmel ohne Wolken)
+## und dry (Boden aus Staub statt Fluss).
 const LOOKS := {
 	"wald": { "top": Color(0.36, 0.6, 0.24), "rock": [Color(0.52, 0.47, 0.42), Color(0.44, 0.39, 0.35)], "floor": Color(0.45, 0.4, 0.32),
 		"sky": Color(0.3, 0.55, 0.9), "horizon": Color(0.78, 0.87, 0.93), "sun": Color(1.0, 0.94, 0.82), "ambient": Color(0.56, 0.6, 0.66),
@@ -18,7 +24,7 @@ const LOOKS := {
 		"fluid": Color(0.12, 0.5, 0.62), "foam": Color(0.92, 1.0, 1.0), "glow": 0.0 },
 	"vulkan": { "top": Color(0.3, 0.25, 0.27), "rock": [Color(0.27, 0.21, 0.24), Color(0.2, 0.15, 0.18)], "floor": Color(0.16, 0.1, 0.11),
 		"sky": Color(0.22, 0.08, 0.14), "horizon": Color(0.9, 0.38, 0.2), "sun": Color(1.0, 0.72, 0.5), "ambient": Color(0.62, 0.44, 0.44),
-		"fluid": Color(0.85, 0.2, 0.03), "foam": Color(1.0, 0.82, 0.25), "glow": 1.8 },
+		"fluid": Color(0.85, 0.2, 0.03), "foam": Color(1.0, 0.82, 0.25), "glow": 1.8, "splash": "lava" },
 	"eis": { "top": Color(0.92, 0.96, 1.0), "rock": [Color(0.56, 0.76, 0.9), Color(0.42, 0.62, 0.82)], "floor": Color(0.5, 0.68, 0.82),
 		"sky": Color(0.24, 0.42, 0.72), "horizon": Color(0.86, 0.9, 1.0), "sun": Color(1.0, 0.95, 0.95), "ambient": Color(0.62, 0.7, 0.82),
 		"fluid": Color(0.1, 0.3, 0.5), "foam": Color(0.85, 0.96, 1.0), "glow": 0.0 },
@@ -27,7 +33,37 @@ const LOOKS := {
 		"fluid": Color(0.2, 0.55, 0.55), "foam": Color(0.85, 1.0, 0.95), "glow": 0.0 },
 	"himmel": { "top": Color(0.46, 0.76, 0.4), "rock": [Color(0.62, 0.5, 0.56), Color(0.5, 0.4, 0.5)], "floor": Color(0.5, 0.4, 0.5),
 		"sky": Color(0.34, 0.5, 0.92), "horizon": Color(1.0, 0.8, 0.84), "sun": Color(1.0, 0.9, 0.84), "ambient": Color(0.66, 0.62, 0.74),
-		"fluid": Color.WHITE, "foam": Color.WHITE, "glow": 0.0 },
+		"fluid": Color.WHITE, "foam": Color.WHITE, "glow": 0.0, "splash": "faellt" },
+	"dschungel": { "top": Color(0.24, 0.52, 0.17), "rock": [Color(0.42, 0.4, 0.27), Color(0.33, 0.33, 0.22)], "floor": Color(0.3, 0.3, 0.18),
+		"sky": Color(0.22, 0.55, 0.62), "horizon": Color(0.74, 0.9, 0.72), "sun": Color(1.0, 0.95, 0.74), "ambient": Color(0.52, 0.62, 0.5),
+		"fluid": Color(0.24, 0.43, 0.24), "foam": Color(0.5, 0.68, 0.42), "glow": 0.0, "fog": 0.007 },
+	"magma": { "top": Color(0.32, 0.29, 0.42), "rock": [Color(0.38, 0.34, 0.5), Color(0.29, 0.25, 0.4)], "floor": Color(0.12, 0.08, 0.1),
+		"sky": Color(0.07, 0.03, 0.07), "horizon": Color(0.24, 0.09, 0.09), "sun": Color(1.0, 0.72, 0.46), "ambient": Color(0.74, 0.56, 0.6),
+		"fluid": Color(1.0, 0.46, 0.04), "foam": Color(1.0, 0.93, 0.5), "glow": 2.0, "splash": "lava", "plain": true },
+	"riff": { "top": Color(0.97, 0.88, 0.65), "rock": [Color(0.9, 0.72, 0.58), Color(0.8, 0.58, 0.52)], "floor": Color(0.9, 0.8, 0.6),
+		"sky": Color(0.14, 0.54, 0.94), "horizon": Color(0.8, 0.95, 1.0), "sun": Color(1.0, 0.97, 0.86), "ambient": Color(0.6, 0.66, 0.7),
+		"fluid": Color(0.04, 0.64, 0.68), "foam": Color(0.62, 0.95, 0.93), "glow": 0.0 },
+	"pilze": { "top": Color(0.2, 0.44, 0.42), "rock": [Color(0.5, 0.42, 0.64), Color(0.4, 0.33, 0.54)], "floor": Color(0.2, 0.18, 0.3),
+		"sky": Color(0.13, 0.1, 0.34), "horizon": Color(0.58, 0.38, 0.68), "sun": Color(0.86, 0.78, 1.0), "ambient": Color(0.6, 0.54, 0.8),
+		"fluid": Color(0.1, 0.6, 0.62), "foam": Color(0.6, 1.0, 0.95), "glow": 0.5, "fog": 0.006 },
+	"kirsch": { "top": Color(0.52, 0.74, 0.38), "rock": [Color(0.62, 0.58, 0.6), Color(0.52, 0.48, 0.52)], "floor": Color(0.5, 0.46, 0.42),
+		"sky": Color(0.42, 0.66, 0.95), "horizon": Color(1.0, 0.88, 0.92), "sun": Color(1.0, 0.95, 0.88), "ambient": Color(0.64, 0.6, 0.66),
+		"fluid": Color(0.24, 0.58, 0.72), "foam": Color(0.94, 1.0, 1.0), "glow": 0.0 },
+	"moor": { "top": Color(0.32, 0.37, 0.21), "rock": [Color(0.42, 0.37, 0.29), Color(0.34, 0.3, 0.25)], "floor": Color(0.2, 0.19, 0.13),
+		"sky": Color(0.2, 0.26, 0.3), "horizon": Color(0.52, 0.6, 0.52), "sun": Color(0.86, 0.95, 0.84), "ambient": Color(0.5, 0.57, 0.52),
+		"fluid": Color(0.15, 0.24, 0.12), "foam": Color(0.42, 0.56, 0.28), "glow": 0.0, "fog": 0.016 },
+	"stadt": { "top": Color(0.44, 0.44, 0.5), "rock": [Color(0.5, 0.36, 0.34), Color(0.4, 0.3, 0.32)], "floor": Color(0.2, 0.2, 0.24),
+		"sky": Color(0.22, 0.2, 0.46), "horizon": Color(1.0, 0.62, 0.46), "sun": Color(1.0, 0.78, 0.6), "ambient": Color(0.58, 0.53, 0.68),
+		"fluid": Color(1.0, 1.0, 1.0), "foam": Color(0.6, 0.58, 0.6), "glow": 0.0, "splash": "kart_crash" },
+	"zucker": { "top": Color(1.0, 0.76, 0.87), "rock": [Color(0.68, 0.44, 0.28), Color(0.98, 0.89, 0.76)], "floor": Color(0.5, 0.3, 0.2),
+		"sky": Color(0.5, 0.78, 1.0), "horizon": Color(1.0, 0.9, 0.95), "sun": Color(1.0, 0.96, 0.9), "ambient": Color(0.68, 0.62, 0.66),
+		"fluid": Color(0.36, 0.18, 0.09), "foam": Color(0.66, 0.42, 0.26), "glow": 0.0 },
+	"mond": { "top": Color(0.68, 0.68, 0.72), "rock": [Color(0.54, 0.54, 0.6), Color(0.44, 0.44, 0.5)], "floor": Color(0.6, 0.6, 0.65),
+		"sky": Color(0.012, 0.012, 0.03), "horizon": Color(0.012, 0.012, 0.03), "sun": Color(1.0, 0.98, 0.94), "ambient": Color(0.46, 0.48, 0.58),
+		"fluid": Color(0.5, 0.5, 0.5), "foam": Color(0.78, 0.78, 0.82), "glow": 0.0, "splash": "landung", "plain": true, "dry": true, "fog": 0.0 },
+	"tempel": { "top": Color(0.66, 0.7, 0.38), "rock": [Color(0.93, 0.88, 0.79), Color(0.82, 0.75, 0.66)], "floor": Color(0.7, 0.66, 0.55),
+		"sky": Color(0.16, 0.46, 0.94), "horizon": Color(0.88, 0.95, 1.0), "sun": Color(1.0, 0.96, 0.85), "ambient": Color(0.62, 0.65, 0.7),
+		"fluid": Color(0.05, 0.34, 0.72), "foam": Color(0.92, 0.98, 1.0), "glow": 0.0 },
 }
 
 var map: Dictionary
@@ -48,10 +84,13 @@ func build(world: Node3D, p_map: Dictionary, lanes: int) -> void:
 	if map["id"] == "himmel":
 		fluid_y = -16.0
 		_build_islands(world, lanes)
+	elif map["id"] == "stadt":
+		fluid_y = -21.0 # die Straße tief unten; ihre Häuser baut bruecken_biome.gd
 	else:
 		_build_canyon(world)
-		_build_fluid(world)
-	deko = Deko.new()
+		if not look.get("dry", false):
+			_build_fluid(world)
+	deko = Biome.new()
 	deko.build(world, self, lanes)
 
 
@@ -64,7 +103,10 @@ func light(environment: Environment, sun: DirectionalLight3D) -> void:
 	sky.ground_bottom_color = look["horizon"].lerp(look["sky"], 0.35)
 	environment.ambient_light_color = look["ambient"]
 	environment.fog_light_color = look["horizon"]
-	environment.fog_density = 0.0045
+	environment.fog_density = look.get("fog", 0.0045)
+	if look.get("plain", false): # Höhle und Weltall: keine Wolken
+		environment.background_mode = Environment.BG_COLOR
+		environment.background_color = look["sky"]
 	sun.light_color = look["sun"]
 
 
@@ -74,7 +116,7 @@ func light(environment: Environment, sun: DirectionalLight3D) -> void:
 func _profile() -> Array[Vector2]:
 	var span := Rules.span(map)
 	var goal: float = map["goal"] * Rules.STEP_Y
-	var low := fluid_y - 0.9
+	var low := fluid_y + (0.35 if look.get("dry", false) else -0.9)
 	var result: Array[Vector2] = []
 	for x: float in [-60.0, -42.0, -28.0, -18.0, -11.0, -6.0, -2.5]:
 		result.append(Vector2(x, 0.0))
@@ -207,11 +249,15 @@ func build_lane(world: Node3D, z: float, color: Color, index: int) -> Node3D:
 	for i in 8:
 		poly.block(Vector3(0.36, 0.3, 0.05), Vector3(span + 1.45 + (i % 4) * 0.36, goal_y + 2.95 - (i / 4) * 0.3, -1.6),
 				Color.WHITE if (i + i / 4) % 2 == 0 else Color(0.1, 0.1, 0.12))
+	var glow := Poly.new()
 	for a: Array in map["anchors"]:
-		_build_anchor(poly, Vector2i(a[0], a[1]), rng)
+		var point := Vector2i(a[0], a[1])
+		if point.x == 0 or point.x == map["cols"] or not Anker.build(poly, glow, self, Rules.world(point), rng):
+			_build_anchor(poly, point, rng)
 	if map["id"] == "eis":
 		_build_arch(poly, rng)
 	poly.commit(lane)
+	glow.commit(lane, false, LowPoly.glow_material())
 	return lane
 
 

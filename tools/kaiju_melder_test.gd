@@ -3,7 +3,8 @@ extends Node
 ##   godot --headless --path . res://tools/kaiju_melder_test.tscn
 ## Endet mit 0 (alles gut) oder 1. Die Regeln selbst prüft tools/kaiju_alarm_test.tscn.
 ## Geprüft: Trefferkreuz und Schadensbogen (nur beim Betroffenen), eigener Schaden mit Platz, Startmeldung je Rolle,
-## Wegweiser zu freien Fahrzeugen, Sirene, Dampf, Schlussbild (Dauer, Rangliste genau einmal, Abbruch, Weggang).
+## Wegweiser zu freien Fahrzeugen, Sirene, Dampf, Schlussbild (Dauer, Rangliste genau einmal, Abbruch, Weggang),
+## letzte Runde der Partie (Armee nach Schaden gereiht, Ansage, Punkte).
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const GameScene := preload("res://minigames/kaiju_alarm/kaiju_alarm.tscn")
@@ -35,7 +36,8 @@ func _ready() -> void:
 	await _test_finale_army()
 	await _test_finale_monster()
 	await _test_finale_cut()
-	_check(_done == 8, "nicht bis zum Ende gekommen: %d" % _done)
+	await _test_last_round()
+	_check(_done == 9, "nicht bis zum Ende gekommen: %d" % _done)
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -303,3 +305,83 @@ func _test_finale_cut() -> void:
 	_check(_rankings.size() == 1, "force_finish im Schlussbild: %d Ergebnisse" % _rankings.size())
 	await _stop(game)
 	_done -= 1
+
+
+## Letzte Runde: Auch bei einem Sieg der Armee zählt der Schaden, damit jeder allein vorn landen kann.
+func _test_last_round() -> void:
+	var before := [GameManager.round_index, GameManager.rounds_total]
+	GameHelp.forget_all()
+	for total: int in [1, 3]: # auch in kurzen Partien ohne Finale
+		GameManager.rounds_total = total
+		GameManager.round_index = total
+		# Schüsse über den Server, 3 fällt danach aus, 5 geht, der letzte Schuss zählt nur mit dem Rest
+		var game := await _start(6, 2)
+		var note: Label = game._help._card_team if total == 1 else game._help._team_label
+		_check(note.is_visible_in_tree() and note.text.contains("meiste Schaden"), "Ansage der Wertung fehlt: %s" % note.text)
+		_put(game, 2, Vector3(-12, 0, -76))
+		for id in [1, 3, 4, 5, 6]:
+			_put(game, id, Vector3(-15.0 + id, 0, -40))
+		for shots: Array in [[3, 3], [5, 5], [1, 1], [4, 1]]:
+			for i in shots[1]:
+				_fire(game, shots[0])
+		game._hurt_unit(3, 100.0)
+		_check(game._unit[3] == Rules.Unit.DOWN, "Vorbereitung: Soldat 3 steht noch")
+		game.on_player_left(5)
+		_check(is_equal_approx(game._monster_max - game._monster_hp, 40.0) and game._damage[3] == 12.0 and game._damage[5] == 20.0
+				and game._damage[1] == 4.0, "Schaden nicht vollständig gezählt: %s" % game._damage)
+		game._monster_hp = 1.0
+		_fire(game, 1)
+		_check(game._game_over and not game._monster_won and game._damage[1] == 5.0, "Armee gewinnt nicht: %s" % game._damage)
+		_check(game._finale._banner.big == "Spieler 3" and game._finale._banner.small == "Sieger"
+				and game._finale._banner.note == "Das Monster ist besiegt · meister Schaden: 12",
+				"Titel: %s / %s / %s" % [game._finale._banner.small, game._finale._banner.big, game._finale._banner.note])
+		game._finale.finish_now()
+		_check(_rankings == [[[3], [1], [4], [6], [2], [5]]], "Reihenfolge nach Schaden: %s" % [_rankings])
+		_check(_points(game, 5) == ([[3, 10], [1, 7], [4, 5], [6, 3], [2, 2]] if total == 1 else [[3, 20], [1, 14], [4, 10], [6, 6], [2, 4]]),
+				"Punkte: %s" % [_points(game, 5)])
+		await _stop(game)
+	# Gleicher Schaden teilt den Platz, die Zeit läuft ab
+	var game := await _start(5, 2)
+	game._damage.merge({ 1: 40.0, 3: 90.0, 4: 90.0, 5: 0.0 }, true)
+	game._monster_hp = game._monster_max * 0.5
+	game._end(false)
+	_check(game._finale._banner.small == "Gleichstand" and game._finale._banner.big == "Spieler 3 & Spieler 4", "Titel bei Gleichstand: %s" % game._finale._banner.big)
+	game._finale.finish_now()
+	_check(_rankings == [[[3, 4], [1], [5], [2]]], "Gleichstand: %s" % [_rankings])
+	await _stop(game)
+	# Das Monster gewinnt: wie immer
+	for last: bool in [true, false]:
+		GameManager.round_index = 3 if last else 2
+		game = await _start(4, 2)
+		game._damage.merge({ 1: 40.0, 3: 90.0, 4: 40.0 }, true)
+		game._end(true)
+		_check(game._finale._banner.big == "Spieler 2", "Titel beim Sieg des Monsters")
+		game._finale.finish_now()
+		_check(_rankings == [[[2], [3], [1, 4]]], "Sieg des Monsters (letzte Runde %s): %s" % [last, _rankings])
+		await _stop(game)
+	# Normale Runde: gemeinsamer Sieg, alte Ansage
+	game = await _start(4, 2)
+	_check(not game._help._team_label.text.contains("Schaden"), "Ansage in einer normalen Runde: %s" % game._help._team_label.text)
+	game._damage.merge({ 1: 40.0, 3: 90.0, 4: 10.0 }, true)
+	game._end(false)
+	_check(game._finale._banner.big == "Die Armee" and game._finale._banner.note == "Die Stadt ist gerettet", "Titel in einer normalen Runde")
+	game._finale.finish_now()
+	_check(_rankings == [[[1, 3, 4], [2]]], "normale Runde: %s" % [_rankings])
+	await _stop(game)
+	GameManager.round_index = before[0]
+	GameManager.rounds_total = before[1]
+	_done -= 5
+
+
+## Punkte aus der echten Wertung des GameManagers: [Spieler, Punkte] nach Platz, ohne den, der gegangen ist.
+func _points(game: Kaiju, gone: int) -> Array:
+	GameManager.participants = game.players.duplicate()
+	GameManager._round_names.clear()
+	GameManager._scores.clear()
+	for id in game.players:
+		GameManager._round_names[id] = GameManager._ensure_score_entry(id)
+	var info: Dictionary = NetworkManager.players[gone]
+	NetworkManager.players.erase(gone)
+	var results: Array = GameManager._score_round(_rankings[0])
+	NetworkManager.players[gone] = info
+	return results.filter(func(r: Dictionary) -> bool: return r["id"] != gone).map(func(r: Dictionary) -> Array: return [r["id"], r["points"]])

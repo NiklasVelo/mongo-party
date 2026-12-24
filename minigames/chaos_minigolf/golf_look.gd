@@ -1,8 +1,8 @@
 extends RefCounted
 ## Aussehen von Chaos-Minigolf: Bahnen, Banden, Windmühle, Looping, Lava, Drehbalken, Loch mit
 ## Fahne. Alles aus Code, alle Materialien beim Laden (nie zur Laufzeit Features
-## einschalten). Die Lage kommt aus golf_course.gd. Auf der Karte „Reichstag“ kommen Gebäude, Räume
-## und die Reichstag-Teile der Bahnen aus reichstag_look.gd, auf „Drachenschloss“ Burg, Hallen,
+## einschalten). Die Lage kommt aus golf_course.gd. Auf der Karte „Reichstag“ kommen Kulissen
+## und alle Teile der Bahnen aus reichstag_look.gd (jede Bahn auf eigener Bühne), auf „Drachenschloss“ Burg, Hallen,
 ## Fallgitter, Feuerbalken und Stampfblöcke aus castle_look.gd, auf „Wiese“ der Park aus minigolfpark.gd.
 
 const Course := preload("res://minigames/chaos_minigolf/golf_course.gd")
@@ -23,7 +23,6 @@ const TRACK_WIDTH := 0.7
 ## Drehende Teile je Bahn: Flügel der Windmühle, Drehbalken
 var mill_hubs: Dictionary = {} # Bahn -> Node3D
 var sweepers: Dictionary = {} # Bahn -> Node3D
-var doors: Dictionary = {} # Bahn -> Node3D (Drehtür im Reichstag, dreht um die Senkrechte)
 var gates: Dictionary = {} # Bahn -> Node3D (Fallgitter im Schloss, hebt und senkt sich)
 var firebars: Dictionary = {} # Bahn -> [Node3D] (Feuerbalken im Schloss)
 var stompers: Dictionary = {} # Bahn -> [Node3D] (Stampfblöcke im Schloss)
@@ -76,7 +75,8 @@ func build(world: Node3D) -> void:
 		_reichstag = ReichstagLook.new()
 		_reichstag.build(world)
 		for i in Course.HOLE_COUNT:
-			_build_hole(world, i)
+			_style = ReichstagLook.STYLES[Course.hole_number(i)]
+			_build_hole(_reichstag.stage(i), i)
 		return
 	if Course.current_map() == Course.Map.CASTLE:
 		_castle = CastleLook.new()
@@ -97,12 +97,7 @@ func _build_hole(world: Node3D, index: int) -> void:
 	var turf: Material = null
 	var wall_mat: Material = _wood
 	var rail_mat: Material = _rail
-	if _reichstag:
-		var lane: Array = _reichstag.lane_materials(h["inside"])
-		turf = lane[0]
-		wall_mat = lane[1]
-		rail_mat = lane[2]
-	elif _castle:
+	if _castle:
 		var lane: Array = _castle.lane_materials(h["inside"])
 		turf = lane[0]
 		wall_mat = lane[1]
@@ -115,32 +110,26 @@ func _build_hole(world: Node3D, index: int) -> void:
 		wall_mat = SurfaceMaterial.make(_style["wall"], SurfaceMaterial.Kind.WOOD)
 		rail_mat = flat(_style["rail"], 0.4)
 	# Rasen (Oberkante y = 0) und ein Sockel darunter
-	for r: Rect2 in h["floors"]:
+	for r: Rect2 in h["floors"] if h["deck"].is_empty() else []: # deck: eigener Umriss (reichstag_look.gd)
 		var c := r.get_center()
 		box(world, Vector3(r.size.x, 0.4, r.size.y), Vector3(c.x, -0.2, c.y), turf)
 	var bounds: Rect2 = h["bounds"]
 	var ox := Course.origin_x(index)
-	if _reichstag or _castle:
+	if _castle:
 		# Abschlag: Messingleiste quer über die Bahn
 		box(world, Vector3(bounds.size.x - 0.2, 0.02, 0.08), Vector3(ox, 0.01, 4.6), rail_mat)
+	if _reichstag:
+		_reichstag.furnish(index, h, turf)
 	# Banden
-	for w: Array in h["walls"]:
+	for w: Array in h["walls"] if not _reichstag else []:
 		_wall(world, w[0], w[1], wall_mat, rail_mat)
-	for p: Array in h["posts"]:
-		if _reichstag:
-			_reichstag.post(world, p[0], p[1], h["inside"])
-			continue
+	for p: Array in h["posts"] if not _reichstag else []:
 		if _castle:
 			_castle.post(world, p[0], p[1], h["inside"])
 			continue
 		_bumper(world, p[0], p[1])
-	for k: Array in h["blocks"]:
-		_reichstag.block(world, k[0], k[1])
-	# Lava unter dem Rasen, darüber glüht es; auf dem Dach stattdessen Lichtschächte
-	for r: Rect2 in h["lava"]:
-		if h["hazard"] == "drop":
-			_reichstag.shaft(world, r)
-			continue
+	# Lava unter dem Rasen, darüber glüht es (Öffnungen im Reichstag: reichstag_look.gd)
+	for r: Rect2 in h["lava"] if h["hazard"] == "lava" else []:
 		var c := r.get_center()
 		var lava := MeshInstance3D.new()
 		var plane := PlaneMesh.new()
@@ -166,9 +155,7 @@ func _build_hole(world: Node3D, index: int) -> void:
 		world.add_child(glow)
 	_build_cup(world, h["cup"])
 	if not h["mill"].is_empty():
-		if _reichstag:
-			doors[index] = _reichstag.door(world, h["mill"])
-		elif _castle:
+		if _castle:
 			gates[index] = _castle.portcullis(world, h["mill"])
 		else:
 			_build_mill(world, index, h["mill"])
@@ -211,9 +198,6 @@ func _build_cup(world: Node3D, cup: Vector2) -> void:
 	cylinder(world, Course.CUP_RADIUS, 0.02, Vector3(cup.x, 0.005, cup.y), flat(Color(0.03, 0.03, 0.03), 1.0))
 	cylinder(world, Course.CUP_RADIUS + 0.06, 0.01, Vector3(cup.x, 0.003, cup.y), _rail)
 	cylinder(world, 0.03, 2.0, Vector3(cup.x, 1.0, cup.y), _rail)
-	if _reichstag:
-		_reichstag.cup_flag(world, cup)
-		return
 	if _castle:
 		_castle.cup_flag(world, cup)
 		return
@@ -276,8 +260,7 @@ func _build_mill(world: Node3D, index: int, mill: Dictionary) -> void:
 
 
 func _build_loop(world: Node3D, lp: Dictionary) -> void:
-	# Reichstag: Kuppelbogen aus Stahl (die Bahn) mit Messinggeländer
-	var track: Material = _plastic if not _reichstag else flat(Color(0.25, 0.3, 0.3), 0.45)
+	var track: Material = _plastic
 	var bright: Material = flat(Color(1.0, 0.85, 0.4), 0.35) # im Park abwechselnd rot und gelb
 	var x: float = lp["x"]
 	var z0: float = lp["z"]
@@ -305,9 +288,9 @@ func _build_sweeper(world: Node3D, index: int, sw: Dictionary) -> void:
 	var pivot := Node3D.new()
 	pivot.position = Vector3(sw["c"].x, 0.0, sw["c"].y)
 	world.add_child(pivot)
-	# Reichstag: Drehkreuz aus Messing mit Holzgriffen
-	var stripes := flat(Color(1.0, 0.78, 0.1), 0.4) if not _reichstag else flat(Color(0.85, 0.66, 0.3), 0.3)
-	var marks := flat(Color(0.12, 0.12, 0.12)) if not _reichstag else flat(Color(0.27, 0.16, 0.09), 0.7)
+	# Reichstag: Drehkreuz am Einlass, rot-weiß
+	var stripes := flat(Color(1.0, 0.78, 0.1), 0.4) if not _reichstag else flat(Color(0.96, 0.96, 0.98), 0.35)
+	var marks := flat(Color(0.12, 0.12, 0.12)) if not _reichstag else flat(Color(0.88, 0.22, 0.24), 0.4)
 	box(pivot, Vector3(float(sw["half"]) * 2.0, 0.24, 0.16), Vector3(0.0, 0.16, 0.0), stripes)
 	for k in 5:
 		var f := (k - 2) / 2.0 * float(sw["half"]) * 0.8
@@ -338,8 +321,8 @@ func animate(index: int, t: float) -> void:
 			var hidden := _mill_in_view(index)
 			(_mill_tops[index] as Node3D).visible = not hidden
 			(mill_hubs[index] as Node3D).visible = not hidden
-	if doors.has(index):
-		doors[index].rotation.y = Course.mill_angle(t)
+	if _reichstag:
+		_reichstag.animate(index, t)
 	if sweepers.has(index):
 		sweepers[index].rotation.y = -Course.sweeper_angle(Course.hole(index), t)
 	if gates.has(index):

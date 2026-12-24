@@ -1,12 +1,12 @@
 extends Minigame
-## Brückenbauer: Jeder baut seine eigene Brücke über dieselbe Schlucht (sechs Karten, oft mit Höhenunterschied) und
+## Brückenbauer: Jeder baut seine eigene Brücke über dieselbe Schlucht (16 Karten, oft mit Höhenunterschied) und
 ## hat dafür 90 Sekunden und ein festes Budget. Man zieht Straße, Holz, Stahl und Seile frei von Punkt zu Punkt;
 ## echte Statik entscheidet, was hält. Beim Bauen sieht man live, welches Teil wie stark belastet ist, und kann jederzeit
 ## eine Probefahrt machen. Danach fährt über jede Brücke dieselbe Kolonne aus immer schwereren
 ## Fahrzeugen (Rules.CONVOY). Es gewinnt, wer die meisten hinüberbringt; bei Gleichstand, wer weniger ausgegeben hat.
 ## Die Spieler bauen unabhängig, niemand kann einem anderen etwas kaputt machen.
 ##
-## Regeln und Karten: bruecken_rules.gd, Rechnung: bruecken_statik.gd, Landschaft: bruecken_land.gd und _deko.gd,
+## Regeln und Karten: bruecken_rules.gd, Rechnung: bruecken_statik.gd, Landschaft: bruecken_land.gd, _deko.gd, _biome.gd, _anker.gd,
 ## Fahrt einer Spur: bruecken_spur.gd, Bauen mit der Maus: bruecken_bau.gd, Anzeigen: bruecken_hud.gd.
 ##
 ## Netz: Clients schicken ihren ganzen Bauplan (höchstens zweimal je Sekunde), der Server prüft Regeln und Geld. Nach der
@@ -367,7 +367,7 @@ func _on_crashed(at: Vector3, id: int) -> void:
 
 func _on_splashed(at: Vector3, id: int) -> void:
 	if _in_view(id):
-		Sfx.play("lava" if map["id"] == "vulkan" else ("faellt" if map["id"] == "himmel" else "platsch"), -6.0, 0.1, self)
+		Sfx.play(_land.look.get("splash", "platsch"), -6.0, 0.1, self)
 		if map["id"] != "himmel":
 			_dust(at, _land.look["foam"], 46, 9.0)
 

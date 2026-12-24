@@ -146,6 +146,7 @@ func _make_card(award: Dictionary) -> Control:
 			HORIZONTAL_ALIGNMENT_LEFT, -1, title.get_theme_font_size("font_size")).x > card.size.x - 20.0:
 		title.add_theme_font_size_override("font_size", title.get_theme_font_size("font_size") - 2)
 	var player := _label(award["name"], 46, tint, true)
+	Loc.raw(player)
 	var text := _label(award["text"], 25, Color(0.95, 0.93, 1.0), false)
 	var y := 164.0
 	var tween := create_tween().set_parallel()

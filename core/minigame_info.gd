@@ -42,6 +42,10 @@ enum Record { NONE, HIGHEST, FASTEST }
 ## Im Menü „Modi & Mutationen“ anfangs ausgeschaltet; gespielt wird es nur, wenn der Spielleiter
 ## es einschaltet.
 @export var off_by_default := false
+## Sprachen (Kennungen, z. B. "de"), für die es Inhalte gibt, die alle gemeinsam tippen, hören oder raten
+## (Wörter, Vorlesestimme). Leer = braucht keine. Passt die Serversprache nicht, kommt das Minispiel nicht
+## dran. Neue Sprachen tragen sich in ihrer language.json ein, nicht hier (docs/sprachen.md).
+@export var content_languages: PackedStringArray = []
 @export_group("Rekord")
 ## Ewiger Rekord auf dem Server: keiner, höchster Wert (Punkte) oder kürzeste Zeit (Sekunden).
 ## Siehe docs/framework.md, „Rekorde“.
@@ -65,6 +69,11 @@ enum Record { NONE, HIGHEST, FASTEST }
 
 ## Mutationen: seltene Abwandlungen (docs/framework.md, „Mutationen“). Höchstens eine pro Runde.
 @export var mutations: Array[MutationInfo] = []
+
+
+## Lässt es sich mit dieser Serversprache spielen?
+func has_content_in(language: String) -> bool:
+	return content_languages.is_empty() or content_languages.has(language) or Languages.has_content(language, id)
 
 
 func get_mutation(mutation_id: String) -> MutationInfo:

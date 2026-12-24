@@ -14,6 +14,7 @@ extends Node
 ##   --teams N         in N Teams statt solo
 ##   --mutation ID     mit dieser Mutation
 ##   --zuschauen       man selbst spielt nicht mit
+##   --letzte          letzte Runde der Partie (Finale) statt der ersten
 ##   --ohne-bot        die eigene Figur steht still (sonst spielt sie der Bot des Minispiels)
 ##   --ohne-anzeigen   ohne HUD
 ##   --lagen a,b       statt nur zuzusehen, je Lage ein Durchlauf: vorher ruft das Werkzeug
@@ -94,7 +95,7 @@ func _setup_round() -> void:
 	GameManager.participants = ids
 	GameManager.minigame_id = _info.id
 	GameManager.rounds_total = 3
-	GameManager.round_index = 1
+	GameManager.round_index = 3 if CmdLine.has_flag("letzte") else 1
 	GameManager.mutation_id = CmdLine.get_value("mutation", "")
 	var map := CmdLine.get_value("karte")
 	GameManager.round_seed = CmdLine.get_value("saat", map if map.is_valid_int() else "1").to_int()

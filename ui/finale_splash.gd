@@ -146,7 +146,9 @@ func _build_leaders() -> void:
 		var lines := VBoxContainer.new()
 		lines.add_theme_constant_override("separation", 0)
 		panel.add_child(lines)
-		lines.add_child(_label(entry["name"], 26, color.lightened(0.3), false))
+		var player := _label(entry["name"], 26, color.lightened(0.3), false)
+		Loc.raw(player)
+		lines.add_child(player)
 		var behind: int = table[0]["total"] - entry["total"]
 		lines.add_child(_label("%d Punkte" % entry["total"] if behind == 0 else "%d Punkte Rückstand" % behind, 17,
 				Color(0.9, 0.87, 0.95), false))

@@ -8,6 +8,8 @@ extends Node
 ## ganze Partien mit 2 und 12 Spielern (Bot-Schläge) bis zur Rangliste, Teams, Verlassen, Zeitablauf.
 ## Karten: Auswahl je Runde (Wiese/Reichstag), alle sechs Reichstag-Bahnen von Bots lösbar, ohne dass ein
 ## Ball die Bahn verlässt, Böden ohne Lücken, Lichtschacht wie Lava, ganze Reichstag-Partien (4 und 12).
+## Reichstag dazu: jeder Weg jeder Bahn einzeln lösbar, Bots kommen von überall ins Loch, harte Zufallsschläge
+## bleiben auf der Bahn und kommen zur Ruhe; Freitreppe, Rollsteig, Türen, Rohrpost (auch am Client), Wagen.
 ## Drachenschloss genauso (alle sechs Bahnen, Partien mit 4 und 12), dazu Feuerbalken und Stampfblöcke:
 ## Sie stoßen, halten auf, klemmen keinen Ball ein und schießen keinen aus der Bahn.
 
@@ -40,6 +42,9 @@ func _ready() -> void:
 	_test_map_holes(Course.Map.REICHSTAG)
 	_test_map_holes(Course.Map.CASTLE)
 	_test_castle_obstacles()
+	_test_reichstag_routes()
+	_test_reichstag_parts()
+	await _test_reichstag_tube_client()
 	_test_physics()
 	_test_rules()
 	_test_obstacles()
@@ -56,7 +61,7 @@ func _ready() -> void:
 	await _test_map_game(Course.Map.REICHSTAG, 12)
 	await _test_map_game(Course.Map.CASTLE, 4)
 	await _test_map_game(Course.Map.CASTLE, 12)
-	_check(_done.size() == 21, "nicht bis zum Ende gekommen: %s" % [_done])
+	_check(_done.size() == 24, "nicht bis zum Ende gekommen: %s" % [_done])
 	print("chaos_minigolf_test: %d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -125,7 +130,8 @@ func _play_out(game: Game, seconds: float) -> void:
 				var id: int = game.players[i]
 				if game._can_shoot(id):
 					var shot := Course.bot_shot(Course.hole(game._hole), game._balls[i].pos)
-					game.server_shot(id, shot[0], shot[1])
+					if Course.doors_ready(Course.hole(game._hole), game._balls[i].pos, shot, game._clock):
+						game.server_shot(id, shot[0], shot[1])
 		game._physics_process(DT)
 
 
@@ -380,6 +386,8 @@ func _test_map_holes(map: int) -> void:
 						for b: Course.Ball in balls:
 							if b.resting() and b.strokes < Course.MAX_STROKES:
 								var shot := Course.bot_shot(h, b.pos)
+								if not Course.doors_ready(h, b.pos, shot, t):
+									continue
 								b.spot = b.pos
 								b.vel = Course.shot_velocity(shot[0] + rng.randf_range(-0.05, 0.05) * err,
 										shot[1] * (1.0 + rng.randf_range(-0.06, 0.06) * err))
@@ -489,6 +497,264 @@ func _test_castle_obstacles() -> void:
 		_check(bad == 0, "%s: %d Mal Ball eingeklemmt, zu schnell oder aus der Bahn" % [Course.hole_name(0), bad])
 	Course.use_plan(Course.Map.MEADOW, [0, 1, 2])
 	_done.append("castle_obstacles")
+
+
+# --- Reichstag ---------------------------------------------------------------------------
+
+func _use_reichstag(number: int) -> Dictionary:
+	Course.use_plan(Course.Map.REICHSTAG, [number, number, number])
+	return Course.hole(0)
+
+
+## Freie Stelle auf der Bahn (nicht in einem Hindernis, keiner Öffnung, innerhalb des Umrisses)?
+func _playable(h: Dictionary, p: Vector2) -> bool:
+	for outline: PackedVector2Array in h["deck"]:
+		if not Geometry2D.is_point_in_polygon(p, outline):
+			return false
+	for outline: PackedVector2Array in h["rows"] + h["panels"]:
+		if Geometry2D.is_point_in_polygon(p, outline):
+			return false
+	for w: Array in h["walls"]:
+		if p.distance_to(Geometry2D.get_closest_point_to_segment(p, w[0], w[1])) < Course.RADIUS:
+			return false
+	return h["bounds"].has_point(p) and not h["lava"].any(func(r: Rect2) -> bool: return r.grow(0.1).has_point(p)) \
+			and not h["blocks"].any(func(k: Array) -> bool: return k[0].has_point(p)) \
+			and not h["posts"].any(func(q: Array) -> bool: return p.distance_to(q[0]) < q[1] + Course.RADIUS)
+
+
+## Spielt einen Ball von start. path leer = freie Wahl des Bots, sonst nur dieser Weg, Punkt für Punkt.
+func _play_ball(h: Dictionary, start: Vector2, path: Array, t0: float) -> Course.Ball:
+	var b := _ball(start)
+	var t := t0
+	var next := 0
+	var goals: Array = path.map(func(w: Array) -> Vector2: return w[0])
+	goals.append(h["cup"])
+	while t < t0 + Course.HOLE_TIME and b.state != Course.State.HOLED:
+		t += DT
+		for k in range(next, path.size()):
+			if b.pos.distance_to(goals[k]) < 1.1:
+				next = k + 1
+		if b.resting() and b.strokes < Course.MAX_STROKES and int(t * 60.0) % 30 == 0:
+			var shot: Array = Course.bot_shot(h, b.pos)
+			if not path.is_empty():
+				# nächster Punkt des Wegs, höchstens einer wird übersprungen
+				var goal: Vector2 = goals[next]
+				if next + 1 < goals.size() and Course.clear_line(h, b.pos, goals[next + 1]):
+					goal = goals[next + 1]
+				var speed := Course.speed_for_distance(b.pos.distance_to(goal) + 0.35)
+				speed = sqrt(maxf(0.0, speed * speed + 2.0 * Course._climb(h, b.pos, goal)))
+				shot = [Course.yaw_towards(goal - b.pos), speed / Course.MAX_SPEED]
+			if Course.doors_ready(h, b.pos, shot, t):
+				b.spot = b.pos
+				b.vel = Course.shot_velocity(shot[0], shot[1])
+				b.strokes += 1
+		Course.step(h, [b], t, DT, true)
+	return b
+
+
+func _test_reichstag_routes() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2898
+	for number in Course.HOLE_NAMES[Course.Map.REICHSTAG].size():
+		var h := _use_reichstag(number)
+		var name := Course.hole_name(0)
+		_check(h["paths"].size() >= 3, "%s: nur %d Wege" % [name, h["paths"].size()])
+		var means: Array[String] = []
+		for k in h["paths"].size():
+			var strokes := 0
+			for spot in Course.tee_spots(0, 4):
+				var b := _play_ball(h, spot, h["paths"][k], rng.randf() * 7.0)
+				_check(b.state == Course.State.HOLED, "%s, Weg %d: von %s nicht im Loch (liegt bei %s)" % [name, k + 1, spot, b.pos])
+				strokes += b.strokes
+			means.append("%.1f" % (strokes / 4.0))
+		# Bots kommen von jeder Stelle ins Loch, es gibt keine Ecke ohne Ausweg
+		var bounds: Rect2 = h["bounds"]
+		var spots := 0
+		var lost: Array[Vector2] = []
+		var gz := 0.6
+		while gz < bounds.size.y - 0.2:
+			var gx := 0.4 + fposmod(gz, 1.0)
+			while gx < bounds.size.x - 0.2:
+				var p := bounds.position + Vector2(gx, gz)
+				if _playable(h, p):
+					spots += 1
+					if _play_ball(h, p, [], rng.randf() * 7.0).state != Course.State.HOLED:
+						lost.append(p - Vector2(h["x0"], 0.0))
+				gx += 2.1
+			gz += 1.9
+		_check(spots > 40, "%s: nur %d Stellen geprüft" % [name, spots])
+		_check(lost.is_empty(), "%s: von hier kommt der Bot nicht ins Loch: %s" % [name, lost])
+		# Harte Schläge in alle Richtungen: nie aus der Bahn oder in ein Hindernis, und jeder Ball kommt zur Ruhe
+		var bad: Array[Vector2] = []
+		for shot in 60:
+			var p := Vector2.ZERO
+			while not _playable(h, p):
+				p = bounds.position + Vector2(rng.randf(), rng.randf()) * bounds.size
+			var b := _ball(p, Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(6.0, Course.MAX_SPEED))
+			var t := rng.randf() * 7.0
+			var end := t + 20.0
+			var still := 0
+			while t < end and still < 60 and b.state != Course.State.HOLED:
+				t += DT
+				Course.step(h, [b], t, DT, true)
+				still = still + 1 if b.resting() else 0
+				if b.state == Course.State.ROLL and not _on_lane(h, b.pos):
+					still = -9999
+					break
+			if b.state != Course.State.HOLED and still < 60 and h["rovers"].is_empty() and h["sweeper"].is_empty() or still < -100:
+				bad.append(p - Vector2(h["x0"], 0.0))
+		_check(bad.is_empty(), "%s: Zufallsschläge entwischt, eingeklemmt oder ohne Ruhe ab %s" % [name, bad])
+		print("  Reichstag %s: Schläge je Weg %s, %d Startstellen gelöst" % [name, ", ".join(means), spots - lost.size()])
+	Course.use_plan(Course.Map.MEADOW, [0, 1, 2])
+	_done.append("reichstag_routes")
+
+
+## Liegt der Ballmittelpunkt auf der Bahn und in keinem Hindernis?
+func _on_lane(h: Dictionary, p: Vector2) -> bool:
+	for outline: PackedVector2Array in h["deck"]:
+		if not Geometry2D.is_point_in_polygon(p, outline):
+			return false
+	for outline: PackedVector2Array in h["rows"] + h["panels"]:
+		if Geometry2D.is_point_in_polygon(p, outline):
+			return false
+	return h["bounds"].has_point(p) and not h["blocks"].any(func(k: Array) -> bool: return k[0].has_point(p))
+
+
+func _test_reichstag_parts() -> void:
+	# Freitreppe: zu schwach rollt zurück, mit Schwung geht es hinauf, liegen bleibt auf ihr nichts
+	var h := _use_reichstag(0)
+	var stairs: Rect2 = h["ramps"][0]["rect"]
+	var x := stairs.get_center().x
+	var b := _ball(Vector2(x, stairs.position.y - 1.0), Vector2(0.0, 5.0))
+	_run(h, [b])
+	_check(b.pos.y < stairs.position.y, "Treppe: zu schwacher Ball rollt nicht zurück (%s)" % b.pos)
+	b = _ball(Vector2(x, stairs.position.y - 1.0), Vector2(0.0, 9.5))
+	_run(h, [b])
+	_check(b.pos.y > stairs.end.y, "Treppe: mit Schwung nicht oben (%s)" % b.pos)
+	b = _ball(stairs.get_center())
+	for i in 300:
+		Course.step(h, [b], i * DT, DT, true)
+	_check(b.pos.y < stairs.position.y and b.resting(), "Treppe: liegender Ball bleibt hängen (%s)" % b.pos)
+	# Rollsteig: trägt einen liegenden Ball von unten bis hinter sein Ende
+	h = _use_reichstag(2)
+	var belt: Dictionary = h["ramps"][0]
+	b = _ball(Course._polar(belt["c"], 6.9, float(belt["a0"]) + 0.5))
+	Course.step(h, [b], 0.0, DT, true)
+	_check(not b.resting(), "Rollsteig: man darf mitten auf ihm schlagen")
+	b = _ball(Course._polar(belt["c"], 6.9, float(belt["a0"]) + 0.05))
+	for i in 600:
+		Course.step(h, [b], i * DT, DT, true)
+	var d: Vector2 = b.pos - belt["c"]
+	_check(atan2(d.x, d.y) > float(belt["a1"]) and b.resting(), "Rollsteig trägt den Ball nicht (%s)" % d)
+	# Türen: im Takt offen und zu, zu heißt Bande; nie sind alle drei länger als 1 s zu
+	h = _use_reichstag(4)
+	var all_closed := 0.0
+	var longest := 0.0
+	for k in 1000:
+		if h["doors"].all(func(door: Dictionary) -> bool: return Course.door_closed(door, k * 0.01)):
+			all_closed += 0.01
+			longest = maxf(longest, all_closed)
+		else:
+			all_closed = 0.0
+	_check(longest < 1.0, "Türen: %.2f s lang alle zu" % longest)
+	for door: Dictionary in h["doors"]:
+		var open_t := -1.0
+		var closed_t := -1.0
+		var open_part := 0.0
+		for k in 500:
+			var t := k * 0.01
+			if Course.door_closed(door, t):
+				closed_t = t
+				_check(Course.door_gap(door, t) < 0.01, "Tür zählt als zu, sieht aber offen aus")
+			else:
+				open_part += 1.0 / 500.0
+				if Course.door_gap(door, t) > 0.99:
+					open_t = t
+		_check(absf(open_part - float(door["open"])) < 0.02 and open_t >= 0.0 and closed_t >= 0.0, "Tür: Takt %.2f" % open_part)
+		var middle: Vector2 = (door["a"] + door["b"]) * 0.5
+		b = _ball(middle - Vector2(0.0, 1.0), Vector2(0.0, 6.0))
+		for i in 30:
+			Course.step(h, [b], closed_t, DT, true)
+		_check(b.pos.y < middle.y, "Tür zu: Ball ist durch")
+		b = _ball(middle - Vector2(0.0, 1.0), Vector2(0.0, 6.0))
+		for i in 30:
+			Course.step(h, [b], open_t, DT, true)
+		_check(b.pos.y > middle.y + 0.5, "Tür offen: Ball kommt nicht durch")
+	# Rohrpost: saugt auch schnelle Bälle ein, wirft sie am anderen Ende aus, kein Strafschlag
+	h = _use_reichstag(3)
+	for tube: Dictionary in h["tubes"]:
+		b = _ball(tube["in"] - Vector2(0.0, 1.0), Vector2(0.0, 13.0))
+		var events := _run(h, [b])
+		if events == ["tube"]: # _run endet, sobald der Ball nicht mehr rollt
+			for i in 200:
+				events.append_array(Course.step(h, [b], i * DT, DT, true).map(func(e: Array) -> String: return e[0]))
+		_check(events.slice(0, 2) == ["tube", "tube_out"] and b.strokes == 0, "Rohrpost: %s" % [events])
+		_check(b.pos.distance_to(tube["out"]) < 5.0 and b.pos.y > tube["in"].y + 3.0, "Rohrpost: Ball landet bei %s" % b.pos)
+		var start := Course.tube_point(tube, 0.0)
+		var end := Course.tube_point(tube, 1.0)
+		_check(Vector2(start.x, start.z) == tube["in"] and Vector2(end.x, end.z) == tube["out"], "Rohrpost: Weg endet falsch")
+	# Wagen: schiebt einen liegenden Ball beiseite, klemmt ihn nicht ein
+	for number: int in [1, 3]:
+		h = _use_reichstag(number)
+		var rv: Dictionary = h["rovers"][0]
+		b = _ball(rv["a"].lerp(rv["b"], 0.5) + Vector2(0.0, 0.1))
+		var from := b.pos
+		for i in 900:
+			Course.step(h, [b], 1.0 + i * DT, DT, true)
+			_check(b.state != Course.State.ROLL or b.pos.distance_to(Course.rover_pos(rv, 1.0 + i * DT)) > float(rv["r"]), "Wagen fährt über den Ball")
+		_check(b.pos.distance_to(from) > 0.2, "Wagen schiebt nicht")
+	# Banden-Vorauswahl (viele Banden): genau dieselbe Bahn wie mit allen Banden
+	h = _use_reichstag(5)
+	_check(h["walls"].size() > Course.MANY_WALLS, "Plenarsaal: zu wenige Banden für die Vorauswahl")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for n in 40:
+		b = _ball(Vector2(h["x0"] + rng.randf_range(-7.0, 7.0), rng.randf_range(1.0, 6.0)), Vector2.from_angle(rng.randf() * TAU) * 14.0)
+		for i in 60:
+			var near := Course._near_walls(h, b, DT)
+			for w: Array in h["walls"]:
+				if not near.has(w):
+					_check(b.pos.distance_to(Geometry2D.get_closest_point_to_segment(b.pos, w[0], w[1])) > Course.RADIUS + 14.0 * DT, "Vorauswahl lässt eine nahe Bande weg")
+			Course.step(h, [b], i * DT, DT, true)
+	Course.use_plan(Course.Map.MEADOW, [0, 1, 2])
+	_done.append("reichstag_parts")
+
+
+## Rohrpost am Client: Ereignis startet die Fahrt, alte Zustände unterbrechen sie nicht, danach gilt der Server.
+func _test_reichstag_tube_client() -> void:
+	var before := GameManager.round_seed
+	while Course.round_plan(GameManager.round_seed)[0] != Course.Map.REICHSTAG or not Course.round_plan(GameManager.round_seed)[1].has(3):
+		GameManager.round_seed += 1
+	var game := _start(2)
+	await _frames(2)
+	for i in Course.HOLE_COUNT:
+		if Course.hole_number(i) == 3:
+			game._begin_hole(i)
+	await _frames(2)
+	var h := Course.hole(game._hole)
+	var tube: Dictionary = h["tubes"][1]
+	game._rpc_tube(0, 1)
+	game._rpc_tube(0, 7) # gibt es nicht
+	var b: Course.Ball = game._balls[0]
+	_check(b.state == Course.State.TUBE and b.tube == 1 and not b.resting() and not game._can_shoot(1), "Rohrpost am Client: Zustand %d" % b.state)
+	_check(game._playing(0) and not game._hole_done(), "Rohrpost: Ball zählt nicht als unterwegs")
+	var data := PackedFloat32Array([game._hole, 1.0, 40.0, tube["out"].x, tube["out"].y, 0.0, 3.0, h["x0"], 2.0, 0.0, 0.0])
+	game._rpc_snapshot(data, PackedByteArray([Course.State.ROLL, 0, 0, 0]))
+	_check(b.state == Course.State.TUBE, "alter Zustand holt den Ball aus dem Rohr")
+	var highest := 0.0
+	while b.loop_time < Course.tube_duration(tube) - 0.05:
+		Course.step(h, game._balls, 0.0, DT, false)
+		highest = maxf(highest, game._ball_position(0).y)
+	_check(absf(highest - float(tube["high"])) < 0.01, "Rohrpost: Ball fährt nicht durchs Rohr (%.2f)" % highest)
+	game._rpc_snapshot(data, PackedByteArray([Course.State.ROLL, 0, 0, 0]))
+	_check(b.state == Course.State.ROLL and b.pos == tube["out"], "Rohrpost: Ball kommt am Client nicht heraus")
+	_check(game._look._reichstag.stage(game._hole).visible, "Bühne der gespielten Bahn ist nicht zu sehen")
+	for i in Course.HOLE_COUNT:
+		_check(game._look._reichstag.stage(i).visible == (i == game._hole), "Bühne %d falsch ein- oder ausgeblendet" % i)
+	await _stop(game)
+	GameManager.round_seed = before
+	Course.use_plan(Course.Map.MEADOW, [0, 1, 2])
+	_done.append("reichstag_tube_client")
 
 
 # --- Partie ------------------------------------------------------------------------------

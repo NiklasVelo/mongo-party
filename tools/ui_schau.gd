@@ -2,6 +2,7 @@ extends Node
 ## Prüfbilder der Bildschirme zwischen den Spielen, ohne Server und ohne ganze Partie:
 ##   DISPLAY=:99 godot --path . res://tools/ui_schau.tscn -- --bilder ORDNER [--spieler N] [--nur warten,ergebnis,…]
 ##       [--tragen ID,ID+ID,…]  Kosmetiks der Spieler, der Reihe nach (mit „+“ zusammen getragen)
+##       [--lang en] [--server-lang en]  eigene Sprache und Serversprache (docs/sprachen.md)
 ## Namen: abstimmung, finale, warten, ergebnis, zwischenstand, laden, auslosung, mutation, countdown, sieger, pause, menue, lobby,
 ## einstellungen, credits. Je Bildschirm mehrere Bilder über die Zeit (NAME_0.png …).
 
@@ -20,6 +21,7 @@ func _ready() -> void:
 	get_tree().node_added.connect(VisualStyle.on_node_added)
 	PartyTheme.install()
 	get_tree().node_added.connect(PartyTheme.on_node_added)
+	Languages.apply(CmdLine.get_value("lang", Languages.ORIGINAL))
 	_dir = CmdLine.get_value("bilder", "user://schau")
 	DirAccess.make_dir_recursive_absolute(_dir)
 	if CmdLine.has_flag("nur"):

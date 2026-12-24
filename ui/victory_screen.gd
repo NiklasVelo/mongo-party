@@ -334,7 +334,9 @@ func _make_card(place: int, entry: Dictionary, compact: bool) -> Control:
 	panel.add_child(box)
 	if not compact:
 		box.add_child(_label("%d. Platz" % place, 15, Color(0.8, 0.8, 0.9)))
-	box.add_child(_label(entry["name"], 17 if compact else 22, PlayerColors.get_color(entry["color"]).lightened(0.3)))
+	var player := _label(entry["name"], 17 if compact else 22, PlayerColors.get_color(entry["color"]).lightened(0.3))
+	Loc.raw(player)
+	box.add_child(player)
 	box.add_child(_label("%d Pkt." % entry["total"] if not compact else "%d. · %d Pkt." % [place, entry["total"]],
 			15 if compact else 18, Color.WHITE))
 	for award: Dictionary in GameManager.awards:

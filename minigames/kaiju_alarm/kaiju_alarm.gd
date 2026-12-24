@@ -234,7 +234,8 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 			own.bot_brain = _bot_brain
 	_show_vehicles()
 	_finale = Finale.make(self)
-	_finale.group_name = "Die Armee" # sie gewinnt immer gemeinsam, das ist kein Gleichstand
+	# Die Armee gewinnt gemeinsam, das ist kein Gleichstand. Nur in der letzten Runde zählt jeder für sich (_end)
+	_finale.group_name = "" if GameManager.is_last_round() else "Die Armee"
 	_help = GameHelp.make(self, "kaiju_alarm")
 	var kit: HudKit.Layer = null
 	if not NetworkManager.is_dedicated_server():
@@ -262,8 +263,10 @@ func start() -> void:
 				["{primary}: Hieb, {aim}: Laternenstrahl (lädt kurz), {jump}: Stampfen", "Lauf mitten durch die Häuser, auch das macht sie kaputt",
 				"Die Armee schießt auf dich: Fällst du, hat sie gewonnen"])
 	elif is_participant():
-		_help.intro("Haltet das Monster auf!", "%s greift die Stadt an" % get_player_name(_monster),
-				NetworkManager.get_player_color(_monster),
+		var last := GameManager.is_last_round() # dann ist die Wertung anders (_end); wer das Monster ist, steht auch im Verlauf
+		_help.intro("Haltet das Monster auf!", "Letzte Runde: Siegt ihr, gewinnt der meiste Schaden am Monster" if last \
+				else "%s greift die Stadt an" % get_player_name(_monster),
+				PartyTheme.GOLD if last else NetworkManager.get_player_color(_monster),
 				["Folge den Pfeilen: {interact} steigt in Panzer, Flugzeug oder Mecha", "Schießen mit {primary}, Häuser halten Schüsse auf",
 				"Roter Streifen am Boden? Raus da, gleich trifft der Strahl!"])
 	_add_feed("%s ist das Monster!" % get_player_name(_monster))
@@ -768,16 +771,22 @@ func _vehicle_state() -> Array:
 
 
 ## Ende: Rangliste (Sieger vorn; verliert die Armee, zählt ihr Schaden), Rekord, Anzeige.
+## In der letzten Runde zählt der Schaden auch bei einem Sieg der Armee: Sonst teilten sich alle den ersten Platz, und
+## niemand könnte noch aufholen.
 func _end(monster_won: bool) -> void:
 	if _game_over or not is_server():
 		return
 	_flush_buildings()
+	var by_damage := monster_won or GameManager.is_last_round()
 	var score := {}
+	if by_damage: # wer gegangen ist, wird nicht gewertet und darf auch nicht als Sieger im Schlussbild stehen
+		for id in players:
+			score[id] = -2.0
 	if _monster >= 0:
 		score[_monster] = 1000000.0 if monster_won else -1.0
 	var best := -1
 	for id in _army:
-		score[id] = float(_damage.get(id, 0.0)) if monster_won else 1000000.0
+		score[id] = float(_damage.get(id, 0.0)) if by_damage else 1000000.0
 		if best < 0 or float(_damage.get(id, 0.0)) > float(_damage.get(best, 0.0)):
 			best = id
 	if best >= 0 and float(_damage.get(best, 0.0)) > 0.0:
@@ -790,6 +799,8 @@ func _end(monster_won: bool) -> void:
 	var text := "Die Stadt liegt in Trümmern" if destroyed >= Rules.DESTROY_GOAL else "Die Zeit ist um: Das Monster war näher am Ziel"
 	if not monster_won:
 		text = "Das Monster ist besiegt" if _monster_hp <= 0.0 else "Die Stadt ist gerettet"
+		if by_damage and best >= 0:
+			text += " · meister Schaden: %d" % roundi(float(_damage.get(best, 0.0)))
 	elif _army.is_empty():
 		text = "Niemand ist mehr da, der es aufhält"
 	_finale.play(make_ranking(score), text, FINALE_TIME)

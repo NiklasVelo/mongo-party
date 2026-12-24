@@ -1,5 +1,5 @@
 extends CenterContainer
-## Einstellungsfenster (aus Hauptmenü und Pausenmenü): Grafik (Vollbild, VSync, Qualität),
+## Einstellungsfenster (aus Hauptmenü und Pausenmenü): Sprache, Grafik (Vollbild, VSync, Qualität),
 ## Lautstärke (gesamt, Musik, Effekte) und Mausempfindlichkeit je Spielart; von hier geht es
 ## zur Tastenbelegung (keybind_panel.gd) und zu den Credits (credits_panel.gd).
 ## Änderungen gelten sofort und werden beim Schließen gespeichert.
@@ -11,6 +11,7 @@ const AccountSettingsPanel := preload("res://ui/account_settings_panel.gd")
 const CreditsPanel := preload("res://ui/credits_panel.gd")
 
 var _keys_button: Button
+var _language_option: OptionButton
 
 
 func _ready() -> void:
@@ -36,6 +37,7 @@ func _ready() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	PartyTheme.make_title(title, 32)
 	box.add_child(title)
+	box.add_child(_language_row())
 	# Grafik
 	box.add_child(_section("Grafik"))
 	var gfx := GridContainer.new()
@@ -126,6 +128,27 @@ func _ready() -> void:
 	close.pressed.connect(_close)
 	row.add_child(close)
 	close.grab_focus.call_deferred()
+
+
+## Eigene Sprache, wirkt sofort. Unfertige stehen nur da, wenn sie gerade läuft (--lang).
+func _language_row() -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	var label := _text("Sprache / Language")
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(label)
+	var option := OptionButton.new()
+	_language_option = option
+	Loc.raw(option) # jede Sprache steht in sich selbst da
+	var ids := Languages.choices([Languages.active()])
+	for id in ids:
+		option.add_item(Languages.get_language_name(id))
+	option.select(ids.find(Languages.active()))
+	option.item_selected.connect(func(index: int) -> void:
+		Settings.language = ids[index]
+		Languages.apply(ids[index]))
+	row.add_child(option)
+	return row
 
 
 ## Tastenbelegung statt dieses Fensters zeigen; danach geht es hier weiter.
