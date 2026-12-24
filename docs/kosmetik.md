@@ -229,8 +229,8 @@ Rückennaht); Muster wie Nadelstreifen oder Karo sind flache Streifen knapp vor 
   y -0.6 bis 0.07. Kurzer Ärmel: `{"shape": "box", "pos": [0, -0.065, 0], "size": [0.19, 0.2, 0.2]}`.
   Innen nicht breiter als ±0.1, sonst steckt der Ärmel beim Schwingen im Rumpf.
 - **Oberteile** (`tshirt_*`, `muskelshirt_*`, `pullover_*`): drei Schnitte in vielen Farben. T-Shirt mit
-  Rundkragen und kurzen Ärmeln, Muskelshirt ohne Ärmel mit großen Armlöchern und breiten Trägern (Schultern
-  und Hals bleiben in Spielerfarbe), Pullover mit dickem Kragen, Strickstreifen, Bündchen und langen Ärmeln
+  Rundkragen und kurzen Ärmeln, Muskelshirt ohne Ärmel in Feinripp mit rundem Ausschnitt, geschwungenen
+  Armlöchern und farbiger Einfassung (Formen `comb` und `tube`; Schultern und Hals bleiben in Spielerfarbe), Pullover mit dickem Kragen, Strickstreifen, Bündchen und langen Ärmeln
   mit Bündchen. Bezug nach Farbe, für alle drei gleich: **einfache Farben** (Weiß, Schwarz, Grau, Rot,
   Blau, Dunkelblau, Grün) durch allgemeine Erfolge (gewöhnlich, keine Minispiel-Siege), **mittlere Farben**
   im Battle Pass (selten), **auffällige** (Neon, Gold, Regenbogen, Polarlicht) nur im Shop (selten oder
