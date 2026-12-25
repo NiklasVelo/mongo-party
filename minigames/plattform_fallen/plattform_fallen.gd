@@ -681,7 +681,7 @@ func _update_hud() -> void:
 		var prefix := tr("Du bist raus!") if own else tr("Du schaust zu.")
 		_hint_label.text = tr("%s Du siehst %s zu  –  %s") % [prefix, watched, Keybinds.fill(tr("{spectate_prev} / {spectate_next}: wechseln"))]
 	elif not _running:
-		_hint_label.text = Keybinds.fill(tr("{move} laufen  ·  {jump} springen  ·  Maus: Kamera"))
+		_hint_label.text = Keybinds.fill(tr("{move} laufen  ·  {jump} springen  ·  {look}: Kamera"))
 	elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		_hint_label.text = "Klicken, um die Kamera mit der Maus zu steuern"
 	else:
