@@ -476,7 +476,7 @@ trägt A und B nur ein, solange ein Menü bedient werden kann. Im Minispiel habe
   Controller werden überall übergangen. „Controller“: bleibt trotz Mausbewegung an, bis geklickt oder getippt wird. Maus
   und Tastatur gehen in jeder Stellung weiter, auch in Minispielen mit Controller-Steuerung.
 - Wer Controller-Ereignisse selbst in `_input` auswertet, fragt vorher `MenuPad.skips(event)`.
-- Im Spiel selbst geht der Controller in den Modi mit Probe oder Führung („Controller im Minispiel“), sonst noch nicht.
+- Im Spiel selbst geht der Controller in den unter „Controller im Minispiel“ genannten Modi, sonst noch nicht.
 - Tippen (Name, Adresse, Anmeldung, Chat) und neue Tasten belegen geht nur mit der Tastatur; aus einem Textfeld kommt man mit
   dem Steuerkreuz oder B immer wieder heraus.
 - Tests: `tools/menue_controller_test.tscn` (jedes Menü: alles erreichbar, überall ein Weg zurück) und
@@ -498,10 +498,11 @@ PadPlay.make(self)      # in setup(), vor der Anzeige; Kennung in PadPlay.MODES 
   Wer eine Richtung statt einer Mausbewegung braucht (Billard), liest `PadPlay.stick_of(MenuPad.pad(), JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y)`.
 - `Keybinds.fill`/`label` nennen dann von selbst den Knopf („X: Kanone bedienen“), sobald der Controller gilt, und wieder die Taste nach dem
   ersten Tastendruck. Statt „Maus zielen“ schreibt man `{look} zielen`. Texte, die nur einmal gesetzt werden, beim Signal `changed` neu füllen.
+  `GameHelp` und die Anzeigen aus `HudKit` tun das selbst: `PadPlay` ruft beim Wechsel `refill_keys()` an allem unter dem Minispiel auf.
 - Der rechte Stick kommt als `InputEventMouseMotion` an, also mit gefangener Maus wie eine Maus, samt deren Empfindlichkeit.
 - Klickt man Knöpfe (Stichfest, Mongo-Imbiss, Mongo-Taktik), gehören sie als `MenuPad.window` angemeldet; es darf nur sichtbar sein, solange es etwas zu wählen gibt.
 - Eingebaut in Showdown, Woolblock, Leck im U-Boot, Heiße Kartoffel, Stichfest, Mongo-Küche, Piratenschiffe, Kaiju-Alarm, Sniper vs Runner,
-  Tung Tung Tung Sahur, Mongo-Imbiss, Mongo-Taktik, Kissenschlacht, Rocket Mongos, Schwerkraft-Billard, Mongo-Mechs und Seifenkistenrennen. In einem neuen Modus
+  Tung Tung Tung Sahur, Mongo-Imbiss, Mongo-Taktik, Jump and Run, Kissenschlacht, Rocket Mongos, Schwerkraft-Billard, Mongo-Mechs und Seifenkistenrennen. In einem neuen Modus
   genügen die Zeile und der Eintrag, wenn er alles über Aktionen abfragt; vorher am Controller ausprobieren.
 - Test: `tools/probe_pad_test.tscn`.
 

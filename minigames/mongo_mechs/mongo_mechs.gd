@@ -45,6 +45,9 @@ const HP_SEND := 0.25
 ## bis jede einmal benutzt ist. Dann gemerkt.
 const KEYS_KEY := "mongo_mechs_tasten"
 const DEMO_TIME := 2.2
+## Hinweis zum Vorführen beim ersten Bauen, mit Maus bzw. Controller
+const PICK_HINT := "Klick ein Teil an: Dein Mech führt es vor!" # loc
+const PICK_HINT_PAD := "Wähl ein Teil: Dein Mech führt es vor!" # loc
 ## Kennungen der Geschosse beim Vorführen (weit weg von denen der Schüsse)
 const DEMO_SHOT := -900000000
 
@@ -825,7 +828,7 @@ func _on_build(data: Dictionary) -> void:
 		_fill_build_panel()
 		_build_panel.visible = is_participant()
 		if _new_here:
-			_demo_text = "Klick ein Teil an: Dein Mech führt es vor!" if MenuPad.pad() < 0 else "Wähl ein Teil: Dein Mech führt es vor!" # loc
+			_demo_text = PICK_HINT
 
 
 func _on_loadout(id: int, loadout: Dictionary) -> void:
@@ -1284,7 +1287,8 @@ func _update_guide() -> void:
 	if not _new_here:
 		return
 	if _state == State.BUILD:
-		_help.step(Keybinds.fill(_demo_text) if not _ready_ids.has(local_id()) else "")
+		var text := PICK_HINT_PAD if _demo_text == PICK_HINT and MenuPad.pad() >= 0 else _demo_text
+		_help.step(Keybinds.fill(text) if not _ready_ids.has(local_id()) else "")
 		return
 	if not _own_alive():
 		_help.step("")

@@ -78,6 +78,7 @@
 	"Klick ein Teil an: Dein Mech führt es vor!": "Click a part: your mech shows you what it does!",
 	"Wähl ein Teil: Dein Mech führt es vor!": "Pick a part: your mech shows you what it does!",
 	"%s: wirkt von selbst": "%s: works on its own",
+	"%s: %s": "%s: %s",
 	"%s: im Kampf mit {aim}": "%s: {aim} in the fight",
 	"%s: im Kampf mit {primary}": "%s: {primary} in the fight",
 	"%s: im Kampf mit {interact}": "%s: {interact} in the fight"

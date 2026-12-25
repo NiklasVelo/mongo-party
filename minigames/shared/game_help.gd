@@ -81,6 +81,11 @@ var _note_label: Label
 var _note_left := 0.0
 var _notes: Array = [] # wartende Mitteilungen [Text, Sekunden]
 var _explained: Dictionary = {}
+## Gezeigte Texte mit ihren Platzhaltern, für refill_keys()
+var _goal_text := ""
+var _card_texts: Array = [] # Ziel, dann die Schritte
+var _step_source := ""
+var _note_text := ""
 var _pointer: Pointer
 var _markers: Array = [] # { "target": Node3D, "label": Label3D, "edge": Label, "text": String, "height": float }
 
@@ -215,6 +220,7 @@ func intro(goal: String, team := "", team_color := Color.WHITE, steps: Array = [
 func show_goal(goal: String, team := "", team_color := Color.WHITE, seconds := GOAL_TIME) -> void:
 	if _quiet:
 		return
+	_goal_text = goal
 	_goal_label.text = Keybinds.fill(Loc.t(goal))
 	_team_label.text = team
 	_team_label.visible = team != ""
@@ -234,6 +240,7 @@ func show_card(goal: String, team: String, team_color: Color, steps: Array, seco
 		return
 	_goal_left = 0.0
 	_goal_box.visible = false
+	_card_texts = [goal] + steps
 	_card_title.text = Keybinds.fill(Loc.t(goal))
 	_card_team.text = team
 	_card_team.visible = team != ""
@@ -265,6 +272,7 @@ func is_goal_open() -> bool:
 func step(text: String) -> void:
 	if _quiet:
 		return
+	_step_source = text
 	var filled := Keybinds.fill(Loc.t(text)) if text != "" else ""
 	if filled == _step_label.text:
 		return
@@ -305,6 +313,7 @@ func note_text() -> String:
 
 
 func _show_note(text: String, seconds: float) -> void:
+	_note_text = text
 	_note_label.text = Keybinds.fill(Loc.t(text))
 	_note_label.custom_minimum_size.x = note_width
 	_note_label.size = Vector2(note_width, 0)
@@ -312,6 +321,24 @@ func _show_note(text: String, seconds: float) -> void:
 	_note_label.visible = true
 	_note_label.modulate.a = 1.0
 	_note_left = seconds
+
+
+## Anderes Eingabegerät (pad_play.gd): was gerade steht, mit dessen Tasten neu füllen.
+func refill_keys() -> void:
+	if _quiet:
+		return
+	if _goal_box.visible:
+		_goal_label.text = Keybinds.fill(Loc.t(_goal_text))
+		_goal_box.reset_size()
+	if _card.visible:
+		_card_title.text = Keybinds.fill(Loc.t(_card_texts[0]))
+		for i in mini(_card_texts.size() - 1, _card_steps.size()):
+			_card_steps[i].text = "%d.  %s" % [i + 1, Keybinds.fill(Loc.t(str(_card_texts[i + 1])))]
+		_card.reset_size()
+	if _note_label.visible:
+		_note_label.text = Keybinds.fill(Loc.t(_note_text))
+		_note_label.size = Vector2(note_width, 0)
+	step(_step_source)
 
 
 # --- 4. Wegweiser -----------------------------------------------------------------------------------

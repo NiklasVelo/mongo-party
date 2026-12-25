@@ -57,7 +57,7 @@ const MODES := {
 	"showdown": NAMES, "woolblock": NAMES, "uboot_flut": NAMES, "hot_potato": NAMES, "stichfest": NAMES,
 	"mongo_kueche": NAMES, "piratenschiffe": NAMES, "kaiju_alarm": NAMES, "runner_sniper": NAMES,
 	"tung_sahur": NAMES, "mongo_imbiss": CLICKS, "mongo_taktik": CLICKS,
-	"kissenschlacht": NAMES, "schwerkraft_billard": NAMES, "mongo_mechs": NAMES, "seifenkiste": SOAPBOX, "rocket_mongos": ROCKET, "mongo_fighters": FIGHTERS,
+	"jump_and_run": NAMES, "kissenschlacht": NAMES, "schwerkraft_billard": NAMES, "mongo_mechs": NAMES, "seifenkiste": SOAPBOX, "rocket_mongos": ROCKET, "mongo_fighters": FIGHTERS,
 }
 const DEADZONE := 0.2
 const TRIGGER_ON := 0.5
@@ -197,3 +197,4 @@ func _show_names() -> void:
 	_shown = on
 	Keybinds.pad_names = names if on else {}
 	changed.emit()
+	get_parent().propagate_call(&"refill_keys") # Hilfen und Tastenkappen, die nur bei Änderungen neu zeichnen
