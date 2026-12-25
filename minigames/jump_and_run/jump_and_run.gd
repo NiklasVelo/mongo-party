@@ -347,7 +347,12 @@ func _make_final_ranking() -> Array:
 	var score := {}
 	for id in players:
 		# Im Ziel: immer vor allen anderen, schneller ist besser. Sonst: Fortschritt in Metern.
-		score[id] = 100000.0 - _finish_times[id] if _finish_times.has(id) else _progress.get(id, 0.0)
+		# Gezählt werden die Langsameren: make_ranking vergleicht relativ, große Werte minus Zielzeit fielen zusammen.
+		if _finish_times.has(id):
+			var slower := _finish_times.values().filter(func(time: float) -> bool: return time > _finish_times[id]).size()
+			score[id] = -_builder.finish_z + 1.0 + slower
+		else:
+			score[id] = _progress.get(id, 0.0)
 	return make_ranking(score)
 
 

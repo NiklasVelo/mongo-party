@@ -1,5 +1,5 @@
 extends Node
-## Test: Wann eine Runde Jump and Run endet (drei, zwei, ein Spieler, Weggang) und wo der Übrige steht.
+## Test: Wann eine Runde Jump and Run endet (drei, zwei, ein Spieler, Weggang) und wer welchen Platz bekommt.
 ##   godot --headless --path . res://tools/jump_and_run_test.tscn
 ## Endet mit 0 (alles gut) oder 1.
 
@@ -32,6 +32,8 @@ func _ready() -> void:
 	await _alone()
 	await _leave_after_finish()
 	await _leave_before_finish()
+	await _close_finish()
+	await _not_arrived()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -44,7 +46,6 @@ func _three_players() -> void:
 	_check(not _ended(), "drei: läuft ohne Zieleinlauf")
 	_arrive(2)
 	_check(not _ended(), "drei: läuft, solange zwei unterwegs sind")
-	_game._clock += 2.0 # dichter beieinander teilen sich zwei Zielzeiten den Platz
 	_arrive(1)
 	_check(_ended(), "drei: endet, wenn nur noch einer läuft")
 	_check(_message() == "Rennen vorbei!", "drei: Meldung „%s“" % _message())
@@ -104,6 +105,32 @@ func _leave_before_finish() -> void:
 	await _finish_round()
 
 
+func _close_finish() -> void:
+	await _begin(5)
+	_game._clock = 60.0
+	_arrive(2)
+	_arrive(1) # STEP = 0,1 s später
+	_place_in_finish(3)
+	_place_in_finish(4)
+	_tick()
+	_check(_game._finish_times[3] == _game._finish_times[4], "dicht: 3 und 4 haben dieselbe Zielzeit")
+	_run_out()
+	_check(_ranking == [[2], [1], [3, 4], [5]], "dicht: Wertung %s" % [_ranking])
+	await _finish_round()
+
+
+func _not_arrived() -> void:
+	await _begin(4)
+	_game._progress[2] = 10.0
+	_game._progress[3] = 20.0
+	_game._progress[4] = 20.0
+	_arrive(1)
+	_time_up()
+	_run_out()
+	_check(_ranking == [[1], [3, 4], [2]], "nicht im Ziel: Wertung %s" % [_ranking])
+	await _finish_round()
+
+
 # --- Hilfen ---------------------------------------------------------------------------------
 
 func _check(ok: bool, what: String) -> void:
@@ -148,11 +175,15 @@ func _tick() -> void:
 
 ## Stellt den Spieler ins Ziel und lässt den Server einen Schritt rechnen.
 func _arrive(id: int) -> void:
+	_place_in_finish(id)
+	_tick()
+
+
+func _place_in_finish(id: int) -> void:
 	var avatar: PlayerAvatar = _game._avatars.get_avatar(id)
 	var center: Vector2 = _game._builder.finish_rect.get_center()
 	avatar.global_position = Vector3(center.x, _game._builder.finish_y, center.y)
 	avatar.anim = "idle"
-	_tick()
 
 
 func _time_up() -> void:
