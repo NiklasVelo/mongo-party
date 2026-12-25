@@ -1,5 +1,5 @@
 extends Minigame
-## Bodenlava: Ein Vulkankrater ohne Gipfel, in jeder Runde ein anderer. Die Lava steigt und folgt dem Höchsten, wer sie
+## Bodenlava: Ein Vulkankrater ohne Gipfel, in jeder Runde ein anderer. Die Lava steigt und folgt dem Feld, wer sie
 ## berührt, ist raus. Kein Block trägt lange: Wer stehen bleibt, bricht ein. Schubsen, Stampfen (der Block unter einem
 ## bricht ab, sein Brocken fliegt auf den nächsten Verfolger) und Geysire für die Hinteren mischen das Feld. Zum Schluss
 ## bricht der Vulkan aus; sind dann noch mehrere übrig, gewinnt der Höchste.
@@ -628,7 +628,7 @@ func _fly_tick(delta: float) -> void:
 
 func _server_tick(delta: float) -> void:
 	_stand_tick(delta)
-	_flow.advance(delta, _elapsed, _highest())
+	_flow.advance(delta, _elapsed, _pursued())
 	_send_left -= delta
 	if _send_left <= 0.0:
 		_send_left = LAVA_SEND
@@ -656,6 +656,16 @@ func _highest() -> float:
 	for id in _alive:
 		highest = maxf(highest, _stand[id][2])
 	return highest
+
+
+## Dieser Höhe folgt die Lava: anfangs der Mitte des Feldes, damit ein früher Sturz nicht gleich das Aus ist, bald dem Höchsten
+func _pursued() -> float:
+	if _alive.is_empty():
+		return 0.0
+	var sum := 0.0
+	for id in _alive:
+		sum += float(_stand[id][2])
+	return lerpf(sum / _alive.size(), _highest(), Lava.focus(_elapsed))
 
 
 ## Wer steht wo und wie lange schon? Zu lange auf demselben Block: Er bricht. Auf der Stelle hüpfen hilft nicht.

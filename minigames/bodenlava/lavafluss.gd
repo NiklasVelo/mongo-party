@@ -1,5 +1,6 @@
 extends RefCounted
-## Wie schnell die Lava der Bodenlava steigt. Sie folgt dem Höchsten: Je weiter er weg ist, desto schneller kommt sie.
+## Wie schnell die Lava der Bodenlava steigt. Sie folgt dem Feld, erst seiner Mitte, bald dem
+## Höchsten: Je weiter er weg ist, desto schneller kommt sie.
 ## Ein Mindesttempo sorgt dafür, dass sie jeden einholt, der stehen bleibt; ein Höchsttempo, dass man ihr mit sauberem
 ## Klettern entkommt. In den letzten Sekunden bricht der Vulkan aus: Dann steigt sie nur noch so schnell wie erlaubt.
 ## Der Server rechnet, die Clients bekommen Höhe und Tempo geschickt.
@@ -30,6 +31,11 @@ static func progress(time: float) -> float:
 	return clampf((time - GRACE) / (ERUPTION - GRACE), 0.0, 1.0)
 
 
+## Wem sie folgt: 0 = der Mitte des Feldes, 1 = nur noch dem Höchsten
+static func focus(time: float) -> float:
+	return clampf((time - GRACE) / (FULL_SPEED - GRACE), 0.0, 1.0)
+
+
 static func min_rate(time: float) -> float:
 	if time >= ERUPTION:
 		return MAX_RATE
@@ -37,12 +43,12 @@ static func min_rate(time: float) -> float:
 
 
 static func max_rate(time: float) -> float:
-	return lerpf(MAX_START, MAX_RATE, clampf((time - GRACE) / (FULL_SPEED - GRACE), 0.0, 1.0)) if time >= GRACE else 0.0
+	return lerpf(MAX_START, MAX_RATE, focus(time)) if time >= GRACE else 0.0
 
 
-## Einen Schritt weiter. highest = Höhe des höchsten Spielers, der noch dabei ist.
-func advance(delta: float, time: float, highest: float) -> void:
+## Einen Schritt weiter. pursued = Höhe, der sie folgt.
+func advance(delta: float, time: float, pursued: float) -> void:
 	var low := min_rate(time)
-	var wish := low + (highest - height - lerpf(LEAD_START, LEAD_END, progress(time))) * PULL
+	var wish := low + (pursued - height - lerpf(LEAD_START, LEAD_END, progress(time))) * PULL
 	rate = clampf(move_toward(rate, clampf(wish, low, max_rate(time)), ACCEL * delta), 0.0, MAX_RATE)
 	height += rate * delta

@@ -28,7 +28,7 @@ func _ready() -> void:
 	GameManager.set_process(false)
 	await get_tree().process_frame
 	var tests: Array[Callable] = [_test_info, _test_plans, _test_same_plan, _test_lava_rate, _test_lava_catches, _test_hardest_jump, _test_climb,
-			_test_standing, _test_stomp, _test_stomp_refused, _test_boulder, _test_boulder_team, _test_geyser, _test_no_geyser, _test_burnt,
+			_test_standing, _test_stomp, _test_stomp_refused, _test_boulder, _test_boulder_team, _test_geyser, _test_no_geyser, _test_pursued, _test_burnt,
 			_test_time_up, _test_tie, _test_alone, _test_teams, _test_leaver, _test_force_finish, _test_client, _test_bots]
 	var only := OS.get_environment("NUR") # zum Entwickeln: nur Prüfungen, deren Name das enthält
 	if only != "":
@@ -442,6 +442,20 @@ func _test_geyser() -> void:
 		thrown += int(absf(rider.global_position.y - goal.y) < 0.2 and Vector2(rider.global_position.x - goal.x, rider.global_position.z - goal.z).length() < 1.5)
 		game.free()
 	_check(thrown == 4, "Nur %d von 4 Flügen landen auf dem Zielblock" % thrown)
+
+
+## Anfangs folgt die Lava der Mitte des Feldes, später dem Höchsten.
+func _test_pursued() -> void:
+	var game := _start(2)
+	_put(game, 1, _static(game, 2))
+	_put(game, 2, _static(game, 12))
+	_tick(game, 0.05)
+	var low: float = game._stand[1][2]
+	var high: float = game._stand[2][2]
+	_check(is_equal_approx(game._pursued(), (low + high) / 2.0), "Lava jagt am Anfang schon den Höchsten")
+	game._elapsed = Lava.FULL_SPEED
+	_check(is_equal_approx(game._pursued(), high) and high > low + 8.0, "Lava folgt später nicht dem Höchsten")
+	game.free()
 
 
 func _test_no_geyser() -> void:
