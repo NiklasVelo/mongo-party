@@ -1,0 +1,169 @@
+extends Node
+## Controller im Minispiel: macht aus den Knöpfen und Sticks des Controllers dieselben Aktionen (InputMap) wie Tastatur und
+## Maus. Das Minispiel fragt weiter nur seine Aktionen ab und merkt den Unterschied nicht; Hinweise mit Platzhaltern
+## (Keybinds.fill) nennen dann von selbst den Knopf statt der Taste.
+##
+##   const PadPlay := preload("res://minigames/shared/pad_play.gd")
+##   PadPlay.make(self)                       # in setup(), vor der Anzeige; dazu die Kennung in MODES
+##
+## Belegung: linker Stick laufen, rechter Stick umschauen und zielen (als Mausbewegung, wenn das Spiel die Maus fängt),
+## A springen, X benutzen, RT schießen/Aktion, LT zielen, LB sprinten, B ducken, zuschauen LB/RB.
+## Welches Gerät gilt, entscheidet MenuPad. Bei offenem Pausenmenü und außerhalb der Runde ist nichts gedrückt.
+## Was ohne Controller gedrückt wird, bleibt unberührt.
+
+const MenuPad := preload("res://ui/menu_pad.gd")
+const CmdLine := preload("res://core/cmdline.gd")
+
+const BUTTONS := {
+	&"jump": JOY_BUTTON_A, &"interact": JOY_BUTTON_X, &"crouch": JOY_BUTTON_B, &"dash": JOY_BUTTON_LEFT_SHOULDER,
+	&"spectate_prev": JOY_BUTTON_LEFT_SHOULDER, &"spectate_next": JOY_BUTTON_RIGHT_SHOULDER,
+}
+const TRIGGERS := { &"primary": JOY_AXIS_TRIGGER_RIGHT, &"aim": JOY_AXIS_TRIGGER_LEFT }
+const MOVES := { &"move_left": Vector2.LEFT, &"move_right": Vector2.RIGHT, &"move_forward": Vector2.UP, &"move_back": Vector2.DOWN }
+const NAMES := { # loc
+	&"move": "linker Stick", &"look": "rechter Stick",
+	&"move_left": "Stick links", &"move_right": "Stick rechts", &"move_forward": "Stick hoch", &"move_back": "Stick runter",
+	&"jump": "A", &"interact": "X", &"crouch": "B", &"dash": "LB", &"primary": "RT", &"aim": "LT",
+	&"spectate_prev": "LB", &"spectate_next": "RB",
+}
+## Mongo Fighters liest den Controller selbst (mongo_fighters.gd, _joy_state)
+const FIGHTERS := { # loc
+	&"move": "linker Stick", &"move_left": "Stick links", &"move_right": "Stick rechts",
+	&"move_forward": "Stick hoch", &"move_back": "Stick runter", &"jump": "A", &"crouch": "Stick runter",
+	&"primary": "X", &"aim": "Y", &"interact": "B", &"dash": "LB", &"spectate_prev": "LB", &"spectate_next": "RB",
+}
+## Minispiele, die sich mit dem Controller spielen lassen. Der Ladescreen braucht die Namen, bevor das Minispiel geladen ist.
+const MODES := {
+	"showdown": NAMES, "woolblock": NAMES, "uboot_flut": NAMES, "hot_potato": NAMES, "stichfest": NAMES,
+	"mongo_kueche": NAMES, "piratenschiffe": NAMES, "mongo_fighters": FIGHTERS,
+}
+const DEADZONE := 0.2
+const TRIGGER_ON := 0.5
+const TRIGGER_OFF := 0.35
+## Voll ausgelenkt entspricht der rechte Stick einer Maus, die sich so schnell bewegt (Pixel je Sekunde).
+const LOOK_SPEED := Vector2(1000.0, 620.0)
+
+## Der Controller wurde übernommen oder weggelegt: feste Hinweistexte neu füllen.
+signal changed
+
+## false: Das Minispiel liest den Controller selbst, hier kommen nur die Namen her.
+var drives := true
+var names: Dictionary = NAMES
+
+var _shown := false
+var _down: Dictionary = {} # Aktion -> true: von hier gedrückt
+var _captured := false # hat das Minispiel die Maus in dieser Runde schon gefangen?
+var _spent: Dictionary = {} # Trigger, die schon im Menü gehalten wurden
+
+
+## Namen der Knöpfe für die Hinweise dieses Minispiels, leer, wenn gerade Tasten gelten.
+static func names_for(mode_id: String) -> Dictionary:
+	return MODES.get(mode_id, {}) if MenuPad.pad() >= 0 else {}
+
+
+static func make(game: Minigame, p_drives := true) -> Node:
+	var node: Node = (load("res://minigames/shared/pad_play.gd") as GDScript).new()
+	node.drives = p_drives
+	node.names = MODES[game.info.id]
+	node.name = "PadPlay"
+	game.add_child(node)
+	return node
+
+
+func _ready() -> void:
+	process_priority = -800 # nach MenuPad, vor den Minispielen
+	if NetworkManager.is_dedicated_server() or CmdLine.has_flag("bot"):
+		set_process(false)
+		return
+	_show_names()
+
+
+func _exit_tree() -> void:
+	_release_all()
+	if _shown:
+		Keybinds.pad_names = {}
+
+
+func _process(delta: float) -> void:
+	_show_names()
+	if not drives:
+		return
+	var pad := MenuPad.pad()
+	var playing := GameManager.phase == GameManager.Phase.PLAYING and not GameManager.local_menu_open
+	if playing and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		_captured = true
+	elif playing and pad >= 0 and _captured: # nach dem Pausenmenü, sonst wartet das Spiel auf einen Mausklick
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if pad < 0 or not playing:
+		_release_all()
+		for action: StringName in TRIGGERS: # im Menü gehalten: zählt erst nach dem Loslassen
+			if pad >= 0 and Input.get_joy_axis(pad, TRIGGERS[action]) > TRIGGER_OFF:
+				_spent[action] = true
+		return
+	for action: StringName in BUTTONS:
+		_set_down(action, MenuPad.is_down(pad, BUTTONS[action]))
+	for action: StringName in TRIGGERS:
+		var value := Input.get_joy_axis(pad, TRIGGERS[action])
+		if value < TRIGGER_OFF:
+			_spent.erase(action)
+		_set_down(action, value > (TRIGGER_OFF if _down.has(action) else TRIGGER_ON) and not _spent.has(action))
+	var stick := _stick(pad, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y) if not MenuPad.stick_spent() else Vector2.ZERO
+	for action: StringName in MOVES:
+		var strength := maxf(0.0, stick.dot(MOVES[action]))
+		if strength > 0.0:
+			_down[action] = true
+			Input.action_press(action, strength)
+		elif _down.erase(action):
+			Input.action_release(action)
+	_look(_stick(pad, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y), delta)
+
+
+## Stick ohne tote Zone, Länge 0 bis 1.
+static func _stick(pad: int, x: JoyAxis, y: JoyAxis) -> Vector2:
+	var raw := Vector2(Input.get_joy_axis(pad, x), Input.get_joy_axis(pad, y))
+	return raw.normalized() * clampf(inverse_lerp(DEADZONE, 0.95, raw.length()), 0.0, 1.0)
+
+
+func _set_down(action: StringName, on: bool) -> void:
+	if on == _down.has(action):
+		return
+	if on:
+		_down[action] = true
+	else:
+		_down.erase(action)
+	# Als Ereignis: Manche Minispiele fragen in _unhandled_input, andere über Input; so erfahren es beide
+	var event := InputEventAction.new()
+	event.action = action
+	event.pressed = on
+	event.strength = 1.0 if on else 0.0
+	Input.parse_input_event(event)
+
+
+## Rechter Stick: wie eine Mausbewegung, vorsichtig um die Mitte und schnell am Rand.
+func _look(stick: Vector2, delta: float) -> void:
+	if stick == Vector2.ZERO:
+		return
+	var motion := InputEventMouseMotion.new()
+	motion.device = MenuPad.STICK_MOUSE
+	motion.position = get_viewport().get_mouse_position()
+	motion.global_position = motion.position
+	motion.relative = stick * stick.length() * LOOK_SPEED * delta
+	get_viewport().push_input(motion)
+
+
+func _release_all() -> void:
+	for action: StringName in _down.keys():
+		if MOVES.has(action):
+			_down.erase(action)
+			Input.action_release(action)
+		else:
+			_set_down(action, false)
+
+
+func _show_names() -> void:
+	var on := MenuPad.pad() >= 0
+	if on == _shown:
+		return
+	_shown = on
+	Keybinds.pad_names = names if on else {}
+	changed.emit()

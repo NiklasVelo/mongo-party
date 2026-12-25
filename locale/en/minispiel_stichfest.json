@@ -53,5 +53,11 @@
 	"gefressen": "eaten",
 	"versenkt": "sunk",
 	"Von der Kanone versenkt.": "Sunk by the Cannon.",
-	"Vom Kaiju gefressen.": "Eaten by the Kaiju."
+	"Vom Kaiju gefressen.": "Eaten by the Kaiju.",
+	"Zwei Karten: Wie viele Stiche gewinnst du damit?": "Two cards: How many tricks will you win with them?",
+	"%s liegt: Hast du %s, musst du %s legen.": "%s was led: If you have %s, you must play %s.",
+	"Nichts zum Bedienen: Jetzt sticht dein Trumpf!": "Can't follow suit: Now your trump wins!",
+	"Genau 1 Stich, wie angesagt: %+d!": "Exactly 1 trick, as you bid: %+d!",
+	"%d angesagt, 1 gemacht: %+d. Triff es genau!": "Bid %d, won 1: %+d. Hit it exactly!",
+	"Controller: Steuerkreuz wählt, A bestätigt": "Controller: D-pad selects, A confirms"
 }

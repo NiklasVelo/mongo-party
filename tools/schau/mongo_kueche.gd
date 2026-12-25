@@ -6,11 +6,15 @@ extends RefCounted
 ##   gleich     Schluss mit Gleichstand
 ##   clip       5 s Betrieb für Lade-Clip und Menübild (docs/framework.md, „Lade-Clips“): drei schneiden und servieren, einer
 ##              brät. Mit --zuschauen --ohne-anzeigen und 8 Spielern, sonst steht die eigene Figur im Weg
+##   probe, probe_brett, probe_teller, probe_serviert   Probegericht für Neulinge (mit --probe --ohne-bot)
 
 const R := preload("res://minigames/mongo_kueche/kueche_rules.gd")
 
 
 static func lage(game: Minigame, name: String) -> void:
+	if name.begins_with("probe"):
+		await _practice(game, name)
+		return
 	game._help._goal_left = 0.01
 	game._help._card_left = 0.01
 	game._kitchen_hint_after_card = false
@@ -58,6 +62,23 @@ static func lage(game: Minigame, name: String) -> void:
 			await _wait(game, 0.3)
 			game.clock = R.ROUND_TIME
 			await _wait(game, 2.0)
+
+
+static func _practice(game: Minigame, name: String) -> void:
+	await _wait(game, 0.5)
+	for i in { "probe": 0, "probe_brett": 2, "probe_teller": 5, "probe_serviert": 7 }[name]:
+		var next: Array = game._practice_next()
+		_stand(game, 1, next[0])
+		await _wait(game, 0.1)
+		if str(next[1]).contains("schneiden"):
+			game._practice_chop(next[0], R.CHOP_TIME + 0.1)
+		else:
+			game._practice_use(next[0])
+	if name == "probe_brett":
+		game._practice_chop(game._practice_next()[0], R.CHOP_TIME * 0.5)
+		await _wait(game, 0.1)
+	if name == "probe":
+		_stand(game, 1, game._practice_next()[0] + 2)
 
 
 ## Vier Köche einer Küche nach Drehbuch. Weg: [Sekunde, x, z, Blick] in der Küche, dazwischen laufen sie. Tut:

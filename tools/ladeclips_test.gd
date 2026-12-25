@@ -143,11 +143,12 @@ func _test_help_goals() -> void:
 		var source := FileAccess.get_file_as_string("res://minigames/%s/%s.gd" % [id, id])
 		var tip := _plain(modes.get(id, ""))
 		var goals: Array[String] = []
-		var at := source.find("help.intro(\"")
-		while at >= 0:
-			at += "help.intro(\"".length()
-			goals.append(source.substr(at, source.find("\"", at) - at))
-			at = source.find("help.intro(\"", at)
+		for start: String in ["help.intro(\"", "const GOAL := \""]:
+			var at := source.find(start)
+			while at >= 0:
+				at += start.length()
+				goals.append(source.substr(at, source.find("\"", at) - at))
+				at = source.find(start, at)
 		_check(not goals.is_empty(), "%s: keine Startmeldung gefunden" % id)
 		_check(goals.any(func(goal: String) -> bool: return tip.contains(goal)),
 				"%s: Kurztext „%s“ ohne Startmeldung (%s)" % [id, tip, " / ".join(goals)])

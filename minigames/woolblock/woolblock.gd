@@ -19,6 +19,7 @@ const Rules := preload("res://minigames/woolblock/woolblock_rules.gd")
 
 const Scenery := preload("res://minigames/woolblock/naehzimmer.gd")
 const Practice := preload("res://minigames/shared/practice.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const GameHelp := preload("res://minigames/shared/game_help.gd")
 
 ## Mutation „Falsche Farbe“: Das Farbwort steht in einer anderen Farbe da, es gilt das Wort.
@@ -116,6 +117,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_avatars.spawn(p_players, positions, facings)
 	if is_participant():
 		_home = [positions[p_players.find(local_id())], facings[p_players.find(local_id())]]
+	PadPlay.make(self)
 	_practice = Practice.make(self, "woolblock")
 	_practice.ended.connect(_on_practice_ended)
 	_help = GameHelp.make(self, "woolblock")

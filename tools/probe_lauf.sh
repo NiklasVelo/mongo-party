@@ -4,16 +4,18 @@
 # beginnt und endet bei allen, niemand scheidet darin aus, danach beginnt die echte Runde, und nichts stürzt ab.
 # Danach einmal ohne --probe: keine Probe.
 # Aufruf (im Projektordner): tools/probe_lauf.sh AUSGABEORDNER [PORT [MINISPIEL…]]
-# Testlauf-Zeit: 700
+# Testlauf-Zeit: 1200
 set -u
 . "$(dirname "${BASH_SOURCE[0]}")/lauf_lib.sh"
 mkdir -p "${1:?Ausgabeordner fehlt}"
 O=$(realpath "$1"); PORT=${2:-auto}; shift $(($# < 2 ? $# : 2)); fails=0
 lauf_port
-GAMES=("$@"); [ $# = 0 ] && GAMES=(showdown mongo_fighters woolblock uboot_flut spelling_bee)
+GAMES=("$@"); [ $# = 0 ] && GAMES=(showdown mongo_fighters woolblock uboot_flut spelling_bee hot_potato stichfest mongo_kueche piratenschiffe)
 # Woran man im Log des Servers erkennt, dass die echte Runde gezählt hat
 declare -A REAL=([showdown]="Showdown: .* besiegt" [mongo_fighters]="Mongo Fighters: .* besiegt" [woolblock]="Woolblock: Runde 1 "
-	[uboot_flut]="U-Boot: Runde 1," [spelling_bee]="Spelling Bee: Runde 1,")
+	[uboot_flut]="U-Boot: Runde 1," [spelling_bee]="Spelling Bee: Runde 1,"
+	[hot_potato]="Heiße Kartoffel: .* ist raus" [stichfest]="Stichfest: Durchgang 1 " [mongo_kueche]="Mongo-Küche: Die Uhr"
+	[piratenschiffe]="Piratenschiffe: Der Kampf")
 MAX=110
 LAUF_GODOT=(timeout -k 10 $((MAX + 30)) "${GODOT:-godot}")
 check() { if eval "$2"; then echo "ok      $GAME: $1"; else echo "FEHLER  $GAME: $1"; fails=$((fails + 1)); fi; }

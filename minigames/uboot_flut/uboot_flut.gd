@@ -30,6 +30,7 @@ const Bot := preload("res://minigames/uboot_flut/uboot_bot.gd")
 const GameHelp := preload("res://minigames/shared/game_help.gd")
 const Finale := preload("res://minigames/shared/finale.gd")
 const Practice := preload("res://minigames/shared/practice.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 
 const GOAL := "Such den sichersten Raum, bevor die Luken zugehen!" # loc
 
@@ -141,6 +142,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_help = GameHelp.make(self, "uboot_flut")
 	if is_participant():
 		_home = [positions[p_players.find(local_id())], facings[p_players.find(local_id())]]
+	PadPlay.make(self)
 	_practice = Practice.make(self, "uboot_flut")
 	_practice.sign_bottom = 118.0 # über dem Schnitt durchs Boot
 	_practice.ended.connect(_on_practice_ended)

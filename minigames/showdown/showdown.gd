@@ -28,6 +28,7 @@ const Ride := preload("ride.gd")
 const Horse := preload("horse.gd")
 const ServerClock := preload("res://minigames/shared/server_clock.gd")
 const Practice := preload("res://minigames/shared/practice.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const ShootingRange := preload("schiessbude.gd")
 
 const INTRO_TIME := 3.0
@@ -138,6 +139,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		_score[id] = 0
 	if has_mutation("zu_pferd"):
 		process_priority = 1 # nach den Figuren, deren Beine die Reithaltung überschreibt
+	PadPlay.make(self)
 	_practice = Practice.make(self, "showdown")
 	_practice.began.connect(_on_practice_began)
 	_practice.ended.connect(_on_practice_ended)

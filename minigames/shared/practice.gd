@@ -109,6 +109,11 @@ func wanted() -> bool:
 	return _game.is_server() and _newcomers.keys().any(func(id: int) -> bool: return NetworkManager.players.has(id))
 
 
+## Nur Server: Hat sich dieser Spieler als neu gemeldet?
+func is_newcomer_id(id: int) -> bool:
+	return _newcomers.has(id)
+
+
 ## Probe beginnen. early: Sie endet auch vorher, sobald alle Spieler done() gemeldet haben.
 func begin(seconds: float, early := false) -> void:
 	if not _game.is_server() or running:

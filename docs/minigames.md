@@ -598,6 +598,9 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
 - Solange mehr als 8 mitspielen, brennt die Lunte 40 % kürzer und die Pause dauert 2 s, damit die
   Ersten nicht zu lange zuschauen.
 - Bots: mit Kartoffel zum Nächsten rennen, sonst vom Träger weg (und nicht in den Zaun).
+- **Probe für Neulinge** (`minigames/shared/practice.gd`, 18 s): zwei Wellen Übungskartoffeln mit 7 s Lunte, je für die Hälfte der
+  Spieler, zuerst für Neulinge, dann für alle, die noch keine hatten. Weitergeben wie sonst, ein Pfeil zeigt auf den Nächsten ohne
+  Kartoffel. Am Ende verpuffen sie, niemand scheidet aus. Danach stehen alle am Startplatz, mit voller Ausdauer.
 
 ## Showdown
 
@@ -1057,6 +1060,10 @@ bitte ebenso selbst erfinden, nichts aus vorhandenen Kartenspielen nachbauen.
 - Prüfbilder: `tools/modus_schau.tscn -- --modus stichfest --ohne-bot --lagen ansage,tisch,zug,stich,abrechnung …` (alle Lagen im Kopf von
   `tools/schau/stichfest.gd`). Die Menübilder sind Ausschnitte der Lagen `bild_…` (1920×1080), Lade-Clip und Vorschauvideo zeigen die Lage
   `partie` mit `--spieler 5 --saat 41 --sprung 6.1`: Der Kaiju frisst den Raketen-Mongo, und Krabbe 10 gewinnt.
+- **Probe für Neulinge** (`minigames/shared/practice.gd`, höchstens 22 s): Übungsdurchgang nur auf dem eigenen Rechner (`lehrstich.gd`)
+  mit einer niedrigen Karte und einem Trumpf. Die anderen haben schon gelegt: Im ersten Stich muss man bedienen und verliert, im zweiten
+  sticht der Trumpf. Es ist immer genau ein Stich, Ansage 1 gibt also Punkte, 0 und 2 Abzug. Regeln und Anzeige sind die echten
+  (`card_deck.gd`, derselbe Tisch). Wer neu ist, bekommt dafür keine Karte „So geht's“. Bei „Drehwind“ gilt dessen erster Trumpf.
 
 ## Leck im U-Boot
 
@@ -1389,6 +1396,9 @@ Zwei Küchen kochen um die Wette dieselben Bestellungen (Kennung `mongo_kueche`,
   Uhr), über
   das Netz `tools/mongo_kueche_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (alle sehen dasselbe Ergebnis,
   es wird serviert).
+- **Probe für Neulinge** (`minigames/shared/practice.gd`, höchstens 22 s): ein Käsebrötchen, das Brötchen steht schon auf einem Teller. Ein
+  Pfeil zeigt auf die nächste Station (`_practice_next`, folgt dem, was gerade wo liegt). Die Uhr steht, also bewegt sich auch die Küche
+  nicht. Hände und Stationen führt nur der eigene Rechner, so kocht jeder ungestört; der Server erfährt nichts davon.
 
 ## Mongo-Taktik
 
@@ -2471,6 +2481,9 @@ wird je Mannschaft, nicht je Schiff.**
   `_rpc_struck` / `_rpc_killed` / `_rpc_captured` an alle (zuverlässig); die Figur hängt am Schiffskörper bzw.
   an der Welt. `_rpc_walk` und der Zustand tragen den Ort als eine Zahl mit (Schiff oder `ISLAND_PLACE` +
   Insel), damit eine verspätete Position vom alten Ort nicht an den neuen übertragen wird.
+- **Probe für Neulinge** (`minigames/shared/practice.gd`, höchstens 20 s): Hafenmanöver. Die Schiffe liegen vor Anker, auf jeder Seite
+  treiben drei Flöße (`hafenziele.gd`), nie genau vor einem Rohr. Jeder nimmt eine Kanone und versenkt eins; Schüsse und Treffer rechnet der
+  Server. Steuer und Mast sind gesperrt, ein Sprung ins Wasser gibt nur ein Kreuz. Danach stehen alle am Startplatz, Kanonen geladen.
 
 ## Liga der Mongos
 
@@ -2793,7 +2806,7 @@ immer **1 gegen 1 im K.-o.-Turnier**.
   `interact` Spezialangriff. **Gamepad** (das erste angeschlossene, feste Belegung, weil die
   Tastenbelegung keine Gamepad-Tasten kennt): Stick/Steuerkreuz laufen, A oder hoch springen, runter ducken,
   LB/RB/RT blocken, X leicht, Y schwer, B Spezial; in der Auswahl Stick und A; Start öffnet das Pausenmenü. Zuschauer schalten mit
-  `spectate_prev`/`spectate_next` zwischen den laufenden Arenen.
+  `spectate_prev`/`spectate_next` (LB/RB) zwischen den laufenden Arenen.
 - **Kampf:** Ducken senkt die Trefferzone (Feuerball fliegt drüber, außer beim großen Brummbär),
   Blocken hält nur nach vorn und lässt 20 % (Erdbeben 30 %) durch. Getroffene sind kurz benommen und
   fliegen zurück, ihr eigener Angriff bricht ab. Kämpfer schieben sich weg, Wände an beiden Seiten.

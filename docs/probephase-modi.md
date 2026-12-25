@@ -18,7 +18,7 @@ Doku und Hinweise jedes Modus sowie [konzept-verstaendlichkeit.md](konzept-verst
 
 ## Alle Modi
 
-„Fehler“: Was kostet ein Anfängerfehler? Paket 1 ist umgesetzt, Paket 2 bis 4 sind Vorschläge.
+„Fehler“: Was kostet ein Anfängerfehler? Paket 1 und 2 sind umgesetzt (fett), Paket 3 und 4 sind Vorschläge.
 
 | Modus | Sofort klar? | Fehler | Woran es hakt | Lösung |
 |---|---|---|---|---|
@@ -33,7 +33,7 @@ Doku und Hinweise jedes Modus sowie [konzept-verstaendlichkeit.md](konzept-verst
 | Malerei-Arena | ja | nichts | – | bleibt |
 | Kartrennen | ja | Zeit | Driften entdeckt man nebenbei | bleibt |
 | Bodenlava | ja | raus | – | bleibt (wird gerade umgebaut) |
-| Heiße Kartoffel | fast | raus | Wer sie zuerst bekommt, weiß nicht, dass Berühren hilft | **Paket 2:** Übungskartoffel, die nur verpufft; jeder Neuling hat sie einmal |
+| **Heiße Kartoffel** | fast | raus | Wer sie zuerst bekommt, weiß nicht, dass Berühren hilft | **Paket 2:** zwei Wellen Übungskartoffeln, die nur verpuffen; jeder hat einmal eine |
 | Kritzel-Raten | ja | nichts | – | bleibt |
 | **Spelling Bee** | nein | raus, oft minutenlang | Wort kommt nur als Ton, Groß/klein zählt, wenig Zeit | **Paket 1:** Probewort, alle tippen gleichzeitig |
 | Klavier-Hero | ja | Punkte | – | bleibt |
@@ -57,14 +57,14 @@ Doku und Hinweise jedes Modus sowie [konzept-verstaendlichkeit.md](konzept-verst
 | Rocket Mongos | fast | nichts | Welches Tor ist meins? | **Paket 4:** Wegweiser auf dem gegnerischen Tor bis zum ersten Ballkontakt |
 | Flugzeuge abschießen | teils | nichts | Vorhalt | bleibt auf Wunsch, wie es ist |
 | Mongo-Mechs | fast | Punkte | Nach dem Bauen kennt man die eigenen Tasten nicht | **Paket 4:** beim Bauen einmal ausprobieren, Klick aufs Teil führt es vor |
-| Piratenschiffe | nein | raus | Sechs Stationen, Schwert, Entern; Sprung ins Wasser tötet | **Paket 2:** Hafenmanöver vor dem Auslaufen: jede Mannschaft versenkt mit ihren Kanonen ein Fass |
-| Stichfest | nein | Punkte | Ansage, Bedienen, Trumpf und Sonderkarten zugleich | **Paket 2:** Übungsstich mit offenen Karten, jeder sagt an und legt eine Karte, alle gleichzeitig |
+| **Piratenschiffe** | nein | raus | Sechs Stationen, Schwert, Entern; Sprung ins Wasser tötet | **Paket 2:** Hafenmanöver vor Anker, jeder schießt mit einer Kanone ein Floß ab |
+| **Stichfest** | nein | Punkte | Ansage, Bedienen, Trumpf und Sonderkarten zugleich | **Paket 2:** Übungsdurchgang mit zwei Karten: ansagen, bedienen, trumpfen |
 | **Leck im U-Boot** | nein | raus nach 14 s | Dass Tropfen und Strahlen etwas bedeuten, merkt man erst beim Absaufen | **Paket 1:** Probealarm mit allen vier Stufen |
 | Mongo-Börse | fast | Geld | Ein Knopf, die erste Erklärung steht | bleibt |
 | Brückenbauer | teils | Platz | Dreiecke; es gibt schon die Probefahrt | bleibt |
 | Pointen-Battle | ja | nichts | – | bleibt |
 | Mongo-Imbiss | fast | Geld | Die Runde dauert nur 60 s, da bleibt kaum Zeit zum Lernen | **Paket 3:** der erste Kunde zeigt mit einem Pfeil auf die Ware, die erste Ratte wird erklärt |
-| Mongo-Küche | nein | Zeit fürs Team | Kette Zutat, Brett, Herd, Teller, Ausgabe | **Paket 2:** Probegericht: Wegweiser führen jeden einmal durch die ganze Kette, die Küche steht dabei still |
+| **Mongo-Küche** | nein | Zeit fürs Team | Kette Zutat, Brett, Herd, Teller, Ausgabe | **Paket 2:** Probegericht, ein Pfeil führt jeden durch die ganze Kette, die Küche steht still |
 | Mongo-Taktik | teils | Kampf | Auto-Battler kennt nicht jeder | **Paket 3:** im ersten Einkauf drei Schritte zum Abhaken: kaufen, aufs Brett ziehen, „Bereit“ |
 | Schleuder-Mongos | ja | Schuss | – | bleibt |
 | Chaos-Minigolf | ja | Schlag | – | bleibt |
@@ -84,12 +84,35 @@ Doku und Hinweise jedes Modus sowie [konzept-verstaendlichkeit.md](konzept-verst
 
 Dazu kommt danach je 1,6 s „Jetzt gilt's!“. Kennt jeder den Modus, gibt es nichts davon.
 
-**Einmal für alle:** Wer diese Modi schon vor dem Update gespielt hat, gilt beim ersten Mal trotzdem als neu, weil sich das Spiel das bisher
+## Paket 2 (umgesetzt)
+
+| Modus | Dauer höchstens | Was man tut |
+|---|---|---|
+| Heiße Kartoffel | 18 s | Zwei Wellen Übungskartoffeln für je die Hälfte der Spieler, Neulinge zuerst. Ein Pfeil zeigt, wen man berühren kann. Weitergegeben: Haken. Verpufft sie bei einem: Kreuz, man bleibt dabei. |
+| Stichfest | 22 s, früher, wenn alle fertig sind | Jeder für sich, die anderen haben schon gelegt: Ansage 0, 1 oder 2, dann ein Stich zum Bedienen und einer für den Trumpf. Es ist immer genau ein Stich, also zeigt die Abrechnung sofort, ob die Ansage stimmt. |
+| Mongo-Küche | 22 s, früher, wenn alle serviert haben | Jeder macht für sich ein Käsebrötchen: Käse holen, schneiden, auf den Teller, zur Ausgabe. Ein Pfeil zeigt auf die nächste Station. |
+| Piratenschiffe | 20 s, früher, wenn alle getroffen haben | Hafenmanöver vor Anker: zur Kanone laufen, sie nehmen, zielen, ein Floß versenken. Wer ins Wasser springt, erfährt, dass er im Kampf tot wäre. |
+
+Anders als zuerst vorgeschlagen:
+
+- **Heiße Kartoffel:** mehrere Kartoffeln zugleich statt einer nach der anderen, sonst wartet bei zwölf Spielern fast jeder.
+- **Stichfest:** zwei Karten statt einer. Mit einer Karte sieht man entweder Bedienen oder Trumpf, und die Ansage wäre geraten.
+- **Mongo-Küche:** Was auf den Stationen liegt, führt der eigene Rechner. So stehen nicht sechs Neulinge vor drei Brettern an.
+- **Piratenschiffe:** ein Treffer je Spieler statt je Mannschaft, sonst schießt einer, und fünf schauen zu. Entern und Schwert werden weiter
+  erklärt, wenn sie zum ersten Mal vorkommen.
+
+## Mit dem Controller
+
+Bis Paket 2 ließ sich im Spiel nur Mongo Fighters mit dem Controller steuern; in den anderen Modi mit Probe kam vom Controller gar
+nichts an, und Mongo Fighters nannte in den Übungsschritten die Tasten der Tastatur. Jetzt gehen Probe und echte Runde in allen neun
+Modi ([framework.md](framework.md#controller-im-minispiel)), und die Hinweise nennen die Knöpfe. **Ausnahme Spelling Bee:** Buchstaben
+tippt man nur mit der Tastatur.
+
+**Einmal für alle:** Wer einen dieser Modi schon vor dem Update gespielt hat, gilt beim ersten Mal trotzdem als neu, weil sich das Spiel das bisher
 nicht gemerkt hat (außer im U-Boot). Die Probe kommt also einmal und dann nie wieder.
 
 ## Vorschlag für die nächsten Pakete
 
-- **Paket 2, die schwersten Brocken:** Mongo-Küche, Piratenschiffe, Stichfest, Heiße Kartoffel. Je Modus eine eigene Probe mit `practice.gd`.
 - **Paket 3, Wegweiser in der echten Runde:** Kaiju-Alarm, Sniper vs Runner, Tung Tung Tung Sahur, Mongo-Imbiss, Mongo-Taktik. Kleiner,
   weil `game_help.gd` alles dafür hat.
 - **Paket 4, Kleinigkeiten:** Kissenschlacht, Rocket Mongos, Schwerkraft-Billard, Mongo-Mechs, Seifenkistenrennen; Mongo Royale und Liga der Mongos

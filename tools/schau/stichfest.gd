@@ -10,6 +10,7 @@ extends RefCounted
 ##   stich    der letzte Stich ist gewonnen, mit Bonus
 ##   abrechnung  Ende des Durchgangs, alle mit Punkten
 ##   schluss  letzter Durchgang vorbei, Siegerbild
+##   probe_ansage, probe_bedienen, probe_trumpf, probe_ende   Übungsdurchgang für Neulinge (mit --probe --ohne-bot)
 ##   partie   echte Partie: alle sagen an und spielen wie die Bots; mit --sprung R.S ohne Pausen bis Durchgang R, Stich S
 ##   bild_…   Menübilder (assets/modi/stichfest*.webp): Tisch und Hand ohne Texte und Tafel
 
@@ -24,6 +25,9 @@ static func lage(game: Minigame, name: String) -> void:
 		game.start()
 		return
 	if name == "start": # Startmeldung
+		return
+	if name.begins_with("probe"):
+		await _practice(game, name)
 		return
 	game._help.clear()
 	if name == "partie":
@@ -194,3 +198,19 @@ static func _play(game: Minigame, hand: Array, trick: Array, current: int) -> vo
 		before = effective
 	game._current = current
 	game._last_result = Loc.msg("%s spielt %s", [game.get_player_name(game._seats[-1]), deck.card_message(card(trick[-1]))]) if not trick.is_empty() else {}
+
+
+static func _practice(game: Minigame, name: String) -> void:
+	var lesson: RefCounted = game._lesson
+	if name == "probe_ansage":
+		return
+	lesson.bid(1)
+	for trick in 2:
+		while lesson._step != lesson.Step.PLAY:
+			await game.get_tree().process_frame
+		if name == "probe_bedienen" or name == "probe_trumpf" and trick == 1:
+			return
+		await game.get_tree().process_frame
+		lesson.play(lesson.hand[0])
+	while lesson._step != lesson.Step.END:
+		await game.get_tree().process_frame
