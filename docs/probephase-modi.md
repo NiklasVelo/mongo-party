@@ -18,7 +18,7 @@ Doku und Hinweise jedes Modus sowie [konzept-verstaendlichkeit.md](konzept-verst
 
 ## Alle Modi
 
-„Fehler“: Was kostet ein Anfängerfehler? Paket 1 bis 3 sind umgesetzt (fett), Paket 4 ist ein Vorschlag.
+„Fehler“: Was kostet ein Anfängerfehler? Paket 1 bis 4 sind umgesetzt (fett).
 
 | Modus | Sofort klar? | Fehler | Woran es hakt | Lösung |
 |---|---|---|---|---|
@@ -39,24 +39,24 @@ Doku und Hinweise jedes Modus sowie [konzept-verstaendlichkeit.md](konzept-verst
 | Klavier-Hero | ja | Punkte | – | bleibt |
 | Fast Typers | ja | Zeit | – | bleibt |
 | **Showdown** | nein | Turnier vorbei | Zu früh ziehen verliert; zwei Tasten in der richtigen Reihenfolge | **Paket 1:** Schießbude, jeder zieht auf einen Holzcowboy |
-| Seifenkistenrennen | fast | Zeit | Anschieben am Start | **Paket 4:** Tastenbild {jump} blinkt, bis die Kiste rollt |
+| **Seifenkistenrennen** | fast | Zeit | Anschieben am Start | **Paket 4:** großes Tastenbild, das im richtigen Takt gedrückt wird, bis die Kiste rollt |
 | Lasertag | ja | kurz weg | – | bleibt |
 | **Sniper vs Runner** | teils | raus im Durchgang | Runner sehen das Ziel nicht, Sniper kennen das Kar98k nicht | **Paket 3:** Wegweiser „ZIEL“, bis man einmal dort war; drei Zielscheiben für Sniper in den 4 s vor dem Durchgang, bis eine getroffen ist |
 | Tasten-Duell | ja | nichts | – | bleibt |
 | Mongo Date | ja | nichts | – | bleibt |
-| Mongo Royale (aus) | teils | raus | Viele Systeme auf einmal | **Paket 4:** Erklärung, wenn etwas zum ersten Mal vorkommt (Kiste, Zone, Inventar) |
+| Mongo Royale (aus) | teils | raus | Viele Systeme auf einmal | erst, wenn der Modus wieder an ist: Erklärung, wenn etwas zum ersten Mal vorkommt (Kiste, Zone, Inventar) |
 | **Woolblock** | fast | raus | Beim ersten Ansagen weiß man nicht, was mit den anderen Blöcken passiert | **Paket 1:** ein Probedurchgang mit Wegweiser, wer fällt, kommt zurück |
 | Pferderennen | ja | nichts | – | bleibt |
 | **Tung Tung Tung Sahur** | teils | raus | Klar, wovor man wegläuft; Kisten und Fallen findet kaum einer | **Paket 3:** Wegweiser zur nächsten Kiste, dann die Taste für die Falle, bis man die erste benutzt hat |
 | **Kaiju-Alarm** | teils | kommt wieder | Fahrzeuge übersieht man | **Paket 3:** ein Wegweiser zum nächsten freien Fahrzeug, bis man das erste Mal eingestiegen ist |
 | Mongo-Panzer | fast | raus im Durchgang | Abpraller und Minen; die Ziellinie zeigt sie schon | bleibt: drei Durchgänge |
 | Ritterturnier | ja | – | – | Vorbild, bleibt unverändert |
-| Liga der Mongos (aus) | nein | kommt wieder | Laufen mit Rechtsklick, vier Fähigkeiten, eigenes Team unklar | **Paket 4:** Übungsplatz in der eigenen Basis während der Champion-Wahl, erster Schritt: „hierhin laufen“ |
+| Liga der Mongos (aus) | nein | kommt wieder | Laufen mit Rechtsklick, vier Fähigkeiten, eigenes Team unklar | erst, wenn der Modus wieder an ist: Übungsplatz in der eigenen Basis während der Champion-Wahl, erster Schritt: „hierhin laufen“ |
 | **Mongo Fighters** | nein | Turnier vorbei | Vier Angriffs- und Blocktasten, der Hinweis zeigt nur zwei | **Paket 1:** Übungskampf am Sandsack mit vier Schritten |
-| Kissenschlacht | fast | raus im Durchgang | Der Farbring unter den Figuren („Zerzaust“) | **Paket 4:** Erklärung beim ersten eigenen Ring in Gelb |
-| Rocket Mongos | fast | nichts | Welches Tor ist meins? | **Paket 4:** Wegweiser auf dem gegnerischen Tor bis zum ersten Ballkontakt |
+| **Kissenschlacht** | fast | raus im Durchgang | Der Farbring unter den Figuren („Zerzaust“) | **Paket 4:** Beim ersten gelben Ring pulsiert der eigene, dazu ein Satz, was die Farbe heißt |
+| **Rocket Mongos** | fast | nichts | Welches Tor ist meins? | **Paket 4:** Wegweiser „HIER REIN“ auf dem gegnerischen Tor, bis man den Ball einmal dorthin gestoßen hat |
 | Flugzeuge abschießen | teils | nichts | Vorhalt | bleibt auf Wunsch, wie es ist |
-| Mongo-Mechs | fast | Punkte | Nach dem Bauen kennt man die eigenen Tasten nicht | **Paket 4:** beim Bauen einmal ausprobieren, Klick aufs Teil führt es vor |
+| **Mongo-Mechs** | fast | Punkte | Nach dem Bauen kennt man die eigenen Tasten nicht | **Paket 4:** Klick aufs Teil führt es vor und nennt die Taste; im Kampf stehen die Tasten da, bis jede einmal benutzt ist |
 | **Piratenschiffe** | nein | raus | Sechs Stationen, Schwert, Entern; Sprung ins Wasser tötet | **Paket 2:** Hafenmanöver vor Anker, jeder schießt mit einer Kanone ein Floß ab |
 | **Stichfest** | nein | Punkte | Ansage, Bedienen, Trumpf und Sonderkarten zugleich | **Paket 2:** Übungsdurchgang mit zwei Karten: ansagen, bedienen, trumpfen |
 | **Leck im U-Boot** | nein | raus nach 14 s | Dass Tropfen und Strahlen etwas bedeuten, merkt man erst beim Absaufen | **Paket 1:** Probealarm mit allen vier Stufen |
@@ -69,7 +69,7 @@ Doku und Hinweise jedes Modus sowie [konzept-verstaendlichkeit.md](konzept-verst
 | Schleuder-Mongos | ja | Schuss | – | bleibt |
 | Chaos-Minigolf | ja | Schlag | – | bleibt |
 | U-Boot im Dunkeln | ja | kurz weg | – | bleibt, Maßstab |
-| Schwerkraft-Billard | fast | kurz weg | Der gestrichelte Sog-Ring | **Paket 4:** Erklärung, wenn man das erste Mal hineingerät |
+| **Schwerkraft-Billard** | fast | kurz weg | Der gestrichelte Sog-Ring | **Paket 4:** Pfeil nach außen, wenn man hineingerät, bis man sich einmal herausgeschossen hat |
 | Sand Run | ja | Ebene tiefer | – | bleibt: drei Ebenen verzeihen genug |
 
 ## Paket 1 (umgesetzt)
@@ -122,6 +122,25 @@ Anders als zuerst vorgeschlagen:
 - **Mongo-Imbiss:** Die Punktelinie ersetzt die Karte mit drei Regeln. Sie lag genau über den Kunden, und die Runde dauert nur 60 s.
 - **Mongo-Taktik:** „kaufen“ ist erst mit vier Helden (oder ohne Gold) abgehakt, sonst schickt die Führung einen Neuling mit einem einzigen in den Kampf.
 
+## Paket 4 (umgesetzt)
+
+Führung in der echten Runde wie in Paket 3.
+
+| Modus | Was man sieht | Weg, sobald |
+|---|---|---|
+| Kissenschlacht | Der eigene Ring pulsiert beim ersten Gelb: „Je röter er ist, desto weiter fliegst du!“ | man es zwei Sekunden vor Augen hatte |
+| Rocket Mongos | „HIER REIN“ auf dem gegnerischen Tor, außer Sicht als Pfeil am Rand | man den Ball in diese Richtung gestoßen hat |
+| Schwerkraft-Billard | im Sog eine Punktelinie nach außen: „Die Sonne zieht dich rein! Schieß dich nach außen.“ | man sich selbst herausgeschossen hat |
+| Mongo-Mechs | Beim Bauen führt der eigene Mech jedes angeklickte Teil vor, dazu die Taste; im Kampf die Tasten der eigenen Teile | jede einmal benutzt ist |
+| Seifenkistenrennen | die Taste zum Anschieben groß im Bild, sie geht im schnellen Takt auf und ab | die Kiste rollt (gemerkt ab sechs Mal drücken) |
+
+Anders als zuerst vorgeschlagen:
+
+- **Rocket Mongos:** nicht bis zum ersten Ballkontakt, sondern bis zum ersten Stoß in die richtige Richtung. Beim Anstoß trifft fast jeder den Ball
+  zufällig, dann wäre der Wegweiser nach drei Sekunden weg.
+- **Mongo-Mechs:** Das Vorführen allein reicht nicht, weil man im Kampf die Tasten wieder vergessen hat. Deshalb stehen sie dort, bis jede benutzt ist.
+- **Kissenschlacht:** Wer gleich nach der Erklärung herunterfällt, sieht sie im nächsten Durchgang noch einmal.
+
 ## Mit dem Controller
 
 Bis Paket 2 ließ sich im Spiel nur Mongo Fighters mit dem Controller steuern; in den anderen Modi mit Probe kam vom Controller gar
@@ -132,10 +151,12 @@ tippt man nur mit der Tastatur.
 Mit Paket 3 kamen Kaiju-Alarm, Sniper vs Runner, Tung Tung Tung Sahur, Mongo-Imbiss und Mongo-Taktik dazu. Neu dafür: Y lädt nach und trommelt; Imbiss und
 Taktik bedient man mit Steuerkreuz und A, auch Bank und Brett.
 
+Mit Paket 4 auch Kissenschlacht, Rocket Mongos, Schwerkraft-Billard, Mongo-Mechs und Seifenkistenrennen. Beim Fahren lenkt der Stick, RT gibt Gas bzw. duckt, LT bremst;
+im Billard zeigt ein Stick die Richtung.
+
 **Einmal für alle:** Wer einen dieser Modi schon vor dem Update gespielt hat, gilt beim ersten Mal trotzdem als neu, weil sich das Spiel das bisher
 nicht gemerkt hat (außer im U-Boot). Die Probe kommt also einmal und dann nie wieder.
 
-## Vorschlag für das nächste Paket
+## Was noch fehlt
 
-- **Paket 4, Kleinigkeiten:** Kissenschlacht, Rocket Mongos, Schwerkraft-Billard, Mongo-Mechs, Seifenkistenrennen; Mongo Royale und Liga der Mongos
-  erst, wenn sie wieder von Anfang an eingeschaltet sein sollen.
+Mongo Royale und Liga der Mongos sind ausgeschaltet. Ihre Führung kommt erst, wenn die Modi wieder an sind (Vorschläge in der Tabelle).

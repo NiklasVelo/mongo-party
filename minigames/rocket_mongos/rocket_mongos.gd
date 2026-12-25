@@ -27,6 +27,8 @@ const Kart := preload("res://minigames/kartrennen/kart.gd")
 const Scenery := preload("res://minigames/rocket_mongos/startrampe.gd")
 const BallShader := preload("res://minigames/rocket_mongos/ball.gdshader")
 const Fx := preload("res://minigames/shared/fx.gd")
+const GameHelp := preload("res://minigames/shared/game_help.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const CmdLine := preload("res://core/cmdline.gd")
 const RemoteMotion := preload("res://core/remote_motion.gd")
 const RemoteMotionDebug := preload("res://core/remote_motion_debug.gd")
@@ -61,6 +63,10 @@ const SNAP_DISTANCE := 20.0
 const EXPLOSION_PUSH := 24.0
 const EXPLOSION_LIFT := 9.0
 const EXPLOSION_REACH := 72.0
+
+## Führung für Neulinge: gemerkt, sobald man den Ball das erste Mal deutlich (m/s) in Richtung des richtigen Tors gestoßen hat
+const GOAL_KEY := "rocket_mongos_tor"
+const GOAL_PUSH := 4.0
 
 enum Phase { WAIT, KICKOFF, PLAY, GOAL, OVER }
 
@@ -137,6 +143,9 @@ var _boost_label: Label
 var _boost_gauge: Control
 var _board: RichTextLabel
 var _message_time := 0.0
+var _help: CanvasLayer
+var _new_here := false # weiß noch nicht, welches Tor seins ist
+var _goal_mark: Node3D
 
 @onready var _world: Node3D = $World
 @onready var _hud: Control = %Hud
@@ -202,6 +211,14 @@ func setup(p_players: Array[int], p_teams: Array) -> void:
 		if _is_bot:
 			_bot = RocketBot.new(local_id() * 7919 + p_players.size())
 	_reset_balls()
+	_help = GameHelp.make(self, "rocket_mongos")
+	_help.step_bottom = 128.0 # über den Tasten
+	PadPlay.make(self)
+	if show and _own and not _is_bot and GameHelp.is_new(GOAL_KEY):
+		_new_here = true
+		_goal_mark = Node3D.new()
+		_world.add_child(_goal_mark)
+		_goal_mark.position = _arena.target_goal(_team_of[local_id()])
 	if show:
 		for i in _balls.size():
 			_build_ball()
@@ -304,6 +321,27 @@ func _process(delta: float) -> void:
 		_update_ball_visual(delta)
 		_update_camera(delta)
 		_update_hud(delta)
+		_update_guide()
+
+
+# --- Führung für Neulinge: Wegweiser auf dem Tor, in das der Ball muss --------------------------
+
+func _update_guide() -> void:
+	if _goal_mark == null:
+		return
+	if _new_here and _phase in [Phase.KICKOFF, Phase.PLAY]:
+		_help.add_marker(_goal_mark, "HIER REIN ▼", PartyTheme.GOLD, Arena.GOAL_HEIGHT * 0.75, true, 1.5) # loc
+		_help.step("Schieb den Ball in dieses Tor!") # loc
+	elif _help.has_marker(_goal_mark):
+		_help.remove_marker(_goal_mark)
+		_help.step("")
+
+
+## Eigener Stoß: Ging der Ball in die richtige Richtung? Ein Zufallstreffer in die falsche zählt nicht.
+func _guide_touch(ball_vel: Vector3) -> void:
+	if _new_here and ball_vel.z * Arena.attack_sign(_team_of[local_id()]) > GOAL_PUSH:
+		_new_here = false
+		GameHelp.mark_seen(GOAL_KEY)
 
 
 # --- Eigenes Auto ----------------------------------------------------------------------
@@ -382,6 +420,7 @@ func _touch_ball(index := 0) -> void:
 		return
 	_touch_cooldown[index] = TOUCH_INTERVAL
 	_touch_seq += 1
+	_guide_touch(ball.vel)
 	if approach > 3.0 and _camera:
 		_play_ball_hit(ball.pos, approach)
 	if not is_server():

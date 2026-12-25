@@ -6,9 +6,11 @@ extends "res://tools/probe_test.gd"
 ## der Runde stehen wieder die Tasten da. Spelling Bee braucht zum Tippen immer eine Tastatur.
 ## Umschauen mit dem rechten Stick geht nur mit gefangener Maus, also mit Bildschirm (auch unsichtbar: tools/software_grafik.sh);
 ## ohne Fenster wird nur geprüft, dass die Bewegung bis zum Minispiel kommt.
+## Nur einzelne: -- --nur mongo_mechs,seifenkiste (mit Bildschirm dauert alles zusammen sonst viele Minuten).
 ## Endet mit 0 (alles gut) oder 1.
 
 const MenuPad := preload("res://ui/menu_pad.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 
 var _screen := DisplayServer.get_name() != "headless"
 var _looked := Vector2.ZERO
@@ -27,21 +29,19 @@ func _ready() -> void:
 	await _frames(2)
 	await _button(JOY_BUTTON_Y) # ab hier gilt der Controller
 	_check(MenuPad.pad() == 0, "Controller gilt nicht")
-	await _pad_showdown()
-	await _pad_fighters()
-	await _pad_walking("woolblock")
-	await _pad_uboot()
-	await _pad_potato()
-	await _pad_stichfest()
-	await _pad_kitchen()
-	await _pad_pirates()
-	await _pad_kaiju()
-	await _pad_sniper()
-	await _pad_tung()
-	await _pad_imbiss()
-	await _pad_taktik()
-	await _pad_menu()
-	await _pad_loading_screen()
+	var jobs := {
+		"showdown": _pad_showdown, "mongo_fighters": _pad_fighters, "woolblock": _pad_walking.bind("woolblock"), "uboot_flut": _pad_uboot,
+		"hot_potato": _pad_potato, "stichfest": _pad_stichfest, "mongo_kueche": _pad_kitchen, "piratenschiffe": _pad_pirates,
+		"kaiju_alarm": _pad_kaiju, "runner_sniper": _pad_sniper, "tung_sahur": _pad_tung, "mongo_imbiss": _pad_imbiss, "mongo_taktik": _pad_taktik,
+		"kissenschlacht": _pad_pillow, "rocket_mongos": _pad_rocket, "schwerkraft_billard": _pad_billiard, "mongo_mechs": _pad_mechs,
+		"seifenkiste": _pad_soapbox, "menue": _pad_menu, "ladescreen": _pad_loading_screen,
+	}
+	var only := CmdLine.get_value("nur").split(",", false)
+	for id: String in jobs:
+		if only.is_empty() or only.has(id):
+			await jobs[id].call()
+	for id: String in PadPlay.MODES:
+		_check(jobs.has(id), "%s: am Controller nicht geprüft" % id)
 	_check(Keybinds.label(&"interact") == "E" and Keybinds.move_label() == "WASD", "Nach der Runde stehen noch Controller-Knöpfe da")
 	print("Probe am Controller: %d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
@@ -508,6 +508,148 @@ func _pad_taktik() -> void:
 	await _pad_to(game._hud._offer_cards[1], "Taktik: Fundstück")
 	await _button(JOY_BUTTON_A)
 	_check((game._my["offer"] as Array).is_empty(), "Taktik: A wählt kein Fundstück")
+	await _drop(game)
+
+
+func _pad_pillow() -> void:
+	var game := _setup("kissenschlacht", 4, true)
+	_go(game)
+	game._timer = 0.0
+	await _until(func() -> bool: return game._state == game.State.FIGHT, 2.0)
+	await _check_walk(game._avatars.local_avatar, "Kissen")
+	await _check_look("Kissen")
+	if _screen:
+		await _trigger()
+		_check(game._swing_cooldown > 0.0, "Kissen: RT schlägt nicht")
+		await _trigger(JOY_AXIS_TRIGGER_LEFT)
+		_check(game._throw_cooldown > 0.0, "Kissen: LT wirft nicht")
+	await _drop(game)
+
+
+## RT Gas, LT Bremse, Stick lenkt, A springt, B Boost, Y Ballkamera, RB zurückschauen.
+func _pad_rocket() -> void:
+	var game := _setup("rocket_mongos", 4, true)
+	_go(game)
+	await _until(func() -> bool: return game._phase == game.Phase.PLAY, 3.0)
+	await _frames(2)
+	_names(game._hint_label.text, ["RT", "LT", "Stick links", "A springen", "B Boost", "Y Ballkamera"], "Rocket")
+	var car: RefCounted = game._car
+	await _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	_check(await _until(func() -> bool: return car.vel.dot(car.forward_flat()) > 3.0, 2.0), "Rocket: RT gibt kein Gas")
+	await _axis(JOY_AXIS_LEFT_X, -0.9)
+	_check(await _until(func() -> bool: return absf(car.steer_shown) > 0.2, 1.0), "Rocket: Stick lenkt nicht")
+	await _axis(JOY_AXIS_LEFT_X, 0.0)
+	await _press(JOY_BUTTON_B, true)
+	_check(await _until(func() -> bool: return car.boosting, 1.0), "Rocket: B boostet nicht")
+	await _press(JOY_BUTTON_B, false)
+	await _axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	await _press(JOY_BUTTON_RIGHT_SHOULDER, true)
+	_check(game._look_back, "Rocket: RB schaut nicht zurück")
+	await _press(JOY_BUTTON_RIGHT_SHOULDER, false)
+	await _button(JOY_BUTTON_Y)
+	_check(not game._ball_cam, "Rocket: Y schaltet die Ballkamera nicht um")
+	await _until(func() -> bool: return car.on_ground, 2.0)
+	await _press(JOY_BUTTON_A, true)
+	_check(await _until(func() -> bool: return not car.on_ground, 1.0), "Rocket: A springt nicht")
+	await _press(JOY_BUTTON_A, false)
+	await _until(func() -> bool: return car.on_ground, 3.0)
+	await _axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	_check(await _until(func() -> bool: return car.vel.dot(car.forward_flat()) < -1.0, 4.0), "Rocket: LT bremst nicht")
+	await _axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	await _drop(game)
+
+
+## Beide Sticks zielen, RT lädt und schießt, LT bricht ab.
+func _pad_billiard() -> void:
+	var game := _setup("schwerkraft_billard", 4, true)
+	_go(game)
+	await _frames(3)
+	_names(game._hint_label.text, ["rechter Stick", "RT", "LT"], "Billard")
+	for stick: Array in [[JOY_AXIS_RIGHT_X, 0.0], [JOY_AXIS_LEFT_Y, PI / 2.0]]:
+		await _axis(stick[0], 1.0)
+		_check(absf(angle_difference(game._aim_angle, stick[1])) < 0.05, "Billard: Stick zielt falsch: %.2f" % game._aim_angle)
+		await _axis(stick[0], 0.0)
+		_check(absf(angle_difference(game._aim_angle, stick[1])) < 0.05, "Billard: Richtung geht beim Loslassen verloren")
+	if game.can_capture_mouse():
+		await _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+		_check(game._charging, "Billard: RT lädt nicht")
+		await _axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+		_check(not game._charging, "Billard: LT bricht nicht ab")
+		await _axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+		await _axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+		_check(game._moons[0].version == 0, "Billard: abgebrochener Schuss zählt")
+		await _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+		await _axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+		_check(game._moons[0].version == 1, "Billard: Loslassen schießt nicht")
+	await _drop(game)
+
+
+## Bauen mit Steuerkreuz und A, dann laufen, schießen, Arm und Modul.
+func _pad_mechs() -> void:
+	var game := _setup("mongo_mechs", 4, true)
+	_go(game)
+	await _frames(4)
+	_names(game._help.step_text() + game._hint_label.text, ["Steuerkreuz"], "Mechs")
+	var goal := ""
+	for id: String in game._options["weapon"]:
+		if game._loadouts[1]["weapon"] != id:
+			goal = id
+	await _pad_to(game._option_buttons["weapon:" + goal], "Mechs: Waffe")
+	await _button(JOY_BUTTON_A)
+	_check(game._loadouts[1]["weapon"] == goal, "Mechs: A wählt kein Teil")
+	_names(game._help.step_text(), ["RT"], "Mechs")
+	await _pad_to(game._ready_button, "Mechs: Fertig")
+	await _button(JOY_BUTTON_A)
+	_check(game._ready_ids.has(1), "Mechs: A drückt nicht „Fertig!“")
+	game._timer = 0.0
+	await _until(func() -> bool: return game._state == game.State.FIGHT, 2.0)
+	await _frames(3)
+	_check(not MenuPad._node._active, "Mechs: Bauleiste hält den Controller im Kampf fest")
+	_names(game._help.step_text(), ["RT", "X"], "Mechs")
+	var own: PlayerAvatar = game._avatars.local_avatar
+	var from := own.global_position
+	await _axis(JOY_AXIS_LEFT_Y, -0.9)
+	await _until(func() -> bool: return own.global_position.distance_to(from) > 0.4, 1.5)
+	await _axis(JOY_AXIS_LEFT_Y, 0.0)
+	_check(own.global_position.distance_to(from) > 0.4, "Mechs: linker Stick bewegt den Mech nicht")
+	await _check_look("Mechs")
+	if _screen:
+		await _until(func() -> bool: return game._fire_cooldown <= 0.0, 2.0)
+		await _trigger()
+		await _trigger(JOY_AXIS_TRIGGER_LEFT)
+		await _button(JOY_BUTTON_X)
+		for action: StringName in [&"primary", &"aim", &"interact"]:
+			_check(game._used.has(action), "Mechs: %s kommt nicht an" % action)
+	await _drop(game)
+
+
+## A schiebt an, dann Stick, RT ducken, LT bremsen.
+func _pad_soapbox() -> void:
+	var game := _setup("seifenkiste", 4, true)
+	_go(game)
+	await _frames(3)
+	_check(Keybinds.label(&"jump") == "A", "Seifenkiste: Tastenbild zeigt nicht A")
+	for i in 3:
+		await _button(JOY_BUTTON_A)
+	_check(is_equal_approx(game._push, 3 * game.PUSH_PER_PRESS), "Seifenkiste: A schiebt nicht an")
+	await _until(func() -> bool: return game._rolling, 5.0)
+	await _frames(3)
+	_names(game._hint_label.text, ["Stick links", "RT ducken", "LT bremsen"], "Seifenkiste")
+	await _axis(JOY_AXIS_LEFT_X, 0.9)
+	_check(await _until(func() -> bool: return game._steer < -0.3, 1.0), "Seifenkiste: Stick lenkt nicht")
+	await _axis(JOY_AXIS_LEFT_X, 0.0)
+	await _axis(JOY_AXIS_LEFT_Y, -0.9)
+	_check(not game._tuck, "Seifenkiste: Stick nach vorn duckt beim Lenken")
+	await _axis(JOY_AXIS_LEFT_Y, 0.0)
+	await _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	_check(await _until(func() -> bool: return game._tuck, 1.0), "Seifenkiste: RT duckt nicht")
+	await _axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	await _axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	_check(Input.is_action_pressed(&"move_back"), "Seifenkiste: LT bremst nicht")
+	await _axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	await _press(JOY_BUTTON_RIGHT_SHOULDER, true)
+	_check(game._look_back, "Seifenkiste: RB schaut nicht zurück")
+	await _press(JOY_BUTTON_RIGHT_SHOULDER, false)
 	await _drop(game)
 
 

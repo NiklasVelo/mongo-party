@@ -20,6 +20,8 @@ const Teams := preload("res://core/teams.gd")
 const Scenery := preload("res://minigames/kissenschlacht/traumbett.gd")
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const Fx := preload("res://minigames/shared/fx.gd")
+const GameHelp := preload("res://minigames/shared/game_help.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const Pillows := preload("res://minigames/kissenschlacht/pillows.gd")
 
 ## Durchgänge: 3, ab 4 Spielern 2 (siehe setup)
@@ -60,6 +62,11 @@ const KNOCK_UP_GROW := 0.045
 const MAX_FLUFF := 300.0
 ## Ab so viel Zerzaust ist der Ring ganz rot
 const FLUFF_RED := 150.0
+## Führung für Neulinge: Ab hier ist der eigene Ring deutlich gelb, dann wird er erklärt. Gemerkt, wenn man die Erklärung lange
+## genug vor Augen hatte (wer gleich herunterfliegt, sieht sie im nächsten Durchgang noch einmal).
+const RING_KEY := "kissenschlacht_ring"
+const FLUFF_YELLOW := 50.0
+const RING_READ_TIME := 2.0
 ## Nach einem Treffer rutscht man kurz (wenig Halt am Boden).
 const TUMBLE_TIME := 0.45
 const TUMBLE_TIME_GROW := 0.004
@@ -137,6 +144,9 @@ var _center_label: Label
 var _hint_label: Label
 var _wind_label: Label
 var _feed: VBoxContainer
+var _help: CanvasLayer
+var _new_ring := false # der Spieler hier kennt den Farbring noch nicht
+var _ring_seen := 0.0
 
 # Nur Server
 var _timer := 0.0
@@ -187,6 +197,10 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	var own := _avatars.local_avatar
 	if own and own.bot:
 		own.bot_brain = _bot_brain
+	_help = GameHelp.make(self, "kissenschlacht")
+	_help.note_top = 0.62 # unter der eigenen Figur, dort liegt der Ring
+	PadPlay.make(self)
+	_new_ring = own != null and not own.bot and GameHelp.is_new(RING_KEY)
 	if not NetworkManager.is_dedicated_server():
 		for id in p_players:
 			_add_held_pillow(id)
@@ -232,6 +246,7 @@ func _process(delta: float) -> void:
 		_update_camera()
 		_update_hud()
 		_update_held()
+		_update_ring_help(delta)
 	if is_server() and GameManager.phase == GameManager.Phase.PLAYING and _state != State.DONE \
 			and _state != State.WAITING:
 		_timer -= delta
@@ -1121,6 +1136,28 @@ func _update_held() -> void:
 	var now := Time.get_ticks_msec()
 	for id: int in _held:
 		_held[id].visible = now >= int(_held_back.get(id, 0))
+
+
+## Neulinge: Beim ersten gelben Ring pulsiert er, dazu ein Satz, was die Farbe heißt.
+func _update_ring_help(delta: float) -> void:
+	if not _new_ring:
+		return
+	var own := _avatars.local_avatar
+	var ring: MeshInstance3D = _fluff_tags.get(own.player_id) if own else null
+	if ring == null:
+		return
+	if _state != State.FIGHT or not _own_alive() or float(_fluff.get(own.player_id, 0.0)) < FLUFF_YELLOW:
+		_ring_seen = 0.0
+		ring.scale = Vector3(1.0, 0.25, 1.0)
+		return
+	_help.explain_once("ring%d" % _round, tr("Dein Ring wird gelb: Je röter er ist, desto weiter fliegst du!"))
+	_ring_seen += delta
+	var pulse := 1.0 + 0.35 * absf(sin(_ring_seen * 6.0))
+	ring.scale = Vector3(pulse, 0.25, pulse)
+	if _ring_seen >= RING_READ_TIME:
+		_new_ring = false
+		GameHelp.mark_seen(RING_KEY)
+		ring.scale = Vector3(1.0, 0.25, 1.0)
 
 
 # --- Effekte -----------------------------------------------------------------------

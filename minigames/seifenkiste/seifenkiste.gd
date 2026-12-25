@@ -11,6 +11,9 @@ const Scenery := preload("res://minigames/seifenkiste/renn_kulisse.gd")
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const Track := preload("res://minigames/seifenkiste/track.gd")
 const Soapbox := preload("res://minigames/seifenkiste/soapbox.gd")
+const PushKey := preload("res://minigames/seifenkiste/anschieb_taste.gd")
+const GameHelp := preload("res://minigames/shared/game_help.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const CmdLine := preload("res://core/cmdline.gd")
 const RemoteMotion := preload("res://core/remote_motion.gd")
 const RemoteMotionDebug := preload("res://core/remote_motion_debug.gd")
@@ -21,6 +24,10 @@ const SEND_INTERVAL := 0.033
 const PUSH_TIME := 3.0
 const PUSH_PER_PRESS := 0.55
 const PUSH_MAX := 9.0
+
+## Führung für Neulinge: gemerkt, sobald man am Start das erste Mal so oft gedrückt hat, dass er das Prinzip kennt
+const PUSH_KEY := "seifenkiste_anschieben"
+const PUSH_LEARNED := 6
 
 # Physik
 const GRAVITY := 9.8
@@ -103,6 +110,8 @@ var _board: HudKit.Board
 var _push_bar: ProgressBar
 var _profile: Control
 var _message_time := 0.0
+var _push_key: PushKey # Tastenbild für Neulinge, sonst null
+var _presses := 0
 var _wind_sound: AudioStreamPlayer # Fahrtwind der eigenen Kiste
 
 @onready var _world: Node3D = $World
@@ -158,6 +167,10 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		if _track.theme == "winter":
 			_camera.add_child(_make_snowfall())
 		_build_hud()
+	PadPlay.make(self)
+	if _camera and _boxes.has(local_id()) and not _is_bot and GameHelp.is_new(PUSH_KEY):
+		_push_key = PushKey.new()
+		_hud.add_child(_push_key)
 
 
 func start() -> void:
@@ -269,6 +282,9 @@ func _physics_process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("jump") and _running and not _rolling and not _is_bot:
 		_push = minf(PUSH_MAX, _push + PUSH_PER_PRESS)
+		_presses += 1
+		if _push_key:
+			_push_key.hit()
 		Sfx.play("schieben", -8.0, 0.1, self)
 
 
@@ -786,6 +802,15 @@ func _update_hud(delta: float) -> void:
 		_hint_label.text = Keybinds.fill(tr("{move_left.1}/{move_right.1} lenken · {move_forward.1} ducken (schneller, aber träger) · {move_back.1} bremsen · Strohballen meiden!"))
 	else:
 		_hint_label.text = ""
+	if _push_key:
+		_push_key.visible = _running and not _rolling
+		if _push_key.visible:
+			_hint_label.text = ""
+		elif _rolling:
+			if _presses >= PUSH_LEARNED:
+				GameHelp.mark_seen(PUSH_KEY)
+			_push_key.queue_free()
+			_push_key = null
 	var ids: Array = _boxes.keys()
 	ids.sort_custom(func(a: int, b: int) -> bool: return _place_of(a) < _place_of(b))
 	var rows: Array = []

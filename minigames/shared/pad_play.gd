@@ -27,6 +27,23 @@ const NAMES := { # loc
 	&"jump": "A", &"interact": "X", &"crouch": "B", &"dash": "LB", &"primary": "RT", &"aim": "LT",
 	&"reload": "Y", &"drum": "Y", &"spectate_prev": "LB", &"spectate_next": "RB",
 }
+## Fahren: Der Stick lenkt nur, Gas und Bremse (bzw. Ducken und Bremsen) liegen auf den Triggern.
+const DRIVE_TRIGGERS := { &"move_forward": JOY_AXIS_TRIGGER_RIGHT, &"move_back": JOY_AXIS_TRIGGER_LEFT }
+const DRIVE_MOVES := { &"move_left": Vector2.LEFT, &"move_right": Vector2.RIGHT }
+const SOAPBOX := { # loc
+	&"move_left": "Stick links", &"move_right": "Stick rechts", &"move_forward": "RT", &"move_back": "LT", &"jump": "A", &"look_back": "RB",
+}
+const ROCKET := { # loc
+	&"move_left": "Stick links", &"move_right": "Stick rechts", &"move_forward": "RT", &"move_back": "LT",
+	&"aim": "A", &"dash": "B", &"jump": "Y", &"look_back": "RB",
+}
+## Modi mit eigener Belegung, alle anderen nehmen BUTTONS, TRIGGERS und MOVES.
+const BINDINGS := {
+	"seifenkiste": { "buttons": { &"jump": JOY_BUTTON_A, &"look_back": JOY_BUTTON_RIGHT_SHOULDER },
+			"triggers": DRIVE_TRIGGERS, "moves": DRIVE_MOVES },
+	"rocket_mongos": { "buttons": { &"aim": JOY_BUTTON_A, &"dash": JOY_BUTTON_B, &"jump": JOY_BUTTON_Y,
+			&"look_back": JOY_BUTTON_RIGHT_SHOULDER }, "triggers": DRIVE_TRIGGERS, "moves": DRIVE_MOVES },
+}
 ## Mongo Fighters liest den Controller selbst (mongo_fighters.gd, _joy_state)
 const FIGHTERS := { # loc
 	&"move": "linker Stick", &"move_left": "Stick links", &"move_right": "Stick rechts",
@@ -39,7 +56,8 @@ const CLICKS := { &"look": "Steuerkreuz", &"primary": "A" } # loc
 const MODES := {
 	"showdown": NAMES, "woolblock": NAMES, "uboot_flut": NAMES, "hot_potato": NAMES, "stichfest": NAMES,
 	"mongo_kueche": NAMES, "piratenschiffe": NAMES, "kaiju_alarm": NAMES, "runner_sniper": NAMES,
-	"tung_sahur": NAMES, "mongo_imbiss": CLICKS, "mongo_taktik": CLICKS, "mongo_fighters": FIGHTERS,
+	"tung_sahur": NAMES, "mongo_imbiss": CLICKS, "mongo_taktik": CLICKS,
+	"kissenschlacht": NAMES, "schwerkraft_billard": NAMES, "mongo_mechs": NAMES, "seifenkiste": SOAPBOX, "rocket_mongos": ROCKET, "mongo_fighters": FIGHTERS,
 }
 const DEADZONE := 0.2
 const TRIGGER_ON := 0.5
@@ -53,6 +71,9 @@ signal changed
 ## false: Das Minispiel liest den Controller selbst, hier kommen nur die Namen her.
 var drives := true
 var names: Dictionary = NAMES
+var buttons: Dictionary = BUTTONS
+var triggers: Dictionary = TRIGGERS
+var moves: Dictionary = MOVES
 
 var _shown := false
 var _down: Dictionary = {} # Aktion -> true: von hier gedrückt
@@ -69,6 +90,11 @@ static func make(game: Minigame, p_drives := true) -> Node:
 	var node: Node = (load("res://minigames/shared/pad_play.gd") as GDScript).new()
 	node.drives = p_drives
 	node.names = MODES[game.info.id] if game.info else NAMES # manche Tests bauen ein Minispiel ohne info
+	var own: Dictionary = BINDINGS.get(game.info.id, {}) if game.info else {}
+	if not own.is_empty():
+		node.buttons = own["buttons"]
+		node.triggers = own["triggers"]
+		node.moves = own["moves"]
 	node.name = "PadPlay"
 	game.add_child(node)
 	return node
@@ -100,30 +126,30 @@ func _process(delta: float) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if pad < 0 or not playing:
 		_release_all()
-		for action: StringName in TRIGGERS: # im Menü gehalten: zählt erst nach dem Loslassen
-			if pad >= 0 and Input.get_joy_axis(pad, TRIGGERS[action]) > TRIGGER_OFF:
+		for action: StringName in triggers: # im Menü gehalten: zählt erst nach dem Loslassen
+			if pad >= 0 and Input.get_joy_axis(pad, triggers[action]) > TRIGGER_OFF:
 				_spent[action] = true
 		return
-	for action: StringName in BUTTONS:
-		_set_down(action, MenuPad.is_down(pad, BUTTONS[action]))
-	for action: StringName in TRIGGERS:
-		var value := Input.get_joy_axis(pad, TRIGGERS[action])
+	for action: StringName in buttons:
+		_set_down(action, MenuPad.is_down(pad, buttons[action]))
+	for action: StringName in triggers:
+		var value := Input.get_joy_axis(pad, triggers[action])
 		if value < TRIGGER_OFF:
 			_spent.erase(action)
 		_set_down(action, value > (TRIGGER_OFF if _down.has(action) else TRIGGER_ON) and not _spent.has(action))
-	var stick := _stick(pad, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y) if not MenuPad.stick_spent() else Vector2.ZERO
-	for action: StringName in MOVES:
-		var strength := maxf(0.0, stick.dot(MOVES[action]))
+	var stick := stick_of(pad, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y) if not MenuPad.stick_spent() else Vector2.ZERO
+	for action: StringName in moves:
+		var strength := maxf(0.0, stick.dot(moves[action]))
 		if strength > 0.0:
 			_down[action] = true
 			Input.action_press(action, strength)
 		elif _down.erase(action):
 			Input.action_release(action)
-	_look(_stick(pad, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y), delta)
+	_look(stick_of(pad, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y), delta)
 
 
-## Stick ohne tote Zone, Länge 0 bis 1.
-static func _stick(pad: int, x: JoyAxis, y: JoyAxis) -> Vector2:
+## Stick ohne tote Zone (auch für Minispiele, die eine Richtung statt einer Mausbewegung brauchen), Länge 0 bis 1.
+static func stick_of(pad: int, x: JoyAxis, y: JoyAxis) -> Vector2:
 	var raw := Vector2(Input.get_joy_axis(pad, x), Input.get_joy_axis(pad, y))
 	return raw.normalized() * clampf(inverse_lerp(DEADZONE, 0.95, raw.length()), 0.0, 1.0)
 

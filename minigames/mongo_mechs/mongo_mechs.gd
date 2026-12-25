@@ -20,6 +20,9 @@ const Parts := preload("res://minigames/mongo_mechs/mech_parts.gd")
 const MechLook := preload("res://minigames/mongo_mechs/mech_look.gd")
 const Explosion := preload("res://core/explosion.gd")
 const Modules := preload("res://minigames/mongo_mechs/mech_modules.gd")
+const GameHelp := preload("res://minigames/shared/game_help.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 
 const BUILD_TIME := 30.0
 const FIGHT_TIME := 90.0
@@ -37,6 +40,13 @@ const BODY_DISTANCE := 2.6
 const ORIGIN_SLACK := 4.0
 ## So oft schickt der Server reparierte Lebenspunkte (s).
 const HP_SEND := 0.25
+
+## Führung für Neulinge: Beim Bauen führt der eigene Mech jedes angeklickte Teil vor und nennt die Taste, im Kampf stehen die Tasten da,
+## bis jede einmal benutzt ist. Dann gemerkt.
+const KEYS_KEY := "mongo_mechs_tasten"
+const DEMO_TIME := 2.2
+## Kennungen der Geschosse beim Vorführen (weit weg von denen der Schüsse)
+const DEMO_SHOT := -900000000
 
 enum State { WAITING, BUILD, FIGHT, END, DONE }
 
@@ -90,6 +100,12 @@ var _crosshair: Label
 var _feed: VBoxContainer
 var _hit_flash := 0.0
 var _modules: Modules
+var _help: CanvasLayer
+var _new_here := false # hat noch nicht jede Taste seines Mechs benutzt
+var _used: Dictionary = {} # Aktion -> true: in diesem Kampf schon benutzt
+var _demo_text := "" # was gerade vorgeführt wird
+var _demo_legs := 0.0 # so lange laufen die Beine noch auf der Stelle
+var _demo_shots := 0
 
 # Nur Server
 var _timer := 0.0
@@ -146,6 +162,10 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	var own := _avatars.local_avatar
 	if own and own.bot:
 		own.bot_brain = _bot_brain
+	_help = GameHelp.make(self, "mongo_mechs")
+	_help.step_bottom = 76.0 # beim Bauen unter der Auswahl
+	PadPlay.make(self)
+	_new_here = own != null and not own.bot and GameHelp.is_new(KEYS_KEY)
 	if not NetworkManager.is_dedicated_server():
 		for id in p_players:
 			var look := MechLook.new()
@@ -196,6 +216,7 @@ func _process(delta: float) -> void:
 		_update_camera(delta)
 		_update_looks(delta)
 		_update_hud()
+		_update_guide()
 	if is_server() and GameManager.phase == GameManager.Phase.PLAYING and _state != State.DONE \
 			and _state != State.WAITING:
 		_timer -= delta
@@ -803,9 +824,14 @@ func _on_build(data: Dictionary) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		_fill_build_panel()
 		_build_panel.visible = is_participant()
+		if _new_here:
+			_demo_text = "Klick ein Teil an: Dein Mech führt es vor!" if MenuPad.pad() < 0 else "Wähl ein Teil: Dein Mech führt es vor!" # loc
 
 
 func _on_loadout(id: int, loadout: Dictionary) -> void:
+	if id == local_id() and _state == State.BUILD and _loadouts.get(id, {}) == loadout:
+		_refresh_build_panel() # nur die Bestätigung der eigenen Wahl: nicht neu aufbauen, sonst bricht das Vorführen ab
+		return
 	_loadouts[id] = loadout.duplicate()
 	var stats := Parts.stats(loadout)
 	_hp[id] = stats["hp"]
@@ -834,6 +860,8 @@ func _on_fight(data: Dictionary) -> void:
 		_alive.append(id)
 	_fire_cooldown = 0.5
 	_arm_cooldown = 0.5
+	_end_demo()
+	_help.step_bottom = 160.0 # im Kampf über den Lebenspunkten
 	_modules.begin()
 	var own := _avatars.local_avatar
 	if own and _alive.has(own.player_id):
@@ -1148,6 +1176,9 @@ func _own_alive() -> bool:
 func _unhandled_input(event: InputEvent) -> void:
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or GameManager.local_menu_open:
 		return
+	for action: StringName in [&"aim", &"interact"]:
+		if event.is_action_pressed(action) and _own_alive():
+			_used[action] = true
 	if event.is_action_pressed("aim"):
 		_try_arm_action(_camera.yaw if _camera else 0.0)
 	elif event.is_action_pressed("interact"):
@@ -1164,6 +1195,8 @@ func _choose(slot: String, part_id: String) -> void:
 	if not is_server():
 		_on_loadout(local_id(), loadout)
 	rpc_server(&"_rpc_choose", slot, part_id)
+	if _new_here:
+		_demo(slot, part_id)
 	if _camera:
 		Sfx.play("lampe_klick", -6.0, 0.05)
 
@@ -1171,6 +1204,98 @@ func _choose(slot: String, part_id: String) -> void:
 func _press_ready() -> void:
 	if _state == State.BUILD and is_participant() and not _ready_ids.has(local_id()):
 		rpc_server(&"_rpc_ready")
+
+
+# --- Führung für Neulinge ----------------------------------------------------------------
+
+## Führt das eben gewählte Teil am eigenen Mech vor. Nur hier zu sehen, nichts davon wirkt oder geht an den Server.
+func _demo(slot: String, part_id: String) -> void:
+	_end_demo()
+	var own := _avatars.local_avatar
+	var look: MechLook = _looks.get(local_id())
+	if own == null or look == null:
+		return
+	var part_name := tr(Parts.part(slot, part_id)["name"])
+	_demo_text = tr("%s: wirkt von selbst") % part_name
+	match slot:
+		"legs":
+			_demo_legs = DEMO_TIME
+			_demo_text = tr("%s: %s") % [part_name, tr(Parts.LEGS[part_id]["text"])]
+		"arm":
+			match str(Parts.ARMS[part_id]["action"]):
+				"punch":
+					look.punch()
+					_demo_text = tr("%s: im Kampf mit {aim}") % part_name
+				"dash":
+					look.thrust()
+					_demo_legs = DEMO_TIME * 0.5
+					_demo_text = tr("%s: im Kampf mit {aim}") % part_name
+				_:
+					_spawn_sparks(own.global_position + Vector3.UP * 2.6, Color(0.6, 1.8, 1.0), 14)
+		"weapon":
+			_demo_text = tr("%s: im Kampf mit {primary}") % part_name
+			if Parts.WEAPONS[part_id]["melee"]:
+				look.swing()
+				Sfx.play_at("tung_wurf", own.global_position + Vector3.UP * 2.0, -4.0, 16.0, 0.1, 0.6)
+			else:
+				_demo_shot(part_id)
+				if part_id == "mg":
+					for i in 5:
+						_after(0.13 * (i + 1), _demo_shot.bind(part_id))
+		"module":
+			_demo_text = tr("%s: im Kampf mit {interact}") % part_name
+			_modules.demo(local_id(), part_id, DEMO_TIME)
+
+
+func _demo_shot(weapon_id: String) -> void:
+	var own := _avatars.local_avatar
+	if _state != State.BUILD or own == null or _loadouts[own.player_id]["weapon"] != weapon_id:
+		return
+	var weapon: Dictionary = Parts.WEAPONS[weapon_id]
+	var origin := muzzle(own.global_position, own.facing, Parts.stats(_loadouts[own.player_id]))
+	for yaw in Parts.pellet_yaws(weapon_id, own.facing, _demo_shots):
+		_demo_shots += 1
+		_add_shot(DEMO_SHOT - _demo_shots, own.player_id, weapon_id, origin, Parts.forward(yaw) * float(weapon["speed"]), weapon["reach"])
+	(_looks[own.player_id] as MechLook).recoil()
+	_play_shot_sound(weapon_id, origin)
+
+
+func _end_demo() -> void:
+	_demo_text = ""
+	_demo_legs = 0.0
+	for key: int in _shots.keys():
+		if key < DEMO_SHOT:
+			_remove_shot(key)
+
+
+## Tasten des eigenen Mechs, die er in diesem Kampf noch nicht benutzt hat: [[Aktion, Name], …].
+func _unused_keys() -> Array:
+	var loadout: Dictionary = _loadouts.get(local_id(), {})
+	if loadout.is_empty():
+		return []
+	var keys := [[&"primary", Parts.WEAPONS[loadout["weapon"]]["name"]]]
+	if Parts.ARMS[loadout["arm"]]["action"] != "":
+		keys.append([&"aim", Parts.ARMS[loadout["arm"]]["name"]])
+	keys.append([&"interact", _modules.title(local_id())])
+	return keys.filter(func(k: Array) -> bool: return not _used.has(k[0]))
+
+
+func _update_guide() -> void:
+	if not _new_here:
+		return
+	if _state == State.BUILD:
+		_help.step(Keybinds.fill(_demo_text) if not _ready_ids.has(local_id()) else "")
+		return
+	if not _own_alive():
+		_help.step("")
+		return
+	var parts := PackedStringArray()
+	for key: Array in _unused_keys():
+		parts.append("%s: %s" % [Keybinds.label(key[0]), tr(key[1])])
+	_help.step("   ·   ".join(parts))
+	if parts.is_empty():
+		_new_here = false
+		GameHelp.mark_seen(KEYS_KEY)
 
 
 ## Schuss oder Hammerschlag in Richtung yaw.
@@ -1260,6 +1385,7 @@ func _local_tick(delta: float) -> void:
 		_bot_tick(delta)
 	elif Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not GameManager.local_menu_open \
 			and Input.is_action_pressed("primary"):
+		_used[&"primary"] = true
 		_try_fire(_camera.yaw if _camera else own.facing)
 	# Weicher Abstand: Mechs schieben sich auseinander
 	var mine := own.global_position
@@ -1313,6 +1439,9 @@ func _update_looks(delta: float) -> void:
 		look.rotation.y = avatar.facing
 		var speed := Vector2(avatar.velocity.x, avatar.velocity.z).length() if avatar.is_local else \
 				(1.0 if avatar.anim == "run" else 0.0) * PlayerAvatar.SPEED
+		if id == local_id() and _demo_legs > 0.0:
+			_demo_legs -= delta
+			speed = PlayerAvatar.SPEED
 		look.animate(delta, speed / PlayerAvatar.SPEED)
 
 
@@ -1567,6 +1696,7 @@ func _build_build_panel() -> void:
 	_build_panel.add_theme_stylebox_override("panel", style)
 	_build_panel.visible = false
 	_hud.add_child(_build_panel)
+	MenuPad.window(_build_panel, func() -> void: pass) # am Controller Steuerkreuz und A, B tut nichts
 
 
 func _fill_build_panel() -> void:
@@ -1594,7 +1724,7 @@ func _fill_build_panel() -> void:
 			button.custom_minimum_size = Vector2(196, 84 if slot != "module" else 66)
 			button.add_theme_font_size_override("font_size", 13)
 			button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			button.focus_mode = Control.FOCUS_NONE
+			MenuPad.reach(button)
 			button.toggle_mode = true
 			button.pressed.connect(_choose.bind(slot, part_id))
 			row.add_child(button)
@@ -1606,7 +1736,7 @@ func _fill_build_panel() -> void:
 	_ready_button.text = "Fertig!"
 	_ready_button.custom_minimum_size = Vector2(0, 40)
 	_ready_button.add_theme_font_size_override("font_size", 20)
-	_ready_button.focus_mode = Control.FOCUS_NONE
+	MenuPad.reach(_ready_button)
 	_ready_button.pressed.connect(_press_ready)
 	box.add_child(_ready_button)
 	_refresh_build_panel()
@@ -1641,7 +1771,7 @@ func _update_hud() -> void:
 	if _state == State.BUILD:
 		_hp_label.text = ""
 		_cooldown_label.text = ""
-		_hint_label.text = "Klick ein Teil je Zeile an, dann „Fertig!“" if is_participant() else "Die anderen bauen ihre Mechs …"
+		_hint_label.text = ("Klick ein Teil je Zeile an, dann „Fertig!“" if MenuPad.pad() < 0 else "Controller: Steuerkreuz wählt, A bestätigt") if is_participant() else "Die anderen bauen ihre Mechs …"
 		return
 	if not _own_alive():
 		_hp_label.text = ""
@@ -1676,6 +1806,8 @@ func _update_hud() -> void:
 			_crosshair.position = _camera.camera.unproject_position(aim_point) - Vector2(20, 20)
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		_hint_label.text = "Klicken, um zu spielen"
+	elif _new_here: # die Führung zeigt die Tasten, bis jede einmal benutzt ist
+		_hint_label.text = ""
 	elif _time_left > FIGHT_TIME - 4.0:
 		var action_hint := ""
 		match stats["action"]:
