@@ -355,7 +355,7 @@ func _test_leaving(id: String) -> void:
 	_choose_heroes(game)
 	_go(game)
 	await _until(func() -> bool: return game._practice.running, 5.0)
-	await _frames(20)
+	await _until(func() -> bool: return false, 0.5) # Spielzeit, nicht Bilder: Auf einem langsamen Rechner sind 20 Bilder im Zeitraffer die ganze Probe
 	_leave(game, 3)
 	_check(game._practice.running, id + ": Abgang beendet die Probe")
 	_check(await _until(_is_real.bind(game), 45.0), id + ": nach einem Abgang beginnt die Runde nicht")
@@ -380,7 +380,7 @@ func _test_leaving(id: String) -> void:
 	_choose_heroes(game)
 	_go(game)
 	await _until(func() -> bool: return game._practice.running, 5.0)
-	await _frames(20)
+	await _until(func() -> bool: return false, 0.5)
 	_leave(game, 2)
 	_leave(game, 3)
 	if id == "mongo_kueche": # dort kocht der Letzte weiter
@@ -400,13 +400,13 @@ func _test_abort(id: String) -> void:
 	_choose_heroes(game)
 	_go(game)
 	await _until(func() -> bool: return game._practice.running, 5.0)
-	await _frames(20)
+	await _until(func() -> bool: return false, 0.5)
 	game.force_finish()
 	game.finish_now()
 	_check(_results.size() == 1 and _results[0].reduce(func(sum: int, place: Array) -> int: return sum + place.size(), 0) == 4,
 			id + ": Abbruch ohne vollständige Rangliste: %s" % [_results])
 	_check(not game._practice.running and not game._practice._go.visible, id + ": Probe überlebt den Abbruch")
-	await _frames(20)
+	await _until(func() -> bool: return false, 0.5)
 	_check(_results.size() == 1, id + ": Rangliste doppelt")
 	await _drop(game)
 
