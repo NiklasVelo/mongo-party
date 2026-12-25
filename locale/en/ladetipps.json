@@ -9,7 +9,7 @@
 	"*Verwandle dich* mit {interact} in ein Ding und fall nicht auf. Der Sucher tippt mit {primary} an.": "*Turn into an object* with {interact} and don't stand out. The seeker tags with {primary}.",
 	"*Färb den meisten Boden* in deiner Farbe! {primary} wirft eine Farbbombe.": "*Paint the most floor* in your color! {primary} throws a paint bomb.",
 	"*Fahr 3 Runden als Erster!* Driften mit {jump} beim Lenken und leuchtende Pfeile geben Boost.": "*Finish 3 laps first!* Drifting with {jump} while steering and glowing arrows give you a boost.",
-	"*Spring mit {jump} immer weiter nach oben*, ~kein Block trägt lange~. {primary} stampft deinen Block los, er fliegt auf den Nächsten unter dir.": "*Keep jumping upward* with {jump}, ~no block holds for long~. {primary} stomps your block loose, and it flies at the nearest player below you.",
+	"*Spring mit {jump} immer weiter nach oben*, ~kein Block trägt lange~. {primary} stampft deinen Block auf den Nächsten unter dir.": "*Keep jumping upward* with {jump}, ~no block holds for long~. {primary} stomps your block onto the nearest player below you.",
 	"Hast du die Kartoffel, *berühr jemanden*, um sie loszuwerden. ~Wer sie beim Platzen hält, ist raus.~": "Got the potato? *Touch someone* to get rid of it. ~Whoever holds it when it blows is out.~",
 	"Einer zeichnet, *alle anderen raten im Chat*: Wort tippen + Enter. Wer zuerst richtig liegt, gewinnt.": "One player draws, *everyone else guesses in the chat*: type the word + Enter. First to get it wins.",
 	"*Merk dir das Wort und tipp es genau ab*, auf deutschen Servern auch Groß und klein. ~Vertippt = raus.~": "*Remember the word and type it exactly* – on a German server, capitals count. ~One typo = out.~",

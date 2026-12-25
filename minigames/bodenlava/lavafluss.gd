@@ -5,14 +5,14 @@ extends RefCounted
 ## Der Server rechnet, die Clients bekommen Höhe und Tempo geschickt.
 
 ## So lange steht die Lava noch unter dem Kraterboden
-const GRACE := 9.0
+const GRACE := 12.0
 const ERUPTION := 80.0
 const TIME_LIMIT := 100.0
 const START_Y := -1.8
 ## Tempo in m/s: mindestens (am Anfang und beim Ausbruch) und höchstens
 const MIN_START := 0.2
 const MIN_END := 0.5
-const MAX_START := 0.42
+const MAX_START := 0.35
 const MAX_RATE := 0.95
 const FULL_SPEED := 60.0 # ab hier darf sie ihr Höchsttempo erreichen
 ## Vorsprung des Höchsten, den die Lava ihm lässt (m), am Anfang und beim Ausbruch

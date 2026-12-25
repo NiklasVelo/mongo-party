@@ -32,7 +32,7 @@ Doku und Hinweise jedes Modus sowie [konzept-verstaendlichkeit.md](konzept-verst
 | Verstecken | teils | gefunden, sucht mit | Dass man sich verwandeln muss, steht im Hinweis; 20 s Versteckzeit sind Übung genug | bleibt |
 | Malerei-Arena | ja | nichts | – | bleibt |
 | Kartrennen | ja | Zeit | Driften entdeckt man nebenbei | bleibt |
-| Bodenlava | ja | raus | Umgebaut (#3023): Stampfen und Geysir erklären sich durch Hinweise im Moment, 9 s ohne Lava zum Üben | bleibt |
+| Bodenlava | ja | raus | Umgebaut (#3023): Stampfen und Geysir erklären sich durch Hinweise im Moment, 12 s ohne Lava zum Üben | bleibt |
 | Heiße Kartoffel | fast | raus | Wer sie zuerst bekommt, weiß nicht, dass Berühren hilft | **Paket 2:** Übungskartoffel, die nur verpufft; jeder Neuling hat sie einmal |
 | Kritzel-Raten | ja | nichts | – | bleibt |
 | **Spelling Bee** | nein | raus, oft minutenlang | Wort kommt nur als Ton, Groß/klein zählt, wenig Zeit | **Paket 1:** Probewort, alle tippen gleichzeitig |

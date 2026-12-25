@@ -43,7 +43,7 @@ sumo_ring/schneebaelle 3 3
 verstecken 3 30
 malerei 3 8
 kartrennen 3 6
-bodenlava 3 8
+bodenlava 3 24
 hot_potato 5 6
 kritzel_raten 3 12
 spelling_bee 3 4

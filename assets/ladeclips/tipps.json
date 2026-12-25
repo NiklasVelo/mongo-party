@@ -11,7 +11,7 @@
 		"verstecken": "*Verwandle dich* mit {interact} in ein Ding und fall nicht auf. Der Sucher tippt mit {primary} an.",
 		"malerei": "*Färb den meisten Boden* in deiner Farbe! {primary} wirft eine Farbbombe.",
 		"kartrennen": "*Fahr 3 Runden als Erster!* Driften mit {jump} beim Lenken und leuchtende Pfeile geben Boost.",
-		"bodenlava": "*Spring mit {jump} immer weiter nach oben*, ~kein Block trägt lange~. {primary} stampft deinen Block los, er fliegt auf den Nächsten unter dir.",
+		"bodenlava": "*Spring mit {jump} immer weiter nach oben*, ~kein Block trägt lange~. {primary} stampft deinen Block auf den Nächsten unter dir.",
 		"hot_potato": "Hast du die Kartoffel, *berühr jemanden*, um sie loszuwerden. ~Wer sie beim Platzen hält, ist raus.~",
 		"kritzel_raten": "Einer zeichnet, *alle anderen raten im Chat*: Wort tippen + Enter. Wer zuerst richtig liegt, gewinnt.",
 		"spelling_bee": "*Merk dir das Wort und tipp es genau ab*, auf deutschen Servern auch Groß und klein. ~Vertippt = raus.~",

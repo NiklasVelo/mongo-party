@@ -553,8 +553,8 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
   Von jedem Block erreicht man mindestens einen der nächsten Ebene, bei rund drei von vieren gibt es einen zweiten Weg. Bis Ebene 55 wird es schwerer:
   Lücken von höchstens 2,0 auf 2,8 m (der Sprung trägt aus dem Lauf 3,5 m, auch auf den höchsten Block), Blöcke rund ein Fünftel kleiner, bewegte und
   bröckelnde von 10 auf gut 30 %. Gebaut wird laufend: Blöcke entstehen bis 20 m über dem Höchsten, verschluckte verschwinden.
-- **Lava** (`lavafluss.gd`, rechnet nur der Server, fünfmal je Sekunde gemeldet): 9 s Vorsprung, dann folgt sie dem Höchsten. Mindesttempo 0,2 bis 0,5 m/s,
-  Höchsttempo 0,42 bis 0,95 m/s (ab 60 s); ein mittlerer Bot klettert mit etwa 0,9 m/s. Klettert das ganze Feld langsam, bleibt auch die Lava langsam.
+- **Lava** (`lavafluss.gd`, rechnet nur der Server, fünfmal je Sekunde gemeldet): 12 s Vorsprung, dann folgt sie dem Höchsten. Mindesttempo 0,2 bis 0,5 m/s,
+  Höchsttempo 0,35 bis 0,95 m/s (ab 60 s); ein mittlerer Bot klettert mit etwa 0,9 m/s. Klettert das ganze Feld langsam, bleibt auch die Lava langsam.
 - **Kein Block trägt lange:** Wer 3 s auf demselben festen Block bleibt (auch hüpfend), bricht nach 1 s Wackeln mit Glutrissen ein. Bröckelnde brechen
   0,7 s nach dem Betreten. Nach 4 s ist der Block wieder da. Gezählt wird je Spieler, viele Eilige nacheinander schaden nicht.
 - **Beeinflussen:** Schubsen wie bisher (hineinlaufen, höchstens alle 0,7 s je Opfer). **Stampfen** (`{primary}`, alle 6 s): Der Block unter einem
