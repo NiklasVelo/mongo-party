@@ -90,6 +90,12 @@ class Round:
         return {"id": self.id, "state": self.state, "port": self.port, "players": self.players, "reason": self.reason}
 
 
+# Godot liest neben seinem Programm eine override.cfg. Damit schreibt nur ein so gestarteter Server jede Zeile sofort in sein Log
+# (server.log), sonst fehlen nach einem Absturz die letzten. Das Spiel der Spieler puffert weiter: Es läuft aus einem anderen Ordner.
+OVERRIDE = "override.cfg"
+SERVER_SETTINGS = "[application]\nrun/flush_stdout_on_print=true\n"
+
+
 class Manager:
     def __init__(self, options):
         self.o = options
@@ -135,11 +141,13 @@ class Manager:
             os.makedirs(folder, exist_ok=True)
             in_use = {os.path.basename(r.process.args[0]) for r in self.rounds.values()}
             for name in os.listdir(folder):
-                if name not in in_use:
+                if name not in in_use and name != OVERRIDE:
                     os.unlink(os.path.join(folder, name))
             shutil.copyfile(source, target + ".neu")
             os.chmod(target + ".neu", 0o755)
             os.replace(target + ".neu", target)
+        with open(os.path.join(folder, OVERRIDE), "w", encoding="utf-8") as f:
+            f.write(SERVER_SETTINGS)
         return [target]
 
     def start(self, round_id):

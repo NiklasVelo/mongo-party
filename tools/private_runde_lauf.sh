@@ -61,7 +61,7 @@ wait $ANNA $BERT
 check "falscher Code führt nirgendwohin" '! grep -q "Beigetreten als" "$O/Falsch.log"'
 check "ohne Code kommt niemand hinein" 'grep -q "verlangt ein Konto" "$O/Gast.log" && ! grep -q "Beigetreten als" "$O/Gast.log"'
 check "leere Runden enden" 'warte 40 "[ \"\$(db \"SELECT COUNT(*) FROM rounds WHERE state != '"'ended'"'\")\" = 0 ]"'
-# erst jetzt: Das fertige Spiel schreibt sein Log gepuffert, es steht erst nach dem Ende sicher in der Datei
+# erst jetzt: Die Runde muss zu Ende gespielt sein
 check "eine Runde wurde gespielt" 'grep -q "Rundenergebnis" "$O"/runden/runde-*/server.log*'
 check "sie zählt für Anna und Bert" '[ "$(db "SELECT COUNT(DISTINCT account_id) FROM results")" = 2 ]'
 check "niemand ist abgestürzt" '! grep -Eq "\((crash|failed)" "$O/verwalter.log"'

@@ -112,6 +112,10 @@ OnUnitInactiveSec=5min
 [Install]
 WantedBy=timers.target
 UNIT
+	# Godot liest neben seinem Programm eine override.cfg: Nur dieser Server schreibt damit jede Zeile sofort ins Log (journalctl),
+	# das Spiel der Spieler puffert weiter. Eine vorhandene Datei bleibt, wie sie ist. Wirkt ab dem nächsten Serverstart.
+	mkdir -p "$DIR"
+	[ -e "$DIR/override.cfg" ] || printf '[application]\nrun/flush_stdout_on_print=true\n' > "$DIR/override.cfg"
 	setup_previews
 	systemctl daemon-reload
 }

@@ -283,12 +283,15 @@ def need_password(account: sqlite3.Row) -> None:
         raise ApiError(409, "no_password", text("no_password"))
 
 
-def check_change(account: sqlite3.Row, old: str, new: str) -> str:
-    """Bisheriges Passwort prüfen; liefert den Hash des neuen für change_password."""
+def check_new_password(account: sqlite3.Row, new: str) -> None:
     need_password(account)
+    _password_or_raise(new)
+
+
+def check_change(account: sqlite3.Row, old: str, new: str) -> str:
+    """Bisheriges Passwort prüfen; liefert den Hash des neuen (vorher check_new_password) für change_password."""
     if not security.verify_password(account["pw_hash"], old):
         raise ApiError(403, "wrong_password", text("wrong_old_password"))
-    _password_or_raise(new)
     return security.hash_password(new)
 
 

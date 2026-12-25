@@ -14,6 +14,7 @@ from .errors import ApiError
 from .messages import text
 
 router = APIRouter(prefix="/v1")
+beat_router = APIRouter(prefix="/v1")   # app.py hängt ihn als ersten ein: FastAPI probiert die Pfade der Reihe nach durch
 
 
 # --- Abhängigkeiten -------------------------------------------------------------------------
@@ -63,8 +64,12 @@ class Auth:
         self.session, self.account = session, account
 
 
+def bearer(authorization: str | None) -> str:
+    return (authorization or "").removeprefix("Bearer ").strip()
+
+
 def require_auth(conn: Conn, authorization: Annotated[str | None, Header()] = None) -> Auth:
-    token = (authorization or "").removeprefix("Bearer ").strip()
+    token = bearer(authorization)
     found = accounts.session_account(conn, token) if token else None
     if found is None:
         raise ApiError(401, "not_logged_in", text("not_logged_in"))
@@ -72,6 +77,14 @@ def require_auth(conn: Conn, authorization: Annotated[str | None, Header()] = No
 
 
 AuthDep = Annotated[Auth, Depends(require_auth)]
+
+
+def start_confirm(request: Request, conn: sqlite3.Connection, auth: Auth) -> limits.Attempt:
+    """Vor jeder Bestätigung mit dem Passwort trotz gültiger Sitzung: Bremse prüfen und den Versuch zählen."""
+    if test_mode(request) or not accounts.has_password(auth.account):
+        return []
+    with db.Tx(conn):
+        return limits.start_confirm(conn, client_ip(request), auth.session["token_hash"])
 
 
 # --- Modelle --------------------------------------------------------------------------------
@@ -222,10 +235,13 @@ def logout(auth: AuthDep, conn: Conn) -> dict:
 
 @router.post("/password")
 def password(body: PasswordIn, request: Request, auth: AuthDep, conn: Conn) -> dict:
+    accounts.check_new_password(auth.account, body.new)  # zuerst: ein Tippfehler im neuen soll keinen Fehlversuch kosten
     with password_place(request):
+        attempt = start_confirm(request, conn, auth)
         new_hash = accounts.check_change(auth.account, body.old, body.new)
         with db.Tx(conn):
             account = accounts.still_valid(conn, auth.session, auth.account)
+            limits.confirm_ok(conn, auth.session["token_hash"], attempt)
             accounts.change_password(conn, account, new_hash, auth.session["id"])
     return {"ok": True}
 
@@ -308,10 +324,12 @@ def new_recovery_code(body: RecoveryCodeIn, request: Request, auth: AuthDep, con
     """Neuen Wiederherstellungscode erzeugen (Passwort nötig); der alte ist sofort ungültig."""
     accounts.need_password(auth.account)
     with password_place(request):
+        attempt = start_confirm(request, conn, auth)
         accounts.confirm(auth.account, auth.session, body.password)
         code = accounts.make_code()
         with db.Tx(conn):
             account = accounts.still_valid(conn, auth.session, auth.account)
+            limits.confirm_ok(conn, auth.session["token_hash"], attempt)
             accounts.new_recovery_code(conn, account, code, pepper(request))
             account = accounts.by_id(conn, account["id"])
     return {"recovery_code": security.format_code(code.plain), "recovery_set_at": account["recovery_set_at"]}
@@ -328,9 +346,12 @@ def set_name(body: NameIn, auth: AuthDep, conn: Conn) -> dict:
 def delete_me(body: DeleteIn, request: Request, auth: AuthDep, conn: Conn) -> dict:
     """Konto löschen. Bestätigung: das Passwort, bei Konten ohne Passwort eine frische Anmeldung."""
     with password_place(request):
+        attempt = start_confirm(request, conn, auth)
         accounts.confirm(auth.account, auth.session, body.password)
         with db.Tx(conn):
-            accounts.delete(conn, accounts.still_valid(conn, auth.session, auth.account))
+            account = accounts.still_valid(conn, auth.session, auth.account)
+            limits.confirm_ok(conn, auth.session["token_hash"], attempt)
+            accounts.delete(conn, account)
     return {"ok": True}
 
 
@@ -361,10 +382,13 @@ def join_ticket(body: TicketIn, auth: AuthDep, conn: Conn) -> dict:
     return {"ticket": ticket, "expires_in": joining.TICKET_SECONDS}
 
 
-@router.post("/presence")
-def presence(body: PresenceIn, auth: AuthDep, conn: Conn) -> dict:
-    with db.Tx(conn):
-        joining.beat(conn, auth.account["id"], body.instance, body.server, body.interval)
+@beat_router.post("/presence")
+async def presence(body: PresenceIn, request: Request, authorization: Annotated[str | None, Header()] = None) -> dict:
+    """Herzschlag. Bewusst async und ohne AuthDep und Conn: gesammelt geschrieben und dort auch die Sitzung geprüft (beats.py)."""
+    token = bearer(authorization)
+    if not token:
+        raise ApiError(401, "not_logged_in", text("not_logged_in"))
+    await request.app.state.beats.beat(token, body.instance, body.server, body.interval)
     return {"ok": True, "interval": joining.BEAT_SECONDS}
 
 

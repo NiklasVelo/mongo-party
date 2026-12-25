@@ -6,6 +6,9 @@ requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",
     "uvicorn>=0.32",
+    # uvicorn nimmt beide von selbst, wenn sie da sind: rund die Hälfte mehr Anfragen je Sekunde
+    "httptools>=0.6",
+    "uvloop>=0.21; sys_platform != 'win32'",
     "argon2-cffi>=23.1",
     "pydantic>=2.9",
 ]

@@ -111,8 +111,9 @@ Mehrere Spielserver gehen auch: je einer mit eigenem Schlüssel und eigenem Verw
 | Konto-Dienst weg | laufende Runden gehen weiter, neue und Beitritte gehen nicht; Ergebnisse werden nachgereicht |
 | Runde endet, bevor alle Ergebnisse beim Dienst sind | sie liegen im Ordner des Ports; die nächste Runde nimmt diesen Port zuerst und reicht sie nach |
 
-Das fertige Spiel schreibt `server.log` gepuffert: Die letzten Zeilen stehen erst in der Datei, wenn der Prozess normal endet, nach `kill -9` fehlen
-sie. Den aktuellen Stand zeigen das Log des Verwalters und `mongo-konten runden`.
+Die Server schreiben jede Zeile sofort in `server.log`, auch vor einem Absturz: Der Verwalter legt dafür neben seine Kopie des Programms eine
+`override.cfg` (`application/run/flush_stdout_on_print`), die Godot beim Start liest. Fürs Spiel der Spieler gilt das nicht, es puffert sein Log weiter.
+Eine Ausnahme sind Verwalter, deren `--programm` aus mehreren Wörtern besteht (Entwicklung): Dort gilt, was das Programm selbst tut.
 
 ## Wie viele Runden gehen?
 
@@ -139,8 +140,16 @@ bis 24, mehrere Läufe. Vorher rechnete er Passwörter unter der Schreibsperre d
 | Herzschläge, während sich andere anmelden | 4 bis 7 | 44 bis 177 | 4 bis 5 | 230 |
 | Herzschläge allein | 224 bis 273 | 241 bis 260 | 284 bis 307 | 316 |
 
-Ein Spieler schickt alle 3 Sekunden einen Herzschlag. Rund 240 bis 300 je Sekunde reichen also für etwa 700 bis 900 Spieler gleichzeitig, und das
-begrenzt jetzt den Dienst: ein einzelner Python-Prozess, unabhängig von den Anmeldungen. Für mehr müssten Herzschläge seltener oder billiger werden.
+Die Herzschläge begrenzten danach den Dienst: Jeder Spieler schickt alle 3 Sekunden einen. Am 25.12.2026 bekamen sie einen eigenen, billigen Weg
+(`account_service/README.md`, „Herzschläge“). Je drei Läufe abwechselnd auf demselben Server, bei Last 30 bis 37 auf 16 Kernen:
+
+| Herzschläge je Sekunde | vorher | jetzt |
+|---|---|---|
+| allein, 16 Spieler ohne Pause | 149 bis 193 | 585 bis 648 |
+| während sich andere anmelden | 59 bis 127 | 405 bis 475 |
+
+Im echten Takt (`tools/konten_last.py --spieler`) brach der alte Stand bei Last 34 bis 61 schon mit 450 Spielern ein. Der neue hielt 1800 Spieler in allen drei Läufen und 2400 in zweien ohne Stau (95 % der Antworten unter 0,5 s). Nötig sind für
+1200 Spieler 400 Herzschläge je Sekunde. Beitritte und Anmeldungen sind nicht schneller geworden.
 
 ## Entwickeln und testen
 

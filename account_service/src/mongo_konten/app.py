@@ -1,11 +1,12 @@
 """FastAPI-App des Konto-Dienstes. Start: uvicorn mongo_konten.app:create_app --factory"""
 from __future__ import annotations
 
+import logging
 import os
 
 from fastapi import FastAPI
 
-from . import API_VERSION, accounts, api, config, db, errors, hashing, origins, progress, admin_api
+from . import API_VERSION, accounts, api, beats, config, db, errors, hashing, origins, progress, admin_api
 
 # Festes Testkonto für tools/konten_dev.sh (nur Testmodus mit MONGO_KONTEN_SEED=1): Benutzername tester.
 TEST_ACCOUNT_NUMBER = "1000000000000001"
@@ -28,6 +29,13 @@ def _seed_test_account(settings: config.Settings) -> None:
         conn.close()
 
 
+def _not_a_beat(record: logging.LogRecord) -> bool:
+    """Gelungene Herzschläge nicht ins Zugriffslog: Bei vielen Spielern wären das Hunderte Zeilen je Sekunde, und journald
+    verwirft ab einer Grenze alles, auch Fehlermeldungen. args wie in uvicorn: Anschluss, Methode, Pfad, HTTP-Version, Status."""
+    args = record.args
+    return not (isinstance(args, tuple) and len(args) == 5 and args[2] == "/v1/presence" and args[4] == 200)
+
+
 def create_app(settings: config.Settings | None = None) -> FastAPI:
     settings = settings or config.load()
     db.migrate(settings.db_path)
@@ -37,6 +45,7 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.pepper = config.pepper(settings.db_path)
     app.state.password_queue = hashing.Queue()
+    app.state.beats = beats.Beats(settings.db_path)
     app.state.rules = progress.Rules(settings.assets_dir)
     conn = db.connect(settings.db_path)
     try:
@@ -44,6 +53,10 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
     finally:
         conn.close()
     errors.install(app)
+    access = logging.getLogger("uvicorn.access")
+    if _not_a_beat not in access.filters:
+        access.addFilter(_not_a_beat)
+    app.include_router(api.beat_router)
     app.include_router(api.router)
     app.include_router(admin_api.router)
 
