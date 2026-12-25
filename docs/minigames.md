@@ -574,7 +574,9 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
   Spielern und dem eigenen Abstand zur Lava; sein Ausschnitt wandert mit der Lava. Unten steht, was gerade am dringendsten ist.
 - **Bots** (`kletter_bot.gd`): siehe [bots.md](bots.md). Messreihe ohne Netz: `tools/bodenlava_messreihe.tscn`, Test: `tools/bodenlava_test.tscn`,
   Prüfbilder: `tools/schau/bodenlava.gd`.
-@@MESS@@
+- **Gemessen** (je 6 Bot-Runden, 25.12.2026), mittlere Dauer bei 1 / 2 / 4 / 8 / 12 Spielern: mittlere Bots 88 / 57 / 91 / 99 / 100 s, langsamere
+  (0,7–1,7 s Bedenkzeit je Block) 94 / 63 / 83 / 84 / 85 s. Vorsprung des Höchsten vor der Lava im Mittel 20 bzw. 9 m. Zu zweit kann ein früher
+  Sturz die Runde schon nach gut 20 s beenden.
 
 ## Heiße Kartoffel
 
