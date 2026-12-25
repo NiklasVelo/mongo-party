@@ -176,6 +176,15 @@ func _evaluate() -> Dictionary:
 	return scores
 
 
+## Gezählt werden die Schlechteren: make_ranking vergleicht relativ, bei Punktzahlen in Millionen fielen wenige Euro
+## Unterschied zusammen.
+func _make_final_ranking(scores: Dictionary) -> Array:
+	var worse := {}
+	for id: int in scores:
+		worse[id] = scores.values().filter(func(other: int) -> bool: return other < scores[id]).size()
+	return make_ranking(worse)
+
+
 func on_player_left(id: int) -> void:
 	_on_player_left(id)
 	if _scores.has(id):
@@ -190,7 +199,7 @@ func force_finish() -> void:
 	if _ending:
 		return
 	_ending = true
-	finish(make_ranking(_scores if not _scores.is_empty() else _evaluate()))
+	finish(_make_final_ranking(_scores if not _scores.is_empty() else _evaluate()))
 
 
 # --- Ablauf ---------------------------------------------------------------------------------
@@ -257,7 +266,7 @@ func _tick_drive(delta: float) -> void:
 		_follow(delta)
 	if is_server() and not _ending and _drive_time >= _drive_end + END_DELAY:
 		_ending = true
-		finish(make_ranking(_scores))
+		finish(_make_final_ranking(_scores))
 
 
 ## Ist die eigene Brücke hin, geht der Blick nach kurzer Zeit zur besten, die noch steht.

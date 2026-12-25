@@ -1189,7 +1189,7 @@ einen Crash-Knopf; Niklas wollte es intuitiver (Inbox #3692), daher die radikale
   und Test richten sich nach der Zeile.
   Bricht ein Teil, wird mit dem Rest weitergerechnet, bis es hält oder das Fahrzeug abstürzt. Q/E wechselt die
   Brücke; ist die eigene hin, schaut man nach 3 s bei der besten zu, die noch steht.
-- **Wertung:** erst geschaffte Fahrzeuge, dann wie weit das nächste kam, dann das gesparte Geld. Rekord je Karte: am
+- **Wertung:** erst geschaffte Fahrzeuge, dann wie weit das nächste kam, dann das gesparte Geld; nur bei gleichem Ergebnis geteilter Platz. Rekord je Karte: am
   meisten Geld übrig, wenn die ganze Kolonne drüben ist. Ohne Elefant ist das leichter, deshalb stehen diese Rekorde getrennt
   („Waldschlucht, bis Panzer“, `Rules.record_variant`).
 - **16 Karten** (`Rules.MAPS`, gewürfelt mit `round_seed`, zum Testen `--map wald`): Waldschlucht (eben, Fels in der Mitte),

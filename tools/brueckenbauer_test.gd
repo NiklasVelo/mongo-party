@@ -4,7 +4,7 @@ extends Node
 ## Endet mit 0 (alles gut) oder 1. Der Weg über das echte Netz: tools/brueckenbauer_lauf.sh AUSGABEORDNER [PORT [BOTS]]
 ## Geprüft: Anmeldung, 16 Karten (Anker, Höhen, Baupläne der Bots, Lösbarkeit, Aussehen, gesperrte Bereiche), Preise und Regeln, Zerlegen gezogener Linien,
 ## Prüfung durch den Server, Statik (allein bricht die Straße, Dreiecke halten, Seile nur auf Zug, Termiten), eine
-## Kolonne (Fahrzeuge, Fahrrad, Rekordname), ganze Partie bis zur Rangliste, Verlassen, Zeitablauf und 12 Spieler.
+## Kolonne (Fahrzeuge, Fahrrad, Rekordname), ganze Partie bis zur Rangliste, knappes Restgeld, Verlassen, Zeitablauf und 12 Spieler.
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const GameScene := preload("res://minigames/brueckenbauer/brueckenbauer.tscn")
@@ -37,6 +37,7 @@ func _ready() -> void:
 	_test_statics()
 	_test_convoy()
 	await _test_game()
+	await _test_close_money()
 	await _test_leaving()
 	await _test_twelve()
 	await _test_scenes()
@@ -239,6 +240,32 @@ func _test_game() -> void:
 	await _physics(3)
 	_check(_finished_count == 1 and _ranking.size() >= 3, "Partie beendet: %s" % [_ranking])
 	_check(_ranking[-1] == [4], "wer nichts baut, ist Letzter: %s" % [_ranking])
+	game.queue_free()
+	await _physics(2)
+
+
+## Wenige Euro Unterschied entscheiden, geteilt wird der Platz nur bei gleichem Ergebnis.
+func _test_close_money() -> void:
+	var game := _start(5, "wald")
+	var plan := Rules.bot_plan(game.map, 0)
+	# Dieselbe Brücke mit einem Holz ohne Last: das kürzere kostet 10 € weniger
+	var short_wood := Rules.with(plan, Rules.Kind.WOOD, Rules.start_point(), Vector2i(1, 1))
+	var long_wood := Rules.with(plan, Rules.Kind.WOOD, Rules.start_point(), Vector2i(1, 2))
+	game.server_plan(1, long_wood)
+	game.server_plan(2, short_wood)
+	game.server_plan(3, long_wood)
+	game.server_plan(4, _road(game.map))
+	game.time_left = 0.0
+	for i in 60:
+		await get_tree().physics_frame
+	var results: Array = [1, 2, 3].map(func(id: int) -> Dictionary: return game.spuren[id].result)
+	_check(results.all(func(r: Dictionary) -> bool: return r["crossed"] >= 3 and r["crossed"] == results[0]["crossed"] and r["progress"] == results[0]["progress"]),
+			"knapp: Brücken tragen verschieden viel")
+	_check(results[0]["cost"] - results[1]["cost"] == 10 and results[0]["cost"] == results[2]["cost"],
+			"knapp: Kosten %s" % [results.map(func(r: Dictionary) -> int: return r["cost"])])
+	game._drive_time = game._drive_end + Game.END_DELAY
+	await _physics(3)
+	_check(_ranking == [[2], [1, 3], [4], [5]], "knapp: Wertung %s" % [_ranking])
 	game.queue_free()
 	await _physics(2)
 
