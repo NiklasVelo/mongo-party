@@ -27,7 +27,11 @@ client() { # client NAME ARGUMENTE…
 pids=()
 "${LAUF_GODOT[@]}" -- --server --port "$PORT" --accounts-url "$URL" --rounds 1 --quick --minigame tasten_duell --mode solo \
 	> "$O/server.log" 2>&1 & pids+=($!)
+lauf_server_bereit "$O/server.log" $!
 "${LAUF_GODOT[@]}" -- --server --port "$OPORT" --bot > "$O/unbekannt.log" 2>&1 & pids+=($!) # --bot: ohne Konto-Dienst
+HAUPT=$PORT; PORT=$OPORT # lauf_server_bereit wartet auf PORT
+lauf_server_bereit "$O/unbekannt.log" $!
+PORT=$HAUPT
 check "der fremde Server meldet sich an" 'warte 40 "grep -q Server-ID \"$O/server.log\""'
 ID=$(sed -n 's/.*Server-ID //p' "$O/server.log" | head -1)
 client Bert --join-server "$ID" --auto-start 2
