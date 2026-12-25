@@ -1,6 +1,7 @@
 extends RefCounted
-## Höhenmesser der Bodenlava: links am Rand die drei Stufen des Kraters, die steigende Lava und alle Spieler in ihrer
-## Höhe. Der eigene Punkt trägt einen Pfeil und den Abstand zur Lava in Metern.
+## Höhenmesser der Bodenlava: links am Rand ein Ausschnitt des Kraters mit seinen Stufen, die steigende Lava und alle
+## Spieler in ihrer Höhe. Der Ausschnitt wandert mit der Lava nach oben. Der eigene Punkt trägt einen Pfeil und den
+## Abstand zur Lava in Metern.
 
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const Crater := preload("res://minigames/bodenlava/krater.gd")
@@ -9,23 +10,32 @@ const Crater := preload("res://minigames/bodenlava/krater.gd")
 class Gauge extends HudKit.Widget:
 	const BAR := Rect2(12, 14, 26, 372)
 
-	var _top := 38.0
+	## So viele Meter zeigt der Ausschnitt mindestens, so viele davon unter der Lava
+	const SPAN := 24.0
+	const BELOW := 3.0
+
+	var _base := 0.0
+	var _span := SPAN
 	var _lava := 0.0
 	var _dots: Array = [] # [Höhe, Farbe, eigener]
 	var _time := 0.0
 
-	func _init(p_top: float) -> void:
+	func _init() -> void:
 		super()
-		_top = p_top
 		size = Vector2(118, 400)
 
 	func set_state(lava: float, dots: Array) -> void:
 		_lava = lava
 		_dots = dots
+		_base = maxf(0.0, lava - BELOW)
+		var highest := 0.0
+		for dot: Array in dots:
+			highest = maxf(highest, dot[0])
+		_span = lerpf(_span, maxf(SPAN, highest - _base + 2.0), 0.05) # hängt einer alle ab, zeigt er mehr
 		touch()
 
 	func _y(height: float) -> float:
-		return BAR.end.y - clampf(height / _top, 0.0, 1.0) * BAR.size.y
+		return BAR.end.y - clampf((height - _base) / _span, 0.0, 1.0) * BAR.size.y
 
 	func _tick(delta: float) -> bool:
 		_time += delta
@@ -33,13 +43,15 @@ class Gauge extends HudKit.Widget:
 
 	func _draw() -> void:
 		draw_style_box(HudKit.Draw.panel(), Rect2(0, 2, 50, 396))
-		var marks := [0.0, Crater.CRYSTAL_Y, Crater.GARDEN_Y, _top]
+		var marks := [0.0, Crater.CRYSTAL_Y, Crater.GARDEN_Y, INF]
 		var tints := [Crater.BASALT, Crater.CAVE.lightened(0.1), Crater.GRASS.darkened(0.15)]
 		for i in 3:
 			var from := _y(marks[i])
 			var to := _y(marks[i + 1])
 			draw_rect(Rect2(BAR.position.x, to, BAR.size.x, from - to), tints[i])
 			draw_line(Vector2(BAR.position.x, to), Vector2(BAR.end.x, to), Color(1, 1, 1, 0.35), 1.5)
+		for meter in range(ceili(_base / 5.0) * 5, int(_base + _span) + 1, 5): # Striche alle 5 m, sie wandern mit
+			draw_line(Vector2(BAR.position.x, _y(meter)), Vector2(BAR.position.x + 7.0, _y(meter)), Color(1, 1, 1, 0.5), 1.5)
 		if _lava > 0.0:
 			var level := _y(_lava)
 			var points := PackedVector2Array([Vector2(BAR.end.x, BAR.end.y + 1), Vector2(BAR.position.x, BAR.end.y + 1)])

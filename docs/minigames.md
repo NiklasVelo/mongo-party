@@ -547,35 +547,36 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
 
 ## Bodenlava
 
-- Vulkankrater (`minigames/bodenlava/`) mit Kraterboden, Felswand und bis zu 34 Ebenen
-  schwebender Basaltblöcke (1,05 m Abstand, Sprunghöhe hier ×1,15). Feste Saat, also
-  überall gleich.
-- Blöcke in vier Größen (klein, mittel, groß, langer Steg) und drei Arten:
-  fest (Basalt), bewegt (bläulich, pendelt 0,8–1,4 m hin und her, `AnimatableBody3D`) und
-  bröckelnd (orange mit Glutrissen: betreten → 0,7 s wackeln → fällt weg → nach 5 s wieder da;
-  der Server erkennt das Betreten).
-- Erzeugung (`_generate_blocks`): Ebene 1 ist ein Ring aus 8 Einstiegen, jeder ist der Anfang
-  eines eigenen Weges. Jeder Weg bekommt pro Ebene einen eigenen Block in Sprungweite
-  (Kantenabstand höchstens 2 m inklusive Bewegung) und klettert grob im Kreis um die Mitte.
-  Nur wenn kein Platz ist, schließt er an einen anderen Weg an. Fallen weniger als 4 Wege
-  übrig, zweigen neue ab. Zum Schluss werden Sackgassen entfernt (`_prune_dead_ends`), also
-  führt jeder Block nach oben. Das Server-Log nennt die Zahl der Wege je Ebene (meist 4–8).
-  Blöcke überlappen nur mit mehr als 4,2 m Höhenunterschied (Kopffreiheit).
-- Schubsen: Läuft man (ab 2 m/s) in einen anderen Spieler hinein, meldet der eigene Client
-  einen Stupser; der Server prüft den Abstand und stößt das Opfer mit 5,5 m/s zur Seite
-  (plus etwas nach oben). Reicht, um jemanden von einer Kante zu schubsen. Pro Opfer
-  höchstens alle 0,7 s, Teammitglieder nicht.
-- Die Lava (gemeinsamer Lava-Shader) steigt nach 8 s Vorlauf immer schneller. Ihre Höhe ist
-  eine feste Funktion der Spielzeit (`lava_height`), jeder Rechner berechnet sie selbst.
-- Der Server prüft, wer unter der Lavaoberfläche ist; wer sie berührt, ist raus und schaut
-  zu (Q/E wechseln). Ende, wenn nur noch einer (bzw. ein Team) übrig ist, spätestens nach
-  100 s. Wertung nach Ausscheidezeit; im Team zählt das Mitglied, das am längsten hält.
-- **Aussehen** (`krater.gd`, nur Bild, Kollision bleibt in `bodenlava.gd`): drei Höhenstufen, unten Basalt mit Glutadern und Lavafällen
-  (`lavafall.gdshader`), ab 11,5 m Kristallgrotte, ab 23,5 m begrünter Rand mit Säulenresten unter freiem Himmel. Blockarten sind in jeder Stufe
-  gleich zu erkennen: fest = heller Rand, bewegt = blaue Runen und Pfeile, bröckelnd = Schollen mit Glutrissen.
-- HUD: Uhr (erst Vorsprung, dann Restzeit), Köpfe aller Spieler, Höhenmesser links (`lava_hud.gd`) mit Stufen, Lava, allen Spielern
-  und dem eigenen Abstand zur Lava in Metern. Bots suchen den nächsten etwas
-  höheren Block, springen kurz vor der Kante und suchen bei Feststecken ein neues Ziel.
+- Ziel: im Vulkankrater (`minigames/bodenlava/`) vor der steigenden Lava davonklettern. Wer sie berührt, ist raus; wer als Letzter klettert,
+  gewinnt. **Einen Gipfel gibt es nicht:** Der Krater hat 150 Ebenen (158 m); selbst ein Bot ganz ohne Bedenkzeit kommt in 100 s höchstens auf 125 m.
+- **Krater** (`krater_plan.gd`, reine Rechnung): Er folgt aus `GameManager.round_seed`, ist also in jeder Runde anders und überall gleich.
+  Von jedem Block erreicht man mindestens einen der nächsten Ebene, bei rund drei von vieren gibt es einen zweiten Weg. Bis Ebene 55 wird es schwerer:
+  Lücken von höchstens 2,0 auf 2,8 m (der Sprung trägt aus dem Lauf 3,5 m, auch auf den höchsten Block), Blöcke rund ein Fünftel kleiner, bewegte und
+  bröckelnde von 10 auf gut 30 %. Gebaut wird laufend: Blöcke entstehen bis 20 m über dem Höchsten, verschluckte verschwinden.
+- **Lava** (`lavafluss.gd`, rechnet nur der Server, fünfmal je Sekunde gemeldet): 12 s Vorsprung, dann folgt sie dem Feld: anfangs seiner Mitte, bis 60 s immer mehr dem Höchsten. Mindesttempo 0,2 bis 0,5 m/s,
+  Höchsttempo 0,35 bis 0,95 m/s (ab 60 s); ein mittlerer Bot klettert mit etwa 0,9 m/s. Klettert das ganze Feld langsam, bleibt auch die Lava langsam.
+- **Kein Block trägt lange:** Wer 3 s auf demselben festen Block bleibt (auch hüpfend), bricht nach 1 s Wackeln mit Glutrissen ein. Bröckelnde brechen
+  0,7 s nach dem Betreten. Nach 4 s ist der Block wieder da. Gezählt wird je Spieler, viele Eilige nacheinander schaden nicht.
+- **Beeinflussen:** Schubsen wie bisher (hineinlaufen, höchstens alle 0,7 s je Opfer). **Stampfen** (`{primary}`, alle 6 s): Der Block unter einem
+  bricht nach 1 s ab, und sein Brocken fliegt 0,9 s lang auf den nächsten Gegner darunter (bis 11 m). Ein roter Ring zeigt den Einschlag;
+  wer dann noch darin steht, wird weggestoßen. Mitspieler im Team trifft nichts davon.
+- **Geysir:** Liegt der Letzte mindestens 4,5 m hinter dem Höchsten und nah an der Lava, bricht nach 2,8 s Warnung ein Geysir auf einem Block in seiner Nähe
+  aus. Wer dann darauf steht, fliegt bis zu 8,5 m nach oben auf einen festen Block, nie über den Höchsten hinaus. Pause 7 s.
+- **Ausbruch** nach 80 s: Die Lava steigt nur noch mit Höchsttempo. Nach 100 s ist Schluss, dann gewinnt der Höchste (Oberseite des letzten
+  Blocks, Sprünge zählen nicht; gleiche Höhe = Gleichstand). Schlussbild über `finale.gd`. Allein endet die Runde in der Lava oder nach 100 s.
+  Im Team zählt das Mitglied, das am weitesten kommt.
+- **Netz:** Bewegte Blöcke laufen auf jedem Rechner nach derselben Uhr ab „Los!“. Brechende Blöcke, Stampfen, Brocken, Geysir, Stöße und Ausscheiden
+  schickt der Server; ein Client meldet nur Stupser und Stampfen. Den Geysirflug führt die eigene Figur aus.
+- **Aussehen** (`krater.gd`, nur Bild, von Josh): unten Basalt mit Glutadern und Lavafällen (`lavafall.gdshader`), ab 14 m Kristallgrotte, ab 34 m
+  begrünter Rand mit Säulenresten, ab 70 m freier Himmel. Blockarten sind in jeder Stufe gleich zu erkennen: fest = heller Rand, bewegt = blaue Runen
+  und Pfeile, bröckelnd = Schollen mit Glutrissen.
+- HUD: Uhr (erst Vorsprung, dann Restzeit), Köpfe aller Spieler, Stampfen mit Abklingzeit, Höhenmesser links (`lava_hud.gd`) mit Stufen, Lava, allen
+  Spielern und dem eigenen Abstand zur Lava; sein Ausschnitt wandert mit der Lava. Unten steht, was gerade am dringendsten ist.
+- **Bots** (`kletter_bot.gd`): siehe [bots.md](bots.md). Messreihe ohne Netz: `tools/bodenlava_messreihe.tscn`, Test: `tools/bodenlava_test.tscn`,
+  Prüfbilder: `tools/schau/bodenlava.gd`.
+- **Gemessen** (je 6 Bot-Runden, 25.12.2026), mittlere Dauer bei 1 / 2 / 4 / 8 / 12 Spielern: mittlere Bots 88 / 57 / 91 / 99 / 100 s, langsamere
+  (0,7–1,7 s Bedenkzeit je Block) 94 / 63 / 83 / 84 / 85 s. Vorsprung des Höchsten vor der Lava im Mittel 20 bzw. 9 m. Zu zweit kann ein früher
+  Sturz die Runde schon nach gut 20 s beenden.
 
 ## Heiße Kartoffel
 

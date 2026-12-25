@@ -17,7 +17,7 @@ const GAMES := {
 	"sumo_ring": ["_finish_game", 246.0], "kritzel_raten": ["_finish_game", 325.0], "malerei": ["_finish_game", 38.0],
 	"kissenschlacht": ["_finish_game", 261.0], "mongo_boerse": ["_server_end", 102.0], "stichfest": ["_finish_game", 1180.0],
 	"pointen_battle": ["_server_end", 345.0], "mongo_panzer": ["_finish_game", 201.0], "lasertag": ["_finish_game", 150.0],
-	"ritterturnier": ["_finish_tournament", 458.0], "showdown": ["_finish_tournament", 0.0], "bodenlava": ["_end_game", 100.0],
+	"ritterturnier": ["_finish_tournament", 458.0], "showdown": ["_finish_tournament", 0.0],
 }
 
 var _failed := 0

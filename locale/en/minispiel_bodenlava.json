@@ -3,6 +3,13 @@
 	"Lava kommt": "Lava incoming",
 	"noch %d dabei": "%d still in",
 	"Verbrannt! Du schaust jetzt zu.": "Burned! You're spectating now.",
-	"Die Lava hat alle erwischt!": "The lava got everyone!",
-	"Die Lava ist direkt unter dir!": "The lava is right below you!"
+	"Die Lava ist direkt unter dir!": "The lava is right below you!",
+	"Höhe zählt!": "Height counts!",
+	"AUSBRUCH!\nWer oben ist, gewinnt!": "ERUPTION!\nHighest one wins!",
+	"in %d Metern Höhe": "%d meters up",
+	"Weg da, ein Brocken fliegt auf dich!": "Move, there's a boulder coming at you!",
+	"Dein Block bricht, spring weiter!": "Your block is breaking, keep jumping!",
+	"Bleib drauf, gleich schleudert er dich hoch!": "Stay on it, it's about to launch you!",
+	"Geysir! Spring auf den glühenden Block, er schleudert dich hoch.": "Geyser! Jump on the glowing block, it'll launch you upward.",
+	"{primary}: stampfen, dein Block bricht ab und fliegt auf den Nächsten unter dir": "{primary}: stomp, your block breaks off and flies at the nearest player below you"
 }

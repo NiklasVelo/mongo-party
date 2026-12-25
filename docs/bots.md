@@ -40,6 +40,7 @@ dieselben Aufrufe benutzen, damit `--bot-staerke` überall dasselbe heißt.
 | Tasten-Duell | Drückintervall ×Reaktion, falsche Taste 8 % (mittel) skaliert. |
 | Pferderennen | Tippverzögerung ×Reaktion. Es gibt keine Quoten (der Sieger ist rein zufällig), also tippt jeder Bot zufällig. |
 | Klavier-Hero | Trefferquote 80 % (mittel; leicht 65 %, schwer 94 %), Zeitfehler ±35 ms/±50 ms nach Stärke. |
+| Bodenlava | Bedenkzeit je Block 0,15–0,8 s ×Reaktion, dann springt er zu einem erreichbaren Block der nächsten Ebene (gern fest, nah und mit mehreren Auswegen) und lenkt in der Luft; Zielfehler ±0,35 m nach Stärke. Bricht das Ziel, wählt er neu. Einen Geysir auf einem Nachbarblock nimmt er mit, mit einem Gegner dicht unter sich stampft er beim Absprung in 35 % der Fälle. |
 | Showdown | Reaktion nach „ZIEH!“ und Nachladepause ×Reaktion, Zielfehler nach Stärke. |
 | Stichfest | Wartezeit vor Ansage und Karte ×Reaktion. Ansage: Summe der gemessenen Gewinnchancen aller Handkarten bei dieser Spielerzahl (`CardDeck.CHANCES`, Quelle `tools/stichfest_messung.gd`). Braucht der Bot noch Stiche, spielt er die schwächste Karte, die den Stich gerade gewänne (beim Anspielen die stärkste), sonst wirft er die stärkste ab, die nicht gewinnt. Dieselbe Wahl trifft der Server für Spieler, deren Zeit abläuft. |
 | Mongo-Börse | Glaubt dem letzten Gerücht nach 0,4–1,2 s ×Reaktion (85 % nach Stärke): grün kauft, rot verkauft, gelb nach Münzwurf. Sonst alle 0,8–1,6 s ×Reaktion: Gewinn ab +20 % über dem Kaufkurs mitnehmen (50 %), ohne Aktien ab und zu auf gut Glück kaufen (12 %). |
