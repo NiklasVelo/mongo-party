@@ -19,6 +19,7 @@ const CourseBuilder := preload("res://minigames/jump_and_run/course_builder.gd")
 const Scenery := preload("res://minigames/jump_and_run/kulisse.gd")
 const Fx := preload("res://minigames/shared/fx.gd")
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 
 const TIME_LIMIT := 140.0
 ## Lauf- und Sprungtempo gegenüber dem Standard (Sprung ca. 1,9 m hoch, ca. 6 m weit).
@@ -67,6 +68,7 @@ var _board: HudKit.Board
 var _kit: HudKit.Layer
 var _fx: Fx
 var _center_label: Label
+var _hint_label: Label
 var _message_until := 0.0
 
 ## Schluss: alle außer dem Sieger sind schon in die Luft geflogen
@@ -112,6 +114,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		if own.bot:
 			own.bot_brain = _bot_brain
 
+	PadPlay.make(self).changed.connect(_fill_hint)
 	if not NetworkManager.is_dedicated_server():
 		_camera = ThirdPersonCamera.new()
 		_camera.collide_with_level = false
@@ -564,12 +567,17 @@ func _build_hud() -> void:
 	_center_label.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_center_label.position.y -= 120
 	root.add_child(_center_label)
-	var hint := _label(20)
-	hint.text = Keybinds.fill(tr("{move} laufen · {jump} springen · {look}: Kamera"))
-	hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	hint.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	hint.position.y -= 50
-	root.add_child(hint)
+	_hint_label = _label(20)
+	_fill_hint()
+	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_hint_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_hint_label.position.y -= 50
+	root.add_child(_hint_label)
+
+
+func _fill_hint() -> void:
+	if _hint_label:
+		_hint_label.text = Keybinds.fill(tr("{move} laufen · {jump} springen · {look}: Kamera"))
 
 
 func _update_hud() -> void:

@@ -300,6 +300,10 @@ class Widget extends Control:
 	func touch() -> void:
 		_dirty = true
 
+	## Anderes Eingabegerät (pad_play.gd): Tastenkappen und Tastenhinweise neu zeichnen.
+	func refill_keys() -> void:
+		touch()
+
 	func _notification(what: int) -> void:
 		if what == NOTIFICATION_TRANSLATION_CHANGED:
 			touch()

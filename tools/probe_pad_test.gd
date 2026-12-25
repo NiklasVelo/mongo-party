@@ -3,7 +3,7 @@ extends "res://tools/probe_test.gd"
 ##   godot --headless --path . res://tools/probe_pad_test.tscn
 ## Schickt echte Controller-Ereignisse in die Probe jedes Modus und prüft: Jede nötige Eingabe kommt an, und die Hinweise nennen
 ## den Knopf statt der Taste. Dazu: Bei offenem Pausenmenü ist nichts gedrückt, danach löst derselbe Druck nichts aus, und nach
-## der Runde stehen wieder die Tasten da. Spelling Bee braucht zum Tippen immer eine Tastatur.
+## der Runde stehen wieder die Tasten da. Wechselt das Gerät mitten in der Runde, wechseln stehende Hinweise mit. Spelling Bee braucht zum Tippen immer eine Tastatur.
 ## Umschauen mit dem rechten Stick geht nur mit gefangener Maus, also mit Bildschirm (auch unsichtbar: tools/software_grafik.sh);
 ## ohne Fenster wird nur geprüft, dass die Bewegung bis zum Minispiel kommt.
 ## Nur einzelne: -- --nur mongo_mechs,seifenkiste (mit Bildschirm dauert alles zusammen sonst viele Minuten).
@@ -34,7 +34,7 @@ func _ready() -> void:
 		"hot_potato": _pad_potato, "stichfest": _pad_stichfest, "mongo_kueche": _pad_kitchen, "piratenschiffe": _pad_pirates,
 		"kaiju_alarm": _pad_kaiju, "runner_sniper": _pad_sniper, "tung_sahur": _pad_tung, "mongo_imbiss": _pad_imbiss, "mongo_taktik": _pad_taktik,
 		"kissenschlacht": _pad_pillow, "rocket_mongos": _pad_rocket, "schwerkraft_billard": _pad_billiard, "mongo_mechs": _pad_mechs,
-		"seifenkiste": _pad_soapbox, "menue": _pad_menu, "ladescreen": _pad_loading_screen,
+		"seifenkiste": _pad_soapbox, "jump_and_run": _pad_jump, "wechsel": _pad_switch, "menue": _pad_menu, "ladescreen": _pad_loading_screen,
 	}
 	var only := CmdLine.get_value("nur").split(",", false)
 	for id: String in jobs:
@@ -109,6 +109,21 @@ func _names(text: String, buttons: Array, what: String) -> void:
 		_check(text.contains(button), "%s: Hinweis nennt nicht „%s“: %s" % [what, button, text])
 	for key: String in ["Linksklick", "Rechtsklick", "Leertaste", "WASD", "Shift", "Maus "]:
 		_check(not text.contains(key), "%s: Hinweis nennt noch die Tastatur: %s" % [what, text])
+
+
+## Zur Tastatur greifen; zurück geht es mit _button(JOY_BUTTON_Y).
+func _keyboard() -> void:
+	for on: bool in [true, false]:
+		var key := InputEventKey.new()
+		key.physical_keycode = KEY_J
+		key.pressed = on
+		Input.parse_input_event(key)
+	await _frames(3)
+
+
+func _contains(text: String, parts: Array, what: String) -> void:
+	for part: String in parts:
+		_check(text.contains(part), "%s: Hinweis nennt nicht „%s“: %s" % [what, part, text])
 
 
 # --- Die Modi ------------------------------------------------------------------------------------------------
@@ -689,6 +704,62 @@ func _pad_menu() -> void:
 	Input.parse_input_event(key)
 	await _frames(3)
 	_check(Keybinds.label(&"jump") == "Leertaste", "Nach der Tastatur steht noch der Controller-Knopf da")
+	await _drop(game)
+
+
+## Laufen, springen, umschauen; der Hinweis unten folgt mitten in der Runde dem Gerät.
+func _pad_jump() -> void:
+	await _keyboard()
+	var game := _start("jump_and_run")
+	await _frames(3)
+	_contains(game._hint_label.text, ["WASD laufen", "Leertaste springen", "Maus: Kamera"], "Jump and Run")
+	await _button(JOY_BUTTON_Y)
+	_names(game._hint_label.text, ["linker Stick laufen", "A springen", "rechter Stick: Kamera"], "Jump and Run")
+	await _keyboard()
+	_contains(game._hint_label.text, ["WASD laufen", "Leertaste springen", "Maus: Kamera"], "Jump and Run zurück")
+	await _button(JOY_BUTTON_Y)
+	await _check_walk(game._avatars.local_avatar, "Jump and Run")
+	await _check_look("Jump and Run")
+	await _drop(game)
+
+
+## Was nur einmal gesetzt wird (Karte, Mitteilung, Hinweiszeile, Tastenkappe), wechselt mit dem Gerät.
+func _pad_switch() -> void:
+	var game := _setup("kissenschlacht", 4, true)
+	_go(game)
+	game._timer = 0.0
+	await _until(func() -> bool: return game._state == game.State.FIGHT, 2.0)
+	var help := game._help as GameHelp
+	help.clear()
+	help.show_card("{move} laufen", "", Color.WHITE, ["{jump} springen"])
+	help.explain_once("wechsel_test", "{interact} benutzen")
+	help.step("{primary} zuschlagen")
+	var draws := [0]
+	var ring: Control = game._swing_ring
+	ring.draw.connect(func() -> void: draws[0] += 1)
+	for pad: bool in [false, true]:
+		await _frames(3)
+		draws[0] = 0
+		if pad:
+			await _button(JOY_BUTTON_Y)
+		else:
+			await _keyboard()
+		var shown := [help._card_title.text, help._card_steps[0].text, help.note_text(), help.step_text()]
+		var wanted: Array = ["linker Stick laufen", "A springen", "X benutzen", "RT zuschlagen"] if pad \
+				else ["WASD laufen", "Leertaste springen", "E benutzen", "Linksklick zuschlagen"]
+		for i in wanted.size():
+			_contains(shown[i], [wanted[i]], "Wechsel")
+		_check(draws[0] > 0, "Wechsel: Tastenkappe wird nicht neu gezeichnet")
+	await _drop(game)
+	# Mongo-Mechs: der Hinweis zum Vorführen nennt das Gerät ohne Platzhalter
+	game = _setup("mongo_mechs", 4, true)
+	_go(game)
+	await _frames(4)
+	_contains(game._help.step_text(), ["Wähl ein Teil"], "Mechs Vorführen")
+	await _keyboard()
+	_contains(game._help.step_text(), ["Klick ein Teil an"], "Mechs Vorführen")
+	await _button(JOY_BUTTON_Y)
+	_contains(game._help.step_text(), ["Wähl ein Teil"], "Mechs Vorführen zurück")
 	await _drop(game)
 
 
