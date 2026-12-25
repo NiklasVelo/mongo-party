@@ -4,5 +4,5 @@
 	"%s teilen sich den Gesamtsieg!": "%s share the overall win!",
 	"Durchgang %d/%d": "Round %d/%d",
 	"Durchgang %d/%d   ·   %d s   ·   %d von %d übrig": "Round %d/%d   ·   %d s   ·   %d of %d left",
-	"{move} laufen  ·  {jump} springen  ·  Maus: Kamera": "{move} move  ·  {jump} jump  ·  Mouse: camera"
+	"{move} laufen  ·  {jump} springen  ·  {look}: Kamera": "{move} move  ·  {jump} jump  ·  {look}: camera"
 }

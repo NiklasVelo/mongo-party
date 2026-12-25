@@ -36,7 +36,7 @@
 	"Zwei Kartoffeln sind gleichzeitig unterwegs! Wer schon eine hat, kann keine zweite bekommen.": "Two potatoes are going around at once! If you're already holding one, you can't get a second.",
 	"Jump and Run": "Parkour Run",
 	"Spring über Plattformen, Säulen und Drehbalken ins Ziel! Wer runterfällt, startet an der letzten Fahne neu.": "Jump across platforms, pillars and spinning beams to the finish! Fall and you restart at the last flag.",
-	"{move} laufen · {jump} springen · Maus: Kamera": "{move} move · {jump} jump · Mouse: camera",
+	"{move} laufen · {jump} springen · {look}: Kamera": "{move} move · {jump} jump · {look}: camera",
 	"Kaiju-Alarm": "Kaiju Alert",
 	"Einer ist ein riesiges Monster und zertrampelt die Stadt, alle anderen sind die Armee mit Panzern, Flugzeugen und einem Mecha. In der letzten Runde zählt in der Armee, wer den meisten Schaden macht.": "One player is a giant monster trampling the city, everyone else is the army with tanks, planes and a mech. In the last round, the army is ranked by who deals the most damage.",
 	"{move} laufen · {look} zielen · Monster: {primary} Prankenhieb, {aim} Laternenstrahl, {jump} Stampfen · Armee: {primary} schießen, {interact} in Panzer, Flugzeug oder Mecha steigen · Panzer: {move} fahren, {look} dreht den Turm · Flugzeug: {look} zeigt den Kurs": "{move} move · {look} aims · Monster: {primary} claw swipe, {aim} lantern beam, {jump} stomp · Army: {primary} shoot, {interact} get into a tank, plane or mech · Tank: {move} drive, {look} turns the turret · Plane: {look} sets the course",
@@ -74,7 +74,7 @@
 	"Rechtsklick laufen/angreifen · Q W E R Fähigkeit (halten = zielen, loslassen = wirken) · S stehen bleiben · Leertaste Kamera · Mausrad zoomen": "Right click move/attack · Q W E R ability (hold = aim, release = cast) · S stop · Space camera · Mouse wheel zoom",
 	"Malerei-Arena": "Paint Arena",
 	"Färb den Boden in deiner Farbe! Farbbomben machen große Kleckse und schubsen Gegner weg. Wem am Ende die meiste Fläche gehört, gewinnt.": "Paint the floor in your color! Paint bombs make big splats and knock opponents away. Whoever owns the most floor at the end wins.",
-	"{move} laufen · {primary} Farbbombe · {jump} springen · Maus: Kamera": "{move} move · {primary} paint bomb · {jump} jump · Mouse: camera",
+	"{move} laufen · {primary} Farbbombe · {jump} springen · {look}: Kamera": "{move} move · {primary} paint bomb · {jump} jump · {look}: camera",
 	"Regen": "Rain",
 	"Regenwolken ziehen über das Feld und waschen die Farbe wieder ab. Unter einer Wolke malst du umsonst.": "Rain clouds drift across the field and wash the paint away. Painting under a cloud is wasted effort.",
 	"Mongo-Börse": "Mongo Stocks",
@@ -173,7 +173,7 @@
 	"Maus: Ansage und Karte anklicken": "Mouse: click your bid and your cards",
 	"Sumo-Ring": "Sumo Ring",
 	"Rempel die anderen von der rutschigen Eisscholle ins Wasser! Randstücke blinken rot und brechen ab.": "Bump the others off the slippery ice floe into the water! Edge pieces blink red and break off.",
-	"{move} rutschen · {primary} oder {dash} rempeln · {jump} springen · Maus: Kamera": "{move} slide · {primary} or {dash} bump · {jump} jump · Mouse: camera",
+	"{move} rutschen · {primary} oder {dash} rempeln · {jump} springen · {look}: Kamera": "{move} slide · {primary} or {dash} bump · {jump} jump · {look}: camera",
 	"Schneebälle": "Snowballs",
 	"Dicke Schneebälle fallen vom Himmel und schubsen dich weg. Achte auf die Schatten auf dem Eis!": "Big fat snowballs fall from the sky and knock you away. Watch for the shadows on the ice!",
 	"Tasten-Duell": "Button Mash",
@@ -279,7 +279,7 @@
 	},
 	"Sand Run": "Sand Run",
 	"Der Sand bricht direkt hinter dir weg: Renn! Wer stehen bleibt, fällt eine Ebene tiefer, und unter der dritten wartet der Treibsand. Wer zuletzt noch läuft, gewinnt.": "The sand crumbles right behind you, so run! Stop and you drop one layer, and below the third the quicksand is waiting. Last one running wins.",
-	"{move} laufen · {jump} springen (lädt 3 s nach) · Maus: Kamera · {spectate_prev}/{spectate_next} zuschauen": "{move} move · {jump} jump (3 s recharge) · Mouse: camera · {spectate_prev}/{spectate_next} spectate",
+	"{move} laufen · {jump} springen (lädt 3 s nach) · {look}: Kamera · {spectate_prev}/{spectate_next} zuschauen": "{move} move · {jump} jump (3 s recharge) · {look}: camera · {spectate_prev}/{spectate_next} spectate",
 	"Sekunden": {
 		"contexts": {
 			"Einheit": "seconds"
