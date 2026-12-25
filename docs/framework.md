@@ -494,12 +494,14 @@ PadPlay.make(self)      # in setup(), vor der Anzeige; Kennung in PadPlay.MODES 
 
 - Belegung: linker Stick laufen, rechter Stick umschauen und zielen, A springen, X benutzen, Y nachladen (`reload`) oder trommeln (`drum`), RT `primary`, LT `aim`, LB `dash`,
   B ducken, LB/RB zuschauen. Fest, nicht im Einstellungsfenster. Mongo Fighters liest den Controller selbst und meldet nur seine Namen.
+- Eigene Belegung für einen Modus: Eintrag in `PadPlay.BINDINGS` (Fahren: Stick lenkt, RT/LT statt Stick hoch/runter) und eigene Namen in `MODES`.
+  Wer eine Richtung statt einer Mausbewegung braucht (Billard), liest `PadPlay.stick_of(MenuPad.pad(), JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y)`.
 - `Keybinds.fill`/`label` nennen dann von selbst den Knopf („X: Kanone bedienen“), sobald der Controller gilt, und wieder die Taste nach dem
   ersten Tastendruck. Statt „Maus zielen“ schreibt man `{look} zielen`. Texte, die nur einmal gesetzt werden, beim Signal `changed` neu füllen.
 - Der rechte Stick kommt als `InputEventMouseMotion` an, also mit gefangener Maus wie eine Maus, samt deren Empfindlichkeit.
 - Klickt man Knöpfe (Stichfest, Mongo-Imbiss, Mongo-Taktik), gehören sie als `MenuPad.window` angemeldet; es darf nur sichtbar sein, solange es etwas zu wählen gibt.
 - Eingebaut in Showdown, Woolblock, Leck im U-Boot, Heiße Kartoffel, Stichfest, Mongo-Küche, Piratenschiffe, Kaiju-Alarm, Sniper vs Runner,
-  Tung Tung Tung Sahur, Mongo-Imbiss und Mongo-Taktik. In einem neuen Modus
+  Tung Tung Tung Sahur, Mongo-Imbiss, Mongo-Taktik, Kissenschlacht, Rocket Mongos, Schwerkraft-Billard, Mongo-Mechs und Seifenkistenrennen. In einem neuen Modus
   genügen die Zeile und der Eintrag, wenn er alles über Aktionen abfragt; vorher am Controller ausprobieren.
 - Test: `tools/probe_pad_test.tscn`.
 
@@ -524,7 +526,8 @@ Damit man einen Modus beim ersten Spielen sofort versteht (Konzept: `docs/konzep
 Variante A), gibt es eine eigene Schicht `minigames/shared/game_help.gd`. Sie liegt über dem HUD eines
 Minispiels, ändert keine Regeln, schickt nichts übers Netz und gehört nicht zum Kern. Eingebaut in
 Mongo-Küche, Stichfest, Piratenschiffe, Mongo-Imbiss, Mongo-Börse, Ritterturnier und Brückenbauer, als Führung für Neulinge
-auch in Kaiju-Alarm, Sniper vs Runner, Tung Tung Tung Sahur und Mongo-Taktik.
+auch in Kaiju-Alarm, Sniper vs Runner, Tung Tung Tung Sahur, Mongo-Taktik, Kissenschlacht, Rocket Mongos, Schwerkraft-Billard, Mongo-Mechs und (nur das Tastenbild)
+Seifenkistenrennen.
 
 ```gdscript
 const GameHelp := preload("res://minigames/shared/game_help.gd")
@@ -540,9 +543,9 @@ _help.intro("Ziel in einem Satz", "Team Gold", farbe, ["Schritt 1", "Schritt 2",
 | Erklären, wenn es zuschlägt | `explain_once(key, text)` | Mitteilung oben in der Mitte, einmal pro Runde je `key`, weitere warten. |
 | Wegweiser | `add_marker(ziel, text, farbe)` | Schild über einem `Node3D` (durch Wände sichtbar, in jeder Entfernung gleich groß; dieselbe Material-Variante wie die Namen über den Figuren), am Bildschirmrand ein Pfeil, wenn das Ziel außer Sicht ist. Verschwindet mit dem Ziel. |
 | Rückmeldung | `float_text(knoten, "+5 T", farbe)` | Text steigt über dem Knoten auf und verblasst. |
-| Zeiger | `point_at(knopf, text, von)`, `point(stelle, text, von)`, `point_off()` | Hüpfender Pfeil auf ein Bedienelement oder eine Stelle im Bild (Bildschirmkoordinaten), mit `von` dazu eine Punktelinie dorthin („zieh das hierhin“). Darf jedes Bild aufgerufen werden. |
+| Zeiger | `point_at(knopf, text, von)`, `point(stelle, text, von, entlang)`, `point_off()` | Hüpfender Pfeil auf ein Bedienelement oder eine Stelle im Bild (Bildschirmkoordinaten), mit `von` dazu eine Punktelinie dorthin („zieh das hierhin“), mit `entlang` liegt der Pfeil in Richtung der Linie („da lang“). Darf jedes Bild aufgerufen werden. |
 
-**Führung für Neulinge** in der echten Runde (statt einer Probe, [probephase-modi.md](probephase-modi.md), Paket 3): Ein Schritt, den dieser Spieler
+**Führung für Neulinge** in der echten Runde (statt einer Probe, [probephase-modi.md](probephase-modi.md), Paket 3 und 4): Ein Schritt, den dieser Spieler
 noch nie getan hat, wird gezeigt, bis er getan ist, und danach nie wieder:
 
 ```gdscript

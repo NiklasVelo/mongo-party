@@ -405,10 +405,11 @@ func _update_markers() -> void:
 
 ## Pfeil auf eine Stelle im Bild (Bildschirmkoordinaten). Darf jedes Bild aufgerufen werden.
 ## from: Von dort läuft eine Punktelinie zum Ziel (z. B. „zieh das hierhin“), ohne: nur der Pfeil.
-func point(to: Vector2, text := "", from := Vector2.INF) -> void:
+## along: Der Pfeil liegt in Richtung der Linie („da lang“), statt von oben auf das Ziel zu hüpfen.
+func point(to: Vector2, text := "", from := Vector2.INF, along := false) -> void:
 	if _quiet:
 		return
-	_pointer.aim(to, Keybinds.fill(Loc.t(text)) if text != "" else "", from)
+	_pointer.aim(to, Keybinds.fill(Loc.t(text)) if text != "" else "", from, along)
 
 
 ## Pfeil auf die Oberkante eines Bedienelements.
@@ -612,6 +613,7 @@ class Pointer extends Control:
 	const DOTS := 9
 	var target := Vector2.ZERO
 	var _from := Vector2.INF
+	var _along := false
 	var _text := ""
 
 	func _init() -> void:
@@ -619,7 +621,8 @@ class Pointer extends Control:
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		visible = false
 
-	func aim(to: Vector2, text: String, from: Vector2) -> void:
+	func aim(to: Vector2, text: String, from: Vector2, along: bool) -> void:
+		_along = along and from.is_finite()
 		target = to
 		_text = text
 		_from = from
@@ -633,10 +636,13 @@ class Pointer extends Control:
 		var time := Time.get_ticks_msec() / 1000.0
 		if _from.is_finite():
 			_draw_way(time)
-		var tip := target + Vector2(0, -6.0 - 12.0 * absf(sin(time * 5.0)))
+		var tip := Vector2(0, -6.0 - 12.0 * absf(sin(time * 5.0)))
 		var arrow := PackedVector2Array([tip, tip + Vector2(-HALF, -HEIGHT * 0.55), tip + Vector2(-HALF * 0.42, -HEIGHT * 0.55),
 				tip + Vector2(-HALF * 0.42, -HEIGHT), tip + Vector2(HALF * 0.42, -HEIGHT),
 				tip + Vector2(HALF * 0.42, -HEIGHT * 0.55), tip + Vector2(HALF, -HEIGHT * 0.55)])
+		var turn := (target - _from).angle() - PI / 2.0 if _along else 0.0
+		for i in arrow.size():
+			arrow[i] = target + arrow[i].rotated(turn)
 		var edge := arrow.duplicate()
 		edge.append(arrow[0])
 		draw_polyline(edge, Color.BLACK, 7.0, true)
@@ -645,15 +651,17 @@ class Pointer extends Control:
 			return
 		var font := get_theme_default_font()
 		var width := font.get_string_size(_text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT).x
-		var x := clampf(tip.x - width / 2.0, 8.0, maxf(8.0, size.x - width - 8.0))
+		var x := clampf(target.x - width / 2.0, 8.0, maxf(8.0, size.x - width - 8.0))
 		var at := Vector2(x, target.y - 18.0 - HEIGHT - 10.0) # der Text hüpft nicht mit
 		draw_string_outline(font, at, _text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT, 8, Color.BLACK)
 		draw_string(font, at, _text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT, GOLD)
 
 	## Punkte wandern im Bogen vom Start zum Ziel.
 	func _draw_way(time: float) -> void:
-		var end := target + Vector2(0, -HEIGHT * 0.5)
-		var middle := (_from + end) / 2.0 + Vector2(0, -minf(90.0, _from.distance_to(end) * 0.3))
+		var end := target + (Vector2(0, -HEIGHT * 0.5) if not _along else (_from - target).normalized() * HEIGHT)
+		var middle := (_from + end) / 2.0
+		if not _along:
+			middle += Vector2(0, -minf(90.0, _from.distance_to(end) * 0.3))
 		for i in DOTS:
 			var t := fposmod((i + time * 2.2) / DOTS, 1.0)
 			var at := _from.lerp(middle, t).lerp(middle.lerp(end, t), t)

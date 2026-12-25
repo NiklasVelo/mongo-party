@@ -1,6 +1,7 @@
 extends RefCounted
 ## Besondere Lagen von Rocket Mongos für tools/modus_schau.tscn, mit --ohne-bot:
 ## ball: Ball nahe am eigenen Auto, zuletzt von Blau berührt · tor: Ball rollt ins Tor, Rakete startet
+## fuehrung: Wegweiser für Neulinge auf dem gegnerischen Tor (mit --probe --ohne-bot)
 
 
 static func lage(game: Minigame, name: String) -> void:
@@ -8,6 +9,9 @@ static func lage(game: Minigame, name: String) -> void:
 	await game.get_tree().physics_frame
 	await game.get_tree().physics_frame
 	var ball: RefCounted = game._balls[0]
+	if name == "fuehrung":
+		game._time_left = game._game_time - 9.0 # die Tastenhilfe ist weg
+		return
 	match name:
 		"ball":
 			game._last_touch[0] = game._split[1][0]

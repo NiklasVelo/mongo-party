@@ -18,6 +18,9 @@ const CharacterScene := preload("res://core/character/character.tscn")
 const CmdLine := preload("res://core/cmdline.gd")
 const BotLevel := preload("res://core/bot_level.gd")
 const Teams := preload("res://core/teams.gd")
+const GameHelp := preload("res://minigames/shared/game_help.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 
 enum Phase { WAIT, PLAY, OVER }
 
@@ -37,6 +40,10 @@ const RIDER_SCALE := 0.75
 ## Vorschau der Flugbahn: so viele Sekunden, so viele Punkte.
 const PREVIEW_TIME := 1.4
 const PREVIEW_DOTS := 18
+## Führung für Neulinge: gemerkt, sobald man sich das erste Mal selbst aus dem Sog geschossen hat. So lange (s) muss der Mond im
+## Sog sein, damit sie erscheint: Wer nur hindurchfliegt, braucht sie nicht.
+const PULL_KEY := "schwerkraft_billard_sog"
+const PULL_NOTICE := 0.3
 ## Bots rechnen je Physik-Tick höchstens so viele Schüsse voraus (sonst ruckelt es).
 const BOT_SIMS_PER_TICK := 3
 
@@ -87,6 +94,10 @@ var _message_label: Label
 var _hint_label: Label
 var _power_bar: HudKit.Bar
 var _message_left := 0.0
+var _help: CanvasLayer
+var _new_pull := false # hat sich noch nie aus dem Sog gerettet
+var _pulled := 0.0 # so lange ist der eigene Mond schon im Sog
+var _rescue_shot := false # seitdem selbst geschossen
 
 
 # --- Lebenszyklus ------------------------------------------------------------------
@@ -123,6 +134,10 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 			character.set_team_color(Teams.team_color(get_team_of(id)))
 		_characters.append(character)
 	_build_hud()
+	_help = GameHelp.make(self, "schwerkraft_billard")
+	_help.step_bottom = 150.0 # über der Kraftanzeige
+	PadPlay.make(self)
+	_new_pull = is_participant() and not NetworkManager.is_dedicated_server() and GameHelp.is_new(PULL_KEY)
 	if not NetworkManager.is_dedicated_server():
 		_camera = Camera3D.new()
 		_camera.fov = 54.0
@@ -215,6 +230,7 @@ func _process(delta: float) -> void:
 	_update_visuals(delta)
 	_update_effects(delta)
 	_update_preview()
+	_update_pull_help(delta)
 	_message_left -= delta
 	if _message_left <= 0.0:
 		_message_label.text = ""
@@ -379,6 +395,7 @@ func _on_shot(i: int, pos: Vector2, vel: Vector2, version: int) -> void:
 	_reload[i] = RELOAD
 	if players[i] == local_id():
 		_charging = false
+		_rescue_shot = _pulled > 0.0
 	if _camera:
 		var loud := clampf(vel.length() / Space.MAX_SPEED, 0.2, 1.0)
 		Sfx.play_at("zoom", Vector3(pos.x, 0.5, pos.y), -10.0 + loud * 6.0, 30.0, 0.15)
@@ -575,6 +592,13 @@ func _update_aim_angle() -> void:
 	var me := players.find(local_id())
 	if me < 0 or CmdLine.has_flag("bot") or _camera == null:
 		return
+	if MenuPad.pad() >= 0: # Controller: einer der Sticks zeigt die Richtung, losgelassen bleibt sie stehen
+		var stick := PadPlay.stick_of(MenuPad.pad(), JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y)
+		if stick.length() < 0.3:
+			stick = PadPlay.stick_of(MenuPad.pad(), JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y)
+		if stick.length() >= 0.3:
+			_aim_angle = stick.angle()
+		return
 	var mouse := get_viewport().get_mouse_position()
 	var from := _camera.project_ray_origin(mouse)
 	var dir := _camera.project_ray_normal(mouse)
@@ -638,6 +662,32 @@ func _flash_wall(i: int, m: Space.Moon) -> void:
 	if near and not _near_wall[i] and m.vel.length() > 2.0:
 		_look.wall_hit(m.pos)
 	_near_wall[i] = near
+
+
+## Neulinge: Gerät der eigene Mond in den Sog, zeigt eine Punktelinie nach außen, bis man sich einmal herausgeschossen hat.
+func _update_pull_help(delta: float) -> void:
+	if not _new_pull:
+		return
+	var me := players.find(local_id())
+	var m: Space.Moon = _moons[me]
+	var flying := _phase == Phase.PLAY and m.state == Space.State.FLY
+	if not flying or Space.can_rest(m.pos):
+		if flying and _pulled >= PULL_NOTICE and _rescue_shot:
+			_new_pull = false
+			GameHelp.mark_seen(PULL_KEY)
+		_pulled = 0.0
+		_rescue_shot = false
+		_help.step("")
+		_help.point_off()
+		return
+	_pulled += delta
+	if _pulled < PULL_NOTICE:
+		return
+	_help.step("Die Sonne zieht dich rein! Schieß dich nach außen.") # loc
+	var from := _shown_moon(me)
+	var out := m.pos.normalized() if m.pos.length() > 0.1 else Vector2.DOWN
+	var goal := out * minf(Space.PULL_RADIUS + 5.0, Space.ARENA_RADIUS - 0.5)
+	_help.point(_camera.unproject_position(Vector3(goal.x, 0.0, goal.y)), "", _camera.unproject_position(from), true)
 
 
 func _update_preview() -> void:
@@ -737,4 +787,4 @@ func _update_hud() -> void:
 	elif _reload[me] > 0.0:
 		_hint_label.text = tr("Lädt nach … %.1f s") % _reload[me]
 	else:
-		_hint_label.text = Keybinds.fill(tr("Maus: zielen · {primary} halten: Kraft, loslassen: schießen · {aim}: abbrechen"))
+		_hint_label.text = Keybinds.fill(tr("{look}: zielen · {primary} halten: Kraft, loslassen: schießen · {aim}: abbrechen"))

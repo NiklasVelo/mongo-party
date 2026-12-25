@@ -49,6 +49,36 @@ func clear() -> void:
 	_mine_nodes.clear()
 
 
+## Nur beim Bauen und nur auf dem eigenen Rechner: zeigt einem Neuling, was das Modul macht (ohne Wirkung).
+func demo(id: int, kind: String, seconds: float) -> void:
+	_remove_node(id)
+	_until.erase(id)
+	var avatar: PlayerAvatar = game._avatars.get_avatar(id)
+	if avatar == null:
+		return
+	var at := avatar.global_position
+	match kind:
+		"kuppel", "turbo", "drohne":
+			_until[id] = Time.get_ticks_msec() + int(seconds * 1000.0)
+			_show(id, _dome() if kind == "kuppel" else _turbo() if kind == "turbo" else _drone(NetworkManager.get_player_color(id)))
+			Sfx.play_at("laser_laden" if kind == "kuppel" else "boost" if kind == "turbo" else "item_da", at, -4.0, 18.0)
+		"schock":
+			_shockwave(at)
+			Sfx.play_at("druck", at, 0.0, 24.0)
+		"minen":
+			var mine := _mine(NetworkManager.get_player_color(id))
+			mine.position = at + Parts.forward(avatar.facing) * 2.4
+			_show_demo_mine(mine, seconds)
+			Sfx.play_at("landung", at, -4.0, 14.0)
+
+
+func _show_demo_mine(mine: Node3D, seconds: float) -> void:
+	add_child(mine)
+	var tween := mine.create_tween()
+	tween.tween_interval(seconds)
+	tween.tween_callback(mine.queue_free)
+
+
 func on_out(id: int) -> void:
 	_until.erase(id)
 	_remove_node(id)

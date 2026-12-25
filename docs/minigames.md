@@ -386,6 +386,8 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
   meiden den Rand und stemmen sich gegen den Wind.
 - Tests: `godot --headless --path . res://tools/kissenschlacht_test.tscn`, über das Netz
   `tools/kissenschlacht_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
+- **Führung für Neulinge:** Wird der eigene Ring das erste Mal gelb (ab 50 % Zerzaust), pulsiert er, und ein Satz erklärt die Farbe. Wer sie zwei
+  Sekunden vor Augen hatte, sieht sie nie wieder. Prüfbild: `tools/schau/kissenschlacht.gd`.
 
 ## Verstecken
 
@@ -685,6 +687,9 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
 - Wertung: Zieleinlauf, danach Fortschritt; nach dem ersten Zieleinlauf noch 20 s,
   höchstens 180 s. Bots wählen die freie Spur mit dem geringsten Lenkaufwand und ducken
   auf freier Strecke (Bot-Zeit ca. 1:20).
+- **Führung für Neulinge:** Am Start steht die Taste zum Anschieben groß im Bild und geht im schnellen Takt auf und ab (`anschieb_taste.gd`), bis die Kiste rollt.
+  Wer mindestens sechsmal gedrückt hat, sieht sie nie wieder.
+- **Controller:** A anschieben, linker Stick lenkt, RT ducken, LT bremsen, RB zurückschauen.
 
 ## Kritzel-Raten
 
@@ -1825,6 +1830,8 @@ Ideenliste vom 13.12.2026.
   Schüsse am Server, Punkte, Rückkehr, alte Zustände, ganze Partien mit 2 und 12 Spielern, Teams,
   Verlassen, Zeitablauf), über das Netz `tools/schwerkraft_billard_lauf.sh AUSGABEORDNER [PORT [BOTS]]`
   (alle sehen denselben Punktestand).
+- **Führung für Neulinge:** Gerät der eigene Mond in den Sog, zeigt eine Punktelinie nach außen, bis man sich das erste Mal selbst herausgeschossen hat.
+- **Controller:** Ein Stick zeigt die Richtung (losgelassen bleibt sie stehen), RT halten und loslassen schießt, LT bricht ab.
 
 ## Scharfschützen
 
@@ -2687,6 +2694,8 @@ Tor lässt die Arena explodieren und alle fliegen durch die Gegend, dann folgt d
   Tor, Verlängerung, Unentschieden, Weggang, Rempler im Kartrennen) und über das Netz
   `tools/rocket_mongos_lauf.sh AUSGABE [PORT [BOTS [SPIELZEIT [SEKUNDEN]]]]` (Spielzeit zum Testen
   kürzer mit `--rocket-time S`).
+- **Führung für Neulinge:** Wegweiser „HIER REIN“ auf dem gegnerischen Tor, bis man den Ball das erste Mal deutlich in diese Richtung gestoßen hat.
+- **Controller:** RT Gas, LT Bremse, linker Stick lenkt, A springen, B Boost, Y Ballkamera, RB zurückschauen (`PadPlay.BINDINGS`).
 
 ## Flugzeuge abschießen
 
@@ -2946,3 +2955,6 @@ immer **1 gegen 1 im K.-o.-Turnier**.
   `tools/mongo_mechs_lauf.sh AUSGABEORDNER [PORT [BOTS [solo|team]]]` (überall dieselben Mechs,
   Geschosse auf derselben Bahn, dieselben Abschüsse, Lebenspunkte und Endstand) und mit zwölf Bots
   `tools/zwoelf_lauf.sh AUSGABEORDNER PORT mongo_mechs`.
+- **Führung für Neulinge:** Beim Bauen führt der eigene Mech jedes angeklickte Teil vor (Schuss, Schlag, Laufen, Modul) und nennt die Taste. Das ist reine
+  Anzeige auf dem eigenen Rechner. Im Kampf stehen die Tasten der eigenen Teile da, bis jede einmal benutzt ist. Prüfbilder: `tools/schau/mongo_mechs.gd`.
+- **Controller:** Bauen mit Steuerkreuz und A, im Kampf RT Waffe, LT Arm, X Modul.
