@@ -6,6 +6,10 @@ extends Minigame
 ## zum Ende hin immer schneller.
 ## Mutation „Doppelt heiß“: zwei Kartoffeln gleichzeitig (_spuds), solange mindestens SECOND_MIN Spieler
 ## übrig sind. Niemand trägt zwei; wer schon eine hat, kann keine zweite bekommen.
+##
+## Probe (minigames/shared/practice.gd), nur wenn jemand die Heiße Kartoffel noch nicht kennt: zwei Wellen Übungskartoffeln für
+## je die Hälfte der Spieler (Neulinge zuerst), sodass jeder einmal eine hatte. Weitergeben geht wie sonst, am Ende
+## verpuffen sie nur, und niemand scheidet aus.
 
 const Explosion := preload("res://core/explosion.gd")
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
@@ -14,6 +18,9 @@ const RemoteMotionDebug := preload("res://core/remote_motion_debug.gd")
 
 const Scenery := preload("res://minigames/hot_potato/erntefest.gd")
 const Fx := preload("res://minigames/shared/fx.gd")
+const Practice := preload("res://minigames/shared/practice.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
+const GameHelp := preload("res://minigames/shared/game_help.gd")
 const EmberShader := preload("res://minigames/hot_potato/glut.gdshader")
 const TrailShader := preload("res://minigames/hot_potato/spur.gdshader")
 const DangerShader := preload("res://minigames/hot_potato/gefahr.gdshader")
@@ -41,6 +48,10 @@ const TWO_POTATOES := "doppelt_heiss"
 const SECOND_MIN := 4
 ## Die zweite Kartoffel kommt etwas später als die erste.
 const SECOND_DELAY := 4.0
+## Probe: Pause vor jeder Welle und Lunte der Übungskartoffeln
+const PRACTICE_LEAD := 1.0
+const PRACTICE_FUSE := 7.0
+const PRACTICE_WAVES := 2
 
 
 ## Eine Kartoffel: oben, was der Server führt, unten die Anzeige.
@@ -84,6 +95,14 @@ var _stamina_bar: ProgressBar
 var _props: Array = [] # Hindernisse, die die Kulisse einkleidet: [Art, Körper, Größe]
 var _fx: Fx
 var _danger: ShaderMaterial
+# Probe
+var _practice: Practice
+var _help: GameHelp # nur für den Wegweiser in der Probe
+var _home: Array = [] # eigener Startplatz: [Position, Blickrichtung]
+var _wave := 0 # Server: Welle der Probe
+var _wave_left := 0.0 # Server: bis zur nächsten Welle bzw. bis sie verpufft
+var _had_one: Dictionary = {} # Server: wer in der Probe schon eine hatte
+var _marked: PlayerAvatar # auf wen der Wegweiser zeigt
 
 @onready var _world: Node3D = $World
 var _sync_debug: RemoteMotionDebug = null
@@ -96,6 +115,7 @@ var _sync_debug: RemoteMotionDebug = null
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_fx = Fx.of(self)
+	PadPlay.make(self)
 	_build_arena()
 	_alive = p_players.duplicate()
 	var positions: Array[Vector3] = []
@@ -107,6 +127,8 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		positions.append(pos)
 		facings.append(atan2(pos.x, pos.z))
 	_avatars.spawn(p_players, positions, facings)
+	if is_participant():
+		_home = [positions[p_players.find(local_id())], facings[p_players.find(local_id())]]
 	# Netz-Sync: fremde Figuren über RemoteMotion (Standard Vorausrechnen, Spielleiter-Menü)
 	_sync_debug = RemoteMotionDebug.new("hot_potato", self)
 	add_child(_sync_debug)
@@ -119,14 +141,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	if own and own.bot:
 		own.bot_brain = _bot_brain
 	for k in 2 if has_mutation(TWO_POTATOES) else 1:
-		var spud := Spud.new()
-		_build_potato(spud)
-		spud.sound = Sfx.attach_loop("zuendschnur", spud.node, -6.0, 6.0)
-		spud.node.visible = false
-		add_child(spud.node)
-		spud.fire = _build_holder_fire()
-		add_child(spud.fire)
-		_spuds.append(spud)
+		_add_spud()
 	if not NetworkManager.is_dedicated_server():
 		_camera = ThirdPersonCamera.new()
 		_camera.collide_with_level = false
@@ -138,6 +153,22 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 			_camera.yaw = own.facing
 		_camera.snap_to_target()
 		_build_hud()
+	_practice = Practice.make(self, "hot_potato")
+	_practice.sign_bottom = 62.0 # über der Tastenzeile
+	_practice.began.connect(_on_practice_began)
+	_practice.ended.connect(_on_practice_ended)
+	_help = GameHelp.make(self, "hot_potato")
+
+
+func _add_spud() -> void:
+	var spud := Spud.new()
+	_build_potato(spud)
+	spud.sound = Sfx.attach_loop("zuendschnur", spud.node, -6.0, 6.0)
+	spud.node.visible = false
+	add_child(spud.node)
+	spud.fire = _build_holder_fire()
+	add_child(spud.fire)
+	_spuds.append(spud)
 
 
 func start() -> void:
@@ -147,8 +178,15 @@ func start() -> void:
 		if can_capture_mouse():
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if is_server():
-		for k in _spuds.size():
-			_spuds[k].pause = 1.0 + k * SECOND_DELAY
+		if _practice.wanted():
+			_practice.begin(PRACTICE_WAVES * (PRACTICE_LEAD + PRACTICE_FUSE) + 2.0) # 2 s fürs letzte Verpuffen und Lesen
+		else:
+			_begin_round()
+
+
+func _begin_round() -> void:
+	for k in _spuds.size():
+		_spuds[k].pause = 1.0 + k * SECOND_DELAY
 
 
 func on_player_left(id: int) -> void:
@@ -163,19 +201,23 @@ func on_player_left(id: int) -> void:
 	if k >= 0:
 		_spuds[k].pause = PAUSE
 		_set_holder(k, -1, -1)
-	_drop_second()
+	if not _practice.running:
+		_drop_second()
 	_check_end()
 
 
 func force_finish() -> void:
+	_practice.stop(false)
 	_end_game()
 	finish_now()
 
 
 func _process(delta: float) -> void:
-	if _running:
+	if _running and not _practice.running:
 		_elapsed += delta
 	if is_server() and _running and not _game_over:
+		if _practice.running:
+			_practice_waves(delta)
 		_server_tick(delta)
 	for spud in _spuds:
 		_update_potato(spud, delta)
@@ -203,6 +245,8 @@ func _server_tick(delta: float) -> void:
 func _server_spud(k: int, delta: float) -> void:
 	var spud := _spuds[k]
 	if spud.holder < 0:
+		if _practice.running: # verteilt _practice_waves
+			return
 		spud.pause -= delta
 		if spud.pause <= 0.0 and _alive.size() > 1 and (k == 0 or _alive.size() >= SECOND_MIN):
 			# Neue Kartoffel für einen zufälligen Spieler; kürzere Lunte, je weniger übrig sind
@@ -234,7 +278,11 @@ func _server_spud(k: int, delta: float) -> void:
 		if best >= 0:
 			_set_holder(k, best, spud.holder)
 	spud.heat = clampf(1.0 - spud.fuse / spud.fuse_total, 0.0, 1.0)
-	if spud.fuse <= 0.0:
+	if spud.fuse <= 0.0 and _practice.running:
+		var last := spud.holder
+		_on_fizzled(k, last)
+		rpc_clients(&"_rpc_fizzled", k, last)
+	elif spud.fuse <= 0.0:
 		var victim := spud.holder
 		_alive.erase(victim)
 		_out_order.append(victim)
@@ -294,6 +342,7 @@ func _end_game() -> void:
 	for id in players:
 		if not score.has(id):
 			score[id] = -1
+	_practice.stop(false)
 	_on_game_over(_alive.duplicate())
 	rpc_clients(&"_rpc_game_over", _alive)
 	finish_after(make_ranking(score))
@@ -308,7 +357,8 @@ func _rpc_holder(k: int, id: int, giver: int) -> void:
 
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _rpc_heat(k: int, heat: float) -> void:
-	_spuds[k].heat = heat
+	if k < _spuds.size():
+		_spuds[k].heat = heat
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -329,6 +379,8 @@ func _rpc_game_over(winners: Array) -> void:
 
 
 func _on_holder(k: int, id: int, giver: int) -> void:
+	if k >= _spuds.size():
+		return # Übungskartoffel, hier ist die Probe schon vorbei
 	var spud := _spuds[k]
 	spud.holder = id
 	if giver < 0:
@@ -343,13 +395,17 @@ func _on_holder(k: int, id: int, giver: int) -> void:
 			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	if giver >= 0:
 		_add_feed("%s → %s" % [get_player_name(giver), get_player_name(id)])
-	else:
+		if giver == local_id():
+			_practice.verdict(true, "Losgeworden! Jetzt weg da!", 1.6) # loc
+	elif not _practice.running:
 		_add_feed((tr("%s hat die Kartoffel!") if _spuds.size() == 1 else tr("%s hat eine Kartoffel!")) % get_player_name(id))
 	var taker := _avatars.get_avatar(id)
 	if taker:
 		_fx.ring(taker.global_position + Vector3(0, 0.1, 0), Color(1.0, 0.5, 0.12), 2.6)
 	if id == local_id():
-		_show_message(tr("Du hast die Kartoffel!") if _spuds.size() == 1 else tr("Du hast eine Kartoffel!"), 1.2)
+		_warn_label.text = _warn_text()
+		if not _practice.running: # läge über dem Pfeil; unten steht es auch
+			_show_message(tr("Du hast die Kartoffel!") if _spuds.size() == 1 else tr("Du hast eine Kartoffel!"), 1.2)
 		if _camera:
 			_camera.kick(0.35, 4.0)
 
@@ -395,6 +451,115 @@ func _on_game_over(winners: Array[int]) -> void:
 	if _center_label:
 		_message_time = 99.0
 		_center_label.text = (tr("%s gewinnt!") % get_player_name(winners[0])) if not winners.is_empty() else "Niemand übrig!"
+
+
+# --- Probe -----------------------------------------------------------------------------
+
+## Genug Übungskartoffeln für die halbe Runde, auf allen Rechnern gleich viele.
+func _on_practice_began() -> void:
+	while _spuds.size() < ceili(players.size() / 2.0):
+		_add_spud()
+	_wave = 0
+	_wave_left = PRACTICE_LEAD
+	_had_one.clear()
+
+
+## Nur Server: Kommt die nächste Welle, bekommt die Hälfte eine Kartoffel, zuerst wer noch keine hatte.
+func _practice_waves(delta: float) -> void:
+	for spud in _spuds:
+		if spud.holder >= 0:
+			_had_one[spud.holder] = true
+	_wave_left -= delta
+	if _wave_left > 0.0 or _wave >= PRACTICE_WAVES:
+		return
+	_wave += 1
+	_wave_left = PRACTICE_FUSE + PRACTICE_LEAD
+	var ids := _alive.duplicate()
+	ids.shuffle()
+	var rank := func(id: int) -> int: return (2 if _had_one.has(id) else 0) + (0 if _practice.is_newcomer_id(id) else 1)
+	ids.sort_custom(func(a: int, b: int) -> bool: return rank.call(a) < rank.call(b))
+	# Einer muss immer ohne sein, sonst kann niemand weitergeben
+	var count := ceili(_alive.size() / 2.0) if _wave > 1 else floori(_alive.size() / 2.0)
+	for k in mini(count, _alive.size() - 1):
+		_spuds[k].fuse_total = PRACTICE_FUSE
+		_spuds[k].fuse = PRACTICE_FUSE
+		_set_holder(k, ids[k], -1)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_fizzled(k: int, id: int) -> void:
+	if k < _spuds.size():
+		_on_fizzled(k, id)
+
+
+## Eine Übungskartoffel verpufft: Dampf statt Knall, der Träger bleibt dabei.
+func _on_fizzled(k: int, id: int) -> void:
+	_spuds[k].holder = -1
+	_spuds[k].node.visible = false
+	var avatar := _avatars.get_avatar(id)
+	if avatar == null or _camera == null:
+		return
+	_fx.dust(avatar.global_position + Vector3(0, 2.2, 0), 1.6, Color(0.92, 0.92, 0.95))
+	Sfx.play_at("zischen", avatar.global_position, -2.0, 25.0, 0.1)
+	if id == local_id():
+		_practice.verdict(false, "Pfff! Ab gleich bist du damit raus.") # loc
+
+
+## Alles wie vor dem Start: nur die echten Kartoffeln, alle am Startplatz, volle Ausdauer.
+func _on_practice_ended(real: bool) -> void:
+	_mark(null)
+	for spud in _spuds:
+		var avatar := _avatars.get_avatar(spud.holder)
+		if avatar:
+			avatar.character.set_glow(Color.BLACK, 0.0)
+		spud.holder = -1
+		spud.last_giver = -1
+		spud.heat = 0.0
+		spud.node.visible = false
+	for avatar: PlayerAvatar in _avatars.avatars.values():
+		avatar.character.set_glow(Color.BLACK, 0.0)
+	while _spuds.size() > (2 if has_mutation(TWO_POTATOES) else 1):
+		var spud: Spud = _spuds.pop_back()
+		for node: Node in [spud.node, spud.fire, spud.trail]:
+			node.queue_free()
+	if not real:
+		return
+	_stamina = 100.0
+	_exhausted = false
+	_message_time = 0.0
+	var own := _avatars.local_avatar
+	if own:
+		own.teleport(_home[0], _home[1])
+	if is_server():
+		_begin_round()
+		_check_end()
+
+
+## In der Probe: Pfeil über dem, dem man die Kartoffel am schnellsten geben kann.
+func _update_practice_marker() -> void:
+	var own := _avatars.local_avatar
+	var best: PlayerAvatar = null
+	var best_d := INF
+	if _practice.running and own and _spud_of(own.player_id) >= 0:
+		for id in _alive:
+			var other := _avatars.get_avatar(id)
+			if other == null or _spud_of(id) >= 0:
+				continue
+			var d := other.global_position.distance_to(own.global_position) - (1.5 if other == _marked else 0.0) # springt nicht hin und her
+			if d < best_d:
+				best_d = d
+				best = other
+	_mark(best)
+
+
+func _mark(avatar: PlayerAvatar) -> void:
+	if avatar == _marked:
+		return
+	if is_instance_valid(_marked):
+		_help.remove_marker(_marked)
+	_marked = avatar
+	if avatar:
+		_help.add_marker(avatar, "▼", Color(1.0, 0.55, 0.25), 2.9, true, 3.0)
 
 
 # --- Sprint ---------------------------------------------------------------------------
@@ -803,18 +968,21 @@ func _update_hud(delta: float) -> void:
 	_message_time -= delta
 	if _message_time <= 0.0 and not _game_over:
 		_center_label.text = ""
+	var own_spud := _spud_of(local_id())
 	if not _game_over:
 		var holders: Array[String] = []
 		for spud in _spuds:
 			if spud.holder >= 0:
 				holders.append(get_player_name(spud.holder))
+		_update_practice_marker()
 		var holder_text := tr("Gleich kommt eine neue Kartoffel …")
 		if holders.size() == 1:
 			holder_text = (tr("%s hat die Kartoffel") if _spuds.size() == 1 else tr("%s hat eine Kartoffel")) % holders[0]
 		elif holders.size() == 2:
 			holder_text = tr("Kartoffeln: %s + %s") % holders
 		_status_label.text = (tr("Noch %d  ·  %s") if _spuds.size() > 1 else tr("Noch %d im Spiel  ·  %s")) % [_alive.size(), holder_text]
-	var own_spud := _spud_of(local_id())
+		if _practice.running:
+			_status_label.text = "Übungskartoffeln" if own_spud >= 0 else "Weg von den Kartoffeln!"
 	_warn_label.visible = own_spud >= 0 and not _game_over
 	_danger.set_shader_parameter(&"power", lerpf(0.45, 1.0, _spuds[own_spud].heat) if _warn_label.visible else 0.0)
 	if _warn_label.visible:
@@ -825,6 +993,10 @@ func _update_hud(delta: float) -> void:
 		_hint_label.text = Keybinds.fill(tr("{move} laufen · {dash} sprinten (Ausdauer) · {jump} springen · Kartoffel weitergeben: jemanden berühren"))
 	else:
 		_hint_label.text = ""
+
+
+func _warn_text() -> String:
+	return tr("Du hast die Kartoffel – berühr jemanden!") if _spuds.size() == 1 else tr("Du hast eine Kartoffel – berühr jemanden!")
 
 
 func _build_hud() -> void:
@@ -853,8 +1025,7 @@ func _build_hud() -> void:
 	_warn_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_warn_label.position = Vector2(-500, -150)
 	_warn_label.custom_minimum_size = Vector2(1000, 0)
-	_warn_label.text = tr("Du hast die Kartoffel – berühr jemanden!") if _spuds.size() == 1 \
-			else tr("Du hast eine Kartoffel – berühr jemanden!")
+	_warn_label.text = _warn_text()
 	_warn_label.visible = false
 	PartyTheme.make_title(_warn_label, 32, Color(1.0, 0.55, 0.25))
 	_hud.add_child(_warn_label)

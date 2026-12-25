@@ -34,6 +34,7 @@ const FighterFx := preload("res://minigames/mongo_fighters/fighter_fx.gd")
 const BenchTips := preload("res://minigames/mongo_fighters/bench_tips.gd")
 const Finale := preload("res://minigames/shared/finale.gd")
 const Practice := preload("res://minigames/shared/practice.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const Training := preload("res://minigames/mongo_fighters/training.gd")
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
 
@@ -184,6 +185,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_finale.figure_of = func(id: int) -> Node3D:
 		var view: FighterView = _views.get(id)
 		return view.character if view and view.visible else null
+	PadPlay.make(self, false) # liest ihn selbst (_joy_state), hier nur die Namen für die Hinweise
 	_practice = Practice.make(self, GAME_ID)
 	_practice.began.connect(_on_practice_began)
 	_practice.ended.connect(_on_practice_ended)
@@ -810,7 +812,7 @@ func _read_input(delta: float) -> Dictionary:
 ## Gedrückt-Werte (jump, light …) nur im ersten Schritt nach dem Drücken.
 func _joy_state() -> Dictionary:
 	var state := { "x": 0.0, "jump": false, "crouch": false, "block": false, "light": false, "heavy": false,
-			"special": false, "left": false, "right": false }
+			"special": false, "left": false, "right": false, "prev": false, "next": false }
 	var pad := MenuPad.pad()
 	if pad < 0:
 		return state
@@ -830,6 +832,8 @@ func _joy_state() -> Dictionary:
 		"special": MenuPad.is_down(pad, JOY_BUTTON_B),
 		"left": left,
 		"right": right,
+		"prev": MenuPad.is_down(pad, JOY_BUTTON_LEFT_SHOULDER),
+		"next": MenuPad.is_down(pad, JOY_BUTTON_RIGHT_SHOULDER),
 	}
 	for key: String in held:
 		state[key] = held[key] and not _joy_prev.get(key, false)
@@ -854,9 +858,10 @@ func _local_input_menu() -> void:
 		var running := _running_arenas()
 		if not running.is_empty():
 			var at := running.find(_watch)
-			if Input.is_action_just_pressed(&"spectate_next"):
+			var joy := _joy_state()
+			if Input.is_action_just_pressed(&"spectate_next") or joy["next"]:
 				_watch = running[posmod(at + 1, running.size())]
-			elif Input.is_action_just_pressed(&"spectate_prev"):
+			elif Input.is_action_just_pressed(&"spectate_prev") or joy["prev"]:
 				_watch = running[posmod(at - 1, running.size())]
 
 

@@ -18,6 +18,11 @@ extends Minigame
 ## die Wertung in der Ansage-Phase unten, eine Legende über der Punktliste und Töne für „du bist
 ## dran“, „Stich gewonnen“ und das Ende eines Durchgangs.
 ##
+## Probe (minigames/shared/practice.gd), nur wenn jemand Stichfest noch nicht kennt: Jeder spielt für sich einen Durchgang
+## mit zwei festen Karten (lehrstich.gd) gegen die Karten, die schon auf dem Tisch liegen: ansagen, bedienen, trumpfen. Es
+## ist immer genau ein Stich, also sieht man sofort, ob die Ansage stimmt. Rechnet nur der eigene Rechner, mit denselben
+## Regeln und derselben Anzeige; was der Server währenddessen schickt, gilt erst danach.
+##
 ## Nur Anzeige (ändert keine Regel): Die Karte, die den Stich gerade gewinnt, leuchtet auf dem
 ## Tisch; in der eigenen Hand leuchten die erlaubten Karten, die ihn nach dem aktuellen Stand
 ## gewinnen würden. Beides rechnet CardDeck.winning_index/would_win mit derselben Auswertung wie
@@ -33,6 +38,11 @@ const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const Board := preload("res://minigames/stichfest/stich_tafel.gd")
 const CardArt := preload("res://minigames/stichfest/karten_bild.gd")
 const GameHelp := preload("res://minigames/shared/game_help.gd")
+const Practice := preload("res://minigames/shared/practice.gd")
+const Lesson := preload("res://minigames/stichfest/lehrstich.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
+const GOAL := "Sag an, wie viele Stiche du machst, und triff es genau!" # loc
 ## Frage über den Ansage-Knöpfen, mit kurzer Erklärung, was ein Stich ist
 const BID_QUESTION := "Wie viele Stiche glaubst du in diesem Durchgang zu gewinnen?" # loc
 const BID_EXPLANATION := "Ein Stich: Jeder legt eine Karte, die stärkste gewinnt ihn. Klick deine Zahl an." # loc
@@ -69,6 +79,8 @@ const PLAY_TIME := 15.0
 ## Nur wer eine ganze Überlegzeit verstreichen ließ (abwesend), bekommt nur noch so lange,
 ## bis er selbst wieder eine Karte spielt.
 const AFK_TIME := 5.0
+## Probe: höchstens so lange, früher, wenn alle fertig sind
+const PRACTICE_TIME := 22.0
 const TRICK_PAUSE := 1.8
 const ROUND_RESULT_TIME := 4.0
 ## Platz für Ansage-Knöpfe und Handkarten unten: zehn Karten (MAX_HAND) passen nebeneinander.
@@ -132,6 +144,7 @@ var _clock: HudKit.Clock
 var _plate: PanelContainer # Statuszeile unter der Uhr
 var _scenery: Scenery
 var _hint_label: Label
+var _bottom: VBoxContainer # Hinweis, Ansage und Hand
 var _bid_box: HBoxContainer
 var _card_box: HBoxContainer
 var _hand_key := ""
@@ -139,6 +152,9 @@ var _help: CanvasLayer
 var _seen_turn := false # war der lokale Spieler im letzten Stand dran?
 var _seen_phase := -1
 var _card_open := false # zeigt die Hilfe gerade die Erklärkarte?
+var _practice: Practice
+var _lesson: Lesson # nur während der Probe
+var _waiting_state: Dictionary = {} # Stand des Servers, der während der Probe kam
 @onready var _camera: Camera3D = $Camera
 
 
@@ -215,6 +231,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_build_ship()
 	_add_characters()
 	_position_camera()
+	PadPlay.make(self)
 	if not NetworkManager.is_dedicated_server():
 		_build_hud()
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -225,19 +242,28 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_help.goal_width = 620.0
 	_help.note_width = 620.0
 	_help.note_top = 0.365
+	_practice = Practice.make(self, "stichfest")
+	_practice.sign_bottom = 250.0 # über den Handkarten
+	_practice.began.connect(_on_practice_began)
+	_practice.ended.connect(_on_practice_ended)
 	_apply_state(_state_data())
 
 
 func start() -> void:
 	if is_server():
 		NetworkManager.log_info("Stichfest: Plan %s" % " ".join(_plan.map(func(cards: int) -> String: return str(cards))))
-		_start_round(1)
+		if _practice.wanted():
+			_practice.begin(PRACTICE_TIME, true)
+		else:
+			_start_round(1)
+	if _practice.is_new_here: # lernt es in der Probe statt auf der Karte
+		return
 	var steps: Array = [ # loc
 		"Ansage: Wie viele Stiche glaubst du in diesem Durchgang zu gewinnen? Die anderen sehen es erst, wenn alle angesagt haben.",
 		"Spielen: Bedienen ist Pflicht, Trumpf (goldener Rand) sticht. Maus auf eine Karte: ihre Regel. Leuchtende Karten gewinnen gerade.",
 		"Genau getroffen: 10 + 5 je Stich. Daneben: −5 je Stich Abstand. Ansage 0: +10 oder −10 je Karte.",
 	] if is_participant() else []
-	_card_open = _help.intro("Sag an, wie viele Stiche du machst, und triff es genau!", "", Color.WHITE, steps) # loc
+	_card_open = _help.intro(GOAL, "", Color.WHITE, steps)
 	if _card_open:
 		rpc_server(&"_rpc_reading", true)
 
@@ -254,6 +280,9 @@ func on_player_left(id: int) -> void:
 	_bids.erase(id)
 	_reading.erase(id)
 	_last_result = Loc.msg("%s hat das Schiff verlassen.", [get_player_name(id)])
+	if _practice.running and _active.size() > 1: # der erste Durchgang beginnt erst
+		_sync_state()
+		return
 	# Allein gäbe es keine Stiche mehr zu gewinnen
 	if _active.is_empty() or (_active.size() == 1 and _seats.size() > 1):
 		_finish_game()
@@ -277,7 +306,9 @@ func force_finish() -> void:
 func _process(delta: float) -> void:
 	if is_server():
 		_server_tick(delta)
-	if _is_bot and is_participant():
+	if _lesson:
+		_lesson.tick(delta)
+	elif _is_bot and is_participant() and not _practice.running:
 		_bot_tick(delta)
 	if _card_open and not _help.is_card_open():
 		_card_open = false
@@ -291,7 +322,7 @@ func _process(delta: float) -> void:
 # --- Server ------------------------------------------------------------------------
 
 func _server_tick(delta: float) -> void:
-	if _phase == Phase.DONE or GameManager.phase != GameManager.Phase.PLAYING:
+	if _phase == Phase.DONE or GameManager.phase != GameManager.Phase.PLAYING or _practice.running:
 		return
 	_elapsed += delta
 	# Die Uhr der ersten Ansage läuft erst, wenn keiner mehr die Erklärkarte liest
@@ -515,6 +546,7 @@ func _finish_round() -> void:
 func _finish_game() -> void:
 	if _phase == Phase.DONE:
 		return
+	_practice.stop(false)
 	_phase = Phase.DONE
 	_current = -1
 	_trick.clear()
@@ -592,10 +624,16 @@ func _bot_tick(delta: float) -> void:
 # --- Netz ----------------------------------------------------------------------------
 
 func _send_bid(bid: int) -> void:
+	if _lesson:
+		_lesson.bid(bid)
+		return
 	rpc_server(&"_rpc_bid", int(_state.get("round", 0)), bid)
 
 
 func _send_card(card: Dictionary) -> void:
+	if _lesson:
+		_lesson.play(card)
+		return
 	rpc_server(&"_rpc_play", str(card["id"]))
 
 
@@ -652,7 +690,7 @@ func _rpc_hand(hand: Array) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_state(data: Dictionary) -> void:
-	_apply_state(data)
+	_receive_state(data)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -673,7 +711,68 @@ func _rpc_cheer(winner: int) -> void:
 func _sync_state() -> void:
 	var data := _state_data()
 	rpc_clients(&"_rpc_state", data)
+	_receive_state(data)
+
+
+func _receive_state(data: Dictionary) -> void:
+	if _lesson:
+		_waiting_state = data # der Übungstisch bleibt liegen
+	else:
+		_apply_state(data)
+
+
+# --- Probe ----------------------------------------------------------------------------
+
+func _on_practice_began() -> void:
+	if _hud == null or not is_participant():
+		return
+	_lesson = Lesson.new()
+	_lesson.me = local_id()
+	_lesson.seats.assign(_seats)
+	_lesson.trump = _trump
+	_lesson.bot = _is_bot
+	_lesson.changed.connect(_show_lesson)
+	_lesson.trick_won.connect(_rpc_cheer)
+	_lesson.finished.connect(_on_lesson_finished)
+	_waiting_state = _state
+	_lesson.begin()
+
+
+## Der Übungstisch mit derselben Anzeige wie in der echten Runde.
+func _show_lesson() -> void:
+	_my_hand.assign(_lesson.hand)
+	var data := _state.duplicate()
+	data.merge(_lesson.state(), true)
+	data["time"] = _practice.left
 	_apply_state(data)
+
+
+func _on_lesson_finished(bid: int, points: int) -> void:
+	if bid == Lesson.TRICKS:
+		_practice.verdict(true, tr("Genau 1 Stich, wie angesagt: %+d!") % points, 3.5)
+	else:
+		_practice.verdict(false, tr("%d angesagt, 1 gemacht: %+d. Triff es genau!") % [bid, points], 3.5)
+	get_tree().create_timer(1.8).timeout.connect(func() -> void: # erst lesen
+		if is_inside_tree():
+			_practice.done())
+
+
+## Tisch leer, die echte Runde beginnt.
+func _on_practice_ended(real: bool) -> void:
+	if _lesson:
+		_lesson = null
+		_my_hand.clear()
+		_hand_key = "-"
+		_new_card = ""
+		_apply_state(_waiting_state)
+	if not real:
+		return
+	if is_server():
+		_start_round(1)
+	if _practice.is_new_here:
+		get_tree().create_timer(Practice.GO_TIME).timeout.connect(func() -> void:
+			if is_inside_tree() and not is_finished():
+				_help.intro(GOAL))
 
 
 func _state_data() -> Dictionary:
@@ -718,12 +817,13 @@ func _help_feedback() -> void:
 	var my_turn: bool = playing and phase == Phase.PLAYING and _state.get("current", -1) == local_id()
 	if my_turn and not _seen_turn:
 		Sfx.play("pieps", -8.0, 0.0, self)
+	if my_turn and not _seen_turn and _lesson == null:
 		_help.explain_once("dran", tr("Du bist dran: Klick eine helle Karte an. Graue darfst du gerade nicht spielen."))
 	_seen_turn = my_turn
 	if phase != _seen_phase:
 		if phase == Phase.ROUND_END and _seen_phase != -1:
 			Sfx.play("gong", -10.0, 0.0, self)
-			if playing:
+			if playing and _lesson == null:
 				_help.explain_once("abrechnung", tr("Abgerechnet: Plus gibt es nur für eine genau getroffene Ansage."))
 		elif phase == Phase.DONE and _seen_phase != -1:
 			var scores: Dictionary = _state.get("scores", {})
@@ -731,7 +831,7 @@ func _help_feedback() -> void:
 				_characters[id].anim = "cheer" if scores.get(id) == scores.values().max() else "sit"
 		_seen_phase = phase
 	var bidding: bool = playing and phase == Phase.BIDDING
-	_help.step(SCORING_TEXT if bidding else "")
+	_help.step(SCORING_TEXT if bidding and _lesson == null else "")
 	if phase == Phase.DONE:
 		_help.clear()
 
@@ -989,7 +1089,9 @@ func _build_hud() -> void:
 	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	bottom.alignment = BoxContainer.ALIGNMENT_END
 	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bottom = bottom
 	root.add_child(bottom)
+	MenuPad.window(bottom, func() -> void: pass) # Ansage und Karten mit dem Steuerkreuz, B tut nichts
 	_hint_label = _make_label(18)
 	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	# Dunkle Fläche dahinter: Der Hinweis liegt über Figuren, Namen und Tisch
@@ -1083,7 +1185,9 @@ func _refresh_hud() -> void:
 	var bid_open: bool = phase == Phase.BIDDING and not _state.get("bid_done", []).has(local_id())
 	_update_bid_buttons(playing and bid_open)
 	_update_card_buttons(playing and my_turn)
-	if not playing:
+	if _lesson:
+		_hint_label.text = _lesson.hint()
+	elif not playing:
 		_hint_label.text = ""
 	elif bid_open:
 		_hint_label.text = "%s\n%s" % [tr(BID_QUESTION), tr(BID_EXPLANATION)]
@@ -1096,7 +1200,10 @@ func _refresh_hud() -> void:
 			_hint_label.text += "\n" + tr("Leuchtende Karten würden den Stich gerade gewinnen.")
 	else:
 		_hint_label.text = ""
+	if MenuPad.using and _hint_label.text != "" and (playing and bid_open or my_turn):
+		_hint_label.text = tr(_hint_label.text) + "\n" + tr("Controller: Steuerkreuz wählt, A bestätigt")
 	_hint_label.visible = _hint_label.text != ""
+	_bottom.visible = phase != Phase.DONE and int(_state.get("round", 0)) > 0 # sonst hielte es den Controller fest
 
 
 func _update_scores() -> void:
@@ -1152,6 +1259,10 @@ func _update_card_buttons(my_turn: bool) -> void:
 		var button: Button = _card_box.get_child(i)
 		var playable := my_turn and CardDeck.can_play(_my_hand[i], _my_hand, led)
 		button.disabled = not playable
+		if playable: # nur solche markiert der Controller von selbst, sonst zuerst die Ansage
+			button.remove_from_group(MenuPad.QUIET)
+		else:
+			button.add_to_group(MenuPad.QUIET)
 		button.modulate = Color.WHITE if playable or not my_turn else Color(0.55, 0.55, 0.55)
 		button.get_node("Glow").visible = winning[i]
 	_card_box.visible = not _my_hand.is_empty() and is_participant()
@@ -1160,7 +1271,7 @@ func _update_card_buttons(my_turn: bool) -> void:
 func _make_card_button(card: Dictionary) -> Button:
 	var button := Button.new()
 	button.custom_minimum_size = Vector2(96, 136)
-	button.focus_mode = Control.FOCUS_NONE
+	MenuPad.reach(button)
 	var background := CardDeck.card_color(card)
 	var trump: bool = card.get("color", "") == _trump
 	for state in ["normal", "hover", "pressed", "disabled"]:
@@ -1314,6 +1425,9 @@ func _hovered_hint(mouse: Vector2) -> String:
 
 func _update_tooltip() -> void:
 	var mouse := _hud.get_viewport().get_mouse_position()
+	var focus := _hud.get_viewport().gui_get_focus_owner() if MenuPad.using else null
+	if focus and _card_box.is_ancestor_of(focus): # Controller: die Regel der markierten Karte
+		mouse = focus.get_global_rect().get_center() - Vector2(0, 40)
 	var text := _hovered_hint(mouse)
 	_tooltip.visible = text != ""
 	if text == "":

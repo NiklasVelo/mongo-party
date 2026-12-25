@@ -32,7 +32,7 @@
 	"Zuerst zu Fuß: {move} laufen, {interact} an eine freie Flak setzen · An der Flak: {move_left.1}/{move_right.1} schwenken, {move_forward.1}/{move_back.1} heben und senken, {aim} gedrückt: fein, {primary} Dauerfeuer, {reload} nachladen": "On foot first: {move} move, {interact} man a free flak gun · At the gun: {move_left.1}/{move_right.1} turn, {move_forward.1}/{move_back.1} raise and lower, hold {aim}: fine aim, {primary} keep firing, {reload} reload",
 	"Heiße Kartoffel": "Hot Potato",
 	"Wer die glühende Kartoffel hat, muss jemanden berühren, um sie loszuwerden. Wer sie beim Platzen hält, ist raus. Je schneller sie blinkt, desto knapper wird es!": "If you've got the glowing potato, touch someone to get rid of it. Whoever holds it when it blows is out. The faster it blinks, the less time you have!",
-	"{move} laufen · {dash} sprinten · {jump} springen · Maus: Kamera · Berühren = weitergeben": "{move} move · {dash} sprint · {jump} jump · Mouse: camera · Touch = pass it on",
+	"{move} laufen · {dash} sprinten · {jump} springen · {look}: Kamera · Berühren = weitergeben": "{move} move · {dash} sprint · {jump} jump · {look}: camera · Touch = pass it on",
 	"Doppelt heiß": "Double Trouble",
 	"Zwei Kartoffeln sind gleichzeitig unterwegs! Wer schon eine hat, kann keine zweite bekommen.": "Two potatoes are going around at once! If you're already holding one, you can't get a second.",
 	"Jump and Run": "Parkour Run",
@@ -148,7 +148,7 @@
 	"{jump} anschieben · {move_left.1}/{move_right.1} lenken · {move_forward.1} ducken · {move_back.1} bremsen · {look_back} gedrückt: nach hinten schauen": "{jump} push off · {move_left.1}/{move_right.1} steer · {move_forward.1} duck · {move_back.1} brake · hold {look_back}: look back",
 	"Showdown": "Showdown",
 	"Western-Duelle im Turnier: Warte auf „ZIEH!“, zieh deinen Revolver und triff zuerst. Wer zu früh zieht, verliert!": "A tournament of Western duels: wait for “DRAW!”, pull your revolver and hit first. Draw too early and you lose!",
-	"{jump}/{aim} ziehen · Maus zielen · {primary} schießen": "{jump}/{aim} draw · Mouse aims · {primary} shoot",
+	"{jump}/{aim} ziehen · {look} zielen · {primary} schießen": "{jump}/{aim} draw · {look} aims · {primary} shoot",
 	"Zu Pferd": "On Horseback",
 	"Die Duellanten reiten im Kreis umeinander. Ziel gut, der Gegner galoppiert dir aus dem Visier!": "The duelists ride in circles around each other. Aim well, your opponent is galloping out of your sights!",
 	"Spelling Bee": "Spelling Bee",
@@ -192,7 +192,7 @@
 	"{move} laufen · {jump} springen · Maus: Kamera · Jäger: {primary} schlagen · {drum} trommeln (Gejagte werden langsam) · {aim} Schläger werfen": "{move} move · {jump} jump · Mouse: camera · Hunter: {primary} swing · {drum} drum (slows the runners down) · {aim} throw the bat",
 	"Leck im U-Boot": "Leaky Sub",
 	"Alarm im sinkenden U-Boot: Je mehr es in einem Raum tropft, rinnt und spritzt, desto eher läuft er voll, sobald die Luken zugehen. Am Ventil schiebst du den Druck nach nebenan.": "Red alert in a sinking submarine: the more a room drips, trickles and sprays, the sooner it floods once the hatches close. Use the valve to push the pressure next door.",
-	"{move} laufen · {jump} springen · {interact} Ventil drehen · Maus: Kamera · {spectate_prev}/{spectate_next} zuschauen": "{move} move · {jump} jump · {interact} turn valve · Mouse: camera · {spectate_prev}/{spectate_next} spectate",
+	"{move} laufen · {jump} springen · {interact} Ventil drehen · {look}: Kamera · {spectate_prev}/{spectate_next} zuschauen": "{move} move · {jump} jump · {interact} turn valve · {look}: camera · {spectate_prev}/{spectate_next} spectate",
 	"U-Boot im Dunkeln": "Subs in the Dark",
 	"Stockdunkel unter Wasser: Ein Sonar-Ping zeigt dir kurz Felsen und Gegner, verrät aber auch dich. Lausche, ziele, versenke die anderen mit Torpedos.": "Pitch black under water: a sonar ping briefly shows you rocks and enemies, but gives you away too. Listen, aim and sink the others with torpedoes.",
 	"{move} steuern (hinten = rückwärts) · {jump} Sonar-Ping · {primary} Torpedo · {spectate_prev}/{spectate_next} zuschauen": "{move} steer (back = reverse) · {jump} sonar ping · {primary} torpedo · {spectate_prev}/{spectate_next} spectate",
@@ -285,5 +285,6 @@
 		"contexts": {
 			"Einheit": "seconds"
 		}
-	}
+	},
+	"{move} laufen · {jump} springen · {look}: Kamera · {spectate_prev}/{spectate_next} zuschauen": "{move} move · {jump} jump · {look}: camera · {spectate_prev}/{spectate_next} spectate"
 }

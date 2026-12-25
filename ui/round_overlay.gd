@@ -21,6 +21,7 @@ const LoadingClip := preload("res://ui/loading_clip.gd")
 const ResultsBoard := preload("res://ui/results_board.gd")
 const WaitingScreen := preload("res://ui/waiting_screen.gd")
 const MenuPad := preload("res://ui/menu_pad.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const GlassShader := preload("res://core/shaders/glass.gdshader")
 const BarShader := preload("res://core/shaders/shine_bar.gdshader")
 const WaveShader := preload("res://core/shaders/shockwave.gdshader")
@@ -357,6 +358,8 @@ func _show_intro(info: MinigameInfo) -> void:
 	if GameManager.is_finale():
 		_subtitle.text = tr("FINALE, doppelte Punkte · %s") % mode
 		_subtitle.modulate = RECORD_COLOR
+	var shown_names := Keybinds.pad_names
+	Keybinds.pad_names = PadPlay.names_for(info.id) # im Minispiel hält sie dann PadPlay aktuell
 	var mutation := GameManager.get_current_mutation()
 	var notes: Array[String] = []
 	var controls := mutation.controls if mutation and mutation.controls != "" else info.controls
@@ -368,6 +371,7 @@ func _show_intro(info: MinigameInfo) -> void:
 	# und die Steuerung
 	_loading_clip = LoadingClip.create(info, mutation, notes)
 	_body.add_child(_loading_clip)
+	Keybinds.pad_names = shown_names
 	for i in GameManager.teams.size():
 		var names: Array = GameManager.teams[i].map(func(id: int) -> String: return NetworkManager.get_player_name(id))
 		_add_text("%s: %s" % [tr(Teams.team_name(i)), ", ".join(names)], Teams.team_color(i))

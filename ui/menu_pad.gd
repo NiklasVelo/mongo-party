@@ -21,6 +21,9 @@ const QUIET := &"menu_quiet"
 const REACH := &"menu_reach"
 const BACK := &"menu_back"
 
+## Gerät der Mausbewegungen, die ein Minispiel aus dem rechten Stick macht (minigames/shared/pad_play.gd): keine echte Maus.
+const STICK_MOUSE := -7
+
 const DIRECTIONS: Array[StringName] = [&"ui_up", &"ui_down", &"ui_left", &"ui_right"]
 const DEADZONE := 0.5
 ## So nah an der Mitte gilt der Stick als losgelassen
@@ -195,6 +198,8 @@ func _process(delta: float) -> void:
 ## Nach allen anderen (erster Knoten im Baum): Wer den Controller gerade selbst braucht (Emote-Rad, Warten auf eine
 ## neue Taste), hat das Ereignis schon verbraucht. Untermenüs von Auswahlfeldern sind eigene Fenster und bekommen ihre Tasten direkt.
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and event.device == STICK_MOUSE:
+		return
 	if event is InputEventMouseMotion:
 		# Wer „Controller“ gewählt hat, behält ihn, bis er klickt oder tippt
 		if event.relative.length() > MOUSE_MOVE and Settings.input_device != Settings.INPUT_CONTROLLER:

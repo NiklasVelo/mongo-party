@@ -6,16 +6,25 @@ extends Node
 ## Start ohne Probe. Geht jemand mittendrin, geht es weiter; bleibt nur einer übrig oder endet die Runde von außen, ist
 ## auch die Probe weg. Dazu, was jede Probe zeigt: richtig gemacht, falsch gemacht.
 ## Endet mit 0 (alles gut) oder 1.
+## Testlauf-Teile: 4
 
+const CmdLine := preload("res://core/cmdline.gd")
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const Practice := preload("res://minigames/shared/practice.gd")
 const GameHelp := preload("res://minigames/shared/game_help.gd")
+const PirateRules := preload("res://minigames/piratenschiffe/schiff_rules.gd")
+const KitchenRules := preload("res://minigames/mongo_kueche/kueche_rules.gd")
+const Lesson := preload("res://minigames/stichfest/lehrstich.gd")
 const UbootRules := preload("res://minigames/uboot_flut/uboot_rules.gd")
 
-const MODES: Array[String] = ["showdown", "mongo_fighters", "woolblock", "uboot_flut", "spelling_bee"]
+const MODES: Array[String] = ["showdown", "mongo_fighters", "woolblock", "uboot_flut", "spelling_bee",
+		"hot_potato", "stichfest", "mongo_kueche", "piratenschiffe"]
+## Hier beginnt die echte Runde im selben Augenblick, in dem die Probe endet: Verglichen wird ihr erster Stand.
+const AT_ONCE: Array[String] = ["showdown", "mongo_fighters", "stichfest", "mongo_kueche", "piratenschiffe"]
 ## Dieselben Modi mit Mutation, die in die Probe hineinspielt
 const MUTATED := [["showdown", "zu_pferd"], ["woolblock", "falsche_farbe"], ["spelling_bee", "gleichzeitig"],
-		["spelling_bee", "schwaebisch"], ["spelling_bee", "zeichensalat"]]
+		["spelling_bee", "schwaebisch"], ["spelling_bee", "zeichensalat"],
+		["hot_potato", "doppelt_heiss"], ["stichfest", "drehwind"], ["stichfest", "langfinger"], ["piratenschiffe", "ueberlaeufer"]]
 const SPEED := 10
 
 var _failed := 0
@@ -37,22 +46,24 @@ func _ready() -> void:
 	_world = Node3D.new()
 	_world.name = "World"
 	add_child(_world)
-	await _test_newcomers()
-	await _test_early_end()
+	var jobs: Array[Callable] = [_test_newcomers, _test_early_end]
 	for id in MODES:
-		await _test_mode(id, 4)
-		await _test_mode(id, 12)
-		await _test_leaving(id)
-		await _test_abort(id)
+		jobs.append(func() -> void:
+			await _test_mode(id, 4)
+			await _test_mode(id, 12)
+			await _test_leaving(id)
+			await _test_abort(id))
 	for entry: Array in MUTATED:
-		_mutation = entry[1]
-		await _test_mode(entry[0], 5)
-	_mutation = ""
-	await _test_showdown()
-	await _test_fighters()
-	await _test_woolblock()
-	await _test_uboot()
-	await _test_spelling()
+		jobs.append(func() -> void:
+			_mutation = entry[1]
+			await _test_mode(entry[0], 5)
+			_mutation = "")
+	jobs.append_array([_test_showdown, _test_fighters, _test_woolblock, _test_uboot, _test_spelling, _test_potato, _test_stichfest,
+			_test_kitchen, _test_pirates])
+	var part := CmdLine.get_value("teil", "1/1").split("/")
+	for i in jobs.size():
+		if i % part[1].to_int() == part[0].to_int() - 1:
+			await jobs[i].call()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -103,9 +114,13 @@ func _setup(id: String, count: int, newcomer: bool) -> Minigame:
 		game.player_names[other] = "Spieler %d" % other
 	_results.clear()
 	game.finished.connect(func(ranking: Array) -> void: _results.append(ranking))
+	# Nur Team: reihum in zwei Teams
+	if not info.supports_solo:
+		game.teams = [ids.filter(func(i: int) -> bool: return i % 2 == 1), ids.filter(func(i: int) -> bool: return i % 2 == 0)]
+	GameManager.teams = game.teams
 	GameManager.minigame = game
 	_world.add_child(game)
-	game.setup(game.players, [])
+	game.setup(game.players, game.teams)
 	return game
 
 
@@ -228,7 +243,42 @@ func _snapshot(game: Minigame) -> Dictionary:
 			state["round"] = game._rules.round_no
 			state["scores"] = game._rules.scores()
 			state["out"] = game._out.duplicate()
+		"hot_potato":
+			state["alive"] = game._alive.duplicate()
+			state["out"] = game._out_order.duplicate()
+			state["spuds"] = game._spuds.map(func(s: RefCounted) -> Array: return [s.holder, s.last_giver, s.heat, s.node.visible])
+			state["stamina"] = game._stamina
+			state["time"] = game._elapsed
+			state["home"] = _place(game._avatars.local_avatar.global_position)
+		"stichfest":
+			state["round"] = game._round
+			state["scores"] = game._scores.duplicate()
+			state["hands"] = game._hands.duplicate(true)
+			state["own"] = game._my_hand.duplicate(true)
+			state["bids"] = game._bids.duplicate()
+			state["tricks"] = game._tricks.duplicate()
+			state["table"] = game._table_entries.duplicate(true)
+			state["trump"] = game._trump
+		"mongo_kueche":
+			state["items"] = game.items.duplicate(true)
+			state["held"] = game.held.duplicate()
+			state["orders"] = game.orders.duplicate(true)
+			state["scores"] = game.raw_scores.duplicate()
+			state["served"] = game.served.duplicate()
+			state["home"] = _place(game._avatars.local_avatar.global_position)
+		"piratenschiffe":
+			state["people"] = game._people.keys().map(func(p: int) -> Array:
+				var one: Dictionary = game._people[p]
+				return [p, one["home"], one["ship"], one["deck"], one["station"], one["hp"], one["alive"]])
+			state["ships"] = game._ships.map(func(s: Dictionary) -> Array: return [s["pos"], s["yaw"], s["hp"], s["owner"], s["reload"].duplicate()])
+			state["hits"] = game._hits.duplicate()
+			state["balls"] = game._balls.size()
+			state["counts"] = game.event_counts.duplicate()
 	return state
+
+
+func _place(at: Vector3) -> Vector2:
+	return Vector2(snappedf(at.x, 0.1), snappedf(at.z, 0.1))
 
 
 ## Hat die echte Runde begonnen?
@@ -240,6 +290,14 @@ func _is_real(game: Minigame) -> bool:
 			return game._phase == game.Phase.INTRO and game._round_no == 1
 		"spelling_bee":
 			return game._rules.round_no == 1
+		"hot_potato":
+			return not game._practice.running and game._spuds[0].holder >= 0
+		"stichfest":
+			return game._round == 1
+		"mongo_kueche":
+			return game._running
+		"piratenschiffe":
+			return game._state == game.State.FIGHT
 	return game._round == 1
 
 
@@ -250,6 +308,7 @@ func _test_mode(id: String, count: int) -> void:
 	var fresh := _snapshot(game)
 	_go(game)
 	_check(await _until(_is_real.bind(game), 12.0) and not game._practice.running, "%s/%d%s: ohne Neuling kein direkter Start" % [id, count, _mutation])
+	var first := _snapshot(game)
 	await _drop(game)
 	# Mit Neuling: erst die Probe, dann dieselbe Ausgangslage
 	game = _setup(id, count, true)
@@ -268,13 +327,18 @@ func _test_mode(id: String, count: int) -> void:
 			break
 	_check(at_end == [true] and time > 5.0 and time < 30.0, "%s/%d%s: Probe endet falsch (%s nach %.1f s)" % [id, count, _mutation, at_end, time])
 	_check(not game._practice._tape.visible and game._practice._go.visible, "%s/%d%s: „Jetzt gilt's!“ fehlt" % [id, count, _mutation])
-	if id != "mongo_fighters" and id != "showdown": # dort beginnt die Runde im selben Augenblick
+	if not id in AT_ONCE:
 		var after := _snapshot(game)
 		for key: String in fresh:
 			_check(after[key] == fresh[key], "%s/%d%s: nach der Probe anders als beim Start, %s: %s statt %s" % [id, count, _mutation, key, after[key], fresh[key]])
 	else:
-		_check(before == fresh, "%s/%d%s: Probe beginnt verändert" % [id, count, _mutation])
-		_check(game._record_entries.is_empty() and game._score.values().all(func(v: int) -> bool: return v <= 1), "%s/%d%s: Punkte aus der Probe" % [id, count, _mutation])
+		# Stichfest und Küche üben auf dem eigenen Tisch bzw. in der eigenen Küche; dort zählt der erste Stand
+		_check(before == fresh or id in ["stichfest", "mongo_kueche"], "%s/%d%s: Probe beginnt verändert" % [id, count, _mutation])
+		_check(game._record_entries.is_empty() and (not "_score" in game or game._score.values().all(func(v: int) -> bool: return v <= 1)), "%s/%d%s: Punkte aus der Probe" % [id, count, _mutation])
+		if id != "showdown" and id != "mongo_fighters": # deren erste Paarung ist ausgelost
+			var after := _snapshot(game)
+			for key: String in first:
+				_check(after[key] == first[key], "%s/%d%s: erster Stand anders als ohne Probe, %s: %s statt %s" % [id, count, _mutation, key, after[key], first[key]])
 	_check(await _until(_is_real.bind(game), 6.0), "%s/%d%s: nach der Probe beginnt die Runde nicht" % [id, count, _mutation])
 	_check(_results.is_empty(), "%s/%d%s: Runde ist schon zu Ende" % [id, count, _mutation])
 	await _drop(game)
@@ -298,6 +362,12 @@ func _test_leaving(id: String) -> void:
 			_check(not game._alive.has(3) and not game._views[3].visible, id + ": Gegangener kämpft mit")
 		"spelling_bee":
 			_check(not game._rules.alive.has(3), id + ": Gegangener ist noch dabei")
+		"stichfest":
+			_check(not game._active.has(3) and not game._hands.has(3), id + ": Gegangener ist noch dabei")
+		"mongo_kueche":
+			_check(not game.kitchen_of.has(3) and not game.held.has(3), id + ": Gegangener ist noch dabei")
+		"piratenschiffe":
+			_check(not game._people.has(3), id + ": Gegangener ist noch dabei")
 		_:
 			_check(not game._alive.has(3), id + ": Gegangener ist noch dabei")
 	await _drop(game)
@@ -309,10 +379,14 @@ func _test_leaving(id: String) -> void:
 	await _frames(20)
 	_leave(game, 2)
 	_leave(game, 3)
+	if id == "mongo_kueche": # dort kocht der Letzte weiter
+		_check(await _until(_is_real.bind(game), 5.0), id + ": allein übrig, aber die Runde beginnt nicht")
+		game.raw_scores[0] = 10
+		game.force_finish()
 	_check(await _until(func() -> bool: return not _results.is_empty(), 20.0), id + ": allein übrig, aber kein Ende")
 	_check(not game._practice.running and not game._practice._tape.visible, id + ": Probe läuft nach dem Ende weiter")
 	if not _results.is_empty():
-		_check(_results.size() == 1 and _results[0][0] == [1], id + ": falsche Rangliste: %s" % [_results])
+		_check(_results.size() == 1 and _results[0][0].has(1), id + ": falsche Rangliste: %s" % [_results])
 	await _drop(game)
 
 
@@ -460,6 +534,183 @@ func _cell(game: Minigame, right: bool) -> int:
 		if (game._layout[cell] == game._target) == right:
 			return cell
 	return -1
+
+
+# --- Heiße Kartoffel ---------------------------------------------------------------------------------------
+
+func _test_potato() -> void:
+	for count in [5, 12]:
+		var game := _start("hot_potato", count)
+		var had := {}
+		var most := 0
+		while game._practice.running:
+			var holders: Array = game._spuds.map(func(s: RefCounted) -> int: return s.holder).filter(func(h: int) -> bool: return h >= 0)
+			most = maxi(most, holders.size())
+			for h: int in holders:
+				had[h] = true
+			_check(game._alive.size() == count and holders.size() < count, "Kartoffel/%d: ausgeschieden oder keiner frei" % count)
+			await get_tree().physics_frame
+		_check(had.size() == count and most >= count / 2, "Kartoffel/%d: nicht jeder hatte eine: %s, höchstens %d zugleich" % [count, had.keys(), most])
+		_check(game._spuds.size() == 1, "Kartoffel/%d: Übungskartoffeln übrig" % count)
+		await _drop(game)
+	# Der Neuling fängt mit einer an, wird sie los (Haken) und bekommt sie zurück, bis sie verpufft (Kreuz)
+	var game := _start("hot_potato", 5)
+	await _until(func() -> bool: return game._spud_of(1) >= 0, 4.0)
+	_check(game._spud_of(1) >= 0 and game._wave == 1, "Kartoffel: Neuling nicht zuerst dran")
+	_check(game._warn_label.visible, "Kartoffel: Träger sieht keinen Hinweis")
+	await _frames(2)
+	_check(game._marked != null and game._help.marker_count() == 1, "Kartoffel: kein Pfeil auf jemanden")
+	var own: PlayerAvatar = game._avatars.local_avatar
+	await _until(func() -> bool: return game._spuds[game._spud_of(1)].pass_time > 0.3)
+	own.teleport(game._marked.global_position + Vector3(0.8, 0.1, 0), 0.0)
+	_check(await _until(func() -> bool: return game._spud_of(1) < 0, 2.0), "Kartoffel: Berühren gibt sie nicht weiter")
+	_check(game._practice.verdict_text().begins_with("Losgeworden"), "Kartoffel: Weitergeben ohne Haken: " + game._practice.verdict_text())
+	var k := 0
+	while game._spuds[k].holder < 0:
+		k += 1
+	game._set_holder(k, 1, -1)
+	own.teleport(Vector3(0, 6.0, 17.0), 0.0) # weit weg von allen
+	game._spuds[k].fuse = 0.05
+	await _until(func() -> bool: return game._spuds[k].holder < 0, 2.0)
+	_check(game._practice.verdict_text().begins_with("Pfff") and game._alive.has(1) and not own.hide_model, "Kartoffel: Verpuffen ohne Kreuz oder mit Folgen: " + game._practice.verdict_text())
+	await _until(func() -> bool: return not game._practice.running, 20.0)
+	# Danach platzt sie richtig
+	await _until(func() -> bool: return game._spuds[0].holder >= 0, 4.0)
+	game._spuds[0].fuse = 0.05
+	_check(await _until(func() -> bool: return game._alive.size() == 4, 2.0), "Kartoffel: in der echten Runde scheidet keiner aus")
+	await _drop(game)
+
+
+# --- Stichfest: Übungsdurchgang --------------------------------------------------------------------------------
+
+func _test_stichfest() -> void:
+	for count in [2, 4, 12]:
+		for trump: String in ["", "drehwind"]:
+			for bid in [0, 1, 2]:
+				_mutation = trump
+				var game := _start("stichfest", count)
+				var what := "Stichfest/%d%s/%d: " % [count, trump, bid]
+				var lesson: Lesson = game._lesson
+				_check(lesson != null and game._my_hand.size() == 2 and game._bid_box.visible and game._bid_box.get_child_count() == 3, what + "keine Ansage")
+				_check(not game._help.is_card_open() and not game._help.is_goal_open(), what + "Karte statt Probe")
+				game._bid_box.get_child(bid).pressed.emit()
+				_check(await _until(func() -> bool: return lesson._step == Lesson.Step.PLAY), what + "erster Stich kommt nicht")
+				_check(game._table_entries.size() == count - 1, what + "die anderen haben nicht gelegt")
+				_check(not game._card_box.get_child(0).disabled and game._card_box.get_child(1).disabled, what + "Bedienpflicht ist nicht zu sehen")
+				lesson.play(game._my_hand[1])
+				_check(lesson.hand.size() == 2, what + "Bedienpflicht gilt nicht")
+				game._card_box.get_child(0).pressed.emit()
+				_check(lesson._tricks[1] == 0, what + "niedrige Karte gewinnt")
+				_check(await _until(func() -> bool: return lesson._step == Lesson.Step.PLAY), what + "zweiter Stich kommt nicht")
+				_check(game._card_box.get_child(0).get_node("Glow").visible, what + "Trumpf leuchtet nicht")
+				game._card_box.get_child(0).pressed.emit()
+				_check(lesson._tricks[1] == 1, what + "Trumpf gewinnt nicht")
+				await _until(func() -> bool: return lesson._step == Lesson.Step.END)
+				_check(game._practice.verdict_text().begins_with("Genau 1" if bid == 1 else "%d angesagt" % bid), what + "falsche Rückmeldung: " + game._practice.verdict_text())
+				_check(game._scores.values().all(func(v: int) -> bool: return v == 0) and game._bids.is_empty() and game._round == 0, what + "Übung kommt beim Server an")
+				_check(await _until(func() -> bool: return game._practice._done.has(1), 3.0), what + "nicht fertig")
+				await _drop(game)
+	_mutation = ""
+
+
+# --- Mongo-Küche: Probegericht ------------------------------------------------------------------------------------
+
+func _test_kitchen() -> void:
+	for wrong_start: bool in [false, true]:
+		var game := _start("mongo_kueche")
+		var own: PlayerAvatar = game._avatars.local_avatar
+		_check(own.controls_enabled and game.orders[0].size() == 1 and game.clock == 0.0 and not game._help.is_card_open(), "Küche: Probegericht fehlt")
+		await _frames(2)
+		if wrong_start: # erst etwas ganz anderes: Der Wegweiser findet zurück
+			_use(game, 0)
+			_check(game.held[1] == "tomate:r", "Küche: Tomate nicht genommen")
+		var steps := 0
+		while steps < 14 and not game._practice._done.has(1):
+			steps += 1
+			var next: Array = game._practice_next()
+			await _frames(2)
+			_check(next[0] >= 0 and (game._help.marker_count() == 1) == (game._target != next[0]), "Küche: kein Pfeil zu: " + str(next))
+			if str(next[1]).contains("schneiden"):
+				_stand(game, next[0])
+				game._practice_chop(next[0], KitchenRules.CHOP_TIME + 0.1)
+			else:
+				_use(game, next[0])
+		_check(game._practice._done.has(1) and steps == (8 if wrong_start else 7), "Küche: nach %d Schritten nicht serviert" % steps)
+		_check(game._practice.verdict_text().begins_with("Serviert"), "Küche: Servieren ohne Haken")
+		_check(game.raw_scores[0] == 0 and game.served[0] == 0 and game.clock == 0.0, "Küche: Probegericht zählt")
+		await _until(func() -> bool: return game._running, 25.0)
+		_check(not game.items[0].any(func(i: String) -> bool: return i != "") and game._help.marker_count() == 0, "Küche: Reste vom Probegericht")
+		await _drop(game)
+
+
+func _stand(game: Minigame, s: int) -> void:
+	game._avatars.local_avatar.teleport(game.station_world(game.kitchen_of[1], s) + Vector3(0, 0.1, 1.1 if game.stations[s]["pos"].z < 0 else -1.1), 0.0)
+
+
+func _use(game: Minigame, s: int) -> void:
+	_stand(game, s)
+	game._practice_use(s)
+
+
+# --- Piratenschiffe: Hafenmanöver ------------------------------------------------------------------------------------
+
+func _test_pirates() -> void:
+	# Von jeder Kanone aus lässt sich ein Floß treffen, geradeaus ohne Zielen aber nie, und keine Insel ist im Weg
+	for ships in [2, 3, 4]:
+		var targets := preload("res://minigames/piratenschiffe/hafenziele.gd").new()
+		for i in ships:
+			targets.add_ship(PirateRules.spawn(i, ships)[0], PirateRules.spawn(i, ships)[1], false)
+		for i in ships:
+			var spawn := PirateRules.spawn(i, ships)
+			for k in range(i * 6, i * 6 + 6):
+				_check(not PirateRules.island_between(spawn[0], targets.spot(k), PirateRules.islands(ships)), "Piraten: Insel zwischen Schiff und Floß")
+			for station in range(2, 8):
+				var hits := 0
+				for step in range(-12, 13):
+					var rel := PirateRules.station_side(station) * PI / 2.0 + step * 0.05
+					var hit := _ball_hits(targets, spawn, station, rel)
+					hits += int(hit)
+					_check(step != 0 or not hit, "Piraten: Kanone %d trifft ohne Zielen" % station)
+				_check(hits >= 3, "Piraten: Kanone %d trifft kaum (%d von 25 Richtungen)" % [station, hits])
+		targets.free()
+	var game := _start("piratenschiffe")
+	var person: Dictionary = game._people[1]
+	_check(game._targets != null and game._state == game.State.WAITING and not game._help.is_card_open(), "Piraten: kein Hafenmanöver")
+	# Über Bord: nass, aber dabei
+	person["deck"] = Vector2(3.15, 8.0)
+	await _frames(2)
+	_check(not game._jump.is_empty() and game._try_jump() and person["alive"] and absf(person["deck"].x) < 2.0, "Piraten: Sprung über Bord in der Probe")
+	_check(game._practice.verdict_text().begins_with("Platsch"), "Piraten: über Bord ohne Kreuz")
+	_check(not game._server_jump(1, game.JUMP_WATER, -1), "Piraten: Server lässt in der Probe springen")
+	# Steuer und Mast sind gesperrt, die Kanone geht
+	person["deck"] = PirateRules.station_spot(PirateRules.HELM)
+	_check(not game._server_use(1, PirateRules.HELM), "Piraten: Steuer in der Probe")
+	person["deck"] = PirateRules.station_spot(3)
+	await _frames(2)
+	_check(game._near_station == 3 and game._help.marker_count() == 1, "Piraten: Kanone nicht in Reichweite oder ohne Pfeil")
+	_check(await _until(func() -> bool: return game._try_interact(), 1.0) and person["station"] == 3, "Piraten: Kanone nicht genommen")
+	# Zielen und treffen
+	for step in range(-12, 13):
+		game._rel = -PI / 2.0 + step * 0.05
+		if _ball_hits(game._targets, [game._ships[0]["pos"], game._ships[0]["yaw"]], 3, game._rel):
+			break
+	await _until(func() -> bool: return game._try_fire(), 2.0)
+	_check(await _until(func() -> bool: return game._practice._done.has(1), 4.0), "Piraten: Treffer zählt in der Probe nicht")
+	_check(game._practice.verdict_text().begins_with("Versenkt") and game._hits.is_empty(), "Piraten: Treffer ohne Haken oder im Rekord")
+	await _until(func() -> bool: return game._state == game.State.FIGHT, 25.0)
+	_check(game._targets == null and person["station"] == -1 and game._balls.is_empty(), "Piraten: Reste vom Hafenmanöver")
+	person["deck"] = Vector2(3.15, 8.0)
+	_check(game._server_jump(1, game.JUMP_WATER, -1) and not person["alive"], "Piraten: im Kampf ist Wasser nicht mehr tödlich")
+	await _drop(game)
+
+
+func _ball_hits(targets: Node3D, ship: Array, station: int, rel: float) -> bool:
+	var ball := { "pos": PirateRules.muzzle(ship[0], ship[1], station), "vel": PirateRules.ball_velocity(ship[1], rel, 0.08) }
+	while ball["pos"].y > 0.0:
+		PirateRules.ball_step(ball, 1.0 / 60.0)
+		if targets.hit_by(ball["last"], ball["pos"]) >= 0:
+			return true
+	return false
 
 
 # --- Leck im U-Boot -------------------------------------------------------------------------------------------
