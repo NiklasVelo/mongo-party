@@ -107,6 +107,8 @@ const SOUNDS := {
 	"wusch": [preload("res://assets/sounds/wusch.wav")],
 	"fahrradklingel": [preload("res://assets/sounds/fahrradklingel.wav")],
 	"sand_rieseln": [preload("res://assets/sounds/sand_rieseln.wav")],
+	"sprung_bereit": [preload("res://assets/sounds/sprung_bereit.wav")],
+	"sprung_gesperrt": [preload("res://assets/sounds/sprung_gesperrt.wav")],
 	"todesklang": [preload("res://assets/sounds/todesklang.wav")],
 	"schritt": [
 		preload("res://assets/sounds/schritt_L1.ogg"), preload("res://assets/sounds/schritt_R1.ogg"),

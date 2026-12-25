@@ -9,8 +9,9 @@ const LAYER_SPACING := 7.0
 const TILE := 1.2
 ## So viele Felder ragt eine Ebene ringsum über die darüber hinaus.
 const LEDGE := 2.5
-## Vom Betreten bis zum Wegbrechen. Wer rennt (6,5 m/s), ist dann zwei Felder weiter.
-const SINK_TIME := 0.4
+## Vom Betreten bis zum Wegbrechen. Ein Feld genau über die Ecken kostet rennend 0,26 s (6,5 m/s), die Kante trägt noch
+## ein Stück: Durchrennen reicht immer. Auf einem Feld ausbremsen und wieder anlaufen reicht nicht.
+const SINK_TIME := 0.25
 ## Figur (Halbmesser 0,35 m) steht noch auf der Kante, obwohl ihre Mitte schon über dem Loch ist.
 const EDGE := 0.36
 ## Abstand der Messpunkte auf dem Weg zwischen zwei gemeldeten Positionen.

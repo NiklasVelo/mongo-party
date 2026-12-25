@@ -1,8 +1,9 @@
 extends Minigame
-## Sand Run: Alle rennen über drei Ebenen aus Sand. Jedes Feld bricht fast sofort hinter dem Läufer weg (0,4 s nach dem
+## Sand Run: Alle rennen über drei Ebenen aus Sand. Jedes Feld bricht fast sofort hinter dem Läufer weg (0,25 s nach dem
 ## Betreten), wer stehen bleibt, fällt eine Ebene tiefer. Wer durch die letzte fällt, versinkt im Treibsand und ist raus.
 ## Der Letzte gewinnt, im Team-Modus das Team, von dem zuletzt noch jemand läuft. Ein Sprung hilft über ein Loch, muss
-## danach aber JUMP_RECHARGE Sekunden laden: Springen ersetzt das Rennen nicht.
+## danach aber JUMP_RECHARGE Sekunden laden: Springen ersetzt das Rennen nicht. Ob er geladen ist, zeigt der Ring und
+## hört man: heller Ton = wieder bereit, dumpfer Ton = gedrückt, aber er lädt noch.
 ##
 ## Server: führt das Feld (sand_field.gd) aus den gemeldeten Positionen und schickt alle 0,05 s, welche Felder absacken
 ##         und welche weg sind. Kein Client entscheidet das selbst, auch nicht unter den eigenen Füßen: So ist die
@@ -24,6 +25,10 @@ const GRACE := 1.0
 const TIME_LIMIT := 150.0
 const JUMP_FACTOR := 0.85
 const JUMP_RECHARGE := 3.0
+## So lange nach dem Absprung (Flugzeit gut 0,55 s) bleibt ein Druck auf die Sprungtaste stumm.
+const JUMP_QUIET := 0.6
+## Mindestabstand zweier „lädt noch“-Töne, falls jemand auf die Taste hämmert.
+const DENIED_GAP := 0.4
 const SEND_INTERVAL := 0.05
 const OUT_Y := Temple.QUICKSAND_Y + 0.4
 const SAND_TONES: Array[Color] = [Color(0.93, 0.74, 0.42), Color(0.86, 0.45, 0.27), Color(0.6, 0.46, 0.7)]
@@ -39,6 +44,7 @@ var _elapsed := 0.0
 ## Noch lebende Teilnehmer (auf allen Rechnern gepflegt).
 var _alive: Array[int] = []
 var _jump_left: Dictionary = {} # eigene Figuren: Peer-ID -> Sekunden bis zum nächsten Sprung
+var _denied_quiet := 0.0 # bis zum nächsten „lädt noch“-Ton
 var _spectate_index := 0
 var _finale: Node
 var _camera: ThirdPersonCamera
@@ -151,11 +157,25 @@ func _process(delta: float) -> void:
 
 ## Nach einem Sprung ist die Sprungkraft weg, bis er wieder geladen ist.
 func _jump_tick(avatar: PlayerAvatar, delta: float) -> void:
-	var left: float = maxf(0.0, _jump_left.get(avatar.player_id, 0.0) - delta)
+	var before: float = _jump_left.get(avatar.player_id, 0.0)
+	var left := maxf(0.0, before - delta)
+	if avatar == _avatars.local_avatar and not avatar.bot and _alive.has(avatar.player_id):
+		_jump_sounds(before, left, delta)
 	if left <= 0.0 and avatar.velocity.y > 2.0 and avatar.anim == "jump":
 		left = JUMP_RECHARGE
 	_jump_left[avatar.player_id] = left
 	avatar.jump_factor = 0.0 if left > 0.0 else JUMP_FACTOR
+
+
+## Nur für den Spieler an diesem Gerät, solange er noch läuft.
+func _jump_sounds(before: float, left: float, delta: float) -> void:
+	_denied_quiet -= delta
+	if before > 0.0 and left <= 0.0:
+		Sfx.play("sprung_bereit", -11.0, 0.0, self)
+	elif left > 0.0 and left < JUMP_RECHARGE - JUMP_QUIET and _denied_quiet <= 0.0 \
+			and not GameManager.local_menu_open and Input.is_action_just_pressed("jump"):
+		_denied_quiet = DENIED_GAP
+		Sfx.play("sprung_gesperrt", -3.0, 0.0, self)
 
 
 func jump_ready(id: int) -> bool:
