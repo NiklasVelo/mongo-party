@@ -681,17 +681,21 @@ func _test_bots() -> void:
 	_hurry(true)
 	for count: int in [1, 4, 12]:
 		var game := _start(count, [], 30 + count)
-		game.set_process(true)
 		game.set_physics_process(true)
+		seed(count) # dieselben Bots in jedem Lauf
 		for id: int in game.players:
 			var avatar: PlayerAvatar = game._avatars.get_avatar(id)
 			avatar.collision_mask = 1
 			avatar.controls_enabled = true
 			avatar.set_physics_process(true)
 			game.make_bot(avatar)
-		var began := Time.get_ticks_msec()
-		while not game._game_over and Time.get_ticks_msec() - began < 60000:
-			await get_tree().process_frame
+		# Der Server rechnet mit jedem Physikschritt. Liefe er je Bild, wären das auf einem vollen Rechner im Zeitraffer
+		# bis zu 64 Schritte, also gut eine Sekunde am Stück: Blöcke und Lava sprängen, und die Bots fielen reihenweise.
+		for step in roundi((Lava.TIME_LIMIT + 2.0) / DT):
+			await get_tree().physics_frame
+			game._process(DT)
+			if game._game_over:
+				break
 		_check(game._game_over and game._elapsed <= Lava.TIME_LIMIT + 1.0, "%d Bots: Runde endet nicht (%.0f s)" % [count, game._elapsed])
 		_check(game._elapsed > 30.0, "%d Bots: Runde schon nach %.0f s vorbei" % [count, game._elapsed])
 		print("%d Bots: %.1f s, %d übrig, Höchster bei %.0f m" % [count, game._elapsed, game._alive.size(), game._highest()])
