@@ -11,5 +11,6 @@
 	"Dein Block bricht, spring weiter!": "Your block is breaking, keep jumping!",
 	"Bleib drauf, gleich schleudert er dich hoch!": "Stay on it, it's about to launch you!",
 	"Geysir! Spring auf den glühenden Block, er schleudert dich hoch.": "Geyser! Jump on the glowing block, it'll launch you upward.",
+	"{move} laufen · {jump} springen · {look}: Kamera": "{move} move · {jump} jump · {look}: camera",
 	"{primary}: stampfen, dein Block bricht ab und fliegt auf den Nächsten unter dir": "{primary}: stomp, your block breaks off and flies at the nearest player below you"
 }

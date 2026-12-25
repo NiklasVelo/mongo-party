@@ -1194,7 +1194,7 @@ func _hint() -> String:
 	if _running and _flow.height > 0.0 and pos.y - _flow.height < 1.6:
 		return "Die Lava ist direkt unter dir!"
 	if _elapsed < 7.0:
-		return Keybinds.fill(tr("{move} laufen · {jump} springen · Maus: Kamera"))
+		return Keybinds.fill(tr("{move} laufen · {jump} springen · {look}: Kamera"))
 	if _elapsed < 15.0:
 		return Keybinds.fill(tr("{primary}: stampfen, dein Block bricht ab und fliegt auf den Nächsten unter dir"))
 	return ""
