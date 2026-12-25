@@ -3,7 +3,7 @@ extends Node
 ##   godot --headless --path . res://tools/kaiju_melder_test.tscn
 ## Endet mit 0 (alles gut) oder 1. Die Regeln selbst prüft tools/kaiju_alarm_test.tscn.
 ## Geprüft: Trefferkreuz und Schadensbogen (nur beim Betroffenen), eigener Schaden mit Platz, Startmeldung je Rolle,
-## Wegweiser zu freien Fahrzeugen, Sirene, Dampf, Schlussbild (Dauer, Rangliste genau einmal, Abbruch, Weggang),
+## Wegweiser zum nächsten freien Fahrzeug (nur wer noch nie eingestiegen ist), Sirene, Dampf, Schlussbild (Dauer, Rangliste genau einmal, Abbruch, Weggang),
 ## letzte Runde der Partie (Armee nach Schaden gereiht, Ansage, Punkte).
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
@@ -164,34 +164,57 @@ func _test_intro() -> void:
 
 
 func _test_guides() -> void:
+	GameHelp.forget_all()
 	var game := await _start(6, 2)
 	game._elapsed = 1.0
 	await _frames(2)
-	_check(game._melder._guides.size() == 3 and game._help.marker_count() == 3, "Wegweiser: %s" % [game._melder._guides.keys()])
-	_check(not (game._parked_labels["mecha"] as Label3D).visible, "Schild und Wegweiser zugleich")
-	# Besetztes Fahrzeug: weiter zum nächsten freien
-	var before: Array = game._melder._guides.keys().filter(func(k: String) -> bool: return k.begins_with("tank"))
-	game._tanks[int(before[0].substr(4))]["driver"] = 3
-	game._mecha["ready"] = false
+	var melder: Melder = game._melder
+	var first: String = melder._guide
+	_check(first != "" and game._help.marker_count() == 1 and game._help.step_text() != "", "Wegweiser für Neulinge fehlt")
+	_check(not (game._parked_labels[first] as Label3D).visible, "Schild und Wegweiser zugleich")
+	# Es ist das nächste freie Fahrzeug
+	var from := game._avatars.local_avatar.global_position
+	for key: String in ["tank0", "jet0", "mecha"]:
+		_check(from.distance_to(game._parked_node(key).global_position) + 0.1 >= from.distance_to(game._parked_node(first).global_position),
+				"%s ist näher als %s" % [key, first])
+	# Nimmt es ein anderer: weiter zum nächsten freien, ist keins frei: kein Pfeil
+	for tank: Dictionary in game._tanks:
+		tank["driver"] = 3
 	await _frames(2)
-	_check(not game._melder._guides.has(before[0]) and game._melder._guides.size() == 2, "Pfeil auf besetztes Fahrzeug: %s" % [game._melder._guides.keys()])
+	_check(melder._guide != "" and not melder._guide.begins_with("tank") and game._help.marker_count() == 1, "Pfeil auf besetztes Fahrzeug: " + melder._guide)
+	game._mecha["ready"] = false
+	for jet: Dictionary in game._jets:
+		jet["ready"] = false
+	await _frames(2)
+	_check(melder._guide == "" and game._help.marker_count() == 0 and game._help.step_text() == "", "Pfeil ohne freies Fahrzeug")
+	game._jets[0]["ready"] = true
+	# Nach 20 s ist er immer noch da
+	game._elapsed = 60.0
+	await _frames(2)
+	_check(melder._guide == "jet0", "Pfeil verschwindet, bevor man eingestiegen ist")
 	# Daneben: das grüne Schild übernimmt
 	_put(game, 1, Rules.JET_SPOTS[0])
 	await _frames(3)
-	_check(game._board_key == "jet0" and not game._melder._guides.has("jet0") and (game._parked_labels["jet0"] as Label3D).visible, "Schild zum Einsteigen verdeckt")
+	_check(game._board_key == "jet0" and melder._guide == "" and (game._parked_labels["jet0"] as Label3D).visible, "Schild zum Einsteigen verdeckt")
 	game._server_interact(1)
 	await _frames(2)
-	_check(game._unit[1] == Rules.Unit.JET and game._melder._guides.is_empty(), "Pfeile im Flugzeug")
+	_check(game._unit[1] == Rules.Unit.JET and not melder.guiding and game._help.marker_count() == 0, "Pfeil im Flugzeug")
+	# Wieder zu Fuß: Der Schritt ist getan
+	game._set_unit_all(1, Rules.Unit.FOOT, Rules.UNIT_HP[Rules.Unit.FOOT], true, Vector3(0, 0, 80))
+	await _frames(3)
+	_check(game._help.marker_count() == 0 and not GameHelp.is_new(Melder.GUIDE_KEY), "Pfeil nach dem ersten Einsteigen")
 	await _stop(game)
+	# Kenner: nie ein Pfeil
 	game = await _start(6, 2)
-	game._elapsed = Melder.GUIDE_TIME + 0.1
+	game._elapsed = 1.0
 	await _frames(2)
-	_check(game._help.marker_count() == 0 and (game._parked_labels["mecha"] as Label3D).visible, "Pfeile nach 20 s")
+	_check(game._help.marker_count() == 0 and game._help.step_text() == "" and (game._parked_labels["mecha"] as Label3D).visible, "Pfeil bei Kennern")
 	await _stop(game)
+	GameHelp.forget_all()
 	game = await _start(6, 1)
 	game._elapsed = 1.0
 	await _frames(2)
-	_check(game._help.marker_count() == 0, "Pfeile beim Monster")
+	_check(game._help.marker_count() == 0, "Pfeil beim Monster")
 	await _stop(game)
 	_done -= 2
 

@@ -28,6 +28,9 @@ const Arena := preload("res://minigames/mongo_taktik/taktik_arena.gd")
 const Fx := preload("res://minigames/mongo_taktik/taktik_fx.gd")
 const Bot := preload("res://minigames/mongo_taktik/taktik_bot.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
+const GameHelp := preload("res://minigames/shared/game_help.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 const CmdLine := preload("res://core/cmdline.gd")
 const BotLevel := preload("res://core/bot_level.gd")
 
@@ -36,6 +39,8 @@ enum Stage { WAIT, SHOP, BATTLE, RESULT, OVER }
 ## eher mehr als in Runde 1. Sind alle „Bereit“, geht es sofort los. Summe gegen max_duration: siehe Test.
 const SHOP_TIME: Array[float] = [45.0, 50.0, 50.0]
 const RESULT_TIME := 4.0
+## Führung für Neulinge: gemerkt, sobald man das erste Mal „Bereit“ gedrückt hat
+const GUIDE_KEY := "mongo_taktik_einkauf"
 ## So lange sieht man das Ende des eigenen Kampfs noch, bevor ein anderer gezeigt wird.
 const WATCH_AFTER := 1.6
 const GIANT_SCALE := 1.35
@@ -140,6 +145,11 @@ var _drag_from := -1
 var _cursor: MeshInstance3D
 var _bar_mats: Array[StandardMaterial3D] = []
 
+# Führung für Neulinge: drei Schritte im Einkauf
+var _help: CanvasLayer
+var _guiding := false
+var _bought_enough := false # Schritt 1 in dieser Runde erledigt
+
 # Nur Testbots
 var _bot_timer := 1.5
 var _bot_rng := RandomNumberGenerator.new()
@@ -170,6 +180,11 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_hud.sell_pressed.connect(_request_sell)
 	_hud.perk_pressed.connect(func(index: int) -> void: _request(&"_rpc_perk", index))
 	_hud.ready_pressed.connect(func() -> void: _request(&"_rpc_ready"))
+	_hud.slot_pressed.connect(_pick_slot)
+	_help = GameHelp.make(self, "mongo_taktik")
+	_help.step_bottom = 160.0 # über dem Laden
+	PadPlay.make(self)
+	_guiding = is_participant() and not NetworkManager.is_dedicated_server() and GameHelp.is_new(GUIDE_KEY)
 	_hud.visible = false # erst nach dem Countdown, sonst liegt es über dem Intro
 	_move_camera(0.0)
 	_refresh_hud()
@@ -206,6 +221,8 @@ func _process(delta: float) -> void:
 	_move_camera(delta)
 	_update_battle_figures(delta)
 	_update_drag()
+	_update_fields()
+	_update_guide()
 	_bot_tick(delta)
 	if is_server() and GameManager.phase == GameManager.Phase.PLAYING:
 		_server_process(delta)
@@ -500,6 +517,7 @@ func _rpc_stage(stage: int, index: int, time_left: float) -> void:
 	_time_left = time_left
 	if was != _stage:
 		_phase_total = time_left
+		_bought_enough = false
 	if _scenery:
 		_scenery.set_round(index)
 	if _stage == Stage.SHOP and was != Stage.SHOP:
@@ -750,6 +768,78 @@ func _unhandled_input(event: InputEvent) -> void:
 		_cancel_drag()
 		_selected = 0
 		_refresh_hud()
+
+
+## Controller: Platz gewählt. Erst einen Helden nehmen, dann den Platz, auf den er soll (steht dort einer, tauschen sie).
+func _pick_slot(slot: int) -> void:
+	if not _can_shop():
+		return
+	var uid := _unit_at(slot)
+	if _selected != 0 and uid != _selected:
+		_request(&"_rpc_move", _selected, slot)
+		_selected = 0
+	else:
+		_selected = uid if _selected == 0 else 0
+	_refresh_shop_figures()
+	_refresh_hud()
+
+
+func _update_fields() -> void:
+	var fields := _hud.fields
+	_hud.set_pad(_can_shop() and GameManager.phase == GameManager.Phase.PLAYING)
+	fields.visible = MenuPad.pad() >= 0 and _can_shop()
+	if fields.visible:
+		fields.place(_camera, _slot_position, CELL * 0.5)
+
+
+# --- Führung für Neulinge -------------------------------------------------------------
+
+## Beim Einkaufen drei Schritte zum Abhaken: kaufen, aufs Brett ziehen, „Bereit“; ein Zeiger zeigt, wo. Bis man einmal bereit war.
+func _update_guide() -> void:
+	if not _guiding:
+		return
+	if _my.get("ready", false):
+		_guiding = false
+		GameHelp.mark_seen(GUIDE_KEY)
+	# Vor Runde 2 und 3 kommt erst die Auswahl des Fundstücks, sie erklärt sich selbst
+	if not _guiding or not _can_shop() or not (_my.get("offer", []) as Array).is_empty():
+		_hud.steps.visible = false
+		_help.point_off()
+		_help.step("")
+		return
+	var units: Dictionary = _my["units"]
+	var limit: int = _my["limit"]
+	var card := _hud.affordable_card()
+	_bought_enough = _bought_enough or units.size() >= limit or (card == null and not units.is_empty())
+	var bench := 0
+	var placed := false
+	for uid: int in units:
+		if Rules.is_board(units[uid][2]):
+			placed = true
+		elif bench == 0 or units[uid][2] < units[bench][2]:
+			bench = uid
+	_hud.steps.show_steps(mini(units.size(), limit), limit, [_bought_enough, placed, false])
+	_help.step("Controller: A nimmt den Helden, dann den Platz wählen" if MenuPad.pad() >= 0 and _hud.steps.current() == 1 else "") # loc
+	match _hud.steps.current():
+		0:
+			if card == null or _hud.is_hovering(): # dann steht über dem Laden, was der Held kann
+				_help.point_off()
+			else:
+				_help.point_at(card)
+		1:
+			if bench == 0:
+				_help.point_off()
+				return
+			var goal := _camera.unproject_position(_slot_position(_guide_slot()))
+			_help.point(goal, "", _camera.unproject_position(_slot_position(units[bench][2])) if _drag == 0 else Vector2.INF)
+		_:
+			_help.point_at(_hud.ready_button())
+
+
+## Wohin der erste Held soll: aufs Kraftfeld, dort ist er stärker (vor dem ersten Helden ist das Brett leer).
+func _guide_slot() -> int:
+	var boost: int = _my.get("boost", -1)
+	return boost if Rules.is_board(boost) else Rules.board_slot(Rules.COLS / 2, 0)
 
 
 func _cancel_drag() -> void:
@@ -1409,6 +1499,8 @@ func _info_text(units: Dictionary) -> String:
 		return ""
 	if units.has(_selected):
 		return TaktikHud.unit_text(units[_selected][0], units[_selected][1])
+	if _guiding: # die drei Schritte oben sagen, was dran ist
+		return ""
 	if units.is_empty():
 		return tr("Kauf Helden im Laden! Drei gleiche verschmelzen, verschiedene aus einer Bande (links) stärken alle.")
 	return tr("Zieh Helden aufs Brett, sonst stellen sie sich selbst auf. Auf dem Stern ist ein Held 30 % stärker.")

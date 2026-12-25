@@ -111,5 +111,8 @@
 	"Hokuspokus": "Hocus Pocus",
 	"Roboter": "Robot",
 	"Vom Tüftler gebaut.": "Built by the Tinkerer.",
-	"Blechschaden": "Fender Bender"
+	"Blechschaden": "Fender Bender",
+	"Helden kaufen: %d/%d": "Buy heroes: %d/%d",
+	"Aufs Brett ziehen": "Drag to the board",
+	"Controller: A nimmt den Helden, dann den Platz wählen": "Controller: A picks up the hero, then choose a spot"
 }

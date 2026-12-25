@@ -17,7 +17,8 @@ extends Node
 ##   --letzte          letzte Runde der Partie (Finale) statt der ersten
 ##   --ohne-bot        die eigene Figur steht still (sonst spielt sie der Bot des Minispiels)
 ##   --ohne-anzeigen   ohne HUD
-##   --probe           als wäre man neu: mit Probephase davor (minigames/shared/practice.gd), sonst nie; dazu --ohne-bot
+##   --probe           als wäre man neu: mit Probephase davor (minigames/shared/practice.gd) bzw. mit der Führung in der Runde
+##                     (Wegweiser, Zeiger; minigames/shared/game_help.gd), sonst nie; dazu --ohne-bot
 ##   --lang en         Anzeigen in dieser Sprache (docs/sprachen.md)
 ##   --lagen a,b       statt nur zuzusehen, je Lage ein Durchlauf: vorher ruft das Werkzeug
 ##                     res://tools/schau/<ID>.gd auf, siehe unten
@@ -33,6 +34,7 @@ const CmdLine := preload("res://core/cmdline.gd")
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const Teams := preload("res://core/teams.gd")
 const Practice := preload("res://minigames/shared/practice.gd")
+const GameHelp := preload("res://minigames/shared/game_help.gd")
 const NAMES := ["Josh", "Niklas", "Mika", "Alexandra-Marie W", "Tim", "Nora", "Finn", "Paula", "Olli", "Emma", "Ben", "Ida", "Max"]
 const HATS := ["zylinder", "", "partyhut", "", "", "koenigskrone"]
 
@@ -120,6 +122,9 @@ func _setup_round() -> void:
 func _run(stage: String) -> void:
 	_finished = false
 	GameManager.phase = GameManager.Phase.INTRO
+	if CmdLine.has_flag("probe"): # jeder Durchlauf wie beim ersten Mal, ohne das Gemerkte des Spielers anzufassen
+		GameHelp.store_path = "user://hilfen_schau.cfg"
+		GameHelp.forget_all()
 	var game: Minigame = load(_info.scene_path).instantiate()
 	game.name = "Minigame"
 	game.info = _info

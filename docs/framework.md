@@ -476,7 +476,7 @@ trägt A und B nur ein, solange ein Menü bedient werden kann. Im Minispiel habe
   Controller werden überall übergangen. „Controller“: bleibt trotz Mausbewegung an, bis geklickt oder getippt wird. Maus
   und Tastatur gehen in jeder Stellung weiter, auch in Minispielen mit Controller-Steuerung.
 - Wer Controller-Ereignisse selbst in `_input` auswertet, fragt vorher `MenuPad.skips(event)`.
-- Im Spiel selbst geht der Controller in den Modi mit Probe („Controller im Minispiel“), sonst noch nicht.
+- Im Spiel selbst geht der Controller in den Modi mit Probe oder Führung („Controller im Minispiel“), sonst noch nicht.
 - Tippen (Name, Adresse, Anmeldung, Chat) und neue Tasten belegen geht nur mit der Tastatur; aus einem Textfeld kommt man mit
   dem Steuerkreuz oder B immer wieder heraus.
 - Tests: `tools/menue_controller_test.tscn` (jedes Menü: alles erreichbar, überall ein Weg zurück) und
@@ -492,13 +492,14 @@ const PadPlay := preload("res://minigames/shared/pad_play.gd")
 PadPlay.make(self)      # in setup(), vor der Anzeige; Kennung in PadPlay.MODES eintragen (für den Ladescreen)
 ```
 
-- Belegung: linker Stick laufen, rechter Stick umschauen und zielen, A springen, X benutzen, RT `primary`, LT `aim`, LB `dash`,
+- Belegung: linker Stick laufen, rechter Stick umschauen und zielen, A springen, X benutzen, Y nachladen (`reload`) oder trommeln (`drum`), RT `primary`, LT `aim`, LB `dash`,
   B ducken, LB/RB zuschauen. Fest, nicht im Einstellungsfenster. Mongo Fighters liest den Controller selbst und meldet nur seine Namen.
 - `Keybinds.fill`/`label` nennen dann von selbst den Knopf („X: Kanone bedienen“), sobald der Controller gilt, und wieder die Taste nach dem
   ersten Tastendruck. Statt „Maus zielen“ schreibt man `{look} zielen`. Texte, die nur einmal gesetzt werden, beim Signal `changed` neu füllen.
 - Der rechte Stick kommt als `InputEventMouseMotion` an, also mit gefangener Maus wie eine Maus, samt deren Empfindlichkeit.
-- Klickt man Knöpfe (Stichfest), gehören sie als `MenuPad.window` angemeldet; es darf nur sichtbar sein, solange es etwas zu wählen gibt.
-- Eingebaut in Showdown, Woolblock, Leck im U-Boot, Heiße Kartoffel, Stichfest, Mongo-Küche und Piratenschiffe. In einem neuen Modus
+- Klickt man Knöpfe (Stichfest, Mongo-Imbiss, Mongo-Taktik), gehören sie als `MenuPad.window` angemeldet; es darf nur sichtbar sein, solange es etwas zu wählen gibt.
+- Eingebaut in Showdown, Woolblock, Leck im U-Boot, Heiße Kartoffel, Stichfest, Mongo-Küche, Piratenschiffe, Kaiju-Alarm, Sniper vs Runner,
+  Tung Tung Tung Sahur, Mongo-Imbiss und Mongo-Taktik. In einem neuen Modus
   genügen die Zeile und der Eintrag, wenn er alles über Aktionen abfragt; vorher am Controller ausprobieren.
 - Test: `tools/probe_pad_test.tscn`.
 
@@ -522,7 +523,8 @@ Test: `tools/maus_umschauen_test.tscn` (Wächter und jedes Minispiel mit gefange
 Damit man einen Modus beim ersten Spielen sofort versteht (Konzept: `docs/konzept-verstaendlichkeit.md`,
 Variante A), gibt es eine eigene Schicht `minigames/shared/game_help.gd`. Sie liegt über dem HUD eines
 Minispiels, ändert keine Regeln, schickt nichts übers Netz und gehört nicht zum Kern. Eingebaut in
-Mongo-Küche, Stichfest, Piratenschiffe, Mongo-Imbiss, Mongo-Börse, Ritterturnier und Brückenbauer.
+Mongo-Küche, Stichfest, Piratenschiffe, Mongo-Imbiss, Mongo-Börse, Ritterturnier und Brückenbauer, als Führung für Neulinge
+auch in Kaiju-Alarm, Sniper vs Runner, Tung Tung Tung Sahur und Mongo-Taktik.
 
 ```gdscript
 const GameHelp := preload("res://minigames/shared/game_help.gd")
@@ -538,6 +540,19 @@ _help.intro("Ziel in einem Satz", "Team Gold", farbe, ["Schritt 1", "Schritt 2",
 | Erklären, wenn es zuschlägt | `explain_once(key, text)` | Mitteilung oben in der Mitte, einmal pro Runde je `key`, weitere warten. |
 | Wegweiser | `add_marker(ziel, text, farbe)` | Schild über einem `Node3D` (durch Wände sichtbar, in jeder Entfernung gleich groß; dieselbe Material-Variante wie die Namen über den Figuren), am Bildschirmrand ein Pfeil, wenn das Ziel außer Sicht ist. Verschwindet mit dem Ziel. |
 | Rückmeldung | `float_text(knoten, "+5 T", farbe)` | Text steigt über dem Knoten auf und verblasst. |
+| Zeiger | `point_at(knopf, text, von)`, `point(stelle, text, von)`, `point_off()` | Hüpfender Pfeil auf ein Bedienelement oder eine Stelle im Bild (Bildschirmkoordinaten), mit `von` dazu eine Punktelinie dorthin („zieh das hierhin“). Darf jedes Bild aufgerufen werden. |
+
+**Führung für Neulinge** in der echten Runde (statt einer Probe, [probephase-modi.md](probephase-modi.md), Paket 3): Ein Schritt, den dieser Spieler
+noch nie getan hat, wird gezeigt, bis er getan ist, und danach nie wieder:
+
+```gdscript
+_new_here = own != null and not own.bot and GameHelp.is_new("mein_spiel_schritt")   # in setup(), nur für Teilnehmer
+# laufend: _new_here -> Wegweiser, step() oder point_at(); beim Zuschauen und nach dem Ende nichts
+GameHelp.mark_seen("mein_spiel_schritt"); _new_here = false                          # sobald er getan ist
+```
+
+Sie kostet keine Rundenzeit, schickt nichts übers Netz und darf nichts verraten, was der Spieler sonst nicht wüsste. Zeigt sie dasselbe wie die
+Karte beim ersten Mal, entfällt die Karte (Mongo-Imbiss). Test: `tools/wegweiser_test.tscn`, Prüfbilder: `tools/modus_schau.tscn` mit `--probe`.
 
 - Alle Texte gehen durch `Keybinds.fill`, also mit Platzhaltern schreiben (`{primary}`).
 - `elapsed` zählt die Sekunden seit `intro()`; damit zeigen die Spiele Hinweise nur in den ersten

@@ -31,6 +31,8 @@ var _failed := 0
 var _checks := 0
 var _results: Array = []
 var _mutation := ""
+var _seed := 5
+var _known: Array[String] = [] # was der Spieler hier schon kennt (GameHelp.mark_seen)
 var _world: Node3D
 
 
@@ -95,6 +97,8 @@ func _until(condition: Callable, seconds := 40.0) -> bool:
 func _setup(id: String, count: int, newcomer: bool) -> Minigame:
 	Practice.test_mode = 1 if newcomer else 0
 	GameHelp.forget_all()
+	for key in _known:
+		GameHelp.mark_seen(key)
 	NetworkManager.players.clear()
 	var ids: Array[int] = []
 	for i in range(1, count + 1):
@@ -103,7 +107,7 @@ func _setup(id: String, count: int, newcomer: bool) -> Minigame:
 	GameManager.phase = GameManager.Phase.INTRO
 	GameManager.participants = ids
 	GameManager.minigame_id = id
-	GameManager.round_seed = 5
+	GameManager.round_seed = _seed
 	var info := MinigameRegistry.get_info(id)
 	var game: Minigame = load(info.scene_path).instantiate()
 	game.name = "Minigame"
@@ -632,19 +636,27 @@ func _test_kitchen() -> void:
 			_check(next[0] >= 0 and (game._help.marker_count() == 1) == (game._target != next[0]), "Küche: kein Pfeil zu: " + str(next))
 			if str(next[1]).contains("schneiden"):
 				_stand(game, next[0])
+				await _until(func() -> bool: return game._target == next[0], 1.0)
+				await _frames(2)
+				_check(game._help.step_text() == "" and game._prompt.text.contains("schneiden") and not game._prompt.text.contains("\n"),
+						"Küche: am Brett steht der Hinweis doppelt: %s / %s" % [game._help.step_text(), game._prompt.text])
 				game._practice_chop(next[0], KitchenRules.CHOP_TIME + 0.1)
 			else:
 				_use(game, next[0])
 		_check(game._practice._done.has(1) and steps == (8 if wrong_start else 7), "Küche: nach %d Schritten nicht serviert" % steps)
 		_check(game._practice.verdict_text().begins_with("Serviert"), "Küche: Servieren ohne Haken")
+		await _frames(2)
+		_check(game._help.marker_count() == 0 and game._help.step_text() == "", "Küche: nach dem Servieren steht schon der nächste Schritt da")
 		_check(game.raw_scores[0] == 0 and game.served[0] == 0 and game.clock == 0.0, "Küche: Probegericht zählt")
 		await _until(func() -> bool: return game._running, 25.0)
 		_check(not game.items[0].any(func(i: String) -> bool: return i != "") and game._help.marker_count() == 0, "Küche: Reste vom Probegericht")
 		await _drop(game)
 
 
+## Vor die Station, Blick auf sie.
 func _stand(game: Minigame, s: int) -> void:
-	game._avatars.local_avatar.teleport(game.station_world(game.kitchen_of[1], s) + Vector3(0, 0.1, 1.1 if game.stations[s]["pos"].z < 0 else -1.1), 0.0)
+	var back: bool = game.stations[s]["pos"].z < 0.0
+	game._avatars.local_avatar.teleport(game.station_world(game.kitchen_of[1], s) + Vector3(0, 0.1, 1.1 if back else -1.1), 0.0 if back else PI)
 
 
 func _use(game: Minigame, s: int) -> void:

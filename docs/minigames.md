@@ -1271,7 +1271,7 @@ Man bedient Kunden, statt einen Preis einzustellen und zu warten.
   Jeder hat eine Bude mit gestreiftem Vordach in seiner Farbe, Budenschild (Mongo-Grill, Pommes-Palast …),
   Grill mit Rauch und Menütafel; die Figur steht hinter dem Tresen, davor eine **echte Schlange** (bis zu
   4 Kunden). Platz mit Brunnen, Wimpelketten, Fachwerkhäusern und Kirchturm (`marktplatz.gd`, nur Bild); die Kamera ist fest und rückt mit wenigen
-  Buden näher heran. Bedienung nur mit der Maus (`imbiss_hud.gd`).
+  Buden näher heran. Bedienung mit der Maus oder am Controller mit Steuerkreuz und A (`imbiss_hud.gd`).
 - **Ablauf:** 1 Minute. Der vorderste Kunde zeigt in einer Sprechblase, was er will (Wurst rot, Pommes gelb,
   Limo blau); unten steht dieselbe Bestellung als große Kacheln mit Haken und darunter **drei Knöpfe**.
   Jedes Gericht 2 T, Trinkgeld +3 T, solange die Geduld noch grün ist (+1 T bei gelb). Falsch geklickt: Der
@@ -1290,9 +1290,10 @@ Man bedient Kunden, statt einen Preis einzustellen und zu warten.
   (höchstens 20 T je Rudel, dann ziehen sie ab). Jeder Klick vertreibt eine der drei Ratten, danach ist die
   Bude 6 s rattensicher. Warum klauen: In der Simulation (`_test_balance`) lohnte es sich nicht, dem
   Gegner nur die Kunden wegzunehmen, weil die eigene Schlange dann länger wird und weniger neue kommen.
-- **Hilfen im Spiel:** Startmeldung mit Budenname bzw. Team und drei Schritten (Gerichte anklicken,
-  Trinkgeld und kurze Schlange, Ratten; mit **Rattenplage** stattdessen deren Regel), Schild „Deine Bude“ in
-  den ersten Sekunden, Hinweiszeile die ersten 15 s. Erklärungen beim ersten falschen Gericht, beim ersten
+- **Hilfen im Spiel:** Startmeldung mit Budenname bzw. Team, Schild „Deine Bude“ in
+  den ersten Sekunden, Hinweiszeile die ersten 15 s. **Neulinge** bekommen keine Regelkarte: Eine Punktelinie führt vom vordersten Kunden
+  zum Gericht, das ihm fehlt, bis der erste bedient ist (`mongo_imbiss_bedienen`); bei den ersten Ratten zeigt ein Pfeil auf „Ratten
+  verjagen“ (`mongo_imbiss_ratten`). Erklärungen beim ersten Trinkgeld, beim ersten falschen Gericht, beim ersten
   Kunden, der geht, bei den ersten Ratten, sobald man sich Ratten leisten kann, beim Ansturm und 10 s vor
   Schluss. Rückmeldung unter der Kasse („+7 T  Trinkgeld!“, „Falsch!“, „+6 T geklaut“) und „+X T“ über der
   eigenen Bude.
@@ -1482,7 +1483,11 @@ Kleiner Auto-Battler mit den Helden aus der Liga der Mongos und acht eigenen (Ke
 - **Bedienung:** Karte anklicken = kaufen. Helden mit der Maus von der Bank aufs Brett (oder
   zurück) ziehen; auf einen besetzten Platz ziehen tauscht. Anklicken wählt aus (zeigt Rolle und
   Fähigkeit) und schaltet „Verkaufen“ frei; danach ein Feld anklicken setzt den Helden dorthin.
-  Rechte Maustaste („Zielen“) hebt die Auswahl auf.
+  Rechte Maustaste („Zielen“) hebt die Auswahl auf. Am Controller liegt über jedem Platz ein unsichtbarer Knopf
+  (`taktik_felder.gd`): Steuerkreuz wählt, A kauft, nimmt einen Helden und stellt ihn auf dem nächsten gewählten Platz ab.
+- **Führung für Neulinge** (`taktik_schritte.gd`, `_update_guide`): beim Einkaufen oben drei Schritte zum Abhaken. „Helden kaufen: 2/4“ (bis das
+  Brett voll würde oder das Gold nicht mehr reicht; Pfeil auf eine Karte, die man sich leisten kann), „Aufs Brett ziehen“ (Punktelinie von der Bank
+  zum Kraftfeld), „Bereit“. Nach dem ersten „Bereit“ kommen sie nie wieder. Vor Runde 2 und 3 wartet die Leiste auf die Wahl des Fundstücks.
 - **Netz:** Regeln (`taktik_rules.gd`) und Kämpfe führt nur der Server. Clients schicken Klicks
   (`_rpc_buy`, `_rpc_reroll`, `_rpc_move`, `_rpc_sell`, `_rpc_perk`, `_rpc_ready`) und bekommen ihren Stand privat
   (`_rpc_own`), den Ablauf (`_rpc_stage`), die Paarungen samt Aufstellung (`_rpc_battles`) und im Kampf
@@ -1968,6 +1973,9 @@ eines Teams bekommen deshalb dieselben Punkte.
 - **Umland** (`horizont.gd`, nur Bild): Oasenstadt und geschichtete Berge hinter der Strecke, Zeltlager, Wasserturm und Oase hinter dem Turm, Ballons.
   Bewusst blasser als die Strecke, damit Runner davor auffallen; liegt außerhalb von `Course.FIELD` und ändert keine Schusslinie.
   Anzeigen aus dem HudKit: Uhr mit Durchgang, Köpfe aller Spieler, Punktetafel (Fadenkreuz = Sniper), Magazin mit Patronen.
+- **Führung für Neulinge:** Runner sehen den Wegweiser „ZIEL“, bis sie einmal im Rohbau waren. Sniper, die noch nie eine getroffen haben, dürfen
+  in den 4 s vor dem Durchgang auf drei Zielscheiben schießen (`zielscheiben.gd`). Der Schießstand läuft nur auf dem eigenen Rechner: Niemand sonst
+  sieht Scheiben oder Schüsse, und zum Start ist das Magazin wieder voll. Beides verlängert nichts. Prüfbilder: `tools/schau/runner_sniper.gd`.
 - Einzelteile (Marktstände, Heuwagen, Fässer, Container, Bagger, Rohre, Kleinkram …) baut
   `course_props.gd`. Gleiche Form und Farbe landen in einem MultiMesh; jede Deckung hat eine
   durchgehende Wand, damit kein Schuss zwischen den Kleinteilen durchgeht.
@@ -2116,6 +2124,8 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
 - **Anzeige** (`tung_hud.gd`): Fähigkeiten als Ringe (`HudKit.Ring`) mit Taste und Restzeit, beim Jäger Schlagen,
   Trommeln und Werfen, bei Gejagten Boost und getragene Falle. Grau heißt: geht gerade nicht (Schonzeit,
   festgesetzt, Schläger unterwegs, keine Falle).
+- **Führung für Neulinge:** Wer noch nie eine Falle benutzt hat, sieht als Gejagter einen Pfeil zur nächsten vollen Kiste (eine beim Jäger
+  oder im Gleisbett kommt zuletzt) und mit der Falle in der Hand, wie man sie einsetzt. Nach der ersten kommt sie nie wieder.
 - **Schlussbild:** 4 s mit `minigames/shared/finale.gd`, erst danach kommt die Ergebnistafel. Die Wertung steht vorher
   fest (`finish_after`): Weggang ändert nichts mehr, das Zeitlimit beendet das Bild sofort. Längste Runde
   130 s + 4 s bei `max_duration` 220 s. Überleben mehrere, steht dort „Gemeinsamer Sieg: Die Gejagten“ (`group_name`).
@@ -2249,8 +2259,9 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
 - **Rückmeldung** (`kaiju_melder.gd`, nur auf dem eigenen Rechner, ohne Einfluss auf die Regeln): Kreuz und Ton beim eigenen
   Treffer, roter Bogen zur Richtung des eigenen Schadens (auch am Monster; ein Absturz zeigt einen Kreis ohne Richtung). Soldaten sehen
   „Dein Schaden 420 · Platz 2“ (Platz unter den Soldaten, danach wird die Armee bei einer Niederlage und in der letzten Runde gewertet). Die Startmeldung nennt die
-  Rolle („Du bist das MONSTER!“ bzw. „Haltet das Monster auf!“), jede Rolle hat beim ersten Mal ihre eigene Karte. In den ersten 20 s
-  zeigen Pfeile auf den nächsten freien Panzer, das nächste freie Flugzeug und den Mecha. Fehlen dem Monster noch 10 % der Stadt, heult einmal
+  Rolle („Du bist das MONSTER!“ bzw. „Haltet das Monster auf!“), jede Rolle hat beim ersten Mal ihre eigene Karte. Wer noch nie
+  eingestiegen ist, sieht einen Pfeil zum nächsten freien Fahrzeug, bis er das erste Mal in einem sitzt (auch nach dem Wiedereinstieg); alle anderen
+  finden sie an den gewöhnlichen Schildern. Fehlen dem Monster noch 10 % der Stadt, heult einmal
   die Sirene; die letzten 10 s ticken; unter 30 % Lebenspunkten dampft das Monster.
 - **Schlussbild** (`kaiju_schluss.gd` mit `minigames/shared/finale.gd`, 4 s vor der Ergebnistafel): Gewinnt die Armee, fällt das Monster
   dorthin um, wo am wenigsten steht, sonst brüllt es. Die Kamera sucht sich eine Stelle ohne Häuser im Blick. Längste Partie

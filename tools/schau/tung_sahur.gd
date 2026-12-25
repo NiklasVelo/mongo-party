@@ -4,6 +4,7 @@ extends RefCounted
 ## fern, mittel, nah: gejagt, der Jäger 12, 8 bzw. 4 m entfernt · trommel: verlangsamt, Boost verbraucht
 ## jaeger, jaeger_wurf, jaeger_fest: selbst Jäger, mit laufenden Abklingzeiten, ohne Schläger, festgesetzt
 ## clip: gestellte Jagd für den Lade-Clip (Zeiten 0.1, 0.2 … 4.9 bei --fixed-fps 60 gibt 12 Bilder/s) · start: so, wie die Runde beginnt · finale_jaeger, finale_gejagte: Schlussbild
+## fuehrung_kiste, fuehrung_netz, fuehrung_falle: was ein Neuling sieht (mit --probe --ohne-bot)
 ## zug_warnung, zug_durch: der Zug ist angekündigt bzw. fährt gerade ein
 ## zug_clip: gestellte Szene mit eigener Kamera für Lade-Clip, Menübild und Vorschauvideo (6 s): Verfolgung ins Gleisbett,
 ## der Gejagte springt rechtzeitig hoch, der Zug schleudert den Jäger auf den Bahnsteig
@@ -36,6 +37,14 @@ static func lage(game: Minigame, name: String) -> void:
 		for i in 6:
 			await game.get_tree().physics_frame
 	match name:
+		"fuehrung_kiste":
+			var at: Vector3 = game._crate_nodes[0].global_position
+			_put(game, 1, Vector3(at.x * 0.6, 0.05, at.z * 0.5), 0.0)
+			await game.get_tree().process_frame
+			var to: Vector3 = game._crate_nodes[maxi(0, game._guide_crate)].global_position - game._avatars.local_avatar.global_position
+			game._camera.yaw = atan2(-to.x, -to.z) + 0.35
+		"fuehrung_netz", "fuehrung_falle":
+			game._carry[1] = Tung.Trap.NET if name == "fuehrung_netz" else Tung.Trap.MINE
 		"clip":
 			_chase(game)
 		"zug_clip":

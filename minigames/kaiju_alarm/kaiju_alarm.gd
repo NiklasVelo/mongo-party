@@ -20,6 +20,7 @@ const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const BotLevel := preload("res://core/bot_level.gd")
 const Explosion := preload("res://core/explosion.gd")
 const GameHelp := preload("res://minigames/shared/game_help.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const Finale := preload("res://minigames/shared/finale.gd")
 const Melder := preload("res://minigames/kaiju_alarm/kaiju_melder.gd")
 const Schluss := preload("res://minigames/kaiju_alarm/kaiju_schluss.gd")
@@ -237,6 +238,8 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	# Die Armee gewinnt gemeinsam, das ist kein Gleichstand. Nur in der letzten Runde zählt jeder für sich (_end)
 	_finale.group_name = "" if GameManager.is_last_round() else "Die Armee" # loc
 	_help = GameHelp.make(self, "kaiju_alarm")
+	_help.step_bottom = 168.0 # über den Tasten der Einheit
+	PadPlay.make(self)
 	var kit: HudKit.Layer = null
 	if not NetworkManager.is_dedicated_server():
 		_camera = ThirdPersonCamera.new()
@@ -267,7 +270,7 @@ func start() -> void:
 		_help.intro("Haltet das Monster auf!", tr("Letzte Runde: Siegt ihr, gewinnt der meiste Schaden am Monster") if last \
 				else tr("%s greift die Stadt an") % get_player_name(_monster),
 				PartyTheme.GOLD if last else NetworkManager.get_player_color(_monster),
-				["Folge den Pfeilen: {interact} steigt in Panzer, Flugzeug oder Mecha", "Schießen mit {primary}, Häuser halten Schüsse auf", # loc
+				["Folge dem Pfeil: {interact} steigt in Panzer, Flugzeug oder Mecha", "Schießen mit {primary}, Häuser halten Schüsse auf", # loc
 				"Roter Streifen am Boden? Raus da, gleich trifft der Strahl!"])
 	_add_feed(tr("%s ist das Monster!") % get_player_name(_monster))
 
@@ -973,9 +976,9 @@ func _set_unit(id: int, u: int, hp: float, teleport: bool, pos: Vector3) -> void
 			if id == local_id():
 				_show_message("Du steuerst den Mecha!\nHau das Monster!", 3.0)
 		elif u == JET and id == local_id():
-			_show_message("Abheben! Die Maus zeigt, wohin du fliegst.", 2.5)
+			_show_message(Keybinds.fill(tr("Abheben! {look} zeigt, wohin du fliegst.")), 2.5)
 		elif u == TANK and id == local_id():
-			_show_message(Keybinds.fill(tr("Panzer! {move} fahren, die Maus dreht den Turm")), 2.5)
+			_show_message(Keybinds.fill(tr("Panzer! {move} fahren, {look} dreht den Turm")), 2.5)
 	var facing := avatar.facing
 	if u == TANK:
 		for tank: Dictionary in _tanks:
@@ -2035,9 +2038,9 @@ func _update_hud(delta: float) -> void:
 		TANK:
 			_perk_label.text = Keybinds.fill(tr("Panzer %d/%d   ·   {move}: fahren   ·   {primary}: Kanone %s   ·   {reload}: Lack (%s)   ·   {interact}: aussteigen")) % [
 					ceili(_unit_hp[id]), roundi(Rules.UNIT_HP[TANK]), _cd_text(_local_fire_cd), TankSkins.display_name(_skin_of(id))]
-			_hint_label.text = "Der Turm dreht sich zur Maus, der Kreis zeigt, wohin das Rohr gerade zielt." if _elapsed < 25.0 else ""
+			_hint_label.text = "Der Turm dreht sich zur Bildmitte, der Kreis zeigt, wohin das Rohr gerade zielt." if _elapsed < 25.0 else ""
 		JET:
-			_perk_label.text = Keybinds.fill(tr("Flugzeug: Maus zeigt den Kurs   ·   {move}: Gas und Rollen   ·   {primary}: Raketen   ·   {interact}: landen"))
+			_perk_label.text = Keybinds.fill(tr("Flugzeug: {look} zeigt den Kurs   ·   {move}: Gas und Rollen   ·   {primary}: Raketen   ·   {interact}: landen"))
 			_hint_label.text = tr("Treibstoff: %d s   ·   Raketen finden das Monster, wenn es vor dir ist") % ceili(maxf(0.0, Rules.JET_FUEL - _flight_time)) \
 					if _flight_time >= 0.0 else ""
 		MECHA:
@@ -2051,7 +2054,7 @@ func _foot_hint() -> String:
 		if _board_key == "mecha":
 			return Keybinds.fill(tr("{interact}: in den Mecha einsteigen"))
 		return Keybinds.fill(tr("{interact}: in den Panzer einsteigen") if _board_key.begins_with("tank") else tr("{interact}: in das Flugzeug einsteigen"))
-	if _elapsed < 15.0:
+	if _elapsed < 15.0 and not _melder.guiding:
 		return tr("Panzer stehen in der Basis, Flugzeuge auf dem Flugfeld im Westen, der Mecha auf seiner Plattform. Jeder kann allein einsteigen.")
 	return ""
 

@@ -2,7 +2,7 @@ extends CanvasLayer
 ## Hilfen im Spiel: eine eigene Schicht über dem HUD eines Minispiels, damit man einen Modus beim
 ## ersten Spielen sofort versteht (Konzept: docs/konzept-verstaendlichkeit.md, Variante A). Sie
 ## ändert keine Spielregeln und schickt nichts übers Netz; was sie anzeigt, entscheidet das
-## Minispiel. Vier Bausteine:
+## Minispiel. Fünf Bausteine:
 ##
 ## 1. Startmeldung (intro): Ziel und Team bzw. Rolle groß in der Mitte. Hat der Spieler den Modus auf
 ##    diesem Rechner noch nie gespielt, wird daraus eine Karte „So geht's“ mit bis zu drei
@@ -13,6 +13,10 @@ extends CanvasLayer
 ## 4. Wegweiser (add_marker): Schild über einem Ziel in der Welt (durch Wände sichtbar), am
 ##    Bildschirmrand ein Pfeil, wenn das Ziel außer Sicht ist. Dazu Rückmeldung auf die eigene
 ##    Handlung (float_text, z. B. „+5 T“ über der eigenen Bude).
+## 5. Zeiger (point): hüpfender Pfeil auf einen Knopf oder eine Stelle im Bild, wahlweise mit einer Punktelinie dorthin.
+##
+## Führung für Neulinge: Schritte, die der Spieler auf diesem Rechner noch nie getan hat, fragt das Minispiel mit
+## is_new("mein_spiel_schritt") ab, zeigt so lange Wegweiser, Hinweiszeile oder Zeiger und ruft mark_seen(…), sobald er getan ist.
 ##
 ## Einbinden (Beispiel in minigames/mongo_kueche/):
 ##   const GameHelp := preload("res://minigames/shared/game_help.gd")
@@ -77,6 +81,7 @@ var _note_label: Label
 var _note_left := 0.0
 var _notes: Array = [] # wartende Mitteilungen [Text, Sekunden]
 var _explained: Dictionary = {}
+var _pointer: Pointer
 var _markers: Array = [] # { "target": Node3D, "label": Label3D, "edge": Label, "text": String, "height": float }
 
 
@@ -322,10 +327,10 @@ func add_marker(target: Node3D, text: String, color: Color, height := 3.0, edge 
 	target.add_child(label)
 	var arrow: Label = null
 	if edge:
-		arrow = _make_label(22, color)
+		arrow = _make_label(roundi(22 * size), color)
 		arrow.visible = false
 		_root.add_child(arrow)
-	_markers.append({ "target": target, "label": label, "edge": arrow, "text": Loc.t(text), "height": height })
+	_markers.append({ "target": target, "label": label, "edge": arrow, "text": Loc.t(text).trim_suffix(" ▼"), "height": height })
 
 
 func remove_marker(target: Node3D) -> void:
@@ -396,6 +401,39 @@ func _update_markers() -> void:
 		arrow.visible = true
 
 
+# --- 5. Zeiger ---------------------------------------------------------------------------------------------
+
+## Pfeil auf eine Stelle im Bild (Bildschirmkoordinaten). Darf jedes Bild aufgerufen werden.
+## from: Von dort läuft eine Punktelinie zum Ziel (z. B. „zieh das hierhin“), ohne: nur der Pfeil.
+func point(to: Vector2, text := "", from := Vector2.INF) -> void:
+	if _quiet:
+		return
+	_pointer.aim(to, Keybinds.fill(Loc.t(text)) if text != "" else "", from)
+
+
+## Pfeil auf die Oberkante eines Bedienelements.
+func point_at(control: Control, text := "", from := Vector2.INF) -> void:
+	if _quiet or control == null or not control.is_visible_in_tree():
+		point_off()
+		return
+	var rect := control.get_global_rect()
+	point(Vector2(rect.get_center().x, rect.position.y), text, from)
+
+
+func point_off() -> void:
+	if not _quiet:
+		_pointer.visible = false
+
+
+func is_pointing() -> bool:
+	return _pointer != null and _pointer.visible
+
+
+## Wohin er gerade zeigt (nur sinnvoll, solange is_pointing()).
+func pointed_at() -> Vector2:
+	return _pointer.target
+
+
 ## Rückmeldung auf die eigene Handlung: Text steigt über parent auf und verblasst (z. B. „+5 T“).
 func float_text(parent: Node3D, text: String, color: Color, height := 3.0) -> void:
 	if _quiet or parent == null or not parent.is_inside_tree():
@@ -421,6 +459,7 @@ func clear() -> void:
 	_goal_box.visible = false
 	_card.visible = false
 	_note_label.visible = false
+	point_off()
 	step("")
 	for marker: Dictionary in _markers.duplicate():
 		_drop_marker(marker)
@@ -433,6 +472,8 @@ func _build() -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_root)
+	_pointer = Pointer.new() # zuerst: Karte und Meldungen liegen darüber
+	_root.add_child(_pointer)
 	# Startmeldung
 	_goal_box = VBoxContainer.new()
 	_goal_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -561,3 +602,61 @@ func _make_label(font_size: int, color: Color) -> Label:
 	label.add_theme_constant_override("outline_size", 8)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label
+
+
+## Der Zeiger: goldener Pfeil, der auf das Ziel hüpft, darüber ein kurzes Wort, dazu die Punktelinie.
+class Pointer extends Control:
+	const HALF := 17.0
+	const HEIGHT := 30.0
+	const FONT := 20
+	const DOTS := 9
+	var target := Vector2.ZERO
+	var _from := Vector2.INF
+	var _text := ""
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		visible = false
+
+	func aim(to: Vector2, text: String, from: Vector2) -> void:
+		target = to
+		_text = text
+		_from = from
+		visible = true
+
+	func _process(_delta: float) -> void:
+		if visible:
+			queue_redraw()
+
+	func _draw() -> void:
+		var time := Time.get_ticks_msec() / 1000.0
+		if _from.is_finite():
+			_draw_way(time)
+		var tip := target + Vector2(0, -6.0 - 12.0 * absf(sin(time * 5.0)))
+		var arrow := PackedVector2Array([tip, tip + Vector2(-HALF, -HEIGHT * 0.55), tip + Vector2(-HALF * 0.42, -HEIGHT * 0.55),
+				tip + Vector2(-HALF * 0.42, -HEIGHT), tip + Vector2(HALF * 0.42, -HEIGHT),
+				tip + Vector2(HALF * 0.42, -HEIGHT * 0.55), tip + Vector2(HALF, -HEIGHT * 0.55)])
+		var edge := arrow.duplicate()
+		edge.append(arrow[0])
+		draw_polyline(edge, Color.BLACK, 7.0, true)
+		draw_colored_polygon(arrow, GOLD)
+		if _text == "":
+			return
+		var font := get_theme_default_font()
+		var width := font.get_string_size(_text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT).x
+		var x := clampf(tip.x - width / 2.0, 8.0, maxf(8.0, size.x - width - 8.0))
+		var at := Vector2(x, target.y - 18.0 - HEIGHT - 10.0) # der Text hüpft nicht mit
+		draw_string_outline(font, at, _text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT, 8, Color.BLACK)
+		draw_string(font, at, _text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT, GOLD)
+
+	## Punkte wandern im Bogen vom Start zum Ziel.
+	func _draw_way(time: float) -> void:
+		var end := target + Vector2(0, -HEIGHT * 0.5)
+		var middle := (_from + end) / 2.0 + Vector2(0, -minf(90.0, _from.distance_to(end) * 0.3))
+		for i in DOTS:
+			var t := fposmod((i + time * 2.2) / DOTS, 1.0)
+			var at := _from.lerp(middle, t).lerp(middle.lerp(end, t), t)
+			var fade := minf(1.0, minf(t, 1.0 - t) * 6.0)
+			draw_circle(at, 7.5, Color(0, 0, 0, 0.7 * fade))
+			draw_circle(at, 5.0, Color(GOLD, fade))

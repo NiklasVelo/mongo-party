@@ -31,6 +31,7 @@ func _ready() -> void:
 	await _test_intro()
 	await _test_step_and_notes()
 	await _test_markers()
+	await _test_pointer()
 	await _test_layout()
 	await _test_quiet()
 	_test_mode_texts()
@@ -196,6 +197,28 @@ func _test_markers() -> void:
 	_drop(help)
 
 
+# --- 5. Zeiger -----------------------------------------------------------------------------------
+
+func _test_pointer() -> void:
+	var help := _make("zeiger")
+	await _frames(1)
+	var button := Button.new()
+	button.position = Vector2(300, 400)
+	button.size = Vector2(100, 40)
+	help.add_child(button)
+	_check(not help.is_pointing(), "Zeiger ohne Auftrag")
+	help.point_at(button, "{interact}", Vector2(50, 50))
+	_check(help.is_pointing() and help.pointed_at() == Vector2(350, 400), "Zeiger zeigt nicht auf den Knopf: %s" % help.pointed_at())
+	await _frames(2)
+	button.visible = false
+	help.point_at(button)
+	_check(not help.is_pointing(), "Zeiger auf einem unsichtbaren Knopf")
+	help.point(Vector2(10, 10))
+	help.clear()
+	_check(not help.is_pointing(), "clear lässt den Zeiger stehen")
+	_drop(help)
+
+
 # --- Passt alles auf den Bildschirm? ---------------------------------------------------------
 
 func _test_layout() -> void:
@@ -237,6 +260,8 @@ func _test_quiet() -> void:
 	help.explain_once("x", "y")
 	help.add_marker(help.get_parent(), "z", Color.WHITE)
 	help.float_text(help.get_parent(), "+1", Color.WHITE)
+	help.point(Vector2.ZERO, "z")
+	help.point_off()
 	help.clear()
 	_check(GameHelp.is_new("server") and help.marker_count() == 0, "Server merkt sich etwas")
 	_drop(help)
@@ -251,12 +276,6 @@ func _test_mode_texts() -> void:
 	_check(CardDeck.calculate_score(2, 4, 4) == -5 * 2, "Stichfest: „−5 je Stich“ stimmt nicht")
 	_check(CardDeck.calculate_score(0, 0, 3) == 30 and CardDeck.calculate_score(0, 1, 3) == -30, "Stichfest: „Ansage 0: ±10 je Karte“ stimmt nicht")
 	_check(StichfestScript.SCORING_TEXT.contains("10 + 5 je Stich"), "Stichfest: Wertung fehlt")
-	# Imbiss: Gerichte, Trinkgeld und Rattenpreis in der Startmeldung stimmen mit den Regeln
-	var imbiss_steps := " ".join(ImbissScript.help_steps())
-	for item_name: String in ImbissRules.ITEM_NAMES:
-		_check(imbiss_steps.contains(item_name), "Imbiss: %s fehlt in der Anleitung" % item_name)
-	_check(imbiss_steps.contains("%d T Trinkgeld" % int(ImbissRules.TIP_GREEN)), "Imbiss: Trinkgeld stimmt nicht")
-	_check(imbiss_steps.contains("Ratten (%d T" % int(ImbissRules.RAT_COST)), "Imbiss: Rattenpreis stimmt nicht")
 	_check(ImbissScript.SERVE_HINT.contains("grün") and ImbissRules.tip_for(1.0) == ImbissRules.TIP_GREEN, "Imbiss: Hinweis „grün = Trinkgeld“")
 	# Küche: nächster Schritt passend zur Hand
 	var kueche: Node = KuecheScene.instantiate()

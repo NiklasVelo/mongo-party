@@ -18,7 +18,7 @@ Doku und Hinweise jedes Modus sowie [konzept-verstaendlichkeit.md](konzept-verst
 
 ## Alle Modi
 
-„Fehler“: Was kostet ein Anfängerfehler? Paket 1 und 2 sind umgesetzt (fett), Paket 3 und 4 sind Vorschläge.
+„Fehler“: Was kostet ein Anfängerfehler? Paket 1 bis 3 sind umgesetzt (fett), Paket 4 ist ein Vorschlag.
 
 | Modus | Sofort klar? | Fehler | Woran es hakt | Lösung |
 |---|---|---|---|---|
@@ -41,14 +41,14 @@ Doku und Hinweise jedes Modus sowie [konzept-verstaendlichkeit.md](konzept-verst
 | **Showdown** | nein | Turnier vorbei | Zu früh ziehen verliert; zwei Tasten in der richtigen Reihenfolge | **Paket 1:** Schießbude, jeder zieht auf einen Holzcowboy |
 | Seifenkistenrennen | fast | Zeit | Anschieben am Start | **Paket 4:** Tastenbild {jump} blinkt, bis die Kiste rollt |
 | Lasertag | ja | kurz weg | – | bleibt |
-| Sniper vs Runner | teils | raus im Durchgang | Runner sehen das Ziel nicht, Sniper kennen das Kar98k nicht | **Paket 3:** Wegweiser „ZIEL“ für Runner, Zielscheiben auf der Strecke, solange der erste Durchgang noch nicht läuft |
+| **Sniper vs Runner** | teils | raus im Durchgang | Runner sehen das Ziel nicht, Sniper kennen das Kar98k nicht | **Paket 3:** Wegweiser „ZIEL“, bis man einmal dort war; drei Zielscheiben für Sniper in den 4 s vor dem Durchgang, bis eine getroffen ist |
 | Tasten-Duell | ja | nichts | – | bleibt |
 | Mongo Date | ja | nichts | – | bleibt |
 | Mongo Royale (aus) | teils | raus | Viele Systeme auf einmal | **Paket 4:** Erklärung, wenn etwas zum ersten Mal vorkommt (Kiste, Zone, Inventar) |
 | **Woolblock** | fast | raus | Beim ersten Ansagen weiß man nicht, was mit den anderen Blöcken passiert | **Paket 1:** ein Probedurchgang mit Wegweiser, wer fällt, kommt zurück |
 | Pferderennen | ja | nichts | – | bleibt |
-| Tung Tung Tung Sahur | teils | raus | Klar, wovor man wegläuft; Kisten und Fallen findet kaum einer | **Paket 3:** Wegweiser zur nächsten Kiste, bis man die erste Falle geworfen hat |
-| Kaiju-Alarm | teils | kommt wieder | Fahrzeuge übersieht man | **Paket 3:** Wegweiser zum nächsten freien Fahrzeug, bis man das erste Mal eingestiegen ist |
+| **Tung Tung Tung Sahur** | teils | raus | Klar, wovor man wegläuft; Kisten und Fallen findet kaum einer | **Paket 3:** Wegweiser zur nächsten Kiste, dann die Taste für die Falle, bis man die erste benutzt hat |
+| **Kaiju-Alarm** | teils | kommt wieder | Fahrzeuge übersieht man | **Paket 3:** ein Wegweiser zum nächsten freien Fahrzeug, bis man das erste Mal eingestiegen ist |
 | Mongo-Panzer | fast | raus im Durchgang | Abpraller und Minen; die Ziellinie zeigt sie schon | bleibt: drei Durchgänge |
 | Ritterturnier | ja | – | – | Vorbild, bleibt unverändert |
 | Liga der Mongos (aus) | nein | kommt wieder | Laufen mit Rechtsklick, vier Fähigkeiten, eigenes Team unklar | **Paket 4:** Übungsplatz in der eigenen Basis während der Champion-Wahl, erster Schritt: „hierhin laufen“ |
@@ -63,9 +63,9 @@ Doku und Hinweise jedes Modus sowie [konzept-verstaendlichkeit.md](konzept-verst
 | Mongo-Börse | fast | Geld | Ein Knopf, die erste Erklärung steht | bleibt |
 | Brückenbauer | teils | Platz | Dreiecke; es gibt schon die Probefahrt | bleibt |
 | Pointen-Battle | ja | nichts | – | bleibt |
-| Mongo-Imbiss | fast | Geld | Die Runde dauert nur 60 s, da bleibt kaum Zeit zum Lernen | **Paket 3:** der erste Kunde zeigt mit einem Pfeil auf die Ware, die erste Ratte wird erklärt |
+| **Mongo-Imbiss** | fast | Geld | Die Runde dauert nur 60 s, da bleibt kaum Zeit zum Lernen | **Paket 3:** eine Punktelinie vom Kunden zum richtigen Knopf, bis der erste bedient ist; Pfeil auf „Ratten verjagen“ bei den ersten Ratten |
 | **Mongo-Küche** | nein | Zeit fürs Team | Kette Zutat, Brett, Herd, Teller, Ausgabe | **Paket 2:** Probegericht, ein Pfeil führt jeden durch die ganze Kette, die Küche steht still |
-| Mongo-Taktik | teils | Kampf | Auto-Battler kennt nicht jeder | **Paket 3:** im ersten Einkauf drei Schritte zum Abhaken: kaufen, aufs Brett ziehen, „Bereit“ |
+| **Mongo-Taktik** | teils | Kampf | Auto-Battler kennt nicht jeder | **Paket 3:** im ersten Einkauf drei Schritte zum Abhaken: kaufen, aufs Brett ziehen, „Bereit“; ein Zeiger zeigt, wo |
 | Schleuder-Mongos | ja | Schuss | – | bleibt |
 | Chaos-Minigolf | ja | Schlag | – | bleibt |
 | U-Boot im Dunkeln | ja | kurz weg | – | bleibt, Maßstab |
@@ -101,6 +101,27 @@ Anders als zuerst vorgeschlagen:
 - **Piratenschiffe:** ein Treffer je Spieler statt je Mannschaft, sonst schießt einer, und fünf schauen zu. Entern und Schwert werden weiter
   erklärt, wenn sie zum ersten Mal vorkommen.
 
+## Paket 3 (umgesetzt)
+
+Führung in der echten Runde statt einer Probe ([framework.md](framework.md#hilfen-im-spiel), „Führung für Neulinge“). Sie steht nur bei dem, der den Schritt
+noch nie getan hat, geht mit ihm weg und kommt nie wieder. Die Runde wird nicht länger, Regeln und Punkte bleiben gleich.
+
+| Modus | Was man sieht | Weg, sobald |
+|---|---|---|
+| Kaiju-Alarm | Pfeil zum nächsten freien Fahrzeug, daneben die Taste zum Einsteigen | man das erste Mal in einem sitzt |
+| Sniper vs Runner | Runner: „ZIEL“ über dem Rohbau. Sniper: drei Zielscheiben vor dem Durchgang, dazu erst „zielen“, dann „schießen“ | man im Ziel war bzw. eine Scheibe getroffen hat |
+| Tung Tung Tung Sahur | „KISTE“ über der nächsten vollen Kiste, danach die Taste für Netz oder Falle | die erste Falle benutzt ist |
+| Mongo-Imbiss | Punktelinie vom Kunden zum richtigen Knopf; bei den ersten Ratten ein Pfeil auf „Ratten verjagen“ | der erste Kunde bedient ist bzw. die Ratten weg sind |
+| Mongo-Taktik | drei Schritte zum Abhaken, der Zeiger geht mit: Karte, Bank zum Brett, „Bereit“ | man „Bereit“ gedrückt hat |
+
+Anders als zuerst vorgeschlagen:
+
+- **Kaiju-Alarm:** ein Pfeil statt der bisherigen drei, und nur für Neulinge. Vorher sah sie jeder 20 s lang und musste sich eins aussuchen.
+- **Sniper vs Runner:** Zielscheiben vor jedem Durchgang, in dem man das erste Mal Sniper ist, nicht nur vor dem ersten: Wer erst im zweiten dran ist, kennt
+  das Gewehr dann auch noch nicht.
+- **Mongo-Imbiss:** Die Punktelinie ersetzt die Karte mit drei Regeln. Sie lag genau über den Kunden, und die Runde dauert nur 60 s.
+- **Mongo-Taktik:** „kaufen“ ist erst mit vier Helden (oder ohne Gold) abgehakt, sonst schickt die Führung einen Neuling mit einem einzigen in den Kampf.
+
 ## Mit dem Controller
 
 Bis Paket 2 ließ sich im Spiel nur Mongo Fighters mit dem Controller steuern; in den anderen Modi mit Probe kam vom Controller gar
@@ -108,12 +129,13 @@ nichts an, und Mongo Fighters nannte in den Übungsschritten die Tasten der Tast
 Modi ([framework.md](framework.md#controller-im-minispiel)), und die Hinweise nennen die Knöpfe. **Ausnahme Spelling Bee:** Buchstaben
 tippt man nur mit der Tastatur.
 
+Mit Paket 3 kamen Kaiju-Alarm, Sniper vs Runner, Tung Tung Tung Sahur, Mongo-Imbiss und Mongo-Taktik dazu. Neu dafür: Y lädt nach und trommelt; Imbiss und
+Taktik bedient man mit Steuerkreuz und A, auch Bank und Brett.
+
 **Einmal für alle:** Wer einen dieser Modi schon vor dem Update gespielt hat, gilt beim ersten Mal trotzdem als neu, weil sich das Spiel das bisher
 nicht gemerkt hat (außer im U-Boot). Die Probe kommt also einmal und dann nie wieder.
 
-## Vorschlag für die nächsten Pakete
+## Vorschlag für das nächste Paket
 
-- **Paket 3, Wegweiser in der echten Runde:** Kaiju-Alarm, Sniper vs Runner, Tung Tung Tung Sahur, Mongo-Imbiss, Mongo-Taktik. Kleiner,
-  weil `game_help.gd` alles dafür hat.
 - **Paket 4, Kleinigkeiten:** Kissenschlacht, Rocket Mongos, Schwerkraft-Billard, Mongo-Mechs, Seifenkistenrennen; Mongo Royale und Liga der Mongos
   erst, wenn sie wieder von Anfang an eingeschaltet sein sollen.

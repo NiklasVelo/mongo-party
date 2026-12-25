@@ -53,5 +53,9 @@
 	"Zug fährt durch auf Gleis 2!\nRunter vom Gleis!": "Train passing through on track 2!\nGet off the tracks!",
 	"Vom Zug geschleudert!": "Flung by the train!",
 	"Triff die Gejagten mit dem Schläger – wer getroffen wird, fliegt davon": "Hit the runners with the bat – whoever gets hit goes flying",
-	"Verlangsamt!": "Slowed!"
+	"Verlangsamt!": "Slowed!",
+	"KISTE ▼": "CRATE ▼",
+	"{primary}: Netz auf den Jäger werfen!": "{primary}: throw the net at the hunter!",
+	"{primary}: Falle hinlegen, wo der Jäger langläuft!": "{primary}: drop the trap in the hunter's path!",
+	"Hol dir die Kiste: Darin ist eine Falle für den Jäger!": "Get the crate: there's a trap for the hunter inside!"
 }

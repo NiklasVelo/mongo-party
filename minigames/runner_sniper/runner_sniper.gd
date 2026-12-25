@@ -21,6 +21,9 @@ const BoltAction := preload("res://minigames/shared/bolt_action.gd")
 const Kar98k := preload("res://minigames/shared/kar98k.gd")
 const Kar98kView := preload("res://minigames/shared/kar98k_view.gd")
 const SmokeCloud := preload("res://minigames/runner_sniper/smoke_cloud.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
+const GameHelp := preload("res://minigames/shared/game_help.gd")
+const Targets := preload("res://minigames/runner_sniper/zielscheiben.gd")
 const ScopeOverlay := preload("res://minigames/scharfschuetzen/scope_overlay.gd")
 
 const FOV_NORMAL := 75.0
@@ -43,6 +46,12 @@ const GLARE_MAX := 0.9
 const LAMP_IDLE := Color(1.2, 1.1, 0.7)
 const LAMP_AIM := Color(4.0, 0.3, 0.2)
 const LAMP_RELOAD := Color(0.3, 3.0, 0.5)
+
+## Führung für Neulinge: gemerkt, sobald man das erste Mal im Ziel war bzw. die erste Zielscheibe getroffen hat
+const GOAL_KEY := "runner_sniper_ziel"
+const RIFLE_KEY := "runner_sniper_gewehr"
+const GOAL_COLOR := Color(0.55, 1.0, 0.6)
+const RUN_HINT_TIME := 12.0
 
 enum State { WAITING, PREP, FIGHT, END, DONE }
 enum Section { START, MARKET, YARD, SITE, GOAL }
@@ -106,6 +115,13 @@ var _board: HudKit.Board
 var _feed: VBoxContainer
 var _bar: ProgressBar
 
+# Führung für Neulinge (nur Anzeige, nur auf dem eigenen Rechner)
+var _help: CanvasLayer
+var _new_runner := false # war noch nie im Ziel
+var _new_sniper := false # hat noch nie eine Zielscheibe getroffen
+var _goal_mark: Node3D
+var _targets: Targets # Schießstand, nur vor dem Durchgang
+
 # Nur Server
 var _timer := 0.0
 var _sniper_turns: Dictionary = {} # Spieler -> wie oft schon Sniper
@@ -157,7 +173,15 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	var own := _avatars.local_avatar
 	if own and own.bot:
 		own.bot_brain = _bot_brain
+	_help = GameHelp.make(self, "runner_sniper")
+	PadPlay.make(self)
+	if own and not own.bot:
+		_new_runner = GameHelp.is_new(GOAL_KEY)
+		_new_sniper = GameHelp.is_new(RIFLE_KEY)
 	if not NetworkManager.is_dedicated_server():
+		_goal_mark = Node3D.new()
+		_map_root.add_child(_goal_mark)
+		_goal_mark.position = Course.GOAL
 		_fp_camera = Camera3D.new()
 		_fp_camera.far = 300.0
 		add_child(_fp_camera)
@@ -879,9 +903,15 @@ func _on_prepare(data: Dictionary) -> void:
 			_center_label.text = tr("Durchgang %d / %d") % [_round, Rules.ROUNDS]
 		_alert_label.text = ""
 		_update_scores()
+	_close_range()
+	if sniper_view and _new_sniper and _fp_camera:
+		_targets = Targets.new()
+		add_child(_targets)
+		_targets.build((spawn[local_id()][0] as Vector3).x)
 
 
 func _on_fight() -> void:
+	_close_range()
 	_state = State.FIGHT
 	_elapsed = 0.0
 	_course_time = 0.0
@@ -958,6 +988,9 @@ func _on_vest_hit(victim: int, shooter: int) -> void:
 func _on_progress(id: int, section: int, points: Dictionary) -> void:
 	_progress[id] = section
 	_points = points
+	if section == Section.GOAL and id == local_id() and _new_runner:
+		_new_runner = false
+		GameHelp.mark_seen(GOAL_KEY)
 	if section == Section.GOAL:
 		_guns[id] = _new_gun(true)
 		_set_armed(id, true)
@@ -1057,6 +1090,7 @@ func _on_player_left(id: int) -> void:
 func _on_game_over(text: Variant, winners: Array) -> void:
 	_state = State.DONE
 	_scoped = false
+	_close_range()
 	_guns.clear()
 	for avatar: PlayerAvatar in _avatars.avatars.values():
 		avatar.controls_enabled = false
@@ -1129,6 +1163,9 @@ func _try_smoke() -> void:
 func _try_shoot() -> void:
 	var gun := _own_gun()
 	_update_aim(gun, 0.0) # Zielen und Schießen im selben Bild gedrückt
+	if _targets:
+		_shoot_target(gun)
+		return
 	if gun.is_empty() or _state != State.FIGHT or not gun["aiming"] \
 			or not (gun["bolt"] as BoltAction).can_fire():
 		return
@@ -1154,6 +1191,7 @@ func _local_tick(delta: float) -> void:
 	_update_aim(gun, delta)
 	_update_cameras(first_person, delta)
 	_update_hud()
+	_update_guide()
 
 
 func _update_aim(gun: Dictionary, delta: float) -> void:
@@ -1163,7 +1201,7 @@ func _update_aim(gun: Dictionary, delta: float) -> void:
 		return
 	var wanted := _bot_aim if _avatars.local_avatar.bot else \
 			Input.is_action_pressed("aim") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-	wanted = wanted and _can_aim(local_id()) and _aim_retry <= 0.0
+	wanted = wanted and (_can_aim(local_id()) or _targets != null) and _aim_retry <= 0.0
 	if wanted != _scoped:
 		_scoped = wanted
 		if _scoped:
@@ -1177,6 +1215,59 @@ func _update_aim(gun: Dictionary, delta: float) -> void:
 	if _scoped and _aim_net <= 0.0 and not is_server() and _state == State.FIGHT:
 		_aim_net = NET_INTERVAL
 		rpc_server(&"_rpc_aim_dir", _yaw, _pitch)
+
+
+# --- Lokal: Führung für Neulinge -------------------------------------------------------
+# Runner sehen den Wegweiser „ZIEL“, bis sie einmal dort waren. Sniper schießen vor dem Durchgang auf Zielscheiben, bis sie eine
+# getroffen haben. Beides kennt nur der eigene Rechner, und es kostet keine Zeit: Die Wartezeit vor dem Durchgang gibt es ohnehin.
+
+func _update_guide() -> void:
+	var running := _new_runner and _state in [State.PREP, State.FIGHT] and _own_alive() and _runners.has(local_id())
+	if running and _state == State.FIGHT: # vorher steht dort noch die Ansage der Rolle
+		_help.add_marker(_goal_mark, "ZIEL ▼", GOAL_COLOR, 6.5, true, 1.7) # loc
+	elif _help.has_marker(_goal_mark):
+		_help.remove_marker(_goal_mark)
+	_center_label.visible = _targets == null or not _scoped # nichts vor dem Fernrohr
+	if _targets:
+		var middle: Node3D = _targets.left()[_targets.left().size() / 2] if _new_sniper else null
+		if middle and not _scoped:
+			_help.add_marker(middle, "▼", PartyTheme.GOLD, 2.6, false, 2.0)
+		elif middle:
+			_help.remove_marker(middle)
+		_help.step(("{primary}: schießen!" if _scoped else "{aim} halten: zielen") if _new_sniper else "Genau so! Gleich kommen die Runner.") # loc
+	elif running and _elapsed < RUN_HINT_TIME:
+		_help.step("Lauf zum Ziel! Hinter einer Deckung trifft dich keiner.") # loc
+	else:
+		_help.step("")
+
+
+## Schuss auf dem Schießstand: nur hier, der Server erfährt nichts davon.
+func _shoot_target(gun: Dictionary) -> void:
+	if not _scoped or not (gun["bolt"] as BoltAction).fire():
+		return
+	var origin := _fp_camera.global_position
+	var dir := _aim_dir(_yaw, _pitch)
+	var end: Vector3 = _shot_ray(local_id(), origin, dir).get("position", origin + dir * Rules.SHOT_RANGE)
+	var board := _targets.hit(origin, dir, origin.distance_to(end) + 0.5)
+	_show_own_tracer(board.global_position if board else end)
+	_pitch = clampf(_pitch + 0.03, -1.45, 1.45)
+	if board:
+		_help.remove_marker(board)
+		Sfx.play("richtig", -8.0)
+		_help.float_text(_targets, "Treffer!", GOAL_COLOR, Targets.HEIGHT + 1.6) # loc
+		_new_sniper = false
+		GameHelp.mark_seen(RIFLE_KEY)
+
+
+## Der Durchgang beginnt: Scheiben weg, das Gewehr wie frisch ausgegeben. Wer gerade zielt, meldet es jetzt dem Server.
+func _close_range() -> void:
+	if _targets == null:
+		return
+	_targets.queue_free()
+	_targets = null
+	_scoped = false
+	if _guns.has(local_id()):
+		_guns[local_id()] = _new_gun()
 
 
 func _update_cameras(first_person: bool, delta: float) -> void:
@@ -1541,14 +1632,16 @@ func _update_hud() -> void:
 	_clock_widget.set_caption(tr("Durchgang %d / %d") % [maxi(1, _round), Rules.ROUNDS])
 	_clock_widget.set_time(_time_left)
 	_heads.show_players(self, _points.keys().filter(func(id: int) -> bool: return not _alive.has(id)))
-	_rounds.visible = _state == State.FIGHT and not gun.is_empty()
+	_rounds.visible = (_state == State.FIGHT or _targets != null) and not gun.is_empty()
 	_scope.visible = _viewmodel.scoped_view() and not gun.is_empty()
 	_scope.offset = _viewmodel.scope_offset(_scope.size.y)
-	_crosshair.visible = not _viewmodel.scoped_view() and not gun.is_empty() and _state == State.FIGHT
+	_crosshair.visible = not _viewmodel.scoped_view() and not gun.is_empty() and (_state == State.FIGHT or _targets != null)
 	_ammo_label.text = ""
 	_hint_label.text = ""
 	_alert_label.text = ""
 	_bar.visible = false
+	if _targets and not gun.is_empty():
+		_rounds.set_count(gun["ammo"], BoltAction.MAG_SIZE)
 	if _state != State.FIGHT:
 		return
 	if not gun.is_empty():
