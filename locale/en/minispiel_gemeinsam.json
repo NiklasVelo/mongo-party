@@ -70,5 +70,11 @@
 	"Auto": "Car",
 	"PROBE": "TRIAL",
 	"zählt nicht": "doesn't count",
-	"Jetzt gilt's!": "Now it's for real!"
+	"Jetzt gilt's!": "Now it's for real!",
+	"linker Stick": "left stick",
+	"rechter Stick": "right stick",
+	"Stick links": "stick left",
+	"Stick rechts": "stick right",
+	"Stick runter": "stick down",
+	"Stick hoch": "stick up"
 }

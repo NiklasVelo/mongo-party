@@ -65,7 +65,7 @@ func _build() -> void:
 
 
 func _process(delta: float) -> void:
-	if not _game._running:
+	if not _game._is_cooking():
 		return
 	for id: int in _game.kitchen_of:
 		_update_cook(id, delta)

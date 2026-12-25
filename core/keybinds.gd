@@ -71,6 +71,10 @@ const MOUSE_NAMES := { # loc
 	MOUSE_BUTTON_XBUTTON1: "Maustaste 4", MOUSE_BUTTON_XBUTTON2: "Maustaste 5",
 }
 
+## Solange im Minispiel der Controller gilt (minigames/shared/pad_play.gd): Aktion -> Name des Knopfs. Dann nennen alle
+## Hinweise den Knopf statt der Taste. Leer = Tastatur und Maus.
+static var pad_names: Dictionary = {}
+
 ## Standardbelegung aus project.godot: Aktion -> Array[InputEvent] (SLOTS lang, null = frei)
 static var _defaults: Dictionary = {}
 
@@ -256,6 +260,8 @@ static func key_name(physical: Key) -> String:
 
 ## Alle Belegungen einer Aktion für Hinweise, z. B. „Strg/C“; frei: „(nicht belegt)“.
 static func label(action: StringName) -> String:
+	if pad_names.has(action):
+		return Loc.t(pad_names[action])
 	var names: Array[String] = []
 	for event: InputEvent in get_events(action):
 		if event != null:
@@ -263,8 +269,15 @@ static func label(action: StringName) -> String:
 	return "/".join(names) if not names.is_empty() else Loc.t("(nicht belegt)")
 
 
+## Womit man sich umschaut und zielt: „Maus“ oder der rechte Stick.
+static func look_label() -> String:
+	return Loc.t(pad_names.get(&"look", "Maus"))
+
+
 ## Laufen in einem Wort: „WASD“ (bei Einzelbuchstaben), sonst „W/A/S/D“.
 static func move_label() -> String:
+	if pad_names.has(&"move"):
+		return Loc.t(pad_names[&"move"])
 	var keys: Array[String] = []
 	var compact := true
 	for action: StringName in [&"move_forward", &"move_left", &"move_back", &"move_right"]:
@@ -276,19 +289,23 @@ static func move_label() -> String:
 
 ## Nur die erste Belegung einer Aktion, z. B. für „W Gas“.
 static func first_label(action: StringName) -> String:
+	if pad_names.has(action):
+		return Loc.t(pad_names[action])
 	for event: InputEvent in get_events(action):
 		if event != null:
 			return event_name(event)
 	return Loc.t("(nicht belegt)")
 
 
-## Ersetzt {aktion} durch deren Belegung, {move} durch „WASD“ und {aktion.1} durch nur die
+## Ersetzt {aktion} durch deren Belegung, {move} durch „WASD“, {look} durch „Maus“ und {aktion.1} durch nur die
 ## erste Belegung. Beispiel: fill("{move} laufen · {jump} springen")
 static func fill(text: String) -> String:
 	if not text.contains("{"):
 		return text
 	if text.contains("{move}"):
 		text = text.replace("{move}", move_label())
+	if text.contains("{look}"):
+		text = text.replace("{look}", look_label())
 	for entry: Dictionary in ACTIONS:
 		var id: String = entry["id"]
 		if not text.contains("{" + id):

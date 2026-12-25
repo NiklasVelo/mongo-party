@@ -102,5 +102,14 @@
 	"Zutat aus der Kiste ({interact}), dann aufs Brett ({primary} halten) oder Fleisch auf den Herd.": "Ingredient from the crate ({interact}), then onto the board (hold {primary}) or meat on the stove.",
 	"Alles auf einen Teller ({interact}). Blauer Rahmen = da passt, was du trägst.": "Everything onto one plate ({interact}). Blue frame = what you're carrying fits there.",
 	"Fertiges Gericht zur Ausgabe, bevor die Bestellung links rot wird.": "Finished dish to the counter before the order on the left turns red.",
-	"Ausgabe ▼": "Counter ▼"
+	"Ausgabe ▼": "Counter ▼",
+	"Fertig: Ab zur Ausgabe!": "Done: Off to the counter!",
+	"Leg ihn aufs Brett: {interact}": "Put it on the board: {interact}",
+	"Leg ihn auf den Teller: {interact}": "Put it on the plate: {interact}",
+	"Käse auf den Teller: {interact}": "Cheese onto the plate: {interact}",
+	"Stell das kurz ab: {interact}": "Put that down for now: {interact}",
+	"Nimm den Teller: {interact}": "Take the plate: {interact}",
+	"Nimm den Käse: {interact}": "Take the cheese: {interact}",
+	"Hol Käse: {interact}": "Get cheese: {interact}",
+	"Serviert! Fleisch brätst du genauso auf dem Herd.": "Served! Meat works the same way, on the stove."
 }

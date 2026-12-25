@@ -476,11 +476,31 @@ trägt A und B nur ein, solange ein Menü bedient werden kann. Im Minispiel habe
   Controller werden überall übergangen. „Controller“: bleibt trotz Mausbewegung an, bis geklickt oder getippt wird. Maus
   und Tastatur gehen in jeder Stellung weiter, auch in Minispielen mit Controller-Steuerung.
 - Wer Controller-Ereignisse selbst in `_input` auswertet, fragt vorher `MenuPad.skips(event)`.
-- Im Spiel selbst unterstützt bisher nur Mongo Fighters den Controller.
+- Im Spiel selbst geht der Controller in den Modi mit Probe („Controller im Minispiel“), sonst noch nicht.
 - Tippen (Name, Adresse, Anmeldung, Chat) und neue Tasten belegen geht nur mit der Tastatur; aus einem Textfeld kommt man mit
   dem Steuerkreuz oder B immer wieder heraus.
 - Tests: `tools/menue_controller_test.tscn` (jedes Menü: alles erreichbar, überall ein Weg zurück) und
   `tools/controller_spiel_test.tscn` (nichts löst doppelt aus). Ein neues Menü dort eintragen.
+
+### Controller im Minispiel
+
+`minigames/shared/pad_play.gd` macht aus Knöpfen und Sticks dieselben Aktionen wie Tastatur und Maus. Das Minispiel fragt weiter nur
+seine Aktionen ab (`Input.is_action_pressed("interact")`, `event.is_action_pressed("primary")`):
+
+```gdscript
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
+PadPlay.make(self)      # in setup(), vor der Anzeige; Kennung in PadPlay.MODES eintragen (für den Ladescreen)
+```
+
+- Belegung: linker Stick laufen, rechter Stick umschauen und zielen, A springen, X benutzen, RT `primary`, LT `aim`, LB `dash`,
+  B ducken, LB/RB zuschauen. Fest, nicht im Einstellungsfenster. Mongo Fighters liest den Controller selbst und meldet nur seine Namen.
+- `Keybinds.fill`/`label` nennen dann von selbst den Knopf („X: Kanone bedienen“), sobald der Controller gilt, und wieder die Taste nach dem
+  ersten Tastendruck. Statt „Maus zielen“ schreibt man `{look} zielen`. Texte, die nur einmal gesetzt werden, beim Signal `changed` neu füllen.
+- Der rechte Stick kommt als `InputEventMouseMotion` an, also mit gefangener Maus wie eine Maus, samt deren Empfindlichkeit.
+- Klickt man Knöpfe (Stichfest), gehören sie als `MenuPad.window` angemeldet; es darf nur sichtbar sein, solange es etwas zu wählen gibt.
+- Eingebaut in Showdown, Woolblock, Leck im U-Boot, Heiße Kartoffel, Stichfest, Mongo-Küche und Piratenschiffe. In einem neuen Modus
+  genügen die Zeile und der Eintrag, wenn er alles über Aktionen abfragt; vorher am Controller ausprobieren.
+- Test: `tools/probe_pad_test.tscn`.
 
 ## Umschauen mit gefangener Maus
 
@@ -533,7 +553,8 @@ _help.intro("Ziel in einem Satz", "Team Gold", farbe, ["Schritt 1", "Schritt 2",
 Wo ein früher Fehler das Aus bedeutet, hilft kein Text: Dort darf man vor der echten Runde einmal ausprobieren. Der Baustein
 `minigames/shared/practice.gd` klärt, ob geprobt wird, hält auf allen Rechnern die Zeit und zeigt überall dasselbe Bild
 (Absperrband rundum, Schild „PROBE · zählt nicht“ mit Restzeit, am Ende „Jetzt gilt's!“). Was man probt, baut jedes Minispiel
-selbst. Eingebaut in Showdown, Mongo Fighters, Woolblock, Leck im U-Boot und Spelling Bee; das Ritterturnier hat seinen eigenen
+selbst. Eingebaut in Showdown, Mongo Fighters, Woolblock, Leck im U-Boot, Spelling Bee, Heiße Kartoffel,
+Stichfest, Mongo-Küche und Piratenschiffe; das Ritterturnier hat seinen eigenen
 Probe-Ritt. Welcher Modus was braucht: [probephase-modi.md](probephase-modi.md).
 
 ```gdscript
@@ -549,14 +570,14 @@ if _practice.wanted():                              # Server, in start() oder sp
   meldet es beim Aufbau). Kennen ihn alle, vergeht keine Zeit. Testbots kennen alles, mit `--probe` gilt jeder als neu.
 - **Regeln:** kurz (höchstens gut 20 s), alle tun etwas, nichts zählt. Der Baustein legt die Dauer auf das Zeitlimit der Runde
   drauf (`GameManager.extend_play_time`), die Runde selbst wird also nicht kürzer. In `ended` alles auf den Stand vor dem Start setzen.
-- **Zwei Arten:** Übt jeder für sich (Showdown, Fighters), rechnet nur der eigene Rechner und der Server erfährt nichts. Üben alle
-  zusammen (Woolblock, U-Boot, Spelling Bee), läuft ein Durchgang mit den echten Regeln, aber ohne Ausscheiden.
+- **Zwei Arten:** Übt jeder für sich (Showdown, Fighters, Stichfest, Küche), rechnet nur der eigene Rechner und der Server erfährt nichts. Üben alle
+  zusammen (Woolblock, U-Boot, Spelling Bee, Kartoffel, Piratenschiffe), läuft ein Durchgang mit den echten Regeln, aber ohne Ausscheiden.
 - **Rückmeldung:** `verdict(true, "Getroffen!")` zeigt einen großen Haken, `verdict(false, …)` ein Kreuz. Höchstens ein kurzer Satz.
 - **Abgänge:** Auf Gegangene wartet niemand; bleibt nur eine Partei übrig, endet die Probe. Endet das ganze Spiel (`force_finish`,
   Sieg durch Weggang), vorher `_practice.stop(false)` rufen, dann kommt `ended(false)` und kein „Jetzt gilt's!“.
 - **Schild:** steht unten rechts, `sign_bottom` hebt es über eine Anzeige.
 - Prüfbilder: `tools/modus_schau.tscn -- --modus ID --probe --ohne-bot --lagen …`. Tests: `tools/probe_test.tscn`, neue Modi dort in
-  `MODES` und `_snapshot` eintragen; übers Netz `tools/probe_lauf.sh AUSGABEORDNER`.
+  `MODES` und `_snapshot` eintragen; am Controller `tools/probe_pad_test.tscn`; übers Netz `tools/probe_lauf.sh AUSGABEORDNER`.
 
 ## Gemeinsame Bausteine
 

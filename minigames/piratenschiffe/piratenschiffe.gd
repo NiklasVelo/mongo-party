@@ -35,6 +35,11 @@ extends Minigame
 ## Deckposition (der Server hält sie auf dem Deck); weil die Figuren am Schiff hängen, fahren sie
 ## ruckelfrei mit, egal wie das Schiff gerade über das Netz kommt. Kugeln fliegen auf allen Rechnern gleich.
 ##
+## Probe (minigames/shared/practice.gd), nur wenn jemand die Piratenschiffe noch nicht kennt: ein Hafenmanöver. Die Schiffe
+## liegen vor Anker, auf beiden Seiten treiben Flöße mit Fässern (hafenziele.gd). Jeder läuft an eine Kanone, zielt und
+## schießt eins ab. Schüsse und Treffer rechnet der Server wie im Kampf; Steuer und Mast sind gesperrt, und wer ins Wasser
+## springt, steht gleich wieder an Deck.
+##
 ## Hilfen (minigames/shared/game_help.gd): Ziel und Schiff groß zum Start, beim ersten Mal die drei
 ## Stationen, die Station in Reichweite leuchtet und zeigt ihre Taste, in den ersten Sekunden der
 ## nächste Schritt, Erklärungen beim ersten Treffer und beim ersten Blick aus dem Ausguck.
@@ -50,6 +55,9 @@ const RemoteMotionDebug := preload("res://core/remote_motion_debug.gd")
 const Explosion := preload("res://core/explosion.gd")
 const CmdLine := preload("res://core/cmdline.gd")
 const GameHelp := preload("res://minigames/shared/game_help.gd")
+const Practice := preload("res://minigames/shared/practice.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
+const Targets := preload("res://minigames/piratenschiffe/hafenziele.gd")
 const MobaGear := preload("res://minigames/liga_der_mongos/moba/moba_gear.gd")
 ## So lange zeigt die Hinweiszeile den nächsten Schritt.
 const HELP_STEP_TIME := 30.0
@@ -59,6 +67,9 @@ const SHIP_NAMES: Array[String] = ["Die Rotbärte", "Die Seeteufel", "Die Kraken
 const SHIP_COLORS: Array[Color] = [Color(0.92, 0.25, 0.2), Color(0.22, 0.5, 0.95), Color(0.66, 0.36, 0.9), Color(0.35, 0.8, 0.3)]
 
 const GAME_ID := "piratenschiffe"
+## Probe: höchstens so lange, früher, wenn jeder ein Floß getroffen hat
+const PRACTICE_TIME := 20.0
+const GOAL := "Besiegt die anderen Mannschaften! Wer stirbt, ist raus." # loc
 const ROUND_TIME := 180.0
 const END_TIME := 3.5
 const STATE_INTERVAL := 0.05
@@ -165,6 +176,11 @@ var _wave_time := 0.0
 var _help: CanvasLayer
 var _flash := {} # Station -> Sekunden (eigenes Schiff: Station leuchtet kurz auf, wenn man sie nimmt)
 
+# Probe
+var _practice: Practice
+var _targets: Targets # nur während der Probe
+var _practice_mark: Node3D # Kanone, auf die der Pfeil zeigt
+
 # Nur Testbots
 var _bot := false
 var _bot_think := 0.0
@@ -202,6 +218,11 @@ func setup(p_players: Array[int], p_teams: Array) -> void:
 	if not own.is_empty():
 		_spectate = int(own["ship"])
 	_cam_yaw = float(_ships[_spectate]["yaw"]) if not _ships.is_empty() else 0.0
+	PadPlay.make(self)
+	_practice = Practice.make(self, GAME_ID)
+	_practice.sign_bottom = 140.0 # über Kanone und Ladezeit
+	_practice.began.connect(_on_practice_began)
+	_practice.ended.connect(_on_practice_ended)
 	if NetworkManager.is_dedicated_server():
 		return
 	var world := World.new()
@@ -244,10 +265,24 @@ func start() -> void:
 	if _camera and not _bot and is_participant() and can_capture_mouse():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if is_server():
-		_timer = ROUND_TIME
-		_on_fight()
-		rpc_clients(&"_rpc_fight")
-	_start_help()
+		if _practice.wanted():
+			_practice.begin(PRACTICE_TIME, true)
+		else:
+			_begin_fight()
+	if not _practice.is_new_here: # wer neu ist, übt erst; das Ziel kommt danach
+		_start_help()
+
+
+func _begin_fight() -> void:
+	NetworkManager.log_info("Piratenschiffe: Der Kampf beginnt")
+	_timer = ROUND_TIME
+	_on_fight()
+	rpc_clients(&"_rpc_fight")
+
+
+## Läuft der Kampf oder die Probe? Dann darf man sich bewegen, Stationen nehmen und schießen.
+func _is_open() -> bool:
+	return _state == State.FIGHT or _practice.running
 
 
 func on_player_left(id: int) -> void:
@@ -258,6 +293,7 @@ func on_player_left(id: int) -> void:
 
 
 func force_finish() -> void:
+	_practice.stop(false)
 	_finish_game()
 
 
@@ -372,6 +408,8 @@ func _physics_process(delta: float) -> void:
 	_advance_balls(delta)
 	if is_server() and _state == State.FIGHT:
 		_server_tick(delta)
+	elif is_server() and _practice.running:
+		_server_practice(delta)
 
 
 func _tick_reload(ship: Dictionary, delta: float) -> void:
@@ -718,9 +756,11 @@ func _rpc_use(station: int) -> void:
 
 func _server_use(id: int, station: int) -> bool:
 	var person: Dictionary = _people.get(id, {})
-	if person.is_empty() or not person["alive"] or _state != State.FIGHT:
+	if person.is_empty() or not person["alive"] or not _is_open():
 		return false
 	var ship_index: int = person["ship"]
+	if _practice.running and station >= 0 and Rules.station_kind(station) != Rules.Kind.CANNON:
+		return false
 	if station >= 0 and (_stun.has(id) or ship_index < 0):
 		return false
 	if station < 0:
@@ -877,7 +917,7 @@ func _rpc_strike() -> void:
 func _server_strike(id: int) -> bool:
 	# Betäubt (nach Hieb oder Schubser) darf man zurückschlagen, sonst gewinnt immer, wer zuerst trifft
 	var person: Dictionary = _people.get(id, {})
-	if person.is_empty() or not person["alive"] or _state != State.FIGHT or int(person["station"]) >= 0 \
+	if person.is_empty() or not person["alive"] or not _is_open() or int(person["station"]) >= 0 \
 			or _sword_cool.has(id):
 		return false
 	_sword_cool[id] = Rules.SWORD_COOLDOWN
@@ -949,7 +989,7 @@ func _rpc_fire(rel: float, pitch: float) -> void:
 
 
 func _server_fire(id: int, rel: float, pitch: float) -> bool:
-	if _state != State.FIGHT:
+	if not _is_open():
 		return false
 	var person: Dictionary = _people.get(id, {})
 	if person.is_empty() or not person["alive"]:
@@ -1001,6 +1041,154 @@ func _server_ball_hit(ball_id: int) -> bool:
 				_server_damage(i, Rules.BALL_DAMAGE, ball["ship"], ball["owner"], point, ball_id)
 				return true
 	return false
+
+
+# --- Probe: Hafenmanöver -------------------------------------------------------------
+
+func _on_practice_began() -> void:
+	_targets = Targets.new()
+	_effects.add_child(_targets)
+	for ship: Dictionary in _ships:
+		_targets.add_ship(ship["pos"], ship["yaw"], _camera != null)
+
+
+## Nur Server: Die Schiffe liegen still, geladen und gelaufen wird wie im Kampf.
+func _server_practice(delta: float) -> void:
+	_sim_time += delta
+	for ship: Dictionary in _ships:
+		_tick_reload(ship, delta)
+	for id: int in _sword_cool.keys():
+		_sword_cool[id] = float(_sword_cool[id]) - delta
+		if float(_sword_cool[id]) <= 0.0:
+			_sword_cool.erase(id)
+	_state_send -= delta
+	if _state_send <= 0.0:
+		_state_send = STATE_INTERVAL
+		_broadcast_state()
+
+
+## Trifft die Kugel ein Floß? Das meldet der Server allen.
+func _server_target_hit(ball_id: int) -> bool:
+	var ball: Dictionary = _balls[ball_id]
+	var target := _targets.hit_by(ball.get("last", ball["pos"]), ball["pos"])
+	if target < 0:
+		return false
+	_on_target(ball_id, target, ball["owner"])
+	rpc_clients(&"_rpc_target", ball_id, target, ball["owner"])
+	return true
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_target(ball_id: int, target: int, by: int) -> void:
+	_on_target(ball_id, target, by)
+
+
+func _on_target(ball_id: int, target: int, by: int) -> void:
+	var ball: Dictionary = _balls.get(ball_id, {})
+	_balls.erase(ball_id)
+	_free_ball(ball)
+	if _targets == null:
+		return
+	var at := _targets.sink(target)
+	if _camera == null:
+		return
+	Explosion.spawn(_effects, at + Vector3(0, 1.0, 0), 1.0, 60.0)
+	Look.burst(_effects, at + Vector3(0, 1.0, 0), Look.WOOD, 22, 8.0, 0.25, 0.9)
+	Look.splash(_effects, at, 1.6)
+	Sfx.play_at("kart_crash", at, -1.0, 60.0, 0.15)
+	if by == local_id():
+		_practice.verdict(true, "Versenkt! Genauso triffst du Schiffe.") # loc
+		_practice.done()
+
+
+## Über Bord gesprungen: im Kampf der Tod, hier nur nass. Rechnet der eigene Rechner, die anderen sehen ihn wieder an Deck.
+func _practice_splash() -> void:
+	var person := _local_person()
+	var character: Character = person.get("character")
+	if character and is_instance_valid(character):
+		Look.splash(_effects, character.global_position + Vector3(0, -1.0, 0), 1.0)
+		Sfx.play_at("platsch", character.global_position, -2.0, 40.0, 0.1)
+	person["deck"] = Rules.deck_start((_crews[person["home"]]["members"] as Array).find(local_id()))
+	_practice.verdict(false, "Platsch! Im Kampf wärst du jetzt tot.") # loc
+
+
+## Ein Satz mit dem nächsten Schritt und ein Pfeil: zur nächsten freien Kanone, dann auf ein Floß.
+func _practice_hud(person: Dictionary) -> void:
+	if person.is_empty() or _bot:
+		return
+	var mark: Node3D = null
+	var station: int = person["station"]
+	if station >= 0:
+		mark = _targets.nearest(_ships[person["ship"]], Rules.station_side(station), _rel)
+		_help.step("{look} zielen, {primary} feuern: Triff ein Floß!") # loc
+	else:
+		var best := INF
+		var cannons: Dictionary = (_ships[person["ship"]]["look"] as Dictionary)["cannons"]
+		for i: int in cannons:
+			var d := (person["deck"] as Vector2).distance_to(Rules.station_spot(i))
+			if occupant(person["ship"], i) < 0 and d < best:
+				best = d
+				mark = cannons[i]
+		_help.step("An die Kanone: {interact}" if _near_station >= 0 else "Lauf zu einer Kanone: {move}") # loc
+	_mark(mark, 4.2 if station >= 0 else 1.4) # über der Fahne bzw. dicht über dem Rohr
+
+
+func _mark(node: Node3D, height := 0.0) -> void:
+	if node == _practice_mark:
+		return
+	if is_instance_valid(_practice_mark):
+		_help.remove_marker(_practice_mark)
+	_practice_mark = node
+	if node:
+		_help.add_marker(node, "▼", Color(1.0, 0.85, 0.35), height, true, 2.4)
+
+
+## Alles wie vor dem Start: Flöße und Kugeln weg, Kanonen geladen, alle an ihrem Platz an Deck.
+func _on_practice_ended(real: bool) -> void:
+	_clear_balls()
+	if _targets:
+		_targets.queue_free()
+		_targets = null
+	if _help:
+		_mark(null)
+		_help.step("")
+	if not real:
+		return
+	_stun.clear()
+	_sword_cool.clear()
+	_shove_cool.clear()
+	_flash.clear()
+	for key: String in event_counts:
+		event_counts[key] = 0
+	for ship: Dictionary in _ships:
+		(ship["reload"] as Dictionary).clear()
+	for i in _crews.size():
+		for k in (_crews[i]["members"] as Array).size():
+			var person: Dictionary = _people[_crews[i]["members"][k]]
+			person["station"] = -1
+			person["deck"] = Rules.deck_start(k)
+			person["shown"] = person["deck"]
+			person["facing"] = 0.0
+			person["rel"] = -PI / 2.0
+			person["pitch"] = 0.08
+			person["moving"] = false
+	_rel = -PI / 2.0
+	_pitch = 0.08
+	_cam_pitch = 0.3
+	_fire_cooldown = 0.0
+	_use_cooldown = 0.0
+	_strike_send = 0.0
+	_last_walk = Vector3(INF, INF, INF)
+	var own := _local_person()
+	if not own.is_empty():
+		_cam_yaw = float(_ships[own["ship"]]["yaw"])
+	if _camera:
+		_place_camera(0.0, true)
+	if is_server():
+		_begin_fight()
+		_server_check_end() # die anderen können während der Probe gegangen sein
+	if _practice.is_new_here and _help:
+		_after(Practice.GO_TIME, _start_help)
 
 
 # --- Ereignisse (Server ruft direkt auf, Clients per RPC) -----------------------------
@@ -1439,7 +1627,7 @@ func _on_captured(ship_index: int, crew: int) -> void:
 
 
 func _on_shot(ball_id: int, owner: int, ship_index: int, station: int, pos: Vector3, vel: Vector3) -> void:
-	if _state != State.FIGHT:
+	if not _is_open():
 		return
 	event_counts["schuss"] += 1
 	(_ships[ship_index]["reload"] as Dictionary)[station] = Rules.RELOAD_TIME
@@ -1579,6 +1767,8 @@ func _advance_balls(delta: float) -> void:
 		ball["age"] = float(ball["age"]) + delta
 		Rules.ball_step(ball, delta)
 		if is_server() and _state == State.FIGHT and _server_ball_hit(ball_id):
+			continue
+		if is_server() and _practice.running and _server_target_hit(ball_id):
 			continue
 		var pos: Vector3 = ball["pos"]
 		var node: Node3D = ball.get("node")
@@ -1759,9 +1949,9 @@ func _update_glow(index: int, look: Dictionary, mine: bool, delta: float) -> voi
 	prompt.visible = false
 	for station in Rules.STATIONS.size():
 		var level := 0.0
-		if mine and _state == State.FIGHT:
+		if mine and _is_open():
 			var person := _local_person()
-			var free := occupant(index, station) < 0
+			var free := occupant(index, station) < 0 and (not _practice.running or Rules.station_kind(station) == Rules.Kind.CANNON)
 			if int(person.get("station", -1)) == station:
 				level = 0.5
 			elif free and int(person.get("station", -1)) < 0:
@@ -1774,7 +1964,7 @@ func _update_glow(index: int, look: Dictionary, mine: bool, delta: float) -> voi
 				if float(_flash[station]) <= 0.0:
 					_flash.erase(station)
 		Look.set_glow(look, station, level)
-	if not mine or _state != State.FIGHT:
+	if not mine or not _is_open():
 		return
 	# An der Reling liegt oft auch eine Kanone in Reichweite: dann beides untereinander
 	var lines: Array[String] = []
@@ -1969,7 +2159,7 @@ func _update_marker() -> void:
 	var root: Node3D = _marker["root"]
 	var person := _local_person()
 	var station: int = person.get("station", -1)
-	if person.is_empty() or not person["alive"] or Rules.station_kind(station) != Rules.Kind.CANNON or _state != State.FIGHT:
+	if person.is_empty() or not person["alive"] or Rules.station_kind(station) != Rules.Kind.CANNON or not _is_open():
 		root.visible = false
 		return
 	root.visible = true
@@ -2044,7 +2234,7 @@ func _unhandled_input(event: InputEvent) -> void:
 ## {interact}: Station in Reichweite übernehmen bzw. die eigene verlassen.
 func _try_interact() -> bool:
 	var person := _local_person()
-	if person.is_empty() or not person["alive"] or _state != State.FIGHT or _use_cooldown > 0.0:
+	if person.is_empty() or not person["alive"] or not _is_open() or _use_cooldown > 0.0:
 		return false
 	if int(person["station"]) >= 0:
 		_use_cooldown = 0.4
@@ -2061,10 +2251,13 @@ func _try_interact() -> bool:
 ## am Strand zurück auf ein Schiff.
 func _try_jump() -> bool:
 	var person := _local_person()
-	if person.is_empty() or not person["alive"] or _state != State.FIGHT or _use_cooldown > 0.0 or _jump.is_empty() \
+	if person.is_empty() or not person["alive"] or not _is_open() or _use_cooldown > 0.0 or _jump.is_empty() \
 			or int(person["station"]) >= 0:
 		return false
 	_use_cooldown = 0.4
+	if _practice.running:
+		_practice_splash()
+		return true
 	rpc_server(&"_rpc_jump", int(_jump[0]), int(_jump[1]))
 	return true
 
@@ -2072,7 +2265,7 @@ func _try_jump() -> bool:
 ## {primary} frei an Deck oder an Land: Schwerthieb (auch ins Leere, das zeigt der Server allen).
 func _try_strike() -> bool:
 	var person := _local_person()
-	if person.is_empty() or not person["alive"] or _state != State.FIGHT or _strike_send > 0.0 \
+	if person.is_empty() or not person["alive"] or not _is_open() or _strike_send > 0.0 \
 			or int(person["station"]) >= 0 or float(person["climb"]) > 0.0:
 		return false
 	_strike_send = Rules.SWORD_COOLDOWN
@@ -2094,7 +2287,7 @@ func _try_shove() -> bool:
 ## {primary}: an der Kanone feuern, wenn sie geladen ist.
 func _try_fire() -> bool:
 	var person := _local_person()
-	if person.is_empty() or not person["alive"] or _state != State.FIGHT or _fire_cooldown > 0.0:
+	if person.is_empty() or not person["alive"] or not _is_open() or _fire_cooldown > 0.0:
 		return false
 	var station: int = person["station"]
 	if Rules.station_kind(station) != Rules.Kind.CANNON:
@@ -2134,15 +2327,15 @@ func _local_tick(delta: float) -> void:
 	var station: int = person["station"]
 	var taken: Array = []
 	for i in Rules.STATIONS.size():
-		if occupant(ship_index, i) >= 0:
+		if occupant(ship_index, i) >= 0 or _practice.running and Rules.station_kind(i) != Rules.Kind.CANNON:
 			taken.append(i)
 	_near_station = -1
 	if station < 0 and float(person["climb"]) <= 0.0:
 		if ship_index >= 0:
 			_near_station = Rules.station_near(person["deck"], taken)
-		if _state == State.FIGHT:
+		if _is_open():
 			_jump = jump_target(local_id())
-	if _state != State.FIGHT:
+	if not _is_open():
 		person["moving"] = false
 		return
 	var move := Vector2.ZERO
@@ -2690,14 +2883,13 @@ func _start_help() -> void:
 		return
 	var crew: Dictionary = _crews[person["home"]]
 	var members: Array = crew["members"]
-	var goal := "Besiegt die anderen Mannschaften! Wer stirbt, ist raus." # loc
 	var team := tr("Deine Mannschaft: %s (du bist allein an Bord)") % _crew_name(person["home"])
 	if members.size() > 1:
 		team = tr("Deine Mannschaft: %s (%d Mann)") % [_crew_name(person["home"]), members.size()]
-	_help.intro(goal, team, crew["color"], [ # loc
+	_help.intro(GOAL, team, crew["color"], [ # loc
 		"Lauf mit {move} über dein Schiff. An einer leuchtenden Station: {interact} übernimmt sie, nochmal {interact} lässt los. "
 				+ "Steuer: {move_forward} / {move_back} Segel, {move_left} / {move_right} Ruder. Mast: Ausguck.",
-		"Kanonen: Maus zielen, {primary} Feuer. Sinkt ein Schiff, stirbt jeder an Bord; ein direkter Treffer tötet sofort.",
+		"Kanonen: {look} zielen, {primary} Feuer. Sinkt ein Schiff, stirbt jeder an Bord; ein direkter Treffer tötet sofort.",
 		tr("An Deck: {primary} Schwert (%d Hiebe = tot), {aim} schubsen. {jump} an der Reling: entern, auf eine Insel, ins Wasser (tot). "
 				+ "Ein Schiff ohne Gegner an Bord gehört euch.") % Rules.SWORD_HP,
 	])
@@ -2725,9 +2917,9 @@ func _update_help(person: Dictionary) -> void:
 			Rules.Kind.HELM:
 				text = tr("{move_forward} Segel setzen, {move_left} / {move_right} lenken: Bring einen Gegner an die Seite!")
 			Rules.Kind.CANNON:
-				text = tr("Maus zielen (der Ring zeigt den Einschlag), {primary}: Feuer!")
+				text = tr("{look} zielen (der Ring zeigt den Einschlag), {primary}: Feuer!")
 			Rules.Kind.MAST:
-				text = tr("Schau dich mit der Maus um. {interact}: wieder herunter.")
+				text = tr("{look}: umschauen. {interact}: wieder herunter.")
 			_:
 				text = tr("Geh zu einer leuchtenden Station (Steuer hinten, Mast, Kanonen an den Seiten) und drück {interact}.")
 	_help.step(text)
@@ -2740,7 +2932,10 @@ func _update_hud(_delta: float) -> void:
 	_clock_widget.set_caption(tr("noch %d im Kampf") % _crews_left())
 	_update_scores()
 	var person := _local_person()
-	_update_help(person)
+	if _practice.running:
+		_practice_hud(person)
+	else:
+		_update_help(person)
 	if person.is_empty() or not person["alive"]:
 		_role_label.text = ""
 		_load_label.text = ""
@@ -2770,20 +2965,20 @@ func _update_hud(_delta: float) -> void:
 	var hint := ""
 	match Rules.station_kind(station):
 		Rules.Kind.HELM:
-			hint = tr("{move_forward} / {move_back} Segel  ·  {move_left} / {move_right} Ruder  ·  Maus umschauen  ·  {interact}: loslassen")
+			hint = tr("{move_forward} / {move_back} Segel  ·  {move_left} / {move_right} Ruder  ·  {look} umschauen  ·  {interact}: loslassen")
 			_load_label.text = tr("Segel %d %%") % roundi(float(_ships[person["ship"]]["sail"]) * 100.0)
 		Rules.Kind.CANNON:
 			var wait := float((_ships[person["ship"]]["reload"] as Dictionary).get(station, 0.0))
 			_reload_ring.set_cooldown(wait, Rules.RELOAD_TIME)
 			_load_label.text = tr("Kanone bereit!") if wait <= 0.0 else tr("Kanone lädt … %.1f s") % wait
-			hint = tr("Maus zielen  ·  {primary} Feuer  ·  {interact}: Kanone loslassen")
+			hint = tr("{look} zielen  ·  {primary} Feuer  ·  {interact}: Kanone loslassen")
 		Rules.Kind.MAST:
 			var seen := 0
 			for i in _ships.size():
 				if ship_owner(i) != int(person["home"]) and int(_ships[i]["sunk"]) < 0 and _spotted(i):
 					seen += 1
 			_load_label.text = Loc.n("Gesichtet: %d Schiff", "Gesichtet: %d Schiffe", seen) % seen
-			hint = tr("Ausguck: Maus umschauen  ·  {interact}: herunterklettern")
+			hint = tr("Ausguck: {look} umschauen  ·  {interact}: herunterklettern")
 		_:
 			hint = tr("{move} laufen  ·  {primary} Schwert")
 			if strike_target(local_id()) >= 0:
@@ -2796,7 +2991,7 @@ func _update_hud(_delta: float) -> void:
 				hint = tr("Enterhaken! An die Reling zum anderen Schiff, dann {jump}") + "  ·  " + hint
 			if _near_station >= 0:
 				hint = "{interact}: %s  ·  " % _station_action(_near_station) + hint
-	if _state != State.FIGHT:
+	if _state != State.FIGHT: # in der Probe steht der eine nötige Schritt in der Zeile darüber
 		hint = ""
 	_hint_label.text = Keybinds.fill(hint)
 

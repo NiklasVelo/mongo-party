@@ -63,8 +63,8 @@
 	"Du bist allein an Bord: Das Schiff fährt mit gesetztem Segel weiter, während du zu den Kanonen läufst.": "You're alone on board: with the sail set, the ship keeps going while you run to the cannons.",
 	"Gegner an Bord! {primary}: Schwerthieb (%d Treffer = tot), {aim}: schubsen. Steht nur noch eure Mannschaft auf einem Schiff, gehört es euch.": "Enemies on board! {primary}: sword strike (%d hits = dead), {aim}: shove. If only your crew is left on a ship, it's yours.",
 	"{move_forward} Segel setzen, {move_left} / {move_right} lenken: Bring einen Gegner an die Seite!": "{move_forward} set the sail, {move_left} / {move_right} steer: get an enemy alongside!",
-	"Maus zielen (der Ring zeigt den Einschlag), {primary}: Feuer!": "Mouse aims (the ring shows where it lands), {primary}: fire!",
-	"Schau dich mit der Maus um. {interact}: wieder herunter.": "Look around with the mouse. {interact}: climb back down.",
+	"{look} zielen (der Ring zeigt den Einschlag), {primary}: Feuer!": "{look} aims (the ring shows where it lands), {primary}: fire!",
+	"{look}: umschauen. {interact}: wieder herunter.": "{look}: look around. {interact}: climb back down.",
 	"Geh zu einer leuchtenden Station (Steuer hinten, Mast, Kanonen an den Seiten) und drück {interact}.": "Go to a glowing station (wheel at the back, mast, cannons on the sides) and press {interact}.",
 	"noch %d im Kampf": "%d still fighting",
 	"Du bist raus. Du schaust zu ({spectate_prev} / {spectate_next}: Schiff wechseln)": "You're out. Spectating ({spectate_prev} / {spectate_next}: switch ship)",
@@ -75,11 +75,11 @@
 	"im Ausguck": "in the crow's nest",
 	"an der Kanone": "at the cannon",
 	"geentert: %s": "boarded: %s",
-	"{move_forward} / {move_back} Segel  ·  {move_left} / {move_right} Ruder  ·  Maus umschauen  ·  {interact}: loslassen": "{move_forward} / {move_back} sail  ·  {move_left} / {move_right} rudder  ·  Mouse: look around  ·  {interact}: let go",
+	"{move_forward} / {move_back} Segel  ·  {move_left} / {move_right} Ruder  ·  {look} umschauen  ·  {interact}: loslassen": "{move_forward} / {move_back} sail  ·  {move_left} / {move_right} rudder  ·  {look}: look around  ·  {interact}: let go",
 	"Segel %d %%": "Sail %d%%",
 	"Kanone bereit!": "Cannon ready!",
 	"Kanone lädt … %.1f s": "Cannon reloading … %.1f s",
-	"Maus zielen  ·  {primary} Feuer  ·  {interact}: Kanone loslassen": "Mouse aims  ·  {primary} fire  ·  {interact}: leave the cannon",
+	"{look} zielen  ·  {primary} Feuer  ·  {interact}: Kanone loslassen": "{look} aims  ·  {primary} fire  ·  {interact}: leave the cannon",
 	"Gesichtet: %d Schiff": {
 		"plural": "Gesichtet: %d Schiffe",
 		"forms": [
@@ -87,7 +87,7 @@
 			"Spotted: %d ships"
 		]
 	},
-	"Ausguck: Maus umschauen  ·  {interact}: herunterklettern": "Crow's nest: mouse looks around  ·  {interact}: climb down",
+	"Ausguck: {look} umschauen  ·  {interact}: herunterklettern": "Crow's nest: {look} looks around  ·  {interact}: climb down",
 	"{move} laufen  ·  {primary} Schwert": "{move} move  ·  {primary} sword",
 	"{primary}: zuschlagen!  ·  {move} laufen": "{primary}: strike!  ·  {move} move",
 	"{aim}: schubsen": "{aim}: shove",
@@ -105,5 +105,10 @@
 	"Mannschaften": "Crews",
 	"Besiegt die anderen Mannschaften! Wer stirbt, ist raus.": "Defeat the other crews! Die and you're out.",
 	"Lauf mit {move} über dein Schiff. An einer leuchtenden Station: {interact} übernimmt sie, nochmal {interact} lässt los. Steuer: {move_forward} / {move_back} Segel, {move_left} / {move_right} Ruder. Mast: Ausguck.": "Run across your ship with {move}. At a glowing station {interact} takes over, {interact} again lets go. Wheel: {move_forward} / {move_back} sail, {move_left} / {move_right} rudder. Mast: crow's nest.",
-	"Kanonen: Maus zielen, {primary} Feuer. Sinkt ein Schiff, stirbt jeder an Bord; ein direkter Treffer tötet sofort.": "Cannons: mouse aims, {primary} fires. If a ship sinks, everyone on board dies; a direct hit kills instantly."
+	"Kanonen: {look} zielen, {primary} Feuer. Sinkt ein Schiff, stirbt jeder an Bord; ein direkter Treffer tötet sofort.": "Cannons: {look} aims, {primary} fires. If a ship sinks, everyone on board dies; a direct hit kills instantly.",
+	"Versenkt! Genauso triffst du Schiffe.": "Sunk! That's how you hit ships, too.",
+	"Platsch! Im Kampf wärst du jetzt tot.": "Splash! In battle you'd be dead now.",
+	"{look} zielen, {primary} feuern: Triff ein Floß!": "{look} aims, {primary} fires: Hit a raft!",
+	"An die Kanone: {interact}": "Man the cannon: {interact}",
+	"Lauf zu einer Kanone: {move}": "Run to a cannon: {move}"
 }

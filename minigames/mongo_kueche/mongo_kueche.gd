@@ -25,6 +25,12 @@ extends Minigame
 ## Stationen, die zu dem passen, was man trägt, Pfanne grün (gar) bzw. rot (brennt gleich an) und
 ## Bestellungen mit Rand in Ampelfarbe.
 
+##
+## Probe (minigames/shared/practice.gd), nur wenn jemand die Küche noch nicht kennt: ein Probegericht. Jeder kocht für sich ein
+## Käsebrötchen (Käse schneiden, aufs Brötchen, ab zur Ausgabe), ein Pfeil zeigt immer auf die nächste Station. Die Küche
+## steht still. Was dabei auf den Stationen liegt, führt nur der eigene Rechner, so kommt sich niemand in die Quere, und
+## der Server erfährt nichts davon.
+
 const R := preload("res://minigames/mongo_kueche/kueche_rules.gd")
 const Look := preload("res://minigames/mongo_kueche/kueche_look.gd")
 const Scenery := preload("res://minigames/mongo_kueche/kuechen_kulisse.gd")
@@ -38,8 +44,16 @@ const CharacterScene := preload("res://core/character/character.tscn")
 const BotLevel := preload("res://core/bot_level.gd")
 const Teams := preload("res://core/teams.gd")
 const GameHelp := preload("res://minigames/shared/game_help.gd")
+const Practice := preload("res://minigames/shared/practice.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 ## So lange steht der nächste Schritt für alle unten; wer gerade etwas Halbfertiges trägt, sieht ihn länger.
 const HELP_STEP_TIME := 40.0
+
+## Probe: höchstens so lange, früher, wenn alle serviert haben. Gericht (Käsebrötchen), und der Teller, der schon bereitsteht.
+const PRACTICE_TIME := 22.0
+const PRACTICE_RECIPE := 1
+const PRACTICE_PLATE := "teller:brot:r"
+const GOAL := "Kocht die Bestellungen links und bringt sie zur Ausgabe!" # loc
 
 const SYNC_MIN := 0.1
 const SYNC_MAX := 0.5
@@ -133,6 +147,11 @@ var _help: CanvasLayer
 var _serve_marked := false
 var _kitchen_hint_after_card := false # Küchen-Ansage kommt nach der Karte (sonst liegt sie darunter)
 
+# Probe
+var _practice: Practice
+var _home_slot := 0 # eigener Startplatz in der Küche
+var _practice_mark: Node3D # Station, auf die der Pfeil zeigt
+
 # Bot
 var _bot_timer := 0.0
 var _bot_goal := -1
@@ -186,6 +205,7 @@ func setup(p_players: Array[int], p_teams: Array) -> void:
 		held[id] = ""
 	_plan = R.order_plan(_seed + 17, biggest)
 	_truck_events = R.truck_events(_seed + 31)
+	PadPlay.make(self).changed.connect(_fill_controls)
 	_build_world()
 	# Figuren: jeder in seiner Küche
 	var positions: Array[Vector3] = []
@@ -217,6 +237,7 @@ func setup(p_players: Array[int], p_teams: Array) -> void:
 	var own := _avatars.local_avatar
 	if own:
 		_cam_kitchen = kitchen_of.get(own.player_id, 0)
+		_home_slot = members[_cam_kitchen].find(own.player_id)
 		if own.bot:
 			own.bot_brain = _bot_brain
 			_bot_asm = _pick_assembly(own.player_id)
@@ -232,9 +253,23 @@ func setup(p_players: Array[int], p_teams: Array) -> void:
 	_finale.figure_of = func(id: int) -> Node3D: return _podium.get(id)
 	_help = GameHelp.make(self, "mongo_kueche")
 	_help.intro_center = 0.56 # unter der Küchen-Ansage (oben in der Mitte)
+	_practice = Practice.make(self, "mongo_kueche")
+	_practice.sign_bottom = 400.0 # neben der Küche, unten rechts läge es auf der Ausgabe
+	_practice.began.connect(_on_practice_began)
+	_practice.ended.connect(_on_practice_ended)
 
 
 func start() -> void:
+	if is_server() and _practice.wanted():
+		_practice.begin(PRACTICE_TIME, true)
+	elif is_server() or not _practice.is_new_here:
+		_begin_round() # auf einem Client nimmt es _on_practice_began zurück, falls doch geprobt wird
+
+
+## Los geht's (nach der Probe, wenn es eine gab).
+func _begin_round() -> void:
+	if _running or _game_over:
+		return
 	_running = true
 	clock = 0.0
 	_floe_clock = 0.0
@@ -244,6 +279,7 @@ func start() -> void:
 	if _avatars.local_avatar:
 		_avatars.local_avatar.controls_enabled = true
 	if is_server():
+		NetworkManager.log_info("Mongo-Küche: Die Uhr läuft (%s)" % R.KITCHEN_NAMES[variant])
 		_spawn_orders()
 		_send_state()
 
@@ -255,6 +291,7 @@ func on_player_left(id: int) -> void:
 
 
 func force_finish() -> void:
+	_practice.stop(false)
 	_end_game()
 	_finale.finish_now() # Zeit ist um: kein Schlussbild mehr, bzw. das laufende beenden
 
@@ -278,6 +315,8 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	_update_items()
 	_update_sahurs(delta)
+	if _practice.running:
+		_practice_tick(delta)
 	if _game_over or not _running:
 		if _camera:
 			_update_camera(delta)
@@ -501,6 +540,8 @@ func _state() -> Array:
 func _rpc_state(server_clock: float, flat_items: PackedStringArray, flat_progress: PackedFloat32Array,
 		new_held: Dictionary, new_orders: Array, scores: PackedInt32Array, new_served: PackedInt32Array,
 		new_working: Dictionary) -> void:
+	if not _running and not _game_over and not _practice.running:
+		_begin_round() # als neu gemeldet, aber zu spät für eine Probe
 	var count := stations.size()
 	for k in members.size():
 		for s in count:
@@ -647,6 +688,158 @@ func _final_note(fair: Array[int]) -> Dictionary:
 		var dishes := served[fair.find(best)]
 		return Loc.msg_n("Feierabend! %d Punkte mit %d Gericht", "Feierabend! %d Punkte mit %d Gerichten", dishes, [best, dishes])
 	return Loc.msg("Feierabend! %d Punkte", [best])
+
+
+# --- Probe ---------------------------------------------------------------------------------
+
+## Nur die eigene Küche auf dem eigenen Rechner: ein Teller mit Brötchen steht bereit, alles andere wie sonst.
+func _on_practice_began() -> void:
+	if _running:
+		_running = false
+		clock = 0.0
+		_floe_clock = 0.0
+		_message_time = 0.0
+		_help.clear()
+	var own := _avatars.local_avatar
+	if own == null or not kitchen_of.has(own.player_id):
+		return
+	own.controls_enabled = true
+	_practice_reset()
+
+
+func _practice_reset() -> void:
+	_clear_kitchens()
+	var k: int = kitchen_of[local_id()]
+	items[k][_practice_plate_spot()] = PRACTICE_PLATE
+	orders[k] = [[PRACTICE_RECIPE, 1000.0, 1000.0]] # die Küche steht still, also auch die Geduld
+
+
+## Ablage neben den Brettern vorne links, für jeden dieselbe (jeder sieht nur seine).
+func _practice_plate_spot() -> int:
+	for s in stations.size():
+		if stations[s]["type"] == R.Station.PLATES:
+			return s + 1
+	return 0
+
+
+## Alles von den Stationen und aus den Händen.
+func _clear_kitchens() -> void:
+	for k in items.size():
+		items[k].fill("")
+		progress[k].fill(0.0)
+		shown_progress[k].fill(0.0)
+		orders[k] = []
+	for id: int in held:
+		held[id] = ""
+	working = {}
+	_own_work = [-1, 0.0]
+
+
+func _practice_tick(delta: float) -> void:
+	_check_fall(delta)
+	var own := _avatars.local_avatar
+	if _respawn_wait > 0.0: # ins Wasser gefallen: wie sonst ist weg, was man trägt
+		held[local_id()] = ""
+	if own == null or own.bot or _camera == null or not kitchen_of.has(own.player_id):
+		return
+	_local_input(delta)
+	var next := _practice_next()
+	var node: Node3D = (_kitchens[_cam_kitchen]["stations"][next[0]] as Node3D).get_parent() if next[0] >= 0 and next[0] != _target else null # steht man davor, sagt die Station selbst, was geht
+	if node != _practice_mark:
+		if is_instance_valid(_practice_mark):
+			_help.remove_marker(_practice_mark)
+		_practice_mark = node
+		if node:
+			_help.add_marker(node, "▼", Color(1.0, 0.85, 0.35), 1.9, true, 2.2)
+	# Vor der Station steht dasselbe schon an ihr; beim Schneiden sagt die Zeile, welche der beiden Tasten dran ist
+	_help.step(next[1] if next[0] != _target or next[1].contains("{primary}") else "")
+
+
+## Nächster Schritt des Probegerichts: [Station, Satz]. Folgt dem, was gerade wo liegt, auch wenn man es anders anfängt.
+func _practice_next() -> Array:
+	var id := local_id()
+	var k: int = kitchen_of[id]
+	var row: Array = items[k]
+	var hand: String = held.get(id, "")
+	var any := func(_s: int) -> bool: return true
+	if R.recipe_of(hand) == PRACTICE_RECIPE:
+		return [_nearest(id, R.Station.SERVE, any), "Fertig: Ab zur Ausgabe!"] # loc
+	if hand == "kaese:r":
+		return [_nearest(id, R.Station.BOARD, func(s: int) -> bool: return row[s] == ""), "Leg ihn aufs Brett: {interact}"] # loc
+	if hand == "kaese:g" and row.has(PRACTICE_PLATE):
+		return [row.find(PRACTICE_PLATE), "Leg ihn auf den Teller: {interact}"] # loc
+	if hand == PRACTICE_PLATE and row.has("kaese:g"):
+		return [row.find("kaese:g"), "Käse auf den Teller: {interact}"] # loc
+	if hand != "": # etwas anderes: erst einmal weg damit
+		return [_nearest(id, R.Station.COUNTER, func(s: int) -> bool: return row[s] == ""), "Stell das kurz ab: {interact}"] # loc
+	var done := R.make_plate(R.RECIPES[PRACTICE_RECIPE]["parts"])
+	if row.has(done):
+		return [row.find(done), "Nimm den Teller: {interact}"] # loc
+	if row.has("kaese:g"):
+		return [row.find("kaese:g"), "Nimm den Käse: {interact}"] # loc
+	if row.has("kaese:r"):
+		var s := row.find("kaese:r")
+		if stations[s]["type"] == R.Station.BOARD:
+			return [s, "{primary} halten: schneiden!"] # loc
+		return [s, "Nimm den Käse: {interact}"] # loc
+	if not row.has(PRACTICE_PLATE): # der Teller landete im Müll
+		row[_practice_plate_spot()] = PRACTICE_PLATE
+	return [_nearest(id, R.Station.CRATE, func(s: int) -> bool: return stations[s]["extra"] == "kaese"), "Hol Käse: {interact}"] # loc
+
+
+## {interact} in der Probe: dieselben Regeln wie auf dem Server, nur für den eigenen Rechner.
+func _practice_use(s: int) -> void:
+	var id := local_id()
+	var k: int = kitchen_of[id]
+	var hand: String = held.get(id, "")
+	if stations[s]["type"] == R.Station.SERVE:
+		if R.recipe_of(hand) != PRACTICE_RECIPE:
+			if R.is_plate(hand) and not R.plate_parts(hand).is_empty():
+				_on_event("wrong", k, R.recipe_of(hand), 0, id)
+			return
+		_celebrate(k, PRACTICE_RECIPE, id)
+		_practice.verdict(true, "Serviert! Fleisch brätst du genauso auf dem Herd.") # loc
+		_practice.done()
+		_practice_reset() # wer mag, kocht noch eins
+		return
+	var result := R.use(stations[s]["type"], items[k][s], hand, stations[s]["extra"])
+	if result[0] != items[k][s]:
+		progress[k][s] = 0.0
+		shown_progress[k][s] = 0.0
+	items[k][s] = result[0]
+	held[id] = result[1]
+
+
+func _practice_chop(s: int, delta: float) -> void:
+	var k: int = kitchen_of[local_id()]
+	if R.chopped(items[k][s]) == "":
+		return
+	_own_work = [s, clock + 1.0]
+	progress[k][s] += delta / R.CHOP_TIME
+	shown_progress[k][s] = progress[k][s]
+	if progress[k][s] >= 1.0:
+		items[k][s] = R.chopped(items[k][s])
+		progress[k][s] = 0.0
+		shown_progress[k][s] = 0.0
+
+
+## Küche leer, alle am Startplatz, dann beginnt die echte Runde.
+func _on_practice_ended(real: bool) -> void:
+	if is_instance_valid(_practice_mark):
+		_help.remove_marker(_practice_mark)
+	_practice_mark = null
+	_help.step("")
+	_clear_kitchens()
+	_respawn_wait = 0.0
+	_message_time = 0.0
+	if not real:
+		return
+	var own := _avatars.local_avatar
+	if own and kitchen_of.has(own.player_id):
+		var spots := R.spawn_spots()
+		var k: int = kitchen_of[own.player_id]
+		own.teleport(R.kitchen_origin(k, members.size()) + spots[_home_slot % spots.size()], 0.0)
+	_begin_round()
 
 
 # --- Ereignisse auf allen Rechnern ---------------------------------------------------------
@@ -860,6 +1053,13 @@ func _local_input(delta: float) -> void:
 	_update_guidance(held.get(own.player_id, ""))
 	if not own.controls_enabled or GameManager.local_menu_open:
 		return
+	if _practice.running:
+		_own_work = [-1, 0.0]
+		if _target >= 0 and Input.is_action_just_pressed("interact"):
+			_practice_use(_target)
+		elif _target >= 0 and Input.is_action_pressed("primary") and stations[_target]["type"] == R.Station.BOARD:
+			_practice_chop(_target, delta)
+		return
 	if _target >= 0 and Input.is_action_just_pressed("interact"):
 		rpc_server(&"_rpc_use", _target)
 	_work_timer -= delta
@@ -889,11 +1089,16 @@ func _find_target(own: PlayerAvatar) -> int:
 	return best
 
 
+## Echte Runde oder Probe?
+func _is_cooking() -> bool:
+	return _running or _practice.running
+
+
 func _update_highlight() -> void:
 	if _highlight == null:
 		return
 	var k := _cam_kitchen
-	_highlight.visible = _target >= 0 and _running
+	_highlight.visible = _target >= 0 and _is_cooking()
 	_prompt.visible = _highlight.visible
 	if _highlight.visible:
 		_highlight.global_position = station_world(k, _target) + Vector3(0, 1.12, 0)
@@ -945,12 +1150,12 @@ func _update_guidance(hand: String) -> void:
 	if _suggest_mat == null or _cam_kitchen >= _kitchens.size():
 		return
 	var row: Array = items[_cam_kitchen]
-	var key := "%s|%s" % [hand, ",".join(row)] if _running else ""
+	var key := "%s|%s" % [hand, ",".join(row)] if _is_cooking() else ""
 	if key != _suggest_key:
 		_suggest_key = key
 		var frames: Array = _kitchens[_cam_kitchen]["frames"]
 		for s in mini(frames.size(), stations.size()):
-			var on := _running and R.suggested(stations[s]["type"], row[s], hand, stations[s]["extra"])
+			var on := _is_cooking() and R.suggested(stations[s]["type"], row[s], hand, stations[s]["extra"])
 			(frames[s] as Node3D).visible = on
 	_suggest_mat.emission_energy_multiplier = 0.9 + 0.7 * (0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * 4.0))
 
@@ -1429,7 +1634,7 @@ func _build_hud() -> void:
 	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_hint_label.position = Vector2(-600, -40)
 	_hint_label.custom_minimum_size = Vector2(1200, 0)
-	_hint_label.text = Keybinds.fill(tr("{move} laufen · {interact} nehmen/ablegen · {primary} halten: schneiden · {jump} springen"))
+	_fill_controls()
 	_hud.add_child(_hint_label)
 	_orders_box = VBoxContainer.new()
 	_orders_box.position = Vector2(14, HudKit.BELOW_ROUND)
@@ -1444,6 +1649,11 @@ func _build_hud() -> void:
 	_feed.custom_minimum_size = Vector2(360, 0)
 	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(_feed)
+
+
+func _fill_controls() -> void:
+	if _hint_label:
+		_hint_label.text = Keybinds.fill(tr("{move} laufen · {interact} nehmen/ablegen · {primary} halten: schneiden · {jump} springen"))
 
 
 func _update_hud(delta: float) -> void:
@@ -1510,7 +1720,12 @@ func _start_help() -> void:
 		"Alles auf einen Teller ({interact}). Blauer Rahmen = da passt, was du trägst.",
 		"Fertiges Gericht zur Ausgabe, bevor die Bestellung links rot wird.",
 	] if own else []
-	_kitchen_hint_after_card = _help.intro("Kocht die Bestellungen links und bringt sie zur Ausgabe!", team, color, steps) # loc
+	if _practice.is_new_here: # hat eben geprobt; das Ziel kommt nach „Jetzt gilt's!“
+		get_tree().create_timer(Practice.GO_TIME).timeout.connect(func() -> void:
+			if is_inside_tree() and not _game_over:
+				_help.intro(GOAL, team, color))
+	else:
+		_kitchen_hint_after_card = _help.intro(GOAL, team, color, steps)
 
 
 ## Nächster Schritt passend zur Hand, Warnung vor verbranntem Fleisch, Schild über der Ausgabe.
