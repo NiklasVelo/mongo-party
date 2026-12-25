@@ -188,6 +188,9 @@ sudo systemctl enable --now mongo-party
 journalctl -u mongo-party -f                  # Log ansehen
 ```
 
+- Damit jede Zeile sofort im Log steht (das fertige Spiel puffert sonst, nach einem Absturz fehlen die letzten), liegt auf dem Server neben
+  dem Programm eine `override.cfg` mit `[application]` und `run/flush_stdout_on_print=true`. `server_update.sh --install` legt sie an, wirksam ab dem
+  nächsten Serverstart. Nie ins Spiel der Spieler einbauen: Dort ist der Puffer erwünscht.
 - `StateDirectory` und `HOME` geben dem Server einen Datenordner. Ohne ihn gehen die ewigen
   Rekorde (siehe „Rekorde“) und die Freischaltungen der Spieler bei jedem Neustart verloren.
 - Spieler verwalten (Passwort, Stücke freischalten, Münzen): `mongo-konten` beim Konto-Dienst, siehe

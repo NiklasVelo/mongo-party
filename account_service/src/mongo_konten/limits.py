@@ -115,6 +115,28 @@ def login_ok(conn: sqlite3.Connection, ip: str, who: str, attempt: Attempt) -> N
     conn.execute("DELETE FROM login_fail WHERE key = ?", (f"ip:{ip}|{who}",))
 
 
+# Bestätigung mit dem Passwort trotz gültiger Sitzung (Passwort ändern, neuer Code, Konto löschen). Gezählt wird je Sitzung, egal
+# von welchem Anschluss: Wer eine Sitzung gestohlen hat, bekommt ohne das Passwort keine zweite. Bewusst nicht je Konto, sonst
+# sperrte der Dieb den Besitzer aus. Der meldet sich neu an und hat mit der neuen Sitzung einen frischen Zähler; ändert er
+# das Passwort, endet die gestohlene. Der Zähler je Anschluss ist derselbe wie beim Anmelden.
+# Schlüssel ist der Hash des Tokens, nicht die Nummer der Sitzung: SQLite vergibt die Nummer einer gelöschten neu.
+
+def _session_key(token_hash: str) -> str:
+    return f"session:{token_hash}"
+
+
+def start_confirm(conn: sqlite3.Connection, ip: str, token_hash: str) -> Attempt:
+    """Wie start_login."""
+    keys = [(_session_key(token_hash), FAIL_FREE_ACCOUNT, MAX_DELAY), (f"ip:{ip}", FAIL_FREE_IP, MAX_DELAY)]
+    _check(conn, keys)
+    return _start(conn, [k for k, _, _ in keys])
+
+
+def confirm_ok(conn: sqlite3.Connection, token_hash: str, attempt: Attempt) -> None:
+    _take_back(conn, attempt)
+    conn.execute("DELETE FROM login_fail WHERE key = ?", (_session_key(token_hash),))
+
+
 def _check_recover(conn: sqlite3.Connection, ip: str, who: str, account_id: int | None) -> None:
     _check(conn, _rec_keys(ip, who))
     if account_id is None:

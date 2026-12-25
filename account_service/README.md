@@ -31,11 +31,24 @@ Ein Passwort zu prüfen oder zu hashen dauert mit Absicht (argon2id, 64 MB, je n
 - **Nie in einer Transaktion rechnen**, sonst stehen alle anderen Schreibzugriffe still. Ablauf: Konto lesen, rechnen, dann in der Transaktion
   prüfen, dass Konto, Sitzung und Hash noch dieselben sind (`accounts.unchanged`, `accounts.still_valid`).
 - **Bremse:** Ein Versuch zählt schon vor dem Rechnen als Fehlversuch und wird bei richtigem Passwort zurückgenommen (`limits.start_login`,
-  `start_recover`). So kommen gleichzeitige Versuche nicht an der Bremse vorbei.
+  `start_recover`, `start_confirm`). So kommen gleichzeitige Versuche nicht an der Bremse vorbei.
+- **Gestohlene Sitzung:** Auch Passwort ändern, neuer Wiederherstellungscode und Konto löschen zählen falsche Passwörter, alle drei zusammen je Sitzung und
+  je Anschluss (`limits.start_confirm`): 5 frei, dann 2 s, 4 s … bis 15 Minuten. Nie je Konto: Sonst sperrte der Dieb den Besitzer aus. Der meldet sich
+  neu an, hat einen frischen Zähler und wirft mit einem neuen Passwort alle anderen Sitzungen hinaus.
 - **Obergrenze:** Höchstens `MONGO_KONTEN_HASHES` Rechnungen laufen zugleich (Standard: halb so viele wie Kerne, 1 bis 4). Höchstens 16 Anfragen mit
   Passwort sind in Arbeit, 8 je Anschluss; weitere bekommen sofort 503 `busy` (`hashing.py`). Die Grenzen gelten je Prozess, der Dienst läuft mit einem.
 
-`tests/test_password_lock.py` prüft das alles, `tools/konten_last.py` misst es.
+`tests/test_password_lock.py` und `tests/test_confirm_brake.py` prüfen das alles, `tools/konten_last.py` misst es.
+
+## Herzschläge
+
+Jeder Spieler auf einem Server meldet sich alle 3 s (`/v1/presence`), das sind fast alle Anfragen. Deshalb geht dieser Endpunkt einen eigenen Weg
+(`beats.py`): Er läuft ohne Thread je Anfrage, ein einziger Thread schreibt alles, was in 20 ms zusammenkommt, in einer Transaktion und prüft dort auch
+die Sitzungen. Beantwortet wird erst nach dem COMMIT. Fristen und Antworten sind dieselben wie vorher, ältere Spiele merken nichts. Nichts anderes in
+diesen Endpunkt hängen, was eine Verbindung (`Conn`, `AuthDep`) oder Rechenzeit braucht. Gelungene Herzschläge stehen nicht im Zugriffslog.
+
+`uvloop` und `httptools` nimmt uvicorn von selbst, sobald sie installiert sind (`uv sync` holt sie); ohne sie läuft der Dienst auch, nur langsamer.
+`tools/konten_last.py --spieler 1200,2400` misst mit so vielen Spielern im echten Takt.
 
 Private Runden (Migration 015, `rounds.py`): [`docs/private-runden.md`](../docs/private-runden.md). Der ältere Dienst läuft auf derselben
 Datenbank weiter.

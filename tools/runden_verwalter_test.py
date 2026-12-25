@@ -247,7 +247,10 @@ class ManagerTest(unittest.TestCase):
                 program = [a for a in f.read().decode().split("\0") if "/programm/" in a][0]
             with open(program) as f:
                 self.assertIn(text, f.read())
-        self.assertEqual(len(os.listdir(os.path.join(self.data, "programm"))), 2)
+        folder = os.path.dirname(program)
+        self.assertEqual(len([n for n in os.listdir(folder) if n != "override.cfg"]), 2)
+        with open(os.path.join(folder, "override.cfg")) as f:  # nur die Server schreiben ihr Log ungepuffert
+            self.assertIn("run/flush_stdout_on_print=true", f.read())
 
     def test_hanging_processes(self):
         """Wer nie bereit wird oder sich nicht mehr meldet, wird beendet."""

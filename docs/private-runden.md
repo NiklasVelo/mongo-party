@@ -111,8 +111,9 @@ Mehrere Spielserver gehen auch: je einer mit eigenem Schlüssel und eigenem Verw
 | Konto-Dienst weg | laufende Runden gehen weiter, neue und Beitritte gehen nicht; Ergebnisse werden nachgereicht |
 | Runde endet, bevor alle Ergebnisse beim Dienst sind | sie liegen im Ordner des Ports; die nächste Runde nimmt diesen Port zuerst und reicht sie nach |
 
-Das fertige Spiel schreibt `server.log` gepuffert: Die letzten Zeilen stehen erst in der Datei, wenn der Prozess normal endet, nach `kill -9` fehlen
-sie. Den aktuellen Stand zeigen das Log des Verwalters und `mongo-konten runden`.
+Die Server schreiben jede Zeile sofort in `server.log`, auch vor einem Absturz: Der Verwalter legt dafür neben seine Kopie des Programms eine
+`override.cfg` (`application/run/flush_stdout_on_print`), die Godot beim Start liest. Fürs Spiel der Spieler gilt das nicht, es puffert sein Log weiter.
+Eine Ausnahme sind Verwalter, deren `--programm` aus mehreren Wörtern besteht (Entwicklung): Dort gilt, was das Programm selbst tut.
 
 ## Wie viele Runden gehen?
 
