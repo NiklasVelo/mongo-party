@@ -151,6 +151,7 @@ var _kitchen_hint_after_card := false # Küchen-Ansage kommt nach der Karte (son
 var _practice: Practice
 var _home_slot := 0 # eigener Startplatz in der Küche
 var _practice_mark: Node3D # Station, auf die der Pfeil zeigt
+var _practice_pause := 0.0 # eben serviert: erst der Haken, dann (wer mag) noch ein Gericht
 
 # Bot
 var _bot_timer := 0.0
@@ -704,6 +705,7 @@ func _on_practice_began() -> void:
 	if own == null or not kitchen_of.has(own.player_id):
 		return
 	own.controls_enabled = true
+	_practice_pause = 0.0
 	_practice_reset()
 
 
@@ -743,7 +745,8 @@ func _practice_tick(delta: float) -> void:
 	if own == null or own.bot or _camera == null or not kitchen_of.has(own.player_id):
 		return
 	_local_input(delta)
-	var next := _practice_next()
+	_practice_pause = maxf(0.0, _practice_pause - delta)
+	var next := _practice_next() if _practice_pause <= 0.0 else [-1, ""]
 	var node: Node3D = (_kitchens[_cam_kitchen]["stations"][next[0]] as Node3D).get_parent() if next[0] >= 0 and next[0] != _target else null # steht man davor, sagt die Station selbst, was geht
 	if node != _practice_mark:
 		if is_instance_valid(_practice_mark):
@@ -751,8 +754,8 @@ func _practice_tick(delta: float) -> void:
 		_practice_mark = node
 		if node:
 			_help.add_marker(node, "▼", Color(1.0, 0.85, 0.35), 1.9, true, 2.2)
-	# Vor der Station steht dasselbe schon an ihr; beim Schneiden sagt die Zeile, welche der beiden Tasten dran ist
-	_help.step(next[1] if next[0] != _target or next[1].contains("{primary}") else "")
+	# Vor der Station steht dasselbe schon an ihr (_update_highlight)
+	_help.step(next[1] if next[0] != _target else "")
 
 
 ## Nächster Schritt des Probegerichts: [Station, Satz]. Folgt dem, was gerade wo liegt, auch wenn man es anders anfängt.
@@ -800,6 +803,7 @@ func _practice_use(s: int) -> void:
 		_celebrate(k, PRACTICE_RECIPE, id)
 		_practice.verdict(true, "Serviert! Fleisch brätst du genauso auf dem Herd.") # loc
 		_practice.done()
+		_practice_pause = Practice.VERDICT_TIME
 		_practice_reset() # wer mag, kocht noch eins
 		return
 	var result := R.use(stations[s]["type"], items[k][s], hand, stations[s]["extra"])
@@ -1132,7 +1136,7 @@ func _prompt_lines(s: int, hand: String) -> Array:
 	var lines: Array[String] = []
 	var action := R.action_text(type, item, hand, stations[s]["extra"])
 	var work := R.work_text(type, item)
-	if action != "":
+	if action != "" and not (_practice.running and work != ""): # in der Probe nur, was dran ist: schneiden
 		lines.append(Keybinds.fill("{interact}: ") + action)
 	if work != "":
 		lines.append(Keybinds.fill("{primary} ") + work)

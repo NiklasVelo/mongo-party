@@ -9,6 +9,7 @@ extends RefCounted
 ##              Zeiten bis 0.7 zeigen die Ladung, danach den Schuss
 ##   ladung_luft  dasselbe, aber auf ein Flugzeug
 ##   weg        das Monster verlässt das Spiel     start      der Anfang der Runde
+##   fuehrung   Wegweiser für Neulinge (mit --probe --ohne-bot), fuehrung_davor: man steht am Fahrzeug
 
 const Rules := preload("res://minigames/kaiju_alarm/kaiju_rules.gd")
 
@@ -18,6 +19,14 @@ static func lage(game: Minigame, name: String) -> void:
 	var army: Array[int] = game._army.duplicate()
 	if name == "start":
 		return # so, wie jeder in die Runde kommt
+	if name.begins_with("fuehrung"):
+		game._help._goal_left = 0.01
+		game._help._card_left = 0.01
+		game._elapsed = 5.0
+		if name == "fuehrung_davor":
+			await _wait(game, 0.2)
+			_put(game, 1, game._parked_node(game._melder._guide).global_position + Vector3(2.0, 0, 3.5), 0.3)
+		return
 	game._help._goal_left = 0.01
 	game._help._card_left = 0.01
 	game._elapsed = 30.0

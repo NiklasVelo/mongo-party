@@ -7,7 +7,7 @@ extends Node
 ##   PadPlay.make(self)                       # in setup(), vor der Anzeige; dazu die Kennung in MODES
 ##
 ## Belegung: linker Stick laufen, rechter Stick umschauen und zielen (als Mausbewegung, wenn das Spiel die Maus fängt),
-## A springen, X benutzen, RT schießen/Aktion, LT zielen, LB sprinten, B ducken, zuschauen LB/RB.
+## A springen, X benutzen, Y nachladen oder trommeln, RT schießen/Aktion, LT zielen, LB sprinten, B ducken, zuschauen LB/RB.
 ## Welches Gerät gilt, entscheidet MenuPad. Bei offenem Pausenmenü und außerhalb der Runde ist nichts gedrückt.
 ## Was ohne Controller gedrückt wird, bleibt unberührt.
 
@@ -16,6 +16,7 @@ const CmdLine := preload("res://core/cmdline.gd")
 
 const BUTTONS := {
 	&"jump": JOY_BUTTON_A, &"interact": JOY_BUTTON_X, &"crouch": JOY_BUTTON_B, &"dash": JOY_BUTTON_LEFT_SHOULDER,
+	&"reload": JOY_BUTTON_Y, &"drum": JOY_BUTTON_Y, # nie im selben Modus
 	&"spectate_prev": JOY_BUTTON_LEFT_SHOULDER, &"spectate_next": JOY_BUTTON_RIGHT_SHOULDER,
 }
 const TRIGGERS := { &"primary": JOY_AXIS_TRIGGER_RIGHT, &"aim": JOY_AXIS_TRIGGER_LEFT }
@@ -24,7 +25,7 @@ const NAMES := { # loc
 	&"move": "linker Stick", &"look": "rechter Stick",
 	&"move_left": "Stick links", &"move_right": "Stick rechts", &"move_forward": "Stick hoch", &"move_back": "Stick runter",
 	&"jump": "A", &"interact": "X", &"crouch": "B", &"dash": "LB", &"primary": "RT", &"aim": "LT",
-	&"spectate_prev": "LB", &"spectate_next": "RB",
+	&"reload": "Y", &"drum": "Y", &"spectate_prev": "LB", &"spectate_next": "RB",
 }
 ## Mongo Fighters liest den Controller selbst (mongo_fighters.gd, _joy_state)
 const FIGHTERS := { # loc
@@ -32,10 +33,13 @@ const FIGHTERS := { # loc
 	&"move_forward": "Stick hoch", &"move_back": "Stick runter", &"jump": "A", &"crouch": "Stick runter",
 	&"primary": "X", &"aim": "Y", &"interact": "B", &"dash": "LB", &"spectate_prev": "LB", &"spectate_next": "RB",
 }
+## Spiele zum Anklicken: Den Fokus bewegt MenuPad, hier geht es nur um die Hinweise.
+const CLICKS := { &"look": "Steuerkreuz", &"primary": "A" } # loc
 ## Minispiele, die sich mit dem Controller spielen lassen. Der Ladescreen braucht die Namen, bevor das Minispiel geladen ist.
 const MODES := {
 	"showdown": NAMES, "woolblock": NAMES, "uboot_flut": NAMES, "hot_potato": NAMES, "stichfest": NAMES,
-	"mongo_kueche": NAMES, "piratenschiffe": NAMES, "mongo_fighters": FIGHTERS,
+	"mongo_kueche": NAMES, "piratenschiffe": NAMES, "kaiju_alarm": NAMES, "runner_sniper": NAMES,
+	"tung_sahur": NAMES, "mongo_imbiss": CLICKS, "mongo_taktik": CLICKS, "mongo_fighters": FIGHTERS,
 }
 const DEADZONE := 0.2
 const TRIGGER_ON := 0.5
@@ -64,7 +68,7 @@ static func names_for(mode_id: String) -> Dictionary:
 static func make(game: Minigame, p_drives := true) -> Node:
 	var node: Node = (load("res://minigames/shared/pad_play.gd") as GDScript).new()
 	node.drives = p_drives
-	node.names = MODES[game.info.id]
+	node.names = MODES[game.info.id] if game.info else NAMES # manche Tests bauen ein Minispiel ohne info
 	node.name = "PadPlay"
 	game.add_child(node)
 	return node

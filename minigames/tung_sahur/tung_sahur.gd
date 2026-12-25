@@ -17,6 +17,8 @@ const TungLook := preload("res://minigames/tung_sahur/tung_look.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const Finale := preload("res://minigames/shared/finale.gd")
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
+const GameHelp := preload("res://minigames/shared/game_help.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const TungHud := preload("res://minigames/tung_sahur/tung_hud.gd")
 const TungNaehe := preload("res://minigames/tung_sahur/tung_naehe.gd")
 const TungZug := preload("res://minigames/tung_sahur/tung_zug.gd")
@@ -91,6 +93,16 @@ const TRAIN_SAFE := 1.5
 const TRAIN_AGAIN := 1.0
 ## So lange muss er im Zug stehen: gleicht die Laufzeit im Netz aus, wer bei sich gerade noch wegkam, bleibt verschont
 const TRAIN_GRACE := 0.12
+
+# --- Führung für Neulinge ---
+## Gemerkt, sobald man die erste Falle geworfen oder ausgelegt hat
+const TRAP_KEY := "tung_sahur_falle"
+const CRATE_COLOR := Color(1.0, 0.85, 0.35)
+## Zu einer Kiste im Gleisbett (Zug!) oder mit dem Jäger so nah daran wird niemand geschickt, wenn es eine andere gibt (m)
+const CRATE_DANGER := 7.0
+const CRATE_DETOUR := 25.0
+## Der Pfeil springt erst um, wenn eine andere Kiste so viel günstiger liegt (m)
+const CRATE_SWITCH := 4.0
 
 ## Wie viele Kisten für so viele Spieler ausliegen.
 static func crate_count(count: int) -> int:
@@ -190,6 +202,9 @@ var _skills: TungHud
 var _naehe: TungNaehe
 var _finale: Finale
 var _message_time := 0.0
+var _help: CanvasLayer
+var _new_here := false # hat noch nie eine Falle benutzt
+var _guide_crate := -1 # Kiste, auf die der Pfeil zeigt
 var _glowing_ids := {}
 
 @onready var _world: Node3D = $World
@@ -224,6 +239,10 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	add_child(_bat_flying)
 	add_child(_bat_trail)
 	var own := _avatars.local_avatar
+	_help = GameHelp.make(self, "tung_sahur")
+	_help.step_bottom = 150.0 # über den Ringen
+	PadPlay.make(self)
+	_new_here = own != null and not own.bot and GameHelp.is_new(TRAP_KEY)
 	if own and own.bot:
 		own.bot_brain = _bot_brain
 	if not NetworkManager.is_dedicated_server():
@@ -338,6 +357,7 @@ func _process(delta: float) -> void:
 	if _camera:
 		_update_camera()
 		_update_hud(delta)
+		_update_guide()
 
 
 func _physics_process(delta: float) -> void:
@@ -965,6 +985,50 @@ func _use_hint(kind: int) -> String:
 
 func _trap_used(id: int) -> void:
 	_carry.erase(id)
+	if id == local_id() and _new_here:
+		_new_here = false
+		GameHelp.mark_seen(TRAP_KEY)
+
+
+# --- Führung für Neulinge: ein Pfeil zur nächsten Kiste, bis man die erste Falle benutzt hat ----------------------
+
+func _update_guide() -> void:
+	var own := _avatars.local_avatar
+	var want := -1
+	var text := ""
+	if _new_here and own and _running and not _game_over and _hunter >= 0 and _alive.has(own.player_id):
+		if _carry.has(own.player_id):
+			text = "{primary}: Netz auf den Jäger werfen!" if _carry[own.player_id] == Trap.NET \
+					else "{primary}: Falle hinlegen, wo der Jäger langläuft!" # loc
+		else:
+			want = _best_crate(own.global_position)
+			if want >= 0:
+				text = "Hol dir die Kiste: Darin ist eine Falle für den Jäger!" # loc
+	if want != _guide_crate:
+		if _guide_crate >= 0:
+			_help.remove_marker(_crate_nodes[_guide_crate])
+		_guide_crate = want
+		if want >= 0:
+			_help.add_marker(_crate_nodes[want], "KISTE ▼", CRATE_COLOR, 1.7, true, 1.5) # loc
+	_help.step(text)
+
+
+## Die nächste volle Kiste (-1 = keine). Eine im Gleisbett oder beim Jäger kommt zuletzt dran.
+func _best_crate(from: Vector3) -> int:
+	var hunter := _avatars.get_avatar(_hunter)
+	var best := -1
+	var best_cost := INF
+	for i in _crate_nodes.size():
+		if not _crate_active[i]:
+			continue
+		var at := _crate_nodes[i].global_position
+		var cost := from.distance_to(at) - (CRATE_SWITCH if i == _guide_crate else 0.0)
+		if at.y < -0.1 or hunter and hunter.global_position.distance_to(at) < CRATE_DANGER:
+			cost += CRATE_DETOUR
+		if cost < best_cost:
+			best = i
+			best_cost = cost
+	return best
 
 
 func _net_spawn(id: int, pos: Vector3, dir: Vector3) -> void:
@@ -1809,7 +1873,7 @@ func _update_hud(delta: float) -> void:
 		_hint_label.text = Keybinds.fill(tr("{spectate_prev}/{spectate_next}: anderen zuschauen"))
 	else:
 		_perk_label.text = "Verlangsamt!" if _elapsed < _slow_until else ""
-		_hint_label.text = Keybinds.fill(tr("{move} laufen · {jump} springen (aufs Gleis und zurück) · Weg vom Jäger! Such versteckte Kisten: Fallen bremsen ihn.")) if _elapsed < 12.0 else ""
+		_hint_label.text = Keybinds.fill(tr("{move} laufen · {jump} springen (aufs Gleis und zurück) · Weg vom Jäger! Such versteckte Kisten: Fallen bremsen ihn.")) if _elapsed < 12.0 and not _new_here else ""
 
 
 ## Ringe unten: für den Jäger, für Gejagte, sonst keine.

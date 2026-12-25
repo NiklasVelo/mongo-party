@@ -1,15 +1,18 @@
 extends Node
 ## Rückmeldung in „Kaiju-Alarm“, auf jedem Rechner nur für den eigenen Spieler und ohne Einfluss auf die Regeln:
-## Trefferkreuz und Schadensbogen, „Dein Schaden 420 · Platz 2“, Startmeldung je Rolle, Wegweiser zu freien
-## Fahrzeugen, Sirene kurz vor dem Fall der Stadt, Ticken am Schluss und Dampf am angeschlagenen Monster.
+## Trefferkreuz und Schadensbogen, „Dein Schaden 420 · Platz 2“, Startmeldung je Rolle, Wegweiser zum nächsten
+## freien Fahrzeug (bis man einmal eingestiegen ist), Sirene kurz vor dem Fall der Stadt, Ticken am Schluss und Dampf am angeschlagenen Monster.
 ## Alles entsteht aus dem, was der Server ohnehin schickt. Auf dem dedizierten Server ist jeder Aufruf folgenlos.
 
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const HitMarker := preload("res://minigames/shared/hit_marker.gd")
+const GameHelp := preload("res://minigames/shared/game_help.gd")
 const Rules := preload("res://minigames/kaiju_alarm/kaiju_rules.gd")
 
-## So lange zeigen die Pfeile zu freien Fahrzeugen (s)
-const GUIDE_TIME := 20.0
+## Führung für Neulinge: gemerkt, sobald man das erste Mal in einem Fahrzeug sitzt
+const GUIDE_KEY := "kaiju_alarm_einsteigen"
+## Der Pfeil springt erst auf ein anderes freies Fahrzeug um, wenn es so viel näher ist (m)
+const GUIDE_SWITCH := 6.0
 ## Erst wenn die Kamera nach dem Start hinter der Figur steht (s)
 const GUIDE_FROM := 0.3
 const GUIDE_COLOR := Color(0.55, 1.0, 0.6)
@@ -25,7 +28,9 @@ var marks: CanvasLayer
 var damage: DamageLine
 var _game: Minigame
 var _help: CanvasLayer
-var _guides := {} # "tank0" … -> Node3D, auf den gerade ein Pfeil zeigt
+var guiding := false # dieser Spieler ist noch nie eingestiegen
+var _guide := "" # "tank0" …: Fahrzeug, auf das der Pfeil zeigt
+var _guide_node: Node3D
 var _alerted := false
 var _siren: AudioStreamPlayer
 var _steam: CPUParticles3D
@@ -38,6 +43,7 @@ static func make(game: Minigame, help: CanvasLayer, kit: HudKit.Layer) -> Node:
 	melder._help = help
 	game.add_child(melder)
 	melder.marks = HitMarker.make(game)
+	melder.guiding = game.is_participant() and game.local_id() != game._monster and GameHelp.is_new(GUIDE_KEY)
 	if kit and game.is_participant() and game.local_id() != game._monster:
 		melder.damage = kit.add(DamageLine.new(), HudKit.TOP, Vector2(0, 82))
 	return melder
@@ -93,7 +99,8 @@ func _alert() -> void:
 func stop() -> void:
 	marks.clear()
 	_help.clear()
-	_guides.clear()
+	_guide = ""
+	guiding = false
 	if _steam:
 		_steam.emitting = false
 	if is_instance_valid(_siren):
@@ -104,44 +111,50 @@ func stop() -> void:
 
 # --- Wegweiser ---------------------------------------------------------------------------------------
 
-## In den ersten Sekunden zeigt je ein Pfeil auf den nächsten freien Panzer, das nächste freie Flugzeug und den
-## Mecha. Steht man daneben, übernimmt das grüne Schild des Fahrzeugs („E: einsteigen“).
+## Wer noch nie eingestiegen ist, sieht einen Pfeil zum nächsten freien Fahrzeug. Nimmt es ein anderer, zeigt er auf das
+## nächste. Steht man daneben, übernimmt das grüne Schild des Fahrzeugs („E: einsteigen“).
 func _update_guides() -> void:
-	var want := {}
+	if not guiding:
+		return
 	var own: PlayerAvatar = _game._avatars.local_avatar
-	if own and own.player_id != _game._monster and _game._elapsed < GUIDE_TIME \
-			and _game._elapsed > GUIDE_FROM and _game._unit.get(own.player_id) == Rules.Unit.FOOT:
+	var unit: int = _game._unit.get(own.player_id, Rules.Unit.FOOT) if own else Rules.Unit.DOWN
+	if unit not in [Rules.Unit.FOOT, Rules.Unit.DOWN]:
+		guiding = false
+		GameHelp.mark_seen(GUIDE_KEY)
+	var want := ""
+	if guiding and unit == Rules.Unit.FOOT and _game._elapsed > GUIDE_FROM and _game._board_key == "":
 		want = _nearest_free(own.global_position)
-	for key: String in _guides.keys():
-		if not want.has(key):
-			_help.remove_marker(_guides[key])
-			_guides.erase(key)
-			_show_sign(key, true)
-	for key: String in want:
-		if not _guides.has(key):
-			var kind := key.rstrip("0123456789")
-			_guides[key] = want[key]
-			_help.add_marker(want[key], { "tank": "Panzer", "jet": "Flugzeug", "mecha": "Mecha" }[kind], GUIDE_COLOR, GUIDE_HEIGHT[kind])
-			_show_sign(key, false)
+	if want != _guide:
+		if _guide != "":
+			_help.remove_marker(_guide_node)
+			_show_sign(_guide, true)
+		_guide = want
+		if want != "":
+			var kind := want.rstrip("0123456789")
+			_guide_node = _game._parked_node(want)
+			_help.add_marker(_guide_node, { "tank": "Panzer ▼", "jet": "Flugzeug ▼", "mecha": "Mecha ▼" }[kind], GUIDE_COLOR, GUIDE_HEIGHT[kind], true, 1.5) # loc
+			_show_sign(want, false)
+	_help.step("Lauf zum Pfeil und steig ein!" if want != "" else "") # loc
 
 
-func _nearest_free(from: Vector3) -> Dictionary:
-	var result := {}
+## Das nächste freie Fahrzeug ("" = keins); das bisherige behält den Pfeil, solange kein anderes deutlich näher ist.
+func _nearest_free(from: Vector3) -> String:
+	var spots := {}
 	for list: Array in [["tank", _game._tanks, "pos"], ["jet", _game._jets, "spot"]]:
-		var best := ""
-		var best_d := INF
 		for i in (list[1] as Array).size():
 			var vehicle: Dictionary = list[1][i]
-			var d := from.distance_to(vehicle[list[2]])
-			if vehicle["ready"] and vehicle["driver"] < 0 and d < best_d:
-				best = "%s%d" % [list[0], i]
-				best_d = d
-		if best != "":
-			result[best] = _game._parked_node(best)
+			if vehicle["ready"] and vehicle["driver"] < 0:
+				spots["%s%d" % [list[0], i]] = vehicle[list[2]]
 	if _game._mecha["ready"] and _game._mecha["driver"] < 0:
-		result["mecha"] = _game._mecha_node
-	result.erase(_game._board_key)
-	return result
+		spots["mecha"] = Rules.MECHA_PAD
+	var best := ""
+	var best_d := INF
+	for key: String in spots:
+		var d := from.distance_to(spots[key]) - (GUIDE_SWITCH if key == _guide else 0.0)
+		if d < best_d:
+			best = key
+			best_d = d
+	return best
 
 
 ## Das gewöhnliche Schild des Fahrzeugs weicht dem Wegweiser, sonst steht der Name doppelt da.

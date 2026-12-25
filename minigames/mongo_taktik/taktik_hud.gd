@@ -8,12 +8,17 @@ extends Control
 
 const Rules := preload("res://minigames/mongo_taktik/taktik_rules.gd")
 const Parts := preload("res://minigames/mongo_taktik/taktik_hud_parts.gd")
+const Steps := preload("res://minigames/mongo_taktik/taktik_schritte.gd")
+const Fields := preload("res://minigames/mongo_taktik/taktik_felder.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 
 signal buy_pressed(index: int)
 signal reroll_pressed
 signal sell_pressed
 signal ready_pressed
 signal perk_pressed(index: int)
+## Platz auf Bank oder Brett am Controller gewählt
+signal slot_pressed(slot: int)
 
 const CARD_SIZE := Vector2(176, 92)
 ## Oben links steht auf jedem Bildschirm schon „Runde 2 / 8 – Mongo-Taktik“ (ui/round_overlay.gd,
@@ -27,6 +32,10 @@ const SHOP_WIDTH := 1112.0
 
 ## Symbole je Kennung (ImageTexture), vom Spiel gesetzt
 var icons: Dictionary = {}
+
+## Führung für Neulinge und Plätze für den Controller
+var steps: Steps
+var fields: Fields
 
 var _title: Parts.TopBar
 var _purse: Parts.Purse
@@ -58,6 +67,10 @@ var _hover := ""
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	fields = Fields.new() # zuerst: alle Tafeln liegen darüber
+	fields.slot_pressed.connect(func(slot: int) -> void: slot_pressed.emit(slot))
+	add_child(fields)
 
 	_title = Parts.TopBar.new()
 	add_child(_title)
@@ -109,6 +122,9 @@ func _ready() -> void:
 	_info_box.add_child(_info)
 
 	_build_offer()
+	steps = Steps.new()
+	add_child(steps)
+	MenuPad.first(_cards[0])
 
 	_banner = PartyTheme.title("", 46, Color.WHITE)
 	add_child(_banner)
@@ -142,6 +158,9 @@ func _build_shop() -> void:
 		card.pressed.connect(func() -> void: buy_pressed.emit(i))
 		card.mouse_entered.connect(func() -> void: _set_hover(unit_text(card.type)))
 		card.mouse_exited.connect(_set_hover.bind(""))
+		card.focus_entered.connect(func() -> void: _set_hover(unit_text(card.type)))
+		card.focus_exited.connect(_set_hover.bind(""))
+		MenuPad.reach(card)
 		shop_box.add_child(card)
 		_cards.append(card)
 	var buttons := VBoxContainer.new()
@@ -170,7 +189,7 @@ func _build_offer() -> void:
 	for i in Rules.OFFER_SIZE:
 		var card := Button.new()
 		card.custom_minimum_size = OFFER_CARD
-		card.focus_mode = Control.FOCUS_NONE
+		MenuPad.reach(card)
 		card.pressed.connect(func() -> void: perk_pressed.emit(i))
 		row.add_child(card)
 		var inner := HBoxContainer.new()
@@ -226,6 +245,23 @@ static func _band_hint(band: String) -> String:
 			", ".join(members), Rules.Units.band_text(band, 2), Rules.Units.band_text(band, 3)]
 
 
+## Karte im Laden, die man sich leisten kann (die erste von links), sonst null.
+func affordable_card() -> Button:
+	for card in _cards:
+		if card.type != "" and not card.disabled:
+			return card
+	return null
+
+
+func ready_button() -> Button:
+	return _ready_button
+
+
+## Zeigt die Maus (oder der Controller) gerade auf eine Karte?
+func is_hovering() -> bool:
+	return _hover != ""
+
+
 func _set_hover(text: String) -> void:
 	_hover = text
 	_show_info()
@@ -243,6 +279,17 @@ func _process(delta: float) -> void:
 		_banner_left -= delta
 		_banner.visible = _banner_left > 0.0
 		_banner.modulate.a = clampf(_banner_left / 0.3, 0.0, 1.0)
+
+
+## Am Controller: Steuerkreuz und A bedienen diese Anzeige, B tut nichts. Aus, sobald es nichts mehr zu wählen gibt, sonst hielte
+## sie den Controller auf der Ergebnistafel fest.
+func set_pad(on: bool) -> void:
+	if on == is_in_group(MenuPad.WINDOW):
+		return
+	if on:
+		MenuPad.window(self, func() -> void: pass)
+	else:
+		remove_from_group(MenuPad.WINDOW)
 
 
 func set_title(text: String, time_left := 0.0, time_total := 0.0, hurry := false) -> void:
@@ -413,7 +460,7 @@ func blocks(point: Vector2) -> bool:
 func _button(parent: Control, text: String, sig: Signal) -> Button:
 	var button := Button.new()
 	button.text = text
-	button.focus_mode = Control.FOCUS_NONE
+	MenuPad.reach(button)
 	button.add_theme_font_size_override("font_size", 15)
 	button.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	button.pressed.connect(func() -> void: sig.emit())

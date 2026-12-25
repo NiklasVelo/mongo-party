@@ -17,10 +17,12 @@ extends Minigame
 ## Mutation „rattenplage“: Ratten kosten nur PLAGUE_RAT_COST, und alle PLAGUE_EVERY Sekunden läuft von
 ## selbst ein Rudel zur Bude mit der längsten Schlange (was es klaut, ist weg).
 ##
-## Hilfen (minigames/shared/game_help.gd): Startmeldung mit Bude bzw. Team und drei Schritten, Schild
-## „Deine Bude“, unten die Hinweiszeile in den ersten Sekunden, Erklärungen beim ersten Fehler, beim
+## Hilfen (minigames/shared/game_help.gd): Startmeldung mit Bude bzw. Team, Schild
+## „Deine Bude“, unten die Hinweiszeile in den ersten Sekunden, Erklärungen beim ersten Trinkgeld, beim ersten Fehler, beim
 ## ersten Gehen eines Kunden, bei den ersten Ratten, sobald man sich Ratten leisten kann, beim Ansturm
 ## und kurz vor Schluss; „+X T“ über der eigenen Bude bei jedem Verkauf.
+## Wer noch nie einen Kunden bedient hat, sieht statt eines Regeltexts eine Punktelinie vom Kunden zum richtigen Knopf, wer noch
+## nie Ratten verjagt hat, einen Pfeil auf „Ratten verjagen“.
 
 const Rules := preload("res://minigames/mongo_imbiss/imbiss_rules.gd")
 const ImbissHud := preload("res://minigames/mongo_imbiss/imbiss_hud.gd")
@@ -31,6 +33,8 @@ const CharacterScene := preload("res://core/character/character.tscn")
 const CmdLine := preload("res://core/cmdline.gd")
 const BotLevel := preload("res://core/bot_level.gd")
 const GameHelp := preload("res://minigames/shared/game_help.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 const Teams := preload("res://core/teams.gd")
 
 const Action := ImbissHud.Action
@@ -49,6 +53,9 @@ const ENTRY := Vector3(16.0, 0, 7.0)
 const CLOSE_CAMERA := 0.6
 const HELP_STEP_TIME := 15.0
 const HELP_LAST_SECONDS := 10.0
+## Führung für Neulinge: gemerkt, sobald man den ersten Kunden bedient bzw. die ersten Ratten verjagt hat
+const SERVE_KEY := "mongo_imbiss_bedienen"
+const RATS_KEY := "mongo_imbiss_ratten"
 ## Hinweiszeile unten in den ersten Sekunden.
 const SERVE_HINT := "Klick, was der vorderste Kunde will  ·  grün bedient = Trinkgeld  ·  falsch: er geht" # loc
 
@@ -70,6 +77,8 @@ var _departed: Dictionary = {} # Kunden-ID -> true: ist gegangen (ein verspätet
 var _runners: Array = [] # Ratten über den Platz: { "node", "from", "to", "t", "time" }
 var _look_rng := RandomNumberGenerator.new()
 var _help: CanvasLayer
+var _new_serving := false # hat noch nie einen Kunden bedient
+var _new_rats := false # hat noch nie Ratten verjagt
 ## Vorhersage fürs eigene Bedienen: { "cid", "done" }
 var _pending: Dictionary = {}
 var _loot: Dictionary = {} # Opfer -> bisher geklaut (für die Anzeige)
@@ -107,6 +116,10 @@ func setup(p_players: Array[int], p_teams: Array) -> void:
 	_help = GameHelp.make(self, "mongo_imbiss")
 	_help.step_bottom = 268.0 # über der Bestellung und der Rattenwarnung
 	_help.intro_center = 0.4
+	PadPlay.make(self)
+	if is_participant() and not NetworkManager.is_dedicated_server():
+		_new_serving = GameHelp.is_new(SERVE_KEY)
+		_new_rats = GameHelp.is_new(RATS_KEY)
 	_refresh()
 
 
@@ -152,7 +165,9 @@ func _process(delta: float) -> void:
 			Sfx.countdown(before, MARKET_TIME - _elapsed, self)
 		_bot_tick(delta)
 	_hud.set_time(MARKET_TIME - _elapsed, _running, Rules.is_rush(_elapsed))
+	_hud.set_pad(_running and is_participant() and GameManager.phase == GameManager.Phase.PLAYING)
 	_move_runners(delta)
+	_update_pointer()
 	for id: int in _cheer_left.keys():
 		_cheer_left[id] -= delta
 		if _cheer_left[id] <= 0.0:
@@ -310,6 +325,11 @@ func _on_events(events: Array) -> void:
 							Rules.PATIENCE_COLORS[0])
 					if _stands.has(id):
 						_help.float_text(_stands[id], "+%d T" % roundi(event["money"]), Color(1, 0.9, 0.4), 3.4)
+					if tip >= Rules.TIP_GREEN and _new_serving:
+						_help.explain_once("trinkgeld", tr("%d T Trinkgeld, weil du schnell warst!") % roundi(Rules.TIP_GREEN), 3.0)
+					if _new_serving:
+						_new_serving = false
+						GameHelp.mark_seen(SERVE_KEY)
 			"angry":
 				_customer_leaves(event["cid"], "angry") # noloc
 				if id == me:
@@ -341,7 +361,7 @@ func _on_events(events: Array) -> void:
 					Sfx.play("jubel", -16.0, 0.1, self)
 					_hud.feedback("Ratten angekommen!", Color(1, 0.9, 0.4))
 				if id == me:
-					_help.explain_once("ratten", tr("Ratten! Sie klauen aus deiner Kasse, und solange sie da sind, verkaufst du nichts. Klick sie weg!"))
+					_help.explain_once("ratten", tr("Ratten klauen aus deiner Kasse, und keiner kauft etwas! Klick sie weg."))
 			"steal":
 				_loot[id] = _loot.get(id, 0.0) + float(event["amount"])
 				if event["from"] == me:
@@ -360,6 +380,9 @@ func _on_events(events: Array) -> void:
 					_on_news(tr("%s hat die Ratten verjagt.") % get_player_name(id), 0)
 				else:
 					_hud.feedback("Ratten weg!", Rules.PATIENCE_COLORS[0])
+					if _new_rats:
+						_new_rats = false
+						GameHelp.mark_seen(RATS_KEY)
 	_refresh()
 
 
@@ -579,15 +602,6 @@ func _move_runners(delta: float) -> void:
 
 # --- Hilfen ------------------------------------------------------------------------------------
 
-## Die drei Schritte der Startmeldung (Zahlen aus imbiss_rules.gd).
-static func help_steps() -> Array[String]:
-	return [
-		Loc.t("Klick unten, was der vorderste Kunde will: Wurst, Pommes oder Limo. Falsch geklickt, geht er sauer."),
-		Loc.t("Schnell bedient (grüne Blase) gibt %d T Trinkgeld. Kurze Schlangen locken neue Kunden an.") % int(Rules.TIP_GREEN),
-		Loc.t("Ratten (%d T, rechts) klauen beim Reichsten für dich und verscheuchen seine Kunden. Kommen welche zu dir: schnell wegklicken!") % int(Rules.RAT_COST),
-	]
-
-
 func _start_help() -> void:
 	var mine := _own_row()
 	if mine.is_empty():
@@ -599,11 +613,7 @@ func _start_help() -> void:
 		var t := get_team_of(local_id())
 		team = tr("Du spielst für %s (in der Rangliste T%d): Euer Geld zählt zusammen.") % [tr(Teams.team_name(t)), t + 1]
 		color = Teams.team_color(t)
-	var steps := help_steps()
-	if _plague:
-		steps[2] = tr("Rattenplage: Ratten kosten nur %d T und rennen alle %d s von selbst zur längsten Schlange. Schnell wegklicken!") % [
-				int(Rules.PLAGUE_RAT_COST), int(Rules.PLAGUE_EVERY)]
-	_help.intro("Bediene deine Kunden schneller als die Konkurrenz!", team, color, steps) # loc
+	_help.intro("Bediene deine Kunden schneller als die Konkurrenz!", team, color) # loc
 	if _stands.has(local_id()):
 		_help.add_marker(_stands[local_id()], "Deine Bude ▼", Color(1, 0.95, 0.5), 4.4, false) # loc
 
@@ -614,7 +624,12 @@ func _update_help(mine: PackedFloat32Array) -> void:
 		if _help:
 			_help.step("")
 		return
-	_help.step(SERVE_HINT if _help.elapsed < HELP_STEP_TIME else "")
+	if mine[Rules.Col.RATS] > 0.0: # jetzt zählt nur der rote Knopf
+		_help.step("")
+	elif _new_serving:
+		_help.step("Klick unten, was dein Kunde will!" if MenuPad.pad() < 0 else "Steuerkreuz und A: Gib deinem Kunden, was er will!") # loc
+	else:
+		_help.step(SERVE_HINT if _help.elapsed < HELP_STEP_TIME and MenuPad.pad() < 0 else "")
 	if _help.elapsed > 12.0 and _stands.has(local_id()):
 		_help.remove_marker(_stands[local_id()])
 	var target := Rules.best_rat_target(local_id(), _books, _team_of)
@@ -626,6 +641,37 @@ func _update_help(mine: PackedFloat32Array) -> void:
 		_help.explain_once("ansturm", tr("Ansturm: mehr Kunden, größere Bestellungen. Jetzt schnell sein!"))
 	if MARKET_TIME - _elapsed < HELP_LAST_SECONDS:
 		_help.explain_once("schluss", tr("Gleich Feierabend: Jeder Kunde zählt noch!"))
+
+
+## Zeiger für Neulinge: vom vordersten Kunden zum Gericht, das ihm noch fehlt, bzw. auf „Ratten verjagen“.
+func _update_pointer() -> void:
+	if not (_new_serving or _new_rats):
+		_help.point_off()
+		return
+	var mine := _own_row()
+	if not _running or mine.is_empty():
+		_help.point_off()
+	elif mine[Rules.Col.RATS] > 0.0:
+		if _new_rats:
+			_help.point_at(_hud.chase_button)
+		else:
+			_help.point_off()
+	else:
+		var line := _own_line() if _new_serving else []
+		var item := -1
+		if not line.is_empty() and line[0]["walk"] <= 0.0:
+			for k in 3:
+				if item < 0 and line[0]["done"][k] < line[0]["order"][k]:
+					item = k
+		if item < 0:
+			_help.point_off()
+			return
+		var from := Vector2.INF
+		var customer: Customer = _customers.get(line[0]["cid"])
+		var camera := get_viewport().get_camera_3d()
+		if customer and camera:
+			from = camera.unproject_position(customer.global_position + Vector3.UP * 1.2)
+		_help.point_at(_hud.serve_buttons[item], "", from)
 
 
 ## Pflasterplatz mit Brunnen in der Mitte, Buden im Bogen mit Wimpelketten, Häuser und Bäume dahinter.

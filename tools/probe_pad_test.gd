@@ -1,5 +1,5 @@
 extends "res://tools/probe_test.gd"
-## Test aller Modi mit Probe am Controller (minigames/shared/pad_play.gd, ui/menu_pad.gd):
+## Test aller Modi mit Probe oder Führung am Controller (minigames/shared/pad_play.gd, ui/menu_pad.gd):
 ##   godot --headless --path . res://tools/probe_pad_test.tscn
 ## Schickt echte Controller-Ereignisse in die Probe jedes Modus und prüft: Jede nötige Eingabe kommt an, und die Hinweise nennen
 ## den Knopf statt der Taste. Dazu: Bei offenem Pausenmenü ist nichts gedrückt, danach löst derselbe Druck nichts aus, und nach
@@ -35,6 +35,11 @@ func _ready() -> void:
 	await _pad_stichfest()
 	await _pad_kitchen()
 	await _pad_pirates()
+	await _pad_kaiju()
+	await _pad_sniper()
+	await _pad_tung()
+	await _pad_imbiss()
+	await _pad_taktik()
 	await _pad_menu()
 	await _pad_loading_screen()
 	_check(Keybinds.label(&"interact") == "E" and Keybinds.move_label() == "WASD", "Nach der Runde stehen noch Controller-Knöpfe da")
@@ -240,7 +245,7 @@ func _pad_kitchen() -> void:
 		steps += 1
 		var next: Array = game._practice_next()
 		var chop: bool = str(next[1]).contains("schneiden")
-		_names(game._help.step_text() if game._target != next[0] or chop else game._prompt.text, ["RT"] if chop else ["X"] if next[1].contains("{") else [], "Küche")
+		_names(game._help.step_text() if game._target != next[0] else game._prompt.text, ["RT"] if chop else ["X"] if next[1].contains("{") else [], "Küche")
 		_face(game, next[0])
 		await _until(func() -> bool: return game._target == next[0], 1.0)
 		_check(game._target == next[0], "Küche: steht nicht vor der Station")
@@ -286,6 +291,239 @@ func _pad_pirates() -> void:
 	await _trigger()
 	_check(game.event_counts["schuss"] == 1, "Piraten: RT feuert nicht")
 	await _drop(game)
+
+
+## Laufen, einsteigen, schießen, umlackieren, im Flugzeug Gas geben; als Monster hauen, Strahl und stampfen.
+func _pad_kaiju() -> void:
+	for monster: bool in [false, true]:
+		var game := _setup("kaiju_alarm", 4, true)
+		_go(game)
+		if (game._monster == 1) != monster:
+			await _drop(game)
+			game = _setup_kaiju(1 if monster else 2)
+		var own: PlayerAvatar = game._avatars.local_avatar
+		await _frames(3)
+		_names(game._perk_label.text, ["RT", "LT", "A"] if monster else ["RT", "X"], "Kaiju")
+		await _check_look("Kaiju")
+		var from := own.global_position
+		await _axis(JOY_AXIS_LEFT_Y, -0.9)
+		await _until(func() -> bool: return own.global_position.distance_to(from) > 0.4, 1.5)
+		await _axis(JOY_AXIS_LEFT_Y, 0.0)
+		_check(own.global_position.distance_to(from) > 0.4, "Kaiju: linker Stick bewegt die Figur nicht")
+		if monster:
+			if _screen:
+				for attack: Array in [[0, JOY_AXIS_TRIGGER_RIGHT], [1, JOY_AXIS_TRIGGER_LEFT]]:
+					await _trigger(attack[1])
+					_check(game._local_cd[attack[0]] > 0.0, "Kaiju: Angriff %d kommt nicht an" % attack[0])
+				await _button(JOY_BUTTON_A)
+				_check(game._local_cd[2] > 0.0, "Kaiju: A stampft nicht")
+		else:
+			for spot: Array in [[game._tanks[0]["pos"], 1], [game._jets[0]["spot"], 2]]:
+				own.teleport(spot[0], 0.0)
+				game._avatars._latest[1] = [spot[0], 0.0, "idle", 0.0]
+				game._switch_ready.clear()
+				await _until(func() -> bool: return game._board_key != "", 1.0)
+				await _button(JOY_BUTTON_X)
+				_check(game._unit[1] == spot[1], "Kaiju: X steigt nicht ein (%d)" % game._unit[1])
+				await _frames(2)
+				_names(game._perk_label.text, ["RT", "linker Stick", "X"], "Kaiju")
+				if spot[1] == 1:
+					var skin: String = game._skin_of(1)
+					await _button(JOY_BUTTON_Y)
+					_check(game._skin_of(1) != skin, "Kaiju: Y lackiert den Panzer nicht um")
+				if _screen:
+					game._local_fire_cd = 0.0
+					await _trigger()
+					_check(game._local_fire_cd > 0.0, "Kaiju: RT schießt nicht")
+				game._set_unit_all(1, 0, 40.0, true, Vector3(0, 0, 80))
+		await _drop(game)
+
+
+func _setup_kaiju(monster: int) -> Minigame:
+	Practice.test_mode = 0
+	for i in 40: # andere Saat, bis die Rolle passt
+		var game := _setup("kaiju_alarm", 4, true)
+		if game._monster == monster:
+			_go(game)
+			return game
+		game.free()
+		_seed += 1
+	return null
+
+
+## Runner: laufen, springen, ducken, Dash. Sniper: zielen, schießen, nachladen. Raus: Rauch und wechseln.
+func _pad_sniper() -> void:
+	var game := _setup("runner_sniper", 4, true)
+	game._sniper_turns = { 1: 1 }
+	_go(game)
+	game._timer = 0.0
+	await _until(func() -> bool: return game._state == game.State.FIGHT, 2.0)
+	var own: PlayerAvatar = game._avatars.local_avatar
+	await _frames(3)
+	_names(game._hint_label.text, ["LB"] if _screen else [], "Runner") # ohne Fenster steht dort „Klicken, um zu spielen“
+	await _check_walk(own, "Runner")
+	await _check_look("Runner")
+	await _until(func() -> bool: return own.is_on_floor(), 2.0)
+	await _press(JOY_BUTTON_B, true)
+	_check(await _until(func() -> bool: return own.crouching, 0.5), "Runner: B duckt nicht")
+	await _press(JOY_BUTTON_B, false)
+	await _button(JOY_BUTTON_LEFT_SHOULDER)
+	_check(game._dash_wait > 0.0, "Runner: LB macht keinen Dash")
+	game._on_killed(1, game._snipers[0], game._points)
+	await _frames(3)
+	_names(game._hint_label.text, ["A", "LB", "RB"], "Runner raus")
+	var index: int = game._spectate_index
+	await _button(JOY_BUTTON_RIGHT_SHOULDER)
+	_check(game._spectate_index == index + 1, "Runner: RB wechselt nicht")
+	var smokes: int = game._smokes.size()
+	await _button(JOY_BUTTON_A)
+	_check(game._smokes.size() > smokes, "Runner: A wirft keinen Rauch")
+	await _drop(game)
+	game = _setup("runner_sniper", 4, true)
+	game._sniper_turns = { 2: 1, 3: 1, 4: 1 }
+	_go(game)
+	await _frames(3)
+	_names(game._help.step_text(), ["LT"], "Schießstand")
+	if _screen:
+		await _axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+		_check(await _until(func() -> bool: return game._scoped, 1.0), "Schießstand: LT zielt nicht")
+		await _frames(2)
+		_names(game._help.step_text(), ["RT"], "Schießstand")
+		var pitch: float = game._pitch
+		await _axis(JOY_AXIS_RIGHT_Y, 0.8)
+		await _frames(4)
+		await _axis(JOY_AXIS_RIGHT_Y, 0.0)
+		_check(game._pitch != pitch, "Schießstand: rechter Stick zielt nicht")
+		await _trigger()
+		_check(game._guns[1]["bolt"].rounds() == 4, "Schießstand: RT schießt nicht")
+	game._timer = 0.0
+	await _until(func() -> bool: return game._state == game.State.FIGHT, 2.0)
+	if _screen: # LT ist noch gehalten: gilt sofort auch im Durchgang
+		_check(await _until(func() -> bool: return game._guns[1]["aiming"], 1.0), "Sniper: gehaltenes LT zielt im Durchgang nicht")
+		await _trigger()
+		_check(await _until(func() -> bool: return game._guns[1]["bolt"].rounds() == 4, 1.0), "Sniper: RT schießt nicht")
+		await _axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	else:
+		(game._guns[1]["bolt"]).fire()
+	await _until(func() -> bool: return game._guns[1]["bolt"].can_fire(), 3.0)
+	await _frames(2)
+	_names(game._hint_label.text, ["LT", "Y"] if _screen else [], "Sniper")
+	await _button(JOY_BUTTON_Y)
+	_check(await _until(func() -> bool: return game._guns[1]["bolt"].is_loading(), 1.0), "Sniper: Y lädt nicht nach")
+	await _drop(game)
+
+
+## Gejagt: laufen, Boost, Falle. Jäger: schlagen, trommeln, Schläger werfen.
+func _pad_tung() -> void:
+	var game := _setup("tung_sahur", 4, true)
+	game.forced_hunter = 2
+	_go(game)
+	await _check_walk(game._avatars.local_avatar, "Tung")
+	await _check_look("Tung")
+	await _button(JOY_BUTTON_LEFT_SHOULDER)
+	_check(game._cd_boost > 0.0, "Tung: LB gibt keinen Boost")
+	game._carry[1] = 0
+	await _frames(3)
+	_names(game._help.step_text(), ["RT"], "Tung")
+	if _screen:
+		NetworkManager._last_requests.clear()
+		await _trigger()
+		_check(not game._carry.has(1), "Tung: RT wirft die Falle nicht")
+	await _drop(game)
+	game = _setup("tung_sahur", 4, true)
+	game.forced_hunter = 1
+	_go(game)
+	game._grace_left = 0.0
+	await _frames(3)
+	await _button(JOY_BUTTON_Y)
+	_check(game._cd_drum > 0.0, "Tung: Y trommelt nicht")
+	if _screen:
+		await _trigger()
+		_check(game._cd_swing > 0.0, "Tung: RT schlägt nicht")
+		await _until(func() -> bool: return game._cd_swing <= 0.0, 2.0)
+		await _trigger(JOY_AXIS_TRIGGER_LEFT)
+		_check(game._cd_throw > 0.0, "Tung: LT wirft den Schläger nicht")
+	await _drop(game)
+
+
+## Steuerkreuz und A: bedienen, Ratten verjagen, Ratten schicken. Am Ende gibt die Anzeige den Controller frei.
+func _pad_imbiss() -> void:
+	var game := _setup("mongo_imbiss", 4, true)
+	_go(game)
+	game._rules.queue[1].clear()
+	game._rules.queue[1].append({ "cid": 900, "order": PackedInt32Array([1, 1, 0]), "done": PackedInt32Array([0, 0, 0]), "patience": 1.0 })
+	await _until(func() -> bool: return not game._own_line().is_empty() and game._own_line()[0]["cid"] == 900, 1.0)
+	await _frames(3)
+	var hud: Control = game._hud
+	_check(game._help.step_text().begins_with("Steuerkreuz"), "Imbiss: Hinweis nennt den Controller nicht")
+	_check(get_viewport().gui_get_focus_owner() == hud.serve_buttons[1], "Imbiss: Pommes nicht markiert")
+	await _button(JOY_BUTTON_A)
+	await _button(JOY_BUTTON_DPAD_LEFT)
+	_check(get_viewport().gui_get_focus_owner() == hud.serve_buttons[0], "Imbiss: Steuerkreuz geht nicht zur Wurst")
+	await _button(JOY_BUTTON_A)
+	_check(await _until(func() -> bool: return game._rules.served[1] == 1, 1.0), "Imbiss: Kunde am Controller nicht zu bedienen")
+	game._rules.rats[1] = 1
+	await _until(func() -> bool: return hud.chase_button.visible, 1.0)
+	await _frames(3)
+	_check(get_viewport().gui_get_focus_owner() == hud.chase_button, "Imbiss: „Ratten verjagen“ nicht markiert")
+	await _button(JOY_BUTTON_A)
+	_check(await _until(func() -> bool: return game._rules.rats[1] == 0, 1.0), "Imbiss: A verjagt die Ratten nicht")
+	game._rules.cash[1] = 100.0
+	game._rules.cash[2] = 200.0
+	await _until(func() -> bool: return not hud.rat_button.disabled, 2.0)
+	for button: JoyButton in [JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_UP]:
+		if get_viewport().gui_get_focus_owner() != hud.rat_button:
+			await _button(button)
+	_check(get_viewport().gui_get_focus_owner() == hud.rat_button, "Imbiss: Rattenknopf ist mit dem Steuerkreuz nicht zu erreichen")
+	await _button(JOY_BUTTON_A)
+	_check(await _until(func() -> bool: return game._own_row()[game.Rules.Col.COOLDOWN] > 0.0, 1.0), "Imbiss: Ratten lassen sich nicht schicken")
+	game._server_end()
+	await _frames(3)
+	_check(not MenuPad._node._active and not hud.is_in_group(MenuPad.WINDOW), "Imbiss: hält den Controller nach dem Ende fest")
+	await _drop(game)
+
+
+## Ein ganzer Einkauf ohne Maus: kaufen, Held nehmen, aufs Brett stellen, Bereit. Dann das Fundstück in Runde 2.
+func _pad_taktik() -> void:
+	var game := _setup("mongo_taktik", 4, true)
+	_go(game)
+	await _frames(4)
+	_check(get_viewport().gui_get_focus_owner() == game._hud._cards[0], "Taktik: erste Karte nicht markiert")
+	await _button(JOY_BUTTON_A)
+	_check(game._my["units"].size() == 1, "Taktik: A kauft nicht")
+	await _pad_to(game._hud.fields.button_of(0), "Taktik: Bank")
+	await _button(JOY_BUTTON_A)
+	_check(game._selected != 0, "Taktik: A nimmt den Helden nicht")
+	await _pad_to(game._hud.fields.button_of(game.Rules.board_slot(2, 1)), "Taktik: Brett")
+	await _button(JOY_BUTTON_A)
+	_check(game._unit_at(game.Rules.board_slot(2, 1)) != 0, "Taktik: Held kommt nicht aufs Brett")
+	await _pad_to(game._hud.ready_button(), "Taktik: Bereit")
+	await _button(JOY_BUTTON_A)
+	_check(game._my["ready"], "Taktik: A drückt nicht „Bereit“")
+	game._server_begin_battle()
+	await _frames(4)
+	_check(get_viewport().gui_get_focus_owner() == null and not game._hud.fields.visible, "Taktik: hält den Controller im Kampf fest")
+	game._server_begin_shop(1)
+	await _frames(4)
+	await _pad_to(game._hud._offer_cards[1], "Taktik: Fundstück")
+	await _button(JOY_BUTTON_A)
+	_check((game._my["offer"] as Array).is_empty(), "Taktik: A wählt kein Fundstück")
+	await _drop(game)
+
+
+## Mit dem Steuerkreuz zu diesem Element: immer in die Richtung, in der es liegt.
+func _pad_to(goal: Control, what: String) -> void:
+	for i in 24:
+		var focus := get_viewport().gui_get_focus_owner()
+		if focus == goal or focus == null:
+			break
+		var way := goal.get_global_rect().get_center() - focus.get_global_rect().get_center()
+		var across := absf(way.x) > absf(way.y) if i % 5 != 4 else absf(way.x) <= absf(way.y) # hängt es, erst die andere Richtung
+		var button := JOY_BUTTON_DPAD_RIGHT if way.x > 0.0 else JOY_BUTTON_DPAD_LEFT
+		if not across:
+			button = JOY_BUTTON_DPAD_DOWN if way.y > 0.0 else JOY_BUTTON_DPAD_UP
+		await _button(button)
+	_check(get_viewport().gui_get_focus_owner() == goal, what + " ist mit dem Steuerkreuz nicht zu erreichen")
 
 
 ## Pausenmenü: Was gedrückt war, ist losgelassen; was im Menü noch gehalten wird, zählt danach nicht.

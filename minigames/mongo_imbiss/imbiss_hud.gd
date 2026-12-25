@@ -7,6 +7,7 @@ extends Control
 ## (mongo_imbiss.gd).
 
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 const Rules := preload("res://minigames/mongo_imbiss/imbiss_rules.gd")
 
 enum Action { SERVE, CHASE, RATS }
@@ -88,6 +89,9 @@ func _ready() -> void:
 
 	_build_ranking()
 	_build_order()
+	# Am Controller liegt der Rahmen von selbst auf den Gerichten bzw. auf „Ratten verjagen“
+	MenuPad.first(serve_buttons[1])
+	MenuPad.first(chase_button)
 
 	_warning = _label(30, HORIZONTAL_ALIGNMENT_CENTER)
 	PartyTheme.make_title(_warning, 28)
@@ -270,6 +274,17 @@ func _process(delta: float) -> void:
 
 # --- Von außen -------------------------------------------------------------------------
 
+## Am Controller: Steuerkreuz und A bedienen diese Anzeige, B tut nichts. Aus, sobald es nichts mehr zu wählen gibt, sonst hielte
+## sie den Controller auf der Ergebnistafel fest.
+func set_pad(on: bool) -> void:
+	if on == is_in_group(MenuPad.WINDOW):
+		return
+	if on:
+		MenuPad.window(self, func() -> void: pass)
+	else:
+		remove_from_group(MenuPad.WINDOW)
+
+
 func set_time(seconds: float, open: bool, rush: bool) -> void:
 	_title.text = tr("Noch %d s") % ceili(seconds) if open else "Feierabend"
 	_rush_on = rush and open
@@ -392,7 +407,7 @@ static func money(value: float) -> String:
 func _button(text: String, width: float, height: float, color: Color, font_size := 15) -> Button:
 	var button := Button.new()
 	button.text = text
-	button.focus_mode = Control.FOCUS_NONE
+	MenuPad.reach(button)
 	button.custom_minimum_size = Vector2(width, height)
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	button.clip_text = true
