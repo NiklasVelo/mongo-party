@@ -115,10 +115,11 @@ accounts      id INTEGER PK, number TEXT UNIQUE (16 Ziffern), pw_hash TEXT (argo
               must_change_pw INTEGER (nach Admin-Reset)
 sessions      id PK, account_id FK, token_hash TEXT UNIQUE (SHA-256), created_at, expires_at,
               last_used_at, device TEXT (kurzer Hinweis, z. B. "Windows")
-join_tickets  ticket_hash PK, account_id FK, expires_at, used_at, redeemed_by TEXT, round_id   (gilt nur in dieser privaten Runde)
+join_tickets  ticket_hash PK, account_id FK, expires_at, used_at, redeemed_by TEXT, server_id FK (gilt nur dort), round_id   (gilt nur in dieser privaten Runde)
 round_hosts   server_id PK FK, address, max_rounds, last_seen_at   (Rundenverwalter, docs/private-runden.md)
 rounds        id PK, code UNIQUE, server_id FK, owner_id FK, state, port, players, reason, created_at, ended_at
-servers       id PK, name TEXT, key_hash TEXT UNIQUE, official INTEGER, created_at, last_seen_at
+servers       id PK, name TEXT, key_hash TEXT UNIQUE, official INTEGER, created_at, last_seen_at,
+              public_id UNIQUE (Server-ID), bei fremden: seen_ip, seen_net, port, local_ips
 progress      account_id PK FK, data TEXT (JSON, Aufbau wie heute CosmeticStats inkl. "pass"), updated_at
 results       id PK, server_id FK, round_key TEXT, account_id FK, payload TEXT, applied_at
               UNIQUE(server_id, round_key, account_id)   (jede Runde zählt genau einmal)
@@ -177,14 +178,15 @@ Client (mit `Authorization: Bearer <Sitzungs-Token>`, außer Register/Login):
 | GET | `/v1/shop` | Angebot: Stücke mit `source: shop` und Preis, „schon im Besitz“ markiert |
 | POST | `/v1/shop/buy` | `{item, price}` → neuer Münzstand; Preis muss zum Angebot passen (gegen veraltete Anzeige) |
 | GET | `/v1/records` | Rekorde (öffentlich lesbar) |
-| POST | `/v1/join-ticket` | `{server: "host:port"}` → `{ticket, expires_in: 60}`; abgelehnt, wenn eine andere Sitzung anwesend ist |
+| POST | `/v1/join-ticket` | `{server: "host:port", ip}` oder `{server_id}` → `{ticket, expires_in: 60, server_id, official, address, port}`; `unknown_server`, wenn der Dienst dort keinen Server kennt; abgelehnt, wenn eine andere Sitzung anwesend ist |
 | POST | `/v1/presence` | Herzschlag des Clients alle 3 s (bis 3.2: 30 s), solange er mit einem Server verbunden ist; `{server, instance, interval}`, `server: null` beim Trennen. Nach drei ausgefallenen Meldungen (9 s) gilt das Konto als weg. Beim Schließen meldet sich das Spiel sofort ab |
 
 Spielserver:
 
 | Methode | Pfad | Wer | Zweck |
 |---|---|---|---|
-| POST | `/v1/tickets/redeem` | jeder Server/Host | `{ticket, server}` → `{account_number, display_name, equipped, unlocked, official_server}`; Ticket danach verbraucht |
+| POST | `/v1/tickets/redeem` | der Server, für den das Ticket gilt (`X-Server-Key`) | `{ticket, round}` → `{account_number, display_name, equipped, unlocked, official_server}`; Ticket danach verbraucht |
+| POST | `/v1/server/announce` | fremde Server, alle 30 s | `{port, local}` → `{server_id, official: false, interval}` |
 | POST | `/v1/server/results` | nur `X-Server-Key` eines offiziellen Servers | Rundenergebnis (siehe unten) → je Spieler `fresh` (neu Freigeschaltetes, neue Pass-Stufen) |
 | POST | `/v1/server/events` | nur offizielle Server | Einzelzähler während der Runde, z. B. `tung_hits` |
 | POST | `/v1/server/records` | nur offizielle Server | Rekord-Meldungen (`report_record` / `report_board`) |
@@ -229,12 +231,36 @@ Damit Python und Spiel dieselben Daten kennen:
   durch; der Dienst vertraut dem Header nur von `127.0.0.1`).
 - Login-Bremse: nach 5 Fehlversuchen je Kontonummer und je IP wachsende Wartezeit (bis 15 min),
   Antwort immer gleich („Kontonummer oder Passwort falsch“).
-- Tickets: einmalig, 60 s, an die Zieladresse gebunden (`server`). Ein Ticket verrät nur Name und
+- Tickets: einmalig, 60 s, nur für einen Server gültig (nächster Abschnitt). Ein Ticket verrät nur Name und
   Fortschritt, keine Zugangsdaten.
 - Server-Schlüssel: 32 Byte, nur der Hash in der DB; liegt auf dem offiziellen Server in einer Datei
   (`--server-key-file PFAD`, Rechte 600), nie im Repo, nie im Log.
 - Caddy-Access-Logs: keine Tokens im Pfad (alles im Header oder Body).
 - Gesperrte Konten (`banned`): Login und Ticket schlagen fehl, laufende Sitzungen werden beendet.
+
+### Server-ID
+
+Jeder Server hat eine öffentliche, zufällige Kennung (`servers.public_id`), jedes Ticket gilt für genau eine (`account_service/src/mongo_konten/servers.py`,
+Migration 016). Vorher prüfte der Dienst das Ziel nur bei unseren Servern: Ein böser fremder Server konnte ein Ticket bei einem *anderen* fremden
+Server einlösen und dort als dieser Spieler auftreten.
+
+| | eigene Server | fremde Server (Host-Modus, selbst betrieben) |
+|---|---|---|
+| Eintrag | nur der Admin (`mongo-konten server-neu`), Schlüssel in einer Datei | melden sich beim Start selbst an, Schlüssel gewürfelt, gilt bis zum Beenden |
+| Adresse | trägt der Admin ein | sieht der Dienst selbst (Absender und gemeldeter Port); dazu Adressen im Heimnetz, die nur am selben Anschluss gelten |
+| `official` | 1 | immer 0, durch keine Anfrage zu ändern |
+| Ergebnisse, Ereignisse, Rekorde, private Runden, Statistik | zählen | lehnt der Dienst ab (`not_official`), die Datenbank bleibt unverändert |
+
+- Der **Spieler** sagt dem Dienst, wohin er verbindet (Name und aufgelöste IP), nie der Server, wer er ist: Eine behauptete Kennung könnte
+  ein böser Server von einem anderen abschreiben. Das Spiel verbindet dann genau mit dieser IP.
+- Kennt der Dienst den Server nicht oder ist er nicht eindeutig, gibt es **kein Ticket**. Das Spiel tritt als Gast bei (nur der Name, keine
+  Kosmetik), die Lobby sagt es. Betroffen: Verbindungen über ein VPN, Router mit einem anderen Port außen als innen, zwei Rechner mit demselben Port
+  hinter einem Anschluss (von außen), Server aus dem Editor ohne `--accounts-url`.
+- Ob ein Server offiziell ist, erfährt das Spiel vom Dienst, nicht vom Server. Fortschritt, den ein fremder Server schickt, zeigt es nicht an.
+- Beitreten über die Kennung geht mit `--join-server ID`; die Adresse kommt dann vom Dienst.
+- **Alte Spiele** (bis 3.7.0) schicken nur `server`. Für unsere Server ist ihr Ticket trotzdem gebunden, für Server ohne Kennung gibt es weiter
+  eins ohne Bindung, das nur Server ohne Schlüssel einlösen können. Schluss damit ist ab `MONGO_KONTEN_ALTE_TICKETS_BIS=JJJJ-MM-TT`.
+- Prüfen: `account_service/tests/test_server_id.py`, `tools/server_id_test.tscn`, `tools/server_id_lauf.sh` (echtes Netz).
 
 ### Admin-Werkzeug
 
@@ -540,7 +566,7 @@ Bei der Durchsicht gefunden. „Fest“ = direkt so umsetzen; „Josh fragen“ 
    könnte es beim offiziellen Server einlösen. *Fest:* Das Ticket ist an die Adresse gebunden, die der
    Spieler eingetippt hat; der offizielle Server kennt seine Namen (`--public-address`, z. B.
    `halluzinator.de:7777`) und lehnt Tickets für andere Adressen ab. Inoffizielle Server dürfen
-   ohnehin nichts schreiben.
+   ohnehin nichts schreiben. *Seit Migration 016* gilt jedes Ticket für genau einen Server, auch bei fremden („Server-ID“).
 4. **Anwesenheit per Server-Herzschlag ist angreifbar.** Ein böser Host könnte für ein Konto weiter
    „ist bei mir“ melden und es so überall aussperren. *Fest:* Anwesenheit kommt vom **Client** (Herzschlag
    mit Sitzungs-Token alle 30 s, solange er verbunden ist), nicht vom Server. `join-ticket` lehnt ab, wenn

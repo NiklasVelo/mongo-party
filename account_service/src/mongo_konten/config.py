@@ -21,10 +21,15 @@ class Settings:
     # Ende der Übergangsfrist (Phase A): bis dahin Anmelden mit alter Kontonummer, Registrieren ohne
     # Benutzernamen (3.0-Spiele) und Namensschutz der Altkonten. None = Phase A ohne Ende.
     number_login_until: int | None = None
+    # Bis dahin bekommen alte Spiele (vor der Server-ID) noch Tickets für Server ohne Kennung. None = ohne Ende.
+    open_tickets_until: int | None = None
 
     def number_login(self, now: int) -> bool:
         """Phase A: Kontonummer gilt noch als Login."""
         return self.number_login_until is None or now < self.number_login_until
+
+    def open_tickets(self, now: int) -> bool:
+        return self.open_tickets_until is None or now < self.open_tickets_until
 
 
 def _date(raw: str | None) -> int | None:
@@ -53,7 +58,8 @@ def pepper(db_path: Path) -> bytes:
 
 def load() -> Settings:
     """MONGO_KONTEN_TEST=1: frische Temp-DB, Rate-Limits aus (nur lokal, z. B. tools/konten_dev.sh).
-    MONGO_KONTEN_NUMMER_LOGIN_BIS=JJJJ-MM-TT: Ende der Übergangsfrist (Login mit Kontonummer)."""
+    MONGO_KONTEN_NUMMER_LOGIN_BIS=JJJJ-MM-TT: Ende der Übergangsfrist (Login mit Kontonummer).
+    MONGO_KONTEN_ALTE_TICKETS_BIS=JJJJ-MM-TT: ab dann keine Tickets mehr für Server ohne Kennung."""
     test_mode = os.environ.get("MONGO_KONTEN_TEST") == "1"
     db = os.environ.get("MONGO_KONTEN_DB")
     if db:
@@ -64,4 +70,5 @@ def load() -> Settings:
         db_path = DEFAULT_DB
     assets = Path(os.environ.get("MONGO_KONTEN_ASSETS", REPO_ROOT / "assets"))
     until = _date(os.environ.get("MONGO_KONTEN_NUMMER_LOGIN_BIS"))
-    return Settings(db_path=db_path, test_mode=test_mode, assets_dir=assets, number_login_until=until)
+    tickets = _date(os.environ.get("MONGO_KONTEN_ALTE_TICKETS_BIS"))
+    return Settings(db_path=db_path, test_mode=test_mode, assets_dir=assets, number_login_until=until, open_tickets_until=tickets)

@@ -9,7 +9,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel, Field
 
-from . import accounts, db, joining, limits, mood, progress, records, rounds, security, shop
+from . import accounts, db, joining, limits, mood, progress, records, rounds, security, servers, shop
 from .errors import ApiError
 from .messages import text
 
@@ -358,7 +358,10 @@ def delete_me(body: DeleteIn, request: Request, auth: AuthDep, conn: Conn) -> di
 # --- Beitreten (Etappe 4) -------------------------------------------------------------------
 
 class TicketIn(BaseModel):
-    server: str = Field(max_length=100)
+    """Entweder server_id (Kennung) oder server ("host:port") mit ip. Nur alte Spiele schicken server allein."""
+    server: str = Field(default="", max_length=100)
+    ip: str | None = Field(default=None, max_length=64)          # wohin das Spiel wirklich verbindet, "" = unbekannt
+    server_id: str = Field(default="", max_length=40)
     instance: str = Field(min_length=8, max_length=64)
 
 
@@ -374,12 +377,39 @@ class RedeemIn(BaseModel):
 
 
 @router.post("/join-ticket")
-def join_ticket(body: TicketIn, auth: AuthDep, conn: Conn) -> dict:
+def join_ticket(body: TicketIn, request: Request, auth: AuthDep, conn: Conn) -> dict:
+    """Ticket für genau einen Server. Kennt der Dienst ihn nicht, gibt es keines (unknown_server): Das Spiel tritt dann
+    ohne Konto bei, und der Server bekommt nichts, womit er sich woanders als dieser Spieler ausgeben könnte."""
     if auth.account["must_change_pw"]:
         raise ApiError(403, "must_change_pw", text("must_change_pw"))
+    addr = "" if body.server_id else servers.normalize_addr(body.server)
     with db.Tx(conn):
-        ticket = joining.new_ticket(conn, auth.account["id"], body.instance, body.server)
-    return {"ticket": ticket, "expires_in": joining.TICKET_SECONDS}
+        server = servers.by_public_id(conn, body.server_id) if body.server_id else \
+            servers.by_address(conn, addr, body.ip, client_ip(request))
+        if server is None:
+            old_game = not body.server_id and body.ip is None
+            if not old_game or not request.app.state.settings.open_tickets(db.now()):
+                raise ApiError(404, "unknown_server", text("unknown_server"))
+            ticket = joining.new_ticket(conn, auth.account["id"], body.instance, addr, None)
+            return {"ticket": ticket, "expires_in": joining.TICKET_SECONDS}
+        host, port = servers.address_of(server)
+        ticket = joining.new_ticket(conn, auth.account["id"], body.instance, addr or f"{host}:{port}", server["id"])
+    return {"ticket": ticket, "expires_in": joining.TICKET_SECONDS, "server_id": server["public_id"],
+            "official": bool(server["official"]), "address": host, "port": port}
+
+
+class AnnounceIn(BaseModel):
+    port: int = Field(ge=1, le=65535)
+    local: list[Annotated[str, Field(max_length=64)]] = Field(default_factory=list, max_length=64)  # Adressen im Heimnetz
+
+
+@router.post("/server/announce")
+def server_announce(body: AnnounceIn, request: Request, conn: Conn, x_server_key: Annotated[str, Header(min_length=32, max_length=100)]) -> dict:
+    """Ein fremder Server meldet sich, damit Tickets für ihn gelten. Den Schlüssel würfelt er selbst; offiziell wird er
+    dadurch nie (das trägt nur der Admin ein)."""
+    with db.Tx(conn):
+        server = servers.announce(conn, x_server_key, client_ip(request), body.port, body.local)
+    return {"server_id": server["public_id"], "official": bool(server["official"]), "interval": servers.ANNOUNCE_SECONDS}
 
 
 @beat_router.post("/presence")
@@ -394,10 +424,10 @@ async def presence(body: PresenceIn, request: Request, authorization: Annotated[
 
 @router.post("/tickets/redeem")
 def redeem(body: RedeemIn, conn: Conn, rules: RulesDep, x_server_key: Annotated[str | None, Header()] = None) -> dict:
-    """Jeder Server/Host darf einlösen; mit gültigem X-Server-Key gilt er als offizieller Server.
+    """Nur der Server, für den das Ticket gilt (X-Server-Key). Ohne Schlüssel nur Tickets alter Spiele.
     Dazu Getragenes und Freigeschaltetes (zum Anzeigen und Prüfen beim Umziehen)."""
     with db.Tx(conn):
-        server = joining.server_by_key(conn, x_server_key)
+        server = servers.by_key(conn, x_server_key)
         if x_server_key and server is None:
             raise ApiError(403, "bad_server_key", text("bad_server_key"))
         answer = joining.redeem(conn, body.ticket, server, body.round)
@@ -451,7 +481,7 @@ def rounds_join(body: RoundJoinIn, request: Request, auth: AuthDep, conn: Conn) 
 # --- Fortschritt von offiziellen Servern (Etappe 5) -------------------------------------------------
 
 def require_official(conn: Conn, x_server_key: Annotated[str | None, Header()] = None) -> sqlite3.Row:
-    server = joining.server_by_key(conn, x_server_key)
+    server = servers.by_key(conn, x_server_key)
     if server is None or not server["official"]:
         raise ApiError(403, "not_official", text("not_official"))
     return server

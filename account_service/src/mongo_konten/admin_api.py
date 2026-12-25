@@ -86,7 +86,7 @@ def overview(request: Request, conn: Conn) -> dict:
     servers = [{
         "name": s["name"], "addresses": json.loads(s["addresses"]), "last_seen_at": s["last_seen_at"],
         "online": [a["name"] for a in items if a["online"] and a["server"] in json.loads(s["addresses"])],
-    } for s in conn.execute("SELECT * FROM servers ORDER BY id")]
+    } for s in conn.execute("SELECT * FROM servers WHERE official = 1 ORDER BY id")]
     return {"accounts": items, "servers": servers, "catalog_size": len(rules.catalog),
             "online_total": sum(a["online"] for a in items), "minigames": mood.overview(conn), "now": db.now()}
 

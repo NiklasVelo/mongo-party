@@ -1,11 +1,11 @@
-from mongo_konten import admin_api, db, joining
+from mongo_konten import admin_api, db, servers
 
 
 def _server(client):
     conn = db.connect(client.app.state.settings.db_path)
     try:
         with db.Tx(conn):
-            key = joining.add_server(conn, "test", ["127.0.0.1:7777"])
+            key = servers.add_official(conn, "test", ["127.0.0.1:7777"])
     finally:
         conn.close()
     return {"X-Server-Key": key}

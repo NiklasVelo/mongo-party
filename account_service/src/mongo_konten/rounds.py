@@ -8,7 +8,7 @@ from __future__ import annotations
 import secrets
 import sqlite3
 
-from . import db, joining
+from . import db, joining, servers
 from .errors import ApiError
 from .messages import text
 
@@ -100,13 +100,14 @@ def join(conn: sqlite3.Connection, row: sqlite3.Row, account_id: int, instance: 
         raise ApiError(503, "rounds_offline", text("rounds_offline"))
     if row["state"] != "open":
         return {"state": "starting", "code": format_code(row["code"])}
-    server = joining.normalize_addr(f"{row['address']}:{row['port']}")
+    server = servers.normalize_addr(f"{row['address']}:{row['port']}")
     # Wer nach einem Absturz zurückkommt, belegt seinen Platz noch: den vollen Server darf er trotzdem ansteuern.
     back = conn.execute("SELECT 1 FROM presence WHERE account_id = ? AND server_addr = ?", (account_id, server)).fetchone()
     if row["players"] >= MAX_PLAYERS and not back:
         raise ApiError(409, "round_full", text("round_full", MAX_PLAYERS))
-    ticket = joining.new_ticket(conn, account_id, instance, server, row["id"])
-    return {"state": "open", "code": format_code(row["code"]), "address": row["address"], "port": row["port"], "ticket": ticket}
+    ticket = joining.new_ticket(conn, account_id, instance, server, row["server_id"], row["id"])
+    return {"state": "open", "code": format_code(row["code"]), "address": row["address"], "port": row["port"], "ticket": ticket,
+            "official": True}
 
 
 # --- Für den Verwalter ----------------------------------------------------------------------

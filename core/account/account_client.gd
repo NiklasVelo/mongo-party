@@ -32,6 +32,8 @@ const PRESENCE_INTERVAL := 3
 ## Beim Schließen des Spiels: so lange (ms) darf das Abmelden höchstens dauern.
 const GOODBYE_MS := 1500
 const TIMEOUT := 12.0
+## So oft meldet sich ein fremder Server beim Dienst (servers.py, ANNOUNCE_SECONDS). Danach gilt er als weg.
+const ANNOUNCE_INTERVAL := 30.0
 const MAX_BODY := 256 * 1024
 ## Kosmetik-Cache je Konto (CosmeticProgress), Schlüssel: account_key()
 const COSMETIC_CACHE := "user://kosmetik_konto_%s.json"
@@ -65,6 +67,15 @@ var instance := ""
 var _persist := true
 ## Nur Server: Schlüssel eines offiziellen Servers (--server-key-file).
 var _server_key := ""
+## Nur fremder Server (Host-Modus, selbst betrieben): Kennung vom Dienst ("" = keine) und der selbst gewürfelte Schlüssel
+## dazu. Beide gelten nur bis zum Beenden.
+var server_id := ""
+var _foreign_key := ""
+var _foreign_port := 0
+var _announce_timer: Timer
+## Nur Client: Ist der Server, für den das letzte Ticket gilt, laut Dienst einer von unseren? Der Dienst sagt es, nicht der
+## Server. Ältere Dienste sagen nichts, dann gilt wie früher die Angabe des Servers.
+var joined_official := true
 var _presence_server := ""
 var _presence_timer: Timer
 
@@ -88,6 +99,10 @@ func _ready() -> void:
 		_presence_timer.wait_time = PRESENCE_INTERVAL
 		_presence_timer.timeout.connect(_send_presence)
 		add_child(_presence_timer)
+		_announce_timer = Timer.new()
+		_announce_timer.wait_time = ANNOUNCE_INTERVAL
+		_announce_timer.timeout.connect(_announce)
+		add_child(_announce_timer)
 
 
 ## Läuft das Spiel mit Konten? false nur für Testbots ohne Konto (Gäste).
@@ -260,9 +275,21 @@ func delete_account(password: String) -> Dictionary:
 
 # --- Beitreten (Etappe 4) -----------------------------------------------------------------------
 
-## Einmal-Ticket für den Server unter addr ("host:port"). r.data.ticket
-func join_ticket(addr: String) -> Dictionary:
-	return await _request(HTTPClient.METHOD_POST, "/v1/join-ticket", {"server": addr, "instance": instance})
+## Einmal-Ticket für den Server unter addr ("host:port"). ip: wohin das Spiel wirklich verbindet, daran erkennt der Dienst
+## den Server. Das Ticket gilt nur für diesen einen. r.data: ticket, server_id, official, address, port.
+## r.error "unknown_server": Der Dienst kennt dort keinen. Dann gibt es kein Ticket (beitreten geht nur ohne Konto).
+func join_ticket(addr: String, ip: String) -> Dictionary:
+	return _note_official(await _request(HTTPClient.METHOD_POST, "/v1/join-ticket", {"server": addr, "ip": ip, "instance": instance}))
+
+
+## Wie join_ticket, aber über die Kennung des Servers: Die Adresse kommt vom Dienst.
+func join_ticket_by_id(id: String) -> Dictionary:
+	return _note_official(await _request(HTTPClient.METHOD_POST, "/v1/join-ticket", {"server_id": id, "instance": instance}))
+
+
+func _note_official(r: Dictionary) -> Dictionary:
+	joined_official = bool(r.data.get("official", true)) if r.ok else r.error != "unknown_server"
+	return r
 
 
 ## Gibt es gerade private Runden (docs/private-runden.md)? r.data: available, free, code (eigene laufende Runde).
@@ -278,7 +305,7 @@ func create_round() -> Dictionary:
 
 ## Mit Einladungscode beitreten. r.data.state: "starting" (gleich noch einmal fragen) oder "open" mit address, port, ticket.
 func join_round(code: String) -> Dictionary:
-	return await _request(HTTPClient.METHOD_POST, "/v1/rounds/join", {"code": code.left(40), "instance": instance})
+	return _note_official(await _request(HTTPClient.METHOD_POST, "/v1/rounds/join", {"code": code.left(40), "instance": instance}))
 
 
 ## Ab jetzt alle PRESENCE_INTERVAL Sekunden melden, dass dieses Fenster auf addr spielt ("" = nicht mehr).
@@ -334,12 +361,45 @@ func _exit_tree() -> void:
 	http.close()
 
 
-## Nur Server: Ticket eines Spielers einlösen. Offizielle Server schicken ihren Schlüssel mit.
+## Nur Server: Er läuft jetzt auf port (0 = nicht mehr). Fremde Server melden sich beim Dienst, damit er Tickets für sie
+## ausstellen kann. Unsere eigenen (--server-key-file) hat der Admin eingetragen, sie melden nichts.
+## Aus dem Editor nur mit --accounts-url: Testläufe sollen sich nicht beim echten Dienst melden.
+func set_serving(port: int) -> void:
+	if _announce_timer == null or _server_key != "" or not (OS.has_feature("template") or CmdLine.has_flag("accounts-url")):
+		return
+	_foreign_port = port
+	server_id = ""
+	_foreign_key = Crypto.new().generate_random_bytes(32).hex_encode() if port > 0 else ""
+	if port > 0:
+		_announce_timer.start()
+		_announce()
+	else:
+		_announce_timer.stop()
+
+
+func _announce() -> void:
+	var key := _foreign_key
+	var r: Dictionary = await _request(HTTPClient.METHOD_POST, "/v1/server/announce",
+			{"port": _foreign_port, "local": Array(IP.get_local_addresses()).slice(0, 64)}, false,
+			PackedStringArray(["X-Server-Key: " + key]), true)
+	if key != _foreign_key or key == "":
+		return # inzwischen beendet oder neu gestartet
+	if r.ok and server_id == "":
+		NetworkManager.log_info("Beim Konto-Dienst angemeldet, Server-ID %s" % r.data.get("server_id", ""))
+	if r.ok:
+		server_id = String(r.data.get("server_id", ""))
+	elif r.status == 404:
+		server_id = "" # älterer Dienst ohne Server-IDs: einlösen wie früher ohne Schlüssel
+
+
+## Nur Server: Ticket eines Spielers einlösen. Der Schlüssel sagt dem Dienst, welcher Server das ist.
 ## r.data: player_id (auch im Feld account_number, für 3.0-Dienste), display_name, official_server
 func redeem_ticket(ticket: String) -> Dictionary:
 	var extra := PackedStringArray()
 	if _server_key != "":
 		extra.append("X-Server-Key: " + _server_key)
+	elif server_id != "":
+		extra.append("X-Server-Key: " + _foreign_key)
 	var body := {"ticket": ticket}
 	if CmdLine.has_flag("round"): # private Runde: nimmt nur Tickets, die für genau sie gelten
 		body["round"] = CmdLine.get_value("round")

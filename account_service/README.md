@@ -50,6 +50,13 @@ diesen Endpunkt hängen, was eine Verbindung (`Conn`, `AuthDep`) oder Rechenzeit
 `uvloop` und `httptools` nimmt uvicorn von selbst, sobald sie installiert sind (`uv sync` holt sie); ohne sie läuft der Dienst auch, nur langsamer.
 `tools/konten_last.py --spieler 1200,2400` misst mit so vielen Spielern im echten Takt.
 
+## Server-ID
+
+Jedes Beitritts-Ticket gilt für genau einen Server, fremde Server melden sich selbst an und zählen zentral nie (`servers.py`, Migration 016):
+[`docs/plan-konten.md`](../docs/plan-konten.md), „Server-ID“. Regeln: Ein neuer Endpunkt, über den ein Server etwas ändert, bekommt `OfficialDep` und
+gehört in `test_foreign_server_counts_nothing` (der Test merkt, wenn er fehlt). `MONGO_KONTEN_ALTE_TICKETS_BIS=JJJJ-MM-TT` beendet die Übergangsfrist für
+Spiele vor der Server-ID (ungesetzt = ohne Ende). Der ältere Dienst läuft auf derselben Datenbank weiter.
+
 Private Runden (Migration 015, `rounds.py`): [`docs/private-runden.md`](../docs/private-runden.md). Der ältere Dienst läuft auf derselben
 Datenbank weiter.
 

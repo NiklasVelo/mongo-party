@@ -93,7 +93,7 @@ func _tell_server_info(id: int) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_server_info(official: bool) -> void:
-	_set_server_info(official)
+	_set_server_info(official and Account.joined_official)
 
 
 func _set_server_info(official: bool) -> void:
@@ -303,4 +303,6 @@ func _send_state(id: int, fresh: Array = [], worn: Variant = null) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_state(data: Dictionary, fresh: Array, is_answer: bool) -> void:
+	if Account.is_logged_in() and not Account.joined_official:
+		return # fremder Server: Den Stand eines Kontos kennt nur der Dienst
 	CosmeticProgress.apply_server_state(data, fresh, is_answer)

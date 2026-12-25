@@ -224,6 +224,10 @@ Joshs Server als `systemd --user`-Dienst `mongo-konten` auf `127.0.0.1:8791`, ö
   Konto-Release der Release-Tag). Eigener Checkout in `~/mongo-konten/app`.
 - **Reihenfolge bei jedem Release: erst den Dienst ausrollen, dann `main` mergen.** Kennt der Dienst ein
   neues Stück noch nicht, ignoriert er es nur; umgekehrt bräche das Spiel.
+- **Server-ID (Migration 016), einmalig:** vorher `mongo-konten server-liste` ansehen: Jede Adresse darf nur bei einem Server stehen, sonst gelten
+  Tickets nur noch für den neuesten. Dann `mongo-konten sichern ~/mongo-konten/sicherung`, Dienst ausrollen, Spiel-Release. Ältere Spiele und Server
+  laufen am neuen Dienst weiter; der Schutz zwischen fremden Servern gilt erst mit neuem Dienst **und** neuem Spiel. Ein paar Wochen später
+  `MONGO_KONTEN_ALTE_TICKETS_BIS` in `~/.config/mongo-konten/env` setzen ([`plan-konten.md`](plan-konten.md), „Server-ID“).
 - Admin: `cd ~/mongo-konten/app/account_service && .venv/bin/mongo-konten` (ohne Angaben zeigt es alle Befehle).
 - Status: `systemctl --user status mongo-konten`, `journalctl --user -u mongo-konten`; Kachel „Mongo Konten“ im Portal.
 

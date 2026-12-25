@@ -205,6 +205,8 @@ func _build_bottom() -> Control:
 func _update_unofficial() -> void:
 	_unofficial_label.visible = Account.enabled() and PlayerProfiles.server_info_known \
 			and not PlayerProfiles.server_official
+	if NetworkManager.joined_as_guest and Account.is_logged_in():
+		_unofficial_label.text = "Inoffizieller Server: Du spielst hier ohne Konto und ohne deine Kosmetik."
 
 
 func _refresh_bot_buttons(is_leader: bool) -> void:

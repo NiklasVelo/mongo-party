@@ -57,6 +57,7 @@ TEXTS = {
                              "Nach einem Absturz geht es in spätestens %d s wieder.",
     "ticket_expired": "Anmeldung abgelaufen. Bitte noch einmal beitreten.",
     "ticket_other_server": "Dieses Ticket gilt für einen anderen Server.",
+    "unknown_server": "Dieser Server ist beim Konto-Dienst nicht angemeldet.",
     "account_inactive": "Konto nicht aktiv.",
     "bad_server_key": "Unbekannter Server-Schlüssel.",
     "not_official": "Nur offizielle Server dürfen Ergebnisse melden.",

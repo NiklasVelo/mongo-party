@@ -59,6 +59,8 @@ var _pending_logins: Dictionary = {}
 var _accounts: Dictionary = {}
 ## Nur Client mit Konto: Einmal-Ticket für den nächsten Beitritt (docs/plan-konten.md, Etappe 4).
 var _account_ticket := ""
+## Nur Client: ohne Konto beigetreten.
+var joined_as_guest := false
 
 
 func _ready() -> void:
@@ -84,6 +86,7 @@ func start_dedicated_server(port: int) -> Error:
 		return err
 	mode = Mode.SERVER
 	server_port = port
+	Account.set_serving(port)
 	log_info("Dedizierter Server läuft auf Port %d (max. %d Spieler, Version %s)" % [port, MAX_PLAYERS, GameVersion.current()])
 	return OK
 
@@ -97,7 +100,9 @@ func host_game(player_name: String, port: int) -> Error:
 	server_address = "127.0.0.1"
 	server_port = port
 	_local_name = player_name
+	joined_as_guest = false
 	log_info("Host läuft auf Port %d" % port)
+	Account.set_serving(port)
 	if Account.is_logged_in():
 		# Der Host ist selbst Server: Konto direkt übernehmen (inoffiziell, zählt also nichts).
 		PlayerProfiles.set_account_info(1, {"unlocked": Account.progress.get("unlocked", []),
@@ -109,11 +114,12 @@ func host_game(player_name: String, port: int) -> Error:
 	return OK
 
 
-## ticket: Einmal-Ticket vom Konto-Dienst (Account.join_ticket), "" = Gast (nur Testbots).
+## ticket: Einmal-Ticket vom Konto-Dienst (Account.join_ticket), "" = Gast (Testbots und Server, die der Dienst nicht kennt).
 ## code: Einladungscode, wenn es in eine private Runde geht (Account.join_round).
-func join_game(player_name: String, address: String, port: int, ticket := "", code := "") -> Error:
+## ip: genau die Adresse, für die das Ticket gilt. Ein Name könnte beim zweiten Auflösen woandershin zeigen.
+func join_game(player_name: String, address: String, port: int, ticket := "", code := "", ip := "") -> Error:
 	var peer := ENetMultiplayerPeer.new()
-	var err := peer.create_client(address, port)
+	var err := peer.create_client(ip if ip != "" else address, port)
 	if err != OK:
 		return err
 	multiplayer.multiplayer_peer = peer
@@ -122,6 +128,7 @@ func join_game(player_name: String, address: String, port: int, ticket := "", co
 	server_port = port
 	_local_name = player_name
 	_account_ticket = ticket
+	joined_as_guest = ticket == ""
 	round_code = code
 	_kick_reason = ""
 	# Eigene Zeitüberschreitung, damit man nicht ewig auf "Verbinde..." hängt.
@@ -166,6 +173,7 @@ func _end(reason: Variant) -> void:
 		log_info("Verbindung beendet: " + Loc.german(reason))
 	mode = Mode.OFFLINE
 	_join_attempt += 1
+	Account.set_serving(0)
 	var peer := multiplayer.multiplayer_peer
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	if peer:
@@ -642,8 +650,10 @@ func _end_attempt(reason: Variant, attempt: int) -> void:
 # Nach der Versionsprüfung fordert der Server jede Verbindung genau einmal zur Anmeldung auf. Der
 # Client schickt ein Einmal-Ticket vom Konto-Dienst; der Server löst es dort ein und bekommt
 # Spieler-ID und Anzeigenamen (der Name kommt also nie vom Client).
-# Gäste ohne Konto (nur Testbots, --bot) melden sich mit Namen an. Ein offizieller Server nimmt sie nur
-# mit --allow-bots auf; inoffizielle Server (Host-Modus, eigene Server) zählen ohnehin nichts.
+# Das Ticket gilt nur für den Server, für den der Dienst es ausgestellt hat (Server-ID, docs/plan-konten.md).
+# Gäste ohne Konto melden sich mit Namen an: Testbots (--bot) und Spieler auf Servern, die der Dienst nicht kennt.
+# Ein offizieller Server nimmt sie nur mit --allow-bots auf; inoffizielle Server (Host-Modus, eigene Server) zählen
+# ohnehin nichts.
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_login_request() -> void:

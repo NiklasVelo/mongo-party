@@ -25,6 +25,7 @@ class FakeService:
 	var answers := {}
 	var asked: Array[String] = []
 	var bodies: Array[Dictionary] = []
+	var requests: Array[String] = [] # ganz, mit Kopfzeilen
 	var _server := TCPServer.new()
 	var _open: Array[StreamPeerTCP] = []
 
@@ -44,6 +45,7 @@ class FakeService:
 	func _answer(peer: StreamPeerTCP, request: String) -> void:
 		var what := request.get_slice("\r\n", 0).get_slice(" HTTP", 0)
 		asked.append(what)
+		requests.append(request)
 		var body: Variant = JSON.parse_string(request.get_slice("\r\n\r\n", 1)) if request.get_slice("\r\n\r\n", 1) != "" else null
 		bodies.append(body if body is Dictionary else {})
 		var answer: Variant = answers.get(what, [404, {"detail": "Not Found"}])

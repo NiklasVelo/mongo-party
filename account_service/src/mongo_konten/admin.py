@@ -28,7 +28,7 @@ from pathlib import Path
 
 import json
 
-from . import accounts, config, db, joining, origins, progress, security, shop
+from . import accounts, config, db, origins, progress, security, servers, shop
 from .rules import stats
 
 
@@ -131,15 +131,20 @@ def cmd_sichern(conn, args: list[str]) -> None:
 def cmd_server_neu(conn, args: list[str]) -> None:
     if len(args) < 2:
         raise SystemExit("Aufruf: server-neu NAME ADRESSE...   (z. B. server-neu vps halluzinator.de:7777 45.81.234.133:7777)")
+    new = {servers.normalize_addr(a) for a in args[1:]}
+    for r in conn.execute("SELECT name, addresses FROM servers WHERE official = 1").fetchall():
+        for address in sorted(new & set(json.loads(r["addresses"]))):
+            print(f"Achtung: {address} hat schon der Server {r['name']}. Tickets gelten ab jetzt nur noch für {args[0]}.")
     with db.Tx(conn):
-        key = joining.add_server(conn, args[0], args[1:])
+        key = servers.add_official(conn, args[0], args[1:])
     print(f"Offizieller Server {args[0]} angelegt. Schlüssel (nur jetzt sichtbar, in eine Datei mit Rechten 600 legen):")
     print(key)
 
 
 def cmd_server_liste(conn, args: list[str]) -> None:
-    for r in conn.execute("SELECT * FROM servers ORDER BY id"):
-        print(f"{r['name']:<16} {', '.join(json.loads(r['addresses']))}  zuletzt {_fmt_time(r['last_seen_at'])}")
+    for r in conn.execute("SELECT * FROM servers ORDER BY official DESC, id"):
+        where = ", ".join(json.loads(r["addresses"])) if r["official"] else "%s:%s" % servers.address_of(r)
+        print(f"{r['name']:<16} {'eigener' if r['official'] else 'fremd  '} {r['public_id']}  {where}  zuletzt {_fmt_time(r['last_seen_at'])}")
 
 
 def cmd_server_entfernen(conn, args: list[str]) -> None:

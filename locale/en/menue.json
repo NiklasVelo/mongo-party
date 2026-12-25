@@ -49,6 +49,7 @@
 	"Dieses Konto spielt schon (in einem anderen Fenster oder auf einem anderen PC). Nach einem Absturz geht es in spätestens %d s wieder.": "This account is already playing (in another window or on another PC). After a crash you can join again within %d s.",
 	"Anmeldung abgelaufen. Bitte noch einmal beitreten.": "Your login expired. Please join again.",
 	"Dieses Ticket gilt für einen anderen Server.": "This ticket is for a different server.",
+	"Dieser Server ist beim Konto-Dienst nicht angemeldet.": "This server isn't registered with the account service.",
 	"Konto nicht aktiv.": "Account not active.",
 	"Unbekannter Server-Schlüssel.": "Unknown server key.",
 	"Nur offizielle Server dürfen Ergebnisse melden.": "Only official servers can report results.",

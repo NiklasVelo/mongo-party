@@ -248,7 +248,7 @@ func show_message(text: String, is_error: bool = false) -> void:
 
 
 ## Vom Launcher: --address HOST --port N (nur eintragen, nicht beitreten).
-## Entwickler-Abkürzungen: --name X, --join [IP], --host, --create-round, --join-round CODE
+## Entwickler-Abkürzungen: --name X, --join [IP], --join-server ID, --host, --create-round, --join-round CODE
 func apply_cmdline() -> void:
 	if Account.enabled() and CmdLine.has_flag("test-account") and not Account.is_logged_in():
 		# Nur Testläufe: Konto im Testdienst anlegen (Name + Zufallszahl, zufälliges Passwort)
@@ -273,6 +273,8 @@ func apply_cmdline() -> void:
 			panel.join(CmdLine.get_value("join-round"))
 		elif panel:
 			panel.create()
+	elif CmdLine.has_flag("join-server"):
+		_join_server(CmdLine.get_value("join-server"))
 	elif CmdLine.has_flag("join"):
 		_ip_edit.text = CmdLine.get_value("join", "127.0.0.1")
 		_on_join_pressed()
@@ -288,18 +290,42 @@ func _on_join_pressed() -> void:
 	var port := int(_port_spin.value)
 	_save_settings()
 	var ticket := ""
+	var target := "" # Adresse, für die das Ticket gilt
 	if Account.enabled():
-		_set_busy(true)
 		show_message("Melde beim Konto-Dienst an …")
 		_set_busy(true)
-		var r: Dictionary = await Account.join_ticket("%s:%d" % [ip, port])
-		if not r.ok:
-			show_message(r.message, true)
-			if not Account.is_logged_in():
-				_show_account_panel()
+		target = IP.resolve_hostname(ip)
+		var r: Dictionary = await Account.join_ticket("%s:%d" % [ip, port], target)
+		if r.error == "unknown_server":
+			NetworkManager.log_info("Der Konto-Dienst kennt den Server %s:%d nicht: beitreten ohne Konto" % [ip, port])
+		elif not r.ok:
+			_join_refused(r)
 			return
 		ticket = String(r.data.get("ticket", ""))
-	var err := NetworkManager.join_game(_player_name(), ip, port, ticket)
+	_connect_to(ip, port, ticket, target)
+
+
+## Über die Server-ID beitreten (--join-server): Adresse und Ticket kommen vom Dienst.
+func _join_server(id: String) -> void:
+	if not _check_name():
+		return
+	show_message("Melde beim Konto-Dienst an …")
+	_set_busy(true)
+	var r: Dictionary = await Account.join_ticket_by_id(id)
+	if not r.ok:
+		_join_refused(r)
+		return
+	_connect_to(String(r.data.get("address", "")), int(r.data.get("port", 0)), String(r.data.get("ticket", "")))
+
+
+func _join_refused(r: Dictionary) -> void:
+	show_message(r.message, true)
+	if not Account.is_logged_in():
+		_show_account_panel()
+
+
+func _connect_to(ip: String, port: int, ticket: String, target := "") -> void:
+	var err := NetworkManager.join_game(_player_name(), ip, port, ticket, "", target)
 	if err != OK:
 		show_message(tr("Verbindung konnte nicht aufgebaut werden: %s") % error_string(err), true)
 		return
