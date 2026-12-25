@@ -1,7 +1,7 @@
 extends Node3D
 ## Aussehen der Bodenlava: ein Krater mit drei Höhenstufen, damit man sieht, wie weit man schon ist. Unten schwarzer
 ## Basalt mit Glutadern und Lavafällen, in der Mitte eine Kristallgrotte, oben ein bewachsener Rand unter freiem
-## Himmel. Hier entstehen nur Bilder: Kollision, Lage und Art der Blöcke kommen aus bodenlava.gd. Auf dem dedizierten
+## Himmel; die Blöcke führen noch weit über den Rand hinaus. Hier entstehen nur Bilder: Kollision, Lage und Art der Blöcke kommen aus bodenlava.gd. Auf dem dedizierten
 ## Server ohne Wirkung.
 ##
 ## Blöcke erkennt man in jeder Stufe an derselben Kennung: fest = heller Rand, bewegt = blaue Runen und Pfeile,
@@ -11,10 +11,10 @@ const LowPoly := preload("res://minigames/shared/low_poly.gd")
 const FallShader := preload("res://minigames/bodenlava/lavafall.gdshader")
 
 ## Höhe, bis zu der eine Stufe reicht
-const CRYSTAL_Y := 11.5
-const GARDEN_Y := 23.5
+const CRYSTAL_Y := 14.0
+const GARDEN_Y := 34.0
 const WALL_RADIUS := 24.2
-const WALL_TOP := 44.0
+const WALL_TOP := 70.0
 const BASALT := Color(0.33, 0.28, 0.32)
 const CAVE := Color(0.36, 0.33, 0.56)
 const EARTH := Color(0.55, 0.42, 0.32)
@@ -27,10 +27,14 @@ var _embers: CPUParticles3D
 var _env: Environment
 var _birds: Array[Node3D] = []
 var _time := 0.0
+var _seed := 0 # Saat der Runde: jeder Krater ist etwas anders zerklüftet
+var _erupting := false
+var _heat := 0.0 # Ausbruch: Himmel und Dunst glühen
 
 
-func build(p_dark: bool, world_environment: WorldEnvironment) -> void:
+func build(p_dark: bool, world_environment: WorldEnvironment, round_seed := 0) -> void:
 	dark = p_dark
+	_seed = posmod(round_seed, 100000)
 	if NetworkManager.is_dedicated_server():
 		set_process(false)
 		return
@@ -52,13 +56,16 @@ func follow(lava_y: float, camera_y: float, delta: float) -> void:
 	_time += delta
 	_embers.position.y = maxf(lava_y, 0.0) + 0.2
 	if _env:
-		var up := clampf(camera_y / 30.0, 0.0, 1.0)
-		var haze := Color(0.5, 0.2, 0.12).lerp(Color(0.36, 0.3, 0.56), clampf(up * 2.4, 0.0, 1.0)).lerp(Color(0.42, 0.55, 0.72), clampf(up * 2.4 - 1.2, 0.0, 1.0))
+		var up := clampf(camera_y / (GARDEN_Y + 6.0), 0.0, 1.0)
+		var haze := Color(0.5, 0.2, 0.12).lerp(Color(0.36, 0.3, 0.56), clampf(camera_y / CRYSTAL_Y, 0.0, 1.0)) \
+				.lerp(Color(0.42, 0.55, 0.72), clampf((camera_y - CRYSTAL_Y) / (GARDEN_Y - CRYSTAL_Y), 0.0, 1.0))
+		_heat = move_toward(_heat, 1.0 if _erupting else 0.0, delta * 0.5)
+		haze = haze.lerp(Color(0.75, 0.25, 0.1), _heat * 0.6)
 		_env.fog_light_color = haze
 		_env.ambient_light_color = Color(0.82, 0.62, 0.56).lerp(Color(0.72, 0.74, 0.9), up)
 	for i in _birds.size():
 		var a := _time * (0.22 + 0.03 * i) + i * 1.6
-		_birds[i].position = Vector3(cos(a) * (13.0 + i), 41.0 + i * 1.6, sin(a) * (13.0 + i))
+		_birds[i].position = Vector3(cos(a) * (13.0 + i), WALL_TOP - 3.0 + i * 1.6, sin(a) * (13.0 + i))
 		_birds[i].rotation = Vector3(0, -a + PI, 0.25)
 
 
@@ -196,8 +203,8 @@ static func _stage_color(y: float) -> Color:
 ## Zerklüftete Kraterwand aus Säulen; oben offen, der Rand ist bewachsen.
 func _wall() -> void:
 	const SIDES := 64
-	const ROWS := 17
-	var poly := LowPoly.new(91)
+	const ROWS := 27
+	var poly := LowPoly.new(91 + _seed)
 	var rng := poly.rng
 	var points: Array = []
 	for r in ROWS + 1:
@@ -237,7 +244,7 @@ func _falls() -> void:
 	for i in 5:
 		var a := TAU * i / 5.0 + 0.5
 		var quad := QuadMesh.new()
-		var tall: float = [15.0, 10.0, 18.0, 12.0, 20.0][i]
+		var tall: float = [17.0, 11.0, 21.0, 14.0, 24.0][i]
 		quad.size = Vector2([3.0, 2.2, 3.6, 2.4, 2.8][i], tall)
 		var node := MeshInstance3D.new()
 		node.mesh = quad
@@ -247,7 +254,7 @@ func _falls() -> void:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
 		# Felsmaul, aus dem die Glut kommt, und Brocken am Fuß
-		var poly := LowPoly.new(95 + i)
+		var poly := LowPoly.new(95 + i + _seed)
 		var out := Vector3(cos(a), 0, sin(a))
 		var along := Vector3(-sin(a), 0, cos(a))
 		var mouth := out * (WALL_RADIUS - 0.9) + Vector3(0, tall - 1.7, 0)
@@ -261,9 +268,9 @@ func _falls() -> void:
 
 ## Kristalle in der Mitte, Ranken, Farne, Pilze und Ruinen oben.
 func _growth() -> void:
-	var poly := LowPoly.new(92)
+	var poly := LowPoly.new(92 + _seed)
 	var rng := poly.rng
-	for i in 46: # Kristalldrusen
+	for i in 70: # Kristalldrusen
 		var a := rng.randf() * TAU
 		var y := rng.randf_range(CRYSTAL_Y - 1.5, GARDEN_Y)
 		var foot := Vector3(cos(a) * (WALL_RADIUS + 0.4), y, sin(a) * (WALL_RADIUS + 0.4))
@@ -280,7 +287,7 @@ func _growth() -> void:
 				color = tint.darkened(0.7)
 			poly.box(Vector3(wide, long, wide), Transform3D(basis * Basis(Vector3.UP, 0.5), middle), color, not dark and k == 0)
 			poly.box(Vector3(wide * 0.6, long * 1.16, wide * 0.6), Transform3D(basis * Basis(Vector3.UP, 1.2), middle), color.lightened(0.15))
-	for i in 60: # Ranken vom Rand
+	for i in 80: # Ranken vom Rand
 		var a := rng.randf() * TAU
 		var at := Vector3(cos(a), 0, sin(a)) * (WALL_RADIUS + 0.2)
 		var y := rng.randf_range(GARDEN_Y + 4.0, WALL_TOP - 4.0)
@@ -292,7 +299,7 @@ func _growth() -> void:
 		poly.tree(at, rng.randf_range(4.0, 7.0), GRASS.lightened(rng.randf() * 0.1))
 	for i in 8: # Säulenreste einer alten Tempelanlage
 		var a := TAU * i / 8.0 + 0.3
-		var at := Vector3(cos(a), 0, sin(a)) * (WALL_RADIUS - 0.7) + Vector3(0, GARDEN_Y + 1.5 + 3.0 * (i % 3), 0)
+		var at := Vector3(cos(a), 0, sin(a)) * (WALL_RADIUS - 0.7) + Vector3(0, GARDEN_Y + 1.5 + 9.0 * (i % 3), 0)
 		var stone := Color(0.86, 0.8, 0.7)
 		poly.block(Vector3(1.6, 0.35, 1.6), at, stone, Vector3(0, -a, 0))
 		poly.cone(0.5, 0.45, 3.0 + (i % 3), at + Vector3(0, 0.15, 0), stone.darkened(0.06), 9)
@@ -302,7 +309,7 @@ func _growth() -> void:
 
 
 func _floor() -> void:
-	var poly := LowPoly.new(93)
+	var poly := LowPoly.new(93 + _seed)
 	var rng := poly.rng
 	for i in 110:
 		var a := rng.randf() * TAU
@@ -366,14 +373,131 @@ func _bird() -> Node3D:
 	return root
 
 
-## Zielfahne auf dem höchsten Block.
-func summit(at: Vector3) -> void:
-	if NetworkManager.is_dedicated_server():
-		return
-	var poly := LowPoly.new(94)
-	poly.cone(0.3, 0.22, 0.16, at, Color(0.9, 0.86, 0.78), 10)
-	poly.cone(0.06, 0.045, 2.8, at, Color(0.95, 0.92, 0.85), 7)
-	poly.rock(Vector3.ONE * 0.13, at + Vector3(0, 2.85, 0), Color(1.9, 1.4, 0.4), 0.0, 8)
-	for k in 5:
-		poly.block(Vector3(0.24, 0.62 - k * 0.07, 0.04), at + Vector3(0.16 + k * 0.23, 2.4, 0.04 * sin(k * 1.4)), Color(1.8, 1.25, 0.3) if k % 2 == 0 else Color(1.7, 0.5, 0.3), Vector3.ZERO, true)
-	poly.commit(self, false)
+# --- Brocken, Geysir, Ausbruch -------------------------------------------------------------------
+# Alles aus denselben zwei Materialien wie die Blöcke, damit mitten im Spiel kein neuer Shader entsteht.
+
+## Glutrisse auf einem Block, der gleich bricht. Entstehen beim ersten Mal und bleiben dann versteckt liegen.
+func show_cracks(visual: Node3D, b: Dictionary, on: bool) -> void:
+	var cracks := visual.get_node_or_null(^"Risse") as Node3D
+	if cracks == null:
+		if not on:
+			return
+		cracks = Node3D.new()
+		cracks.name = "Risse"
+		visual.add_child(cracks)
+		var poly := LowPoly.new(int(b["pos"].x * 31.0) ^ int(b["pos"].z * 57.0))
+		var rng := poly.rng
+		var size: Vector2 = b["size"]
+		for arm in 7: # von der Mitte zackig nach außen
+			var turn := TAU * arm / 7.0 + rng.randf_range(-0.3, 0.3)
+			var at := Vector2.ZERO
+			for k in 5:
+				var next := at + Vector2.from_angle(turn + rng.randf_range(-0.6, 0.6)) * minf(size.x, size.y) * 0.17
+				if absf(next.x) > size.x / 2.0 - 0.05 or absf(next.y) > size.y / 2.0 - 0.05:
+					break
+				var middle := (at + next) / 2.0
+				poly.block(Vector3(at.distance_to(next) + 0.04, 0.02, 0.1 - k * 0.012), Vector3(middle.x, 0.325, middle.y), Color(1.9, 0.6, 0.12),
+						Vector3(0, -(next - at).angle(), 0), true)
+				at = next
+		poly.commit(cracks, false)
+	cracks.visible = on
+
+
+## Losgetretener Brocken im Flug
+func boulder(at: Vector3) -> Node3D:
+	var node := Node3D.new()
+	add_child(node)
+	node.global_position = at
+	var poly := LowPoly.new(randi())
+	poly.rock(Vector3(0.75, 0.65, 0.7), Vector3.ZERO, Color(0.42, 0.33, 0.32), 0.3, 8)
+	for i in 6:
+		poly.rock(Vector3.ONE * 0.16, Vector3(cos(i * 2.4), sin(i * 1.7), sin(i * 2.4)).normalized() * 0.6, Color(1.9, 0.65, 0.15), 0.2, 5)
+	poly.commit(node)
+	return node
+
+
+## Glühender Ring, wo gleich ein Brocken einschlägt
+func marker(at: Vector3, radius: float) -> Node3D:
+	var node := Node3D.new()
+	add_child(node)
+	node.global_position = at + Vector3(0, 0.12, 0)
+	var poly := LowPoly.new(5)
+	const PARTS := 20
+	for i in PARTS:
+		var a := TAU * i / PARTS
+		if i % 5 != 4:
+			poly.block(Vector3(0.14, 0.06, TAU * radius / PARTS * 1.05), Vector3(cos(a) * radius, 0, sin(a) * radius), Color(1.0, 0.16, 0.08), Vector3(0, -a, 0), true)
+	for turn: float in [PI / 4.0, -PI / 4.0]:
+		poly.block(Vector3(0.9, 0.06, 0.16), Vector3.ZERO, Color(1.0, 0.16, 0.08), Vector3(0, turn, 0), true)
+	poly.commit(node, false)
+	return node
+
+
+## Angekündigter Geysir: brodelnde Öffnung auf dem Block und eine Lichtsäule, die man von weitem sieht
+func vent(at: Vector3, size: Vector2) -> Node3D:
+	var node := Node3D.new()
+	add_child(node)
+	node.global_position = at
+	var poly := LowPoly.new(6)
+	var radius := minf(size.x, size.y) * 0.42
+	for i in 12:
+		var a := TAU * i / 12.0
+		poly.block(Vector3(0.12, 0.06, TAU * radius / 12.0), Vector3(cos(a) * radius, 0.06, sin(a) * radius), Color(1.0, 0.75, 0.2), Vector3(0, -a, 0), true)
+	for k in 3: # Pfeile nach oben über der Mitte
+		for side: float in [-1.0, 1.0]:
+			for turn: float in [0.0, PI / 2.0]:
+				var arm := Vector3(side * 0.22, 0, 0).rotated(Vector3.UP, turn)
+				poly.block(Vector3(0.6, 0.13, 0.13), arm + Vector3(0, 2.6 + k * 0.55, 0), Color(1.0, 0.75, 0.2), Vector3(0, turn, -side * 0.75), true)
+	poly.commit(node, false)
+	var bubbles := _spray(26, 0.7, 3.0, 5.0, 14.0, false)
+	bubbles.name = "Blasen"
+	node.add_child(bubbles)
+	bubbles.emitting = true
+	return node
+
+
+## Die Pfeile hüpfen immer schneller, je näher der Ausbruch ist
+func simmer(node: Node3D, progress: float) -> void:
+	var mesh := node.get_child(0) as Node3D
+	if mesh:
+		mesh.scale.y = 1.0 + 0.12 * sin(_time * lerpf(6.0, 24.0, progress))
+
+
+## Ausbruch eines Geysirs: Säule aus Glut
+func fountain(at: Vector3, height: float) -> void:
+	var speed := sqrt(2.0 * 14.0 * (height + 1.0))
+	var spray := _spray(60, 1.3, speed * 0.6, speed, 6.0, true)
+	add_child(spray)
+	spray.global_position = at
+	spray.emitting = true
+	var tween := create_tween()
+	tween.tween_interval(2.0)
+	tween.tween_callback(spray.queue_free)
+
+
+func _spray(amount: int, lifetime: float, slow: float, fast: float, spread: float, once: bool) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.emitting = false # erst am Zielort starten, sonst pufft es am Ursprung (Kartenmitte)
+	p.one_shot = once
+	p.explosiveness = 0.7 if once else 0.0
+	p.amount = amount
+	p.lifetime = lifetime
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.5
+	p.direction = Vector3.UP
+	p.spread = spread
+	p.initial_velocity_min = slow
+	p.initial_velocity_max = fast
+	p.gravity = Vector3(0, -14, 0)
+	p.scale_amount_min = 2.0
+	p.scale_amount_max = 4.0 if once else 2.6
+	p.mesh = _embers.mesh
+	p.scale_amount_curve = _embers.scale_amount_curve
+	return p
+
+
+## Der Vulkan bricht aus: Funkenregen und glühender Dunst bis zum Ende der Runde
+func erupt() -> void:
+	_erupting = true
+	_embers.speed_scale = 2.2
+	_embers.initial_velocity_max = 5.0
