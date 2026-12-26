@@ -31,7 +31,7 @@ var _checks := 0
 func _ready() -> void:
 	for id in PIECES:
 		_test_same_upright(id)
-		for emote: String in ["kopfstand", "wurm", "umfallen", "salto", "weinen", "helikopter", "kopfkreisel"]:
+		for emote: String in ["kopfstand", "wurm", "umfallen", "salto", "weinen", "helikopter", "kopfkreisel", "oink"]:
 			_test_emote(id, emote)
 	_test_stiff()
 	_test_tilt_limit()

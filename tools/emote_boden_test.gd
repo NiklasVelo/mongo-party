@@ -3,7 +3,7 @@ extends Node
 ##   godot --headless --path . res://tools/emote_boden_test.tscn
 ##   … -- --werte      zusätzlich die Messwerte aller Emotes ausgeben
 ## Fußkanten höchstens 3 cm im Boden, am Anfang und am Ende keine Hand über 8 m/s (sonst ruckt es), Arme höchstens
-## 3 cm in Kopf oder Rumpf. Bei Winken, Jubeln, Lachen, Six Seven, Weinen und Kopfkreisel dazu: Füße gleiten nicht, das Konfetti kommt am höchsten
+## 3 cm in Kopf oder Rumpf. Bei Winken, Jubeln, Lachen, Six Seven, Weinen, Kopfkreisel und Oink dazu: Füße gleiten nicht, das Konfetti kommt am höchsten
 ## Punkt, und auch im Sitzen und Laufen tun Arme und Kopf etwas. Tanzen: Zwischen den Schritten steht jeder Fuß fest. Umfallen: Der Körper liegt
 ## über dem Platz, federt einmal nach, ein Bein zuckt zweimal, nichts steckt im Boden.
 ## Helikopter: dreht langsam an, schnell, trudelt aus, landet tief federnd, meist sieht man das Gesicht. Wurm: Die Welle läuft vom Kopf zu
@@ -33,7 +33,7 @@ const START := 0.15
 const END_BEFORE := 0.1
 const END_AFTER := 0.4
 ## Diese stehen fest auf dem Boden, solange sie nicht springen.
-const STEADY: Array[String] = ["winken", "jubeln", "lachen", "six_seven", "weinen", "kopfkreisel"]
+const STEADY: Array[String] = ["winken", "jubeln", "lachen", "six_seven", "weinen", "kopfkreisel", "oink"]
 
 var _failed := 0
 var _checks := 0

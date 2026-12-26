@@ -1051,6 +1051,52 @@ def wusch():
     return buf
 
 
+def grunzen(pitch, seconds, snort):
+    """Ein „Oink“ (Emote „Oink“): raue Stimme (Impulszug mit Zittern) und Schnauben, geformt von drei Resonanzen, die von
+    „o“ nach „i“ wandern, am Ende geht der Mund zu („nk“). pitch: Grundton in Hz, snort: Anteil Schnauben."""
+    states = [[0.0, 0.0] for _ in range(3)]
+    # Resonanzen (Hz) am Anfang und Ende, Breite (Hz), Stärke
+    formants = ((480, 330, 90, 1.0), (850, 2000, 150, 0.8), (2350, 2800, 260, 0.3))
+    out = []
+    phase = 0.0
+    wobble = 0.0
+    last = 0.0
+    for i in range(int(R * seconds)):
+        t = i / R
+        p = t / seconds
+        wobble += 0.004 * (random.uniform(-1, 1) - wobble)
+        f0 = pitch * (0.85 + 0.45 * math.sin(math.pi * min(1.0, p * 1.15)) ** 1.5) * (1 + 2.5 * wobble)
+        phase += f0 / R
+        cycle = int(phase)
+        rasp = 1.0 if cycle % 2 else 0.6  # jeder zweite Impuls schwächer: das macht die Stimme schweinisch rau
+        x = rasp * math.exp(-(phase - cycle) * 7) - 0.14 + snort * random.uniform(-1, 1) * (0.35 + 0.65 * math.exp(-(phase - cycle) * 3))
+        glide = min(1.0, max(0.0, (p - 0.3) / 0.4))
+        glide = glide * glide * (3 - 2 * glide)
+        y = 0.0
+        for state, (a, b, width, amp) in zip(states, formants):
+            f = a * (b / a) ** glide
+            r = math.exp(-math.pi * width / R)
+            v = x * (1 - r) * 2 + 2 * r * math.cos(2 * math.pi * f / R) * state[0] - r * r * state[1]
+            state[1], state[0] = state[0], v
+            y += amp * v * math.sin(2 * math.pi * f / R) * 4
+        lips = y - 0.95 * last  # Abstrahlung am Mund: heller, kein Gleichanteil
+        last = y
+        out.append(lips * min(1.0, t / 0.012) * min(1.0, (1 - p) / 0.22) ** 1.3)
+    return out
+
+
+def oink_1():
+    return grunzen(118, 0.36, 0.5)
+
+
+def oink_2():
+    return grunzen(126, 0.33, 0.6)
+
+
+def oink_3():
+    return grunzen(110, 0.39, 0.55)
+
+
 def fahrradklingel():
     """Fahrradklingel: zweimal „Rrring“. Der Klöppel schlägt je Hebeldruck schnell hintereinander an die Glocke."""
     buf = silence(1.0)
@@ -1068,8 +1114,8 @@ SOUNDS = [mutation, laser, laser_treffer, laser_laden, schiffshupe, lampe_ton, l
           eis_knackt, eis_bricht, verwandeln, pieps, fund, daneben, suche, farbe, item_da, item,
           rollen, wind, wind_leise, schieben, landung, boost, stroh, tung_trommel, tung_schlag, tung_wurf,
           flak_nachladen, flak_leer, flak_detonation, flak_treffer, kurbel,
-          scheinwerfer_an, scheinwerfer, bomber, jaeger, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo, tanzbeat, tropfen, scharren, plopp, wusch, fahrradklingel, sand_rieseln, sprung_bereit, sprung_gesperrt]
-WAVS = [mutation, tung_trommel, tung_schlag, tung_wurf, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo, tanzbeat, tropfen, scharren, plopp, wusch, fahrradklingel, sand_rieseln, sprung_bereit, sprung_gesperrt]
+          scheinwerfer_an, scheinwerfer, bomber, jaeger, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo, tanzbeat, tropfen, scharren, plopp, wusch, fahrradklingel, sand_rieseln, sprung_bereit, sprung_gesperrt, oink_1, oink_2, oink_3]
+WAVS = [mutation, tung_trommel, tung_schlag, tung_wurf, todesklang, pissen, haufen, feuerzeug, demon_shot, bengalo, tanzbeat, tropfen, scharren, plopp, wusch, fahrradklingel, sand_rieseln, sprung_bereit, sprung_gesperrt, oink_1, oink_2, oink_3]
 LOOPS = [pissen, kritzel_stift, kritzel_radierer, lava, rollen, wind, wind_leise, kurbel, scheinwerfer, bomber, jaeger]
 
 

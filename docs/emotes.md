@@ -30,11 +30,12 @@ Emotes schaltet man frei wie Kosmetik ([`docs/kosmetik.md`](kosmetik.md), „Sel
 von Anfang an (`start`), im Battle Pass (`pass`), im Shop gegen Mongo-Münzen (`shop`) oder durch einen Erfolg
 (`earned`).
 
-- **Von Anfang an** hat jeder die vier Basis-Emotes Winken, Tanzen, Jubeln und Lachen: Das Rad ist nie leer.
+- **Von Anfang an** hat jeder die fünf Basis-Emotes Winken, Tanzen, Jubeln, Lachen und Oink: Das Rad ist nie leer.
+  Ein später dazugekommenes Basis-Emote (Oink) liegt bei selbst belegtem Rad nicht von selbst darauf, man legt es im Spind dazu.
 - **Alte Konten** (Daten-Version 1, also von vor diesem Update) behalten alle 14 Emotes, die es vorher gab
   (`LEGACY_EMOTES` in `core/cosmetics/cosmetic_stats.gd` und `account_service/.../rules/stats.py`, Migration
   `006_emotes.sql` für Konten ohne Fortschritt). Sie bekommen trotzdem ihre Seltenheit angezeigt.
-- **Entzogen (Daten-Version 3):** Alle Emotes außer den vier Basis-Emotes wurden jedem entzogen, auch vom
+- **Entzogen (Daten-Version 3):** Alle Emotes außer den Basis-Emotes wurden jedem entzogen, auch vom
   Emote-Rad (`REVOKED_EMOTES`, gleiche Liste in Spiel und Dienst; jeder Stand vor Version 3 verliert sie beim
   Laden). Erfolgs-Emotes kommen von selbst zurück, sobald die Bedingung erfüllt ist (die Zähler bleiben).
   Wer ein Shop-Emote gekauft hatte, bekam die Münzen zurück (Migration `007_emotes_entziehen.sql`, Münzbuch
@@ -203,6 +204,8 @@ Bewegung in `assets/emotes/<id>.json`. Diese JSON-Dateien nicht von Hand ändern
 - **Jubeln:** in die Knie, hoher Sprung mit der Faust voran, tief federnd landen, zwei kleine Hüpfer mit offenen Armen. Das
   Konfetti kommt als ein Stoß am höchsten Punkt (`CONFETTI_AT` in `core/emotes/emote_effect.gd`; Sprung verschoben: mit ändern).
 - **Lachen:** drei Zucker der Schultern, krümmen und zweimal auf den Schenkel schlagen (`sounds`), Kopf in den Nacken.
+- **Oink:** Rüssel vor, links und rechts schnüffeln, dann dreimal grunzen: Knie, Kopf und Pfoten wippen zum Ton, der Po schwenkt mit.
+  Ton `oink` über `sounds`, je Grunzer zufällig eine von drei Fassungen (`oink_1` bis `oink_3`), so klingt es nie ganz gleich.
 - **Tanzen:** rechts, schließen, links, schließen, die Hüfte schiebt gegen die Schultern, dann eine Drehung im Sprung und die
   Schlusspose. Die Füße setzen auf den Schlägen des Tons `tanzbeat` auf (`STEPS`, alle 0,5 s): Zeiten in
   `emote_posen/tanzen.py` und `tanzbeat()` in `tools/sounds_erzeugen.py` **zusammen ändern**.
@@ -379,7 +382,8 @@ Ein Emote mit `"source": "worn"` und `"unlock": {"type": "worn", "cosmetic": "be
 - Testen ohne Tastatur: `--auto-emote [KENNUNG]` löst alle 2 s eines vom eigenen Rad aus (bzw. KENNUNG) und
   schreibt jedes empfangene ins Log. Testbots sind Gäste und haben nur die Grund-Emotes; alle anderen spielt
   der Server nur mit `--unlock-all` (bei Server und Bot) ab.
-- Tests: `tools/emote_test.gd` (Dateien), `tools/emote_koerper_test.tscn` (Effekte am Körper, Sitzen, Ruf, `sounds`,
+- Tests: `tools/emote_test.gd` (Dateien), `tools/emote_oink_test.tscn` (Oink: Grundausstattung, Ton, Texte) und `tools/emote_oink_lauf.sh` (Oink
+  übers echte Netz), `tools/emote_koerper_test.tscn` (Effekte am Körper, Sitzen, Ruf, `sounds`,
   Vorschaubilder), `tools/emote_freischalten_test.tscn` (Freischalten, Migration, Rad,
   Server-Prüfung, Spind, Demon Shot, Bengalo), `tools/emote_klavier_test.tscn` (Beethoven, Platz 1, Klavier),
   `tools/emote_jonglieren_test.tscn` (Battle Pass, Bälle) und im Dienst `account_service/tests/test_emotes.py`.
