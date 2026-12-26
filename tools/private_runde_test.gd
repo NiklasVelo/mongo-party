@@ -38,7 +38,9 @@ class FakeService:
 			_open.append(_server.take_connection())
 		for peer: StreamPeerTCP in _open.duplicate():
 			peer.poll()
-			if peer.get_available_bytes() > 0:
+			if peer.get_status() != StreamPeerTCP.STATUS_CONNECTED:
+				_open.erase(peer) # Client hat aufgegeben; sonst käme ab jetzt je Bild eine Fehlermeldung
+			elif peer.get_available_bytes() > 0:
 				_answer(peer, peer.get_utf8_string(peer.get_available_bytes()))
 				_open.erase(peer)
 
