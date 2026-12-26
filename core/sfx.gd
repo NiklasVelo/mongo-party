@@ -105,6 +105,10 @@ const SOUNDS := {
 	"scharren": [preload("res://assets/sounds/scharren.wav")],
 	"plopp": [preload("res://assets/sounds/plopp.wav")],
 	"wusch": [preload("res://assets/sounds/wusch.wav")],
+	"oink": [
+		preload("res://assets/sounds/oink_1.wav"), preload("res://assets/sounds/oink_2.wav"),
+		preload("res://assets/sounds/oink_3.wav"),
+	],
 	"fahrradklingel": [preload("res://assets/sounds/fahrradklingel.wav")],
 	"sand_rieseln": [preload("res://assets/sounds/sand_rieseln.wav")],
 	"sprung_bereit": [preload("res://assets/sounds/sprung_bereit.wav")],
