@@ -99,6 +99,9 @@ func setup_for_player(peer_id: int) -> void:
 	set_cosmetics(NetworkManager.get_player_cosmetics(peer_id))
 	if not NetworkManager.players_changed.is_connected(_on_players_changed):
 		NetworkManager.players_changed.connect(_on_players_changed)
+	if not NetworkManager.is_dedicated_server() and not NetworkManager.connection_watch.changed.is_connected(_show_connection):
+		NetworkManager.connection_watch.changed.connect(_show_connection)
+	_show_connection()
 	follow_emotes(peer_id)
 
 
@@ -290,6 +293,29 @@ func set_name_through_walls(value: bool) -> void:
 
 func set_name_visible(value: bool) -> void:
 	$Model/NameTag.visible = value
+
+
+## Symbol für eine schlechte Verbindung über dem Namen. Es hängt am Namensschild: Wo der Name nicht zu sehen ist (er verriete
+## ein Versteck), ist es auch das Symbol nicht.
+func _show_connection() -> void:
+	var bad := _peer_id != 0 and NetworkManager.connection_watch.is_bad(_peer_id)
+	var tag: Label3D = $Model/NameTag
+	var icon: Sprite3D = tag.get_node_or_null("Connection")
+	if icon == null:
+		if not bad:
+			return
+		icon = Sprite3D.new()
+		icon.name = "Connection"
+		icon.texture = ConnectionIcon.texture()
+		icon.pixel_size = tag.pixel_size
+		icon.offset.y = 64.0
+		icon.billboard = tag.billboard
+		icon.fixed_size = tag.fixed_size
+		icon.render_priority = tag.render_priority
+		icon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		tag.add_child(icon)
+	icon.no_depth_test = tag.no_depth_test
+	icon.visible = bad
 
 
 ## Rot färben (Treffer, Tod; siehe DeathAnimation.flash_red). 0 = normal, 1 = fast ganz rot.

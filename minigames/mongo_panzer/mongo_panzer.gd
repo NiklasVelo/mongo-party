@@ -169,6 +169,8 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	# Netz-Sync: fremde Panzer beim Spieler vorausrechnen (Standard Extrapolation wie Sumo-Ring);
 	# Treffer prüft der Server mit den gemeldeten Positionen
 	_avatars.use_remote_motion("mongo_panzer")
+	# etwas mehr als Fahrtempo: Panzer schieben sich auseinander
+	_avatars.limit_movement(func(_id: int) -> float: return PlayerAvatar.SPEED * TANK_SPEED + 2.0)
 	var own := _avatars.local_avatar
 	if own and own.bot:
 		own.bot_brain = _bot_brain
@@ -330,6 +332,8 @@ func _start_round() -> void:
 	var spawn := _first_spawn if _round == 1 and _alive.size() == players.size() else _choose_spawns(_alive)
 	var data := { "round": _round, "seed": seed_value, "spawn": spawn, "points": _points.duplicate() }
 	_timer = PREP_TIME
+	for id: int in spawn:
+		_avatars.allow_jump(id, spawn[id][0])
 	_on_prepare(data)
 	rpc_clients(&"_rpc_prepare", data)
 

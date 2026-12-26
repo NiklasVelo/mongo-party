@@ -142,8 +142,13 @@ func _add_hitbox(id: int, avatar: PlayerAvatar) -> void:
 	_fit_hitbox(id)
 
 
+func _hitbox_size(id: int, anim: String) -> Vector2:
+	var size: Array = HITBOX_DOWN if _game.is_down(id) else (HITBOX_CROUCH if anim.begins_with("crouch") else HITBOX)
+	return Vector2(size[0], size[1])
+
+
 func _fit_hitbox(id: int) -> void:
-	var size: Array = HITBOX_DOWN if _game.is_down(id) else (HITBOX_CROUCH if _is_crouching(id) else HITBOX)
+	var size := _hitbox_size(id, "crouch" if _is_crouching(id) else "")
 	var collision: CollisionShape3D = _hitboxes[id].get_child(0)
 	(collision.shape as CapsuleShape3D).height = size[0]
 	(collision.shape as CapsuleShape3D).radius = size[1]
@@ -172,11 +177,11 @@ func _may_act(id: int) -> bool:
 	return _game.is_server() and fighters.has(id) and _game.can_fight(id)
 
 
-## Linksklick: schießen, werfen oder benutzen. point = Ziel des Fadenkreuzes.
+## Linksklick: schießen, werfen oder benutzen. point = Ziel des Fadenkreuzes, claims = wo der Schütze die anderen sah.
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_primary(point: Vector3, aiming: bool) -> void:
+func _rpc_primary(point: Vector3, aiming: bool, claims: Array = []) -> void:
 	if point.is_finite():
-		server_primary(_game.get_sender_id(), point, aiming)
+		server_primary(_game.get_sender_id(), point, aiming, claims)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -209,7 +214,7 @@ func _rpc_interact(is_chest: bool, number: int) -> void:
 	server_interact(_game.get_sender_id(), is_chest, number)
 
 
-func server_primary(id: int, point: Vector3, aiming: bool) -> bool:
+func server_primary(id: int, point: Vector3, aiming: bool, claims: Array = []) -> bool:
 	if not _may_act(id):
 		return false
 	var fighter: BrFighter = fighters[id]
@@ -235,7 +240,7 @@ func server_primary(id: int, point: Vector3, aiming: bool) -> bool:
 			_launch("rocket", origin, dir * Rules.ROCKET_SPEED, 6.0, id, item["rarity"])
 			_shots.append([id, Rules.KINDS.find("rocket"), PackedVector3Array()])
 		else:
-			_server_shot(id, item, origin, dir, aiming)
+			_server_shot(id, item, origin, dir, aiming, claims)
 		return true
 	if item["kind"] == "grenade":
 		if not fighter.try_throw(now):
@@ -304,22 +309,22 @@ func _count_use(kind: String) -> void:
 
 # --- Server: Treffer -------------------------------------------------------------------------
 
-func _server_shot(id: int, item: Dictionary, origin: Vector3, dir: Vector3, aiming: bool) -> void:
+func _server_shot(id: int, item: Dictionary, origin: Vector3, dir: Vector3, aiming: bool, claims: Array = []) -> void:
 	var weapon: Dictionary = Rules.WEAPONS[item["kind"]]
 	var ends := PackedVector3Array()
 	var damages := {}
 	for pellet in weapon["pellets"]:
 		var way := _spread(dir, weapon["spread_aim"] if aiming else weapon["spread"])
 		var to: Vector3 = origin + way * float(weapon["range"])
-		var hit := _ray(origin, to, id)
+		var hit := _avatars.cast_shot(id, origin, to, claims, _hitboxes, _hitbox_size)
 		if hit.is_empty():
 			ends.append(to)
 			continue
 		ends.append(hit["position"])
-		var victim: int = hit["collider"].get_meta("player_id", -1)
+		var victim: int = hit["id"]
 		if victim >= 0:
-			var feet: float = _avatars.get_avatar(victim).global_position.y
-			var head: bool = hit["position"].y - feet > (HEAD_CROUCH if _is_crouching(victim) else HEAD)
+			var crouched := String(hit["pose"][2]).begins_with("crouch")
+			var head: bool = hit["position"].y - hit["pose"][0].y > (HEAD_CROUCH if crouched else HEAD)
 			damages[victim] = float(damages.get(victim, 0.0)) + Rules.damage(item["kind"], item["rarity"], head)
 	_shots.append([id, Rules.KINDS.find(item["kind"]), ends])
 	for victim: int in damages:
@@ -883,7 +888,8 @@ func primary(point: Vector3) -> bool:
 	elif item["kind"] == "grenade":
 		_fire_wait = Rules.GRENADE_COOLDOWN
 		_face_time = 0.7
-	_request(&"_rpc_primary", [point, _aiming])
+	var eye := own.global_position + Vector3.UP * MUZZLE
+	_request(&"_rpc_primary", [point, _aiming, _avatars.view_claims(eye, (point - eye).normalized())])
 	return true
 
 

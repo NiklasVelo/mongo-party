@@ -115,8 +115,10 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		positions.append(pos)
 		facings.append(atan2(pos.x, pos.z))
 	_avatars.spawn(p_players, positions, facings)
-	# Netz-Sync: fremde Figuren beim Spieler vorhersagen (Standard Hybrid; Treffer prüft der Server wie bisher)
+	# Netz-Sync: fremde Figuren beim Spieler vorhersagen (Standard Hybrid); Treffer zählen dort, wo der Schütze sie sieht
 	_avatars.use_remote_motion("lasertag")
+	_avatars.use_rewind("lasertag")
+	_avatars.limit_movement(func(_id: int) -> float: return PlayerAvatar.SPEED)
 	for id in p_players:
 		var avatar := _avatars.get_avatar(id)
 		avatar.face_camera = true
@@ -205,7 +207,7 @@ func _physics_process(delta: float) -> void:
 			if _avatars.get_avatar(id):
 				_spawn_player(id)
 	for shot: Array in _pending_shots:
-		_server_shot(shot[0], shot[1], shot[2])
+		_server_shot(shot[0], shot[1], shot[2], shot[3])
 	_pending_shots.clear()
 	if _state != State.PLAY:
 		return
@@ -254,6 +256,7 @@ func _spawn_player(id: int) -> void:
 	var pos := _choose_spawn(id)
 	_spawned[id] = [pos, Time.get_ticks_msec()]
 	var facing := _open_direction(pos)
+	_avatars.allow_jump(id, pos)
 	_on_spawn(id, pos, facing)
 	rpc_clients(&"_rpc_spawn", id, pos, facing)
 
@@ -323,12 +326,13 @@ func _open_direction(pos: Vector3) -> float:
 # --- Server: Schüsse -------------------------------------------------------------------
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_shoot(origin: Vector3, dir: Vector3) -> void:
+func _rpc_shoot(origin: Vector3, dir: Vector3, claims: Array) -> void:
 	if is_server():
-		_pending_shots.append([get_sender_id(), origin, dir])
+		_pending_shots.append([get_sender_id(), origin, dir, claims])
 
 
-func _server_shot(id: int, origin: Vector3, dir: Vector3) -> void:
+## claims: wo der Schütze die anderen gerade sah (AvatarSync.view_claims).
+func _server_shot(id: int, origin: Vector3, dir: Vector3, claims: Array = []) -> void:
 	if _state != State.PLAY or not _alive.has(id) or _avatars.get_avatar(id) == null \
 			or not origin.is_finite() or not dir.is_finite() or dir.is_zero_approx():
 		return
@@ -339,23 +343,16 @@ func _server_shot(id: int, origin: Vector3, dir: Vector3) -> void:
 		return
 	_next_shot[id] = maxf(now, next) + SHOT_COOLDOWN * 0.95
 	var eye := _position_of(id) + Vector3.UP * EYE_HEIGHT
-	if origin.distance_to(eye) > 4.0:
+	if origin.distance_to(eye) > 4.0 and not _avatars.is_near(id, origin - Vector3.UP * EYE_HEIGHT, 4.0):
 		origin = eye # unplausibler Startpunkt
 	var end := origin + dir.normalized() * SHOT_RANGE
-	var query := PhysicsRayQueryParameters3D.create(origin, end, 1 | HITBOX_LAYER)
-	# Eigene Trefferzone und die der Teamkollegen: der Strahl geht hindurch
-	var exclude: Array[RID] = []
-	for other: int in _hitboxes:
-		if _group_of(other) == _group_of(id):
-			exclude.append((_hitboxes[other] as StaticBody3D).get_rid())
-	query.exclude = exclude
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	# Durch Teamkollegen geht der Strahl hindurch
+	var mates := _hitboxes.keys().filter(func(other: int) -> bool: return _group_of(other) == _group_of(id))
+	var hit := _avatars.cast_shot(id, origin, end, claims, _hitboxes, _hitbox_size, mates)
 	var victim := -1
 	if not hit.is_empty():
 		end = hit["position"]
-		var collider: Object = hit["collider"]
-		if collider and collider.has_meta("player_id"):
-			victim = collider.get_meta("player_id")
+		victim = hit["id"]
 	if not _alive.has(victim):
 		victim = -1
 	_on_shot(id, origin, end)
@@ -650,7 +647,8 @@ func _try_shoot() -> void:
 	_kick = 1.0
 	_crosshair.shot()
 	Sfx.play("laser", -13.0, 0.04)
-	rpc_server(&"_rpc_shoot", _camera.global_position, -_camera.global_basis.z)
+	var dir := -_camera.global_basis.z
+	rpc_server(&"_rpc_shoot", _camera.global_position, dir, _avatars.view_claims(_camera.global_position, dir))
 	if _ammo == 0:
 		_start_reload()
 
@@ -777,6 +775,11 @@ func _set_hitbox(id: int, active: bool) -> void:
 		(_hitboxes[id] as StaticBody3D).collision_layer = HITBOX_LAYER if active else 0
 
 
+## [Höhe, Radius] der Trefferzone
+func _hitbox_size(_id: int, anim: String) -> Vector2:
+	return Vector2(1.4 if anim.begins_with("crouch") else 1.9, 0.42)
+
+
 ## Geduckte Figuren haben eine niedrigere Trefferzone.
 func _update_hitbox_heights() -> void:
 	for id: int in _hitboxes:
@@ -784,10 +787,10 @@ func _update_hitbox_heights() -> void:
 		var avatar := _avatars.get_avatar(id)
 		if not is_instance_valid(body) or avatar == null:
 			continue
-		var crouched := avatar.character.anim.begins_with("crouch")
+		var height := _hitbox_size(id, avatar.character.anim).x
 		var collision: CollisionShape3D = body.get_child(0)
-		(collision.shape as CapsuleShape3D).height = 1.4 if crouched else 1.9
-		collision.position.y = 0.7 if crouched else 0.95
+		(collision.shape as CapsuleShape3D).height = height
+		collision.position.y = height / 2.0
 
 
 func _add_held_pistol(avatar: PlayerAvatar) -> void:

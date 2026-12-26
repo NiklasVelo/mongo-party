@@ -104,6 +104,8 @@ static func _copy_model(figure: Character) -> Node3D:
 	var copy: Node3D = model.duplicate(0)
 	copy.visible = true
 	for node in copy.find_children("*", "", true, false):
+		if not is_instance_valid(node):
+			continue # hing an einem eben entfernten (Symbol am Namen)
 		if node is Label3D or node is CPUParticles3D or node is GPUParticles3D \
 				or node is AudioStreamPlayer3D or node is Light3D:
 			node.get_parent().remove_child(node)

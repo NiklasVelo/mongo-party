@@ -247,6 +247,15 @@ func sample(delta := 0.0, now := -1.0) -> Array:
 	return _last_out
 
 
+## Absenderzeit, die sample() bei now zeigt (vor der Grenze durch „horizon“), und die Uhr des Absenders (LagFair).
+func view_time(now: float) -> float:
+	return sender_time(now) - float(settings_for(game_id)["delay"])
+
+
+func sender_time(now: float) -> float:
+	return now - _offset
+
+
 ## Neuester empfangener Zustand (für Server-Prüfungen und Debug-Geister).
 func newest() -> Array:
 	return [] if _items.is_empty() else _items[-1]

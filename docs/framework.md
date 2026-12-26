@@ -789,8 +789,8 @@ In einigen Minispielen werden fremde Spieler gegen den Ping vorhergesagt (`core/
 | Hybrid | Lasertag, Mongo Royale, Liga der Mongos, Scharfschützen, Mongo-Mechs, Mongo Fighters |
 | aus (bisheriger Puffer) | alle anderen |
 
-- **Nur die Darstellung:** Vorhergesagt wird, wo fremde Spieler *gezeigt* werden. Was der Server
-  prüft, bleibt unverändert. Sumo-Ring, Mongo-Panzer, Lasertag, Mongo Royale, Liga der Mongos, Scharfschützen und Mongo-Mechs binden die
+- **Nur die Darstellung:** Vorhergesagt wird, wo fremde Spieler *gezeigt* werden. Sofort treffende Schüsse prüft der Server
+  an genau dieser gezeigten Stelle ([Lag und faire Treffer](#lag-und-faire-treffer)), alles andere wie bisher. Sumo-Ring, Mongo-Panzer, Lasertag, Mongo Royale, Liga der Mongos, Scharfschützen und Mongo-Mechs binden die
   Vorhersage mit `AvatarSync.use_remote_motion(id)` an (Mongo Fighters nutzt `RemoteMotion` direkt), und zwar nur auf Clients: Auf dem Server
   (auch im Host-Modus) behalten die Figuren den alten Puffer, weil dort Treffer an ihnen geprüft
   werden. Der Flieger rechnet auf dem Server weiter mit den gemeldeten Zuständen (`_net`); die
@@ -832,6 +832,56 @@ In einigen Minispielen werden fremde Spieler gegen den Ping vorhergesagt (`core/
   alter Puffer, Wirkung der Modi an einem simulierten Paketstrom, Schanze, Flieger, Verteilung,
   Menü, Spielfigur, nur auf Clients) und über das Netz
   `tools/net_sync_lauf.sh AUSGABE PORT MINISPIEL BOTS SEKUNDEN MODUS`.
+
+### Lag und faire Treffer
+
+Wer hängt, soll daraus keinen Vorteil haben, und wer auf ihn schießt, keinen Nachteil. Drei Bausteine:
+
+**1. Schüsse zählen dort, wo der Schütze die Figur sieht** (`core/lag_fair.gd`, `AvatarSync.use_rewind(id)`)
+- Der Client schickt mit dem Schuss `_avatars.view_claims(origin, dir)`: je Gegner nahe der Schussbahn die Absenderzeit und Stelle, die er
+  gerade zeigt. Der Server führt je Spieler 1,5 s Verlauf dessen, was die Clients zu sehen bekommen (dieselbe `RemoteMotion` samt
+  Vorausrechnung und Glättung), und prüft den Strahl mit `_avatars.cast_shot(…)` gegen Kapseln an diesen Stellen. Karte und Wände wie bisher.
+- Der Server glaubt den Angaben nicht:
+
+  | Grenze | Wert |
+  |---|---|
+  | so weit wird zurückgerechnet | Ping des Schützen + 0,12 s, höchstens 0,3 s (`SLACK`, `MAX_REWIND`); ältere Angaben werden darauf gekürzt |
+  | Bild älter als 0,6 s (`TOO_OLD`) | der Schuss trifft diese Figur nicht |
+  | Zeit in der Zukunft, Unsinn, keine Angabe | verworfen, der Server rechnet mit dem gemessenen Ping (auch höchstens 0,3 s) |
+  | Abweichung der gezeigten Stelle vom Verlauf | höchstens 0,5 m (`TOLERANCE`) |
+
+- Hängt der Schütze selbst, sieht er ein Standbild; sein Bild passt dann nicht zum Verlauf und zählt nicht. Der Host sieht die
+  Figuren so, wie der Server sie hat, für ihn ändert sich nichts.
+
+**2. Kein Vorteil durch Sprünge** (`core/move_guard.gd`, `AvatarSync.limit_movement(tempo, extra)`)
+- Jeder sammelt Weg an (erlaubtes Tempo × 1,25, höchstens für 1 s, dazu `extra` für Schübe), jede Meldung verbraucht ihn. Steigen bis
+  12 m/s, fallen bis 45 m/s. Aussetzer bis etwa 1,2 s in vollem Lauf und Pakete in Schüben bleiben folgenlos. Wer länger weg war und weiter
+  gelaufen ist, steht wieder an seiner letzten gültigen Stelle; stehen geblieben zu sein ist nie ein Problem.
+- Sprünge, die der Server auslöst (Neueinstieg, neuer Durchgang), vorher mit `_avatars.allow_jump(id, ziel)` anmelden, **vor** der Nachricht
+  an die Clients.
+
+**3. Symbol für schlechte Verbindung** (`core/connection_watch.gd`, `ui/connection_hint.gd`)
+- Während einer Runde schickt jeder Client viermal je Sekunde einen Takt. Schlecht heißt: 0,8 s nichts gehört, mehr als ein Viertel der
+  Takte in 3 s verloren oder Ping über 250 ms. Das Symbol bleibt, bis es 3 s lang wieder gut war.
+- Zu sehen ist es auf der Rundenanzeige oben links (für einen selbst, bei anderen mit Namen) und über dem Namen der Figur. Es hängt am Namensschild:
+  Wo ein Minispiel den Namen verbirgt, weil er ein Versteck verriete, ist auch kein Symbol.
+
+| Minispiel | Schüsse nach Sicht | Sprungprüfung |
+|---|---|---|
+| Scharfschützen, Lasertag | ja | ja |
+| Mongo Royale | ja, für alle sofort treffenden Waffen; Rakete, Granate und Messer an der letzten gemeldeten Stelle | eigene (`_check_report`) |
+| Sniper vs Runner | ja | eigene (`_check_movement`) |
+| Mongo-Panzer, Mongo-Mechs | nein: Geschosse fliegen sichtbar, man kann ausweichen; geprüft wird die letzte gemeldete Stelle | ja |
+| Liga der Mongos | nein: Klick auf ein Ziel, kein Zielen | eigene (`moba_avatar_sync.gd`) |
+| Flieger, Verstecken | nicht nötig: Der Client des Schützen bzw. Suchers meldet, wen er getroffen hat | nein |
+| Kissenschlacht | nicht nötig: Der Getroffene meldet das Kissen selbst | nein (Rückstöße) |
+| Showdown, Flugzeuge abschießen, Piratenschiffe | nicht nötig: Ziele stehen still oder laufen nach der Serveruhr | nein |
+| Kaiju-Alarm | nein: Das Monster ist so groß, dass 0,3 s kaum zählen | nein (Jets, Einsteigen) |
+
+- Neues Minispiel mit sofort treffenden Schüssen: nach `spawn()` `use_rewind(id)` und `limit_movement(…)` aufrufen, `view_claims` mitschicken,
+  mit `cast_shot` prüfen. Vorlage: `lasertag.gd`.
+- Tests: `tools/lag_fair_test.tscn` (simuliertes Netz, gefälschte Angaben, echte Spiele, Sprünge, Symbol; Gegenproben mit `-- --ohne …`) und
+  über das echte Netz mit einer schlechten Leitung `tools/lag_fair_lauf.sh` (`tools/lag_proxy.py` hält Pakete auf und verliert sie).
 
 ## Ladescreen zwischen den Minispielen
 

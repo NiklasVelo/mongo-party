@@ -50,6 +50,9 @@ const SCOPED_SPEED := 0.45
 const SHOT_RANGE := 250.0
 ## Physik-Ebene 3 ("Treffer"): Trefferzonen der Figuren.
 const HITBOX_LAYER := 4
+const HITBOX_HEIGHT := 1.9
+const HITBOX_HEIGHT_CROUCH := 1.5
+const HITBOX_RADIUS := 0.42
 ## Radius der Startgruppe eines Teams.
 const TEAM_SPAWN_RADIUS := 2.5
 ## Auf dem Eis des Bergdorfs greift die Figur schlechter.
@@ -155,8 +158,10 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		positions.append(pos)
 		facings.append(atan2(pos.x, pos.z))
 	_avatars.spawn(p_players, positions, facings)
-	# Netz-Sync: fremde Figuren beim Spieler vorhersagen (Standard Hybrid; Treffer prüft der Server wie bisher)
+	# Netz-Sync: fremde Figuren beim Spieler vorhersagen (Standard Hybrid); Treffer zählen dort, wo der Schütze sie sieht
 	_avatars.use_remote_motion("scharfschuetzen")
+	_avatars.use_rewind("scharfschuetzen")
+	_avatars.limit_movement(func(_id: int) -> float: return PlayerAvatar.SPEED)
 	for id in p_players:
 		var avatar := _avatars.get_avatar(id)
 		avatar.face_camera = true
@@ -254,7 +259,7 @@ func _physics_process(delta: float) -> void:
 	# Schüsse im Physik-Schritt auswerten (nur dort darf der Raum abgefragt werden)
 	if is_server():
 		for shot: Array in _pending_shots:
-			_server_shot(shot[0], shot[1], shot[2])
+			_server_shot(shot[0], shot[1], shot[2], shot[3])
 		_pending_shots.clear()
 
 
@@ -358,6 +363,8 @@ func _start_round() -> void:
 	var zone := Vector3(cos(zone_angle), 0, sin(zone_angle)) * randf_range(0.0, 16.0)
 	var data := { "round": _round, "spawn": spawn, "zone": zone }
 	_timer = PREP_TIME
+	for id: int in spawn:
+		_avatars.allow_jump(id, spawn[id][0])
 	_on_prepare(data)
 	rpc_clients(&"_rpc_prepare", data)
 
@@ -415,12 +422,12 @@ func _begin_fight() -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_shoot(origin: Vector3, dir: Vector3) -> void:
+func _rpc_shoot(origin: Vector3, dir: Vector3, claims: Array) -> void:
 	if is_server() and origin.is_finite() and dir.is_finite():
-		_pending_shots.append([get_sender_id(), origin, dir])
+		_pending_shots.append([get_sender_id(), origin, dir, claims])
 
 
-## Was ein Schuss von id trifft (leer: nichts), ohne die eigene Trefferzone.
+## Eigener Rechner: Was ein Schuss von id trifft, so wie es hier zu sehen ist (leer: nichts), ohne die eigene Trefferzone.
 func _shot_ray(id: int, origin: Vector3, dir: Vector3) -> Dictionary:
 	var query := PhysicsRayQueryParameters3D.create(origin, origin + dir * SHOT_RANGE, 1 | HITBOX_LAYER)
 	if _hitboxes.has(id):
@@ -428,7 +435,8 @@ func _shot_ray(id: int, origin: Vector3, dir: Vector3) -> Dictionary:
 	return get_world_3d().direct_space_state.intersect_ray(query)
 
 
-func _server_shot(id: int, origin: Vector3, dir: Vector3) -> void:
+## claims: wo der Schütze die anderen gerade sah (AvatarSync.view_claims).
+func _server_shot(id: int, origin: Vector3, dir: Vector3, claims: Array = []) -> void:
 	if _state != State.FIGHT or not _alive.has(id):
 		return
 	var now := Time.get_ticks_msec()
@@ -438,28 +446,23 @@ func _server_shot(id: int, origin: Vector3, dir: Vector3) -> void:
 	var avatar := _avatars.get_avatar(id)
 	if avatar == null:
 		return
-	var eye := avatar.global_position + Vector3.UP * EYE_HEIGHT
-	if origin.distance_to(eye) > 3.0:
-		origin = eye # unplausibler Startpunkt
+	if not _avatars.is_near(id, origin - Vector3.UP * EYE_HEIGHT, 3.0):
+		origin = avatar.global_position + Vector3.UP * EYE_HEIGHT # unplausibler Startpunkt
 	dir = dir.normalized()
-	var hit := _shot_ray(id, origin, dir)
+	# Die anderen stehen für diesen Schuss dort, wo der Schütze sie gesehen hat
+	var hit := _avatars.cast_shot(id, origin, origin + dir * SHOT_RANGE, claims, _hitboxes, _hitbox_size)
 	var end := origin + dir * SHOT_RANGE
 	var victim := -1
 	if not hit.is_empty():
 		end = hit["position"]
-		var collider: Object = hit["collider"]
-		if collider and collider.has_meta("player_id"):
-			victim = collider.get_meta("player_id")
+		victim = hit["id"]
 	# Kein Treffer bei Ausgeschiedenen, Teamkollegen und während der Schutzzeit
 	if victim >= 0 and (not _alive.has(victim) or (is_team_mode() and get_team_of(victim) == get_team_of(id))):
 		victim = -1
 	if victim >= 0 and _fight_time() < PROTECT_TIME:
 		victim = -1
-	# Wo und wie das Opfer hier steht: Die anderen Rechner zeigen es woanders (Vorhersage, Laufzeit)
-	var pose: Array = []
-	if victim >= 0:
-		var target := _avatars.get_avatar(victim)
-		pose = [target.global_position, target.facing, target.character.anim]
+	# Wo und wie es getroffen wurde: Die anderen Rechner zeigen das Opfer woanders (Vorhersage, Laufzeit)
+	var pose: Array = hit["pose"] if victim >= 0 else []
 	_on_shot(id, origin, end, victim, pose)
 	rpc_clients(&"_rpc_shot", id, origin, end, victim, pose)
 	if victim >= 0:
@@ -519,6 +522,7 @@ func _finish_game() -> void:
 	else:
 		ranking = make_ranking(_points)
 	var best: Array = ranking[0] if not ranking.is_empty() else []
+	NetworkManager.log_info("Scharfschützen: Schüsse nach Sicht des Schützen %s" % _avatars.lag_fair.stats)
 	_on_game_over(best)
 	rpc_clients(&"_rpc_game_over", best)
 	var points := int(_points.get(_group_of(best[0]), 0)) if not best.is_empty() else 0
@@ -891,7 +895,7 @@ func _try_shoot() -> void:
 	if not _scoped:
 		dir = (dir + Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized() * randf() * HIP_SPREAD).normalized()
 	_show_own_shot(_camera.global_position, dir)
-	rpc_server(&"_rpc_shoot", _camera.global_position, dir)
+	rpc_server(&"_rpc_shoot", _camera.global_position, dir, _avatars.view_claims(_camera.global_position, dir))
 	_pitch = clampf(_pitch + 0.035, -1.45, 1.45) # Rückstoß, bleibt (neu anvisieren)
 
 
@@ -916,13 +920,18 @@ func _add_hitbox(id: int, avatar: PlayerAvatar) -> void:
 	body.set_meta("player_id", id)
 	var collision := CollisionShape3D.new()
 	var shape := CapsuleShape3D.new()
-	shape.radius = 0.42
-	shape.height = 1.9
+	shape.radius = HITBOX_RADIUS
+	shape.height = HITBOX_HEIGHT
 	collision.shape = shape
-	collision.position.y = 0.95
+	collision.position.y = HITBOX_HEIGHT / 2.0
 	body.add_child(collision)
 	avatar.add_child(body)
 	_hitboxes[id] = body
+
+
+## [Höhe, Radius] der Trefferzone
+func _hitbox_size(_id: int, anim: String) -> Vector2:
+	return Vector2(HITBOX_HEIGHT_CROUCH if anim.begins_with("crouch") else HITBOX_HEIGHT, HITBOX_RADIUS)
 
 
 ## Geduckte Figuren haben eine niedrigere Trefferzone (Animation kommt übers Netz).
@@ -932,11 +941,10 @@ func _update_hitbox_heights() -> void:
 		var avatar := _avatars.get_avatar(id)
 		if not is_instance_valid(body) or avatar == null:
 			continue
-		var crouched := avatar.character.anim.begins_with("crouch")
 		var collision: CollisionShape3D = body.get_child(0)
 		var shape: CapsuleShape3D = collision.shape
-		shape.height = 1.5 if crouched else 1.9
-		collision.position.y = 0.75 if crouched else 0.95
+		shape.height = _hitbox_size(id, avatar.character.anim).x
+		collision.position.y = shape.height / 2.0
 
 
 ## Gewehr vor der Brust einer Figur (für die Ansicht der anderen), dasselbe Kar98k wie in
