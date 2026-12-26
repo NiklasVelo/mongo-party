@@ -2033,6 +2033,8 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   sitzen auf den Tragflächen. Leertaste springt ab, wer sitzen bleibt, fällt am Ende raus. Der freie
   Fall ist lenkbar (21 m/s), 30 m über dem Boden (oder Dach) öffnet der Fallschirm von selbst und
   gleitet (2,45 m/s, rund 12 s) mit Partikelspur an den Schirmkanten. Kein Fallschaden.
+  Bis der Server die Landung feststellt (`Phase.GROUND`), schadet einem nichts (Schüsse, Explosionen, Zone), auch
+  Bots schießen nicht auf Fliegende; danach ist man sofort verwundbar. Der Schutz hält höchstens `MAX_AIR_TIME` (30 s).
 - **Emotes im Flugzeug:** Vor dem Absprung gehen das Emote-Rad (T) und 1–8 wie sonst im Spiel
   (`docs/emotes.md`, gleiche Logik und Netzwerkwege). Dafür `emotes_while_playing = true` in der
   `info.tres` und `emotes_allowed_now()` im Minispiel: nur in `Phase.PLANE`. Nach dem Absprung sind
@@ -2053,7 +2055,7 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
 - **Karte** (`br_map.gd`): Insel, 254 × 254 m begehbar, aus fester Saat. Kleinstadt in der Mitte, Wald
   (NW), Schneeberg (NO), Western-Wüste (SW), Hafen (SO); 28 begehbare Häuser, Liste `HOUSES`.
   Gegen Schüsse quer über die Insel: Hügelrücken zwischen den Gebieten (`RIDGES`), hohe Deckung auf
-  den langen Sichtlinien (`COVER`) und wenige Fenster (`_has_window`). Wer an der Karte etwas ändert,
+  den langen Sichtlinien (`COVER`) und wenige Fenster (`_has_window`, neben einer Rampe hinter deren Fuß). Wer an der Karte etwas ändert,
   misst mit `godot --headless --path . res://tools/battle_royale_sicht.tscn` nach.
   Alles wird je 64-m-Kachel und Material zu einem Mesh zusammengefasst (zusammen knapp 100),
   der dedizierte Server baut nur die Kollision. Im Log steht eine Prüfsumme: Sie muss bei Server und

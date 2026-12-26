@@ -159,6 +159,7 @@ func _hitbox_size(id: int, anim: String) -> Vector2:
 func _fit_hitbox(id: int) -> void:
 	var size := _hitbox_size(id, "crouch" if _is_crouching(id) else "")
 	var collision: CollisionShape3D = _hitboxes[id].get_child(0)
+	collision.disabled = not _game.on_ground(id) # in der Luft geschützt: Schüsse fliegen vorbei
 	(collision.shape as CapsuleShape3D).height = size[0]
 	(collision.shape as CapsuleShape3D).radius = size[1]
 	collision.position.y = size[0] / 2.0

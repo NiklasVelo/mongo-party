@@ -44,8 +44,9 @@ const FALL_STEER := 12.0
 const CHUTE_HEIGHT := 30.0
 const CHUTE_SPEED := 2.45 # am Schirm: 75 % schneller als zuvor (1,4), rund 12 s Gleiten
 const CHUTE_STEER := 8.0
-## Wer so lange nach dem Absprung nicht gelandet ist, wird auf den Boden gesetzt.
-const MAX_AIR_TIME := 40.0
+## Wer so lange nach dem Absprung nicht gelandet ist, wird auf den Boden gesetzt (so lange
+## hält auch höchstens der Schutz in der Luft). Über dem Schneeberg abgesprungen dauert es gut 22 s.
+const MAX_AIR_TIME := 30.0
 
 # --- Prüfung der Meldungen (m/s; etwas großzügiger als die echten Werte) ---
 const MAX_RUN := 7.9
@@ -351,6 +352,18 @@ func _altitude(pos: Vector3) -> float:
 	return pos.y - float(hit["position"].y) if not hit.is_empty() else pos.y - _map.ground_y(pos.x, pos.z)
 
 
+## Steht die Figur auf etwas, das ihre Mitte verfehlt (Dachkante, Brüstung)? Etwas schmaler als die Figur,
+## damit eine Wand daneben nicht zählt. Nur im Physik-Schritt.
+func _touches_ground(pos: Vector3) -> bool:
+	var shape := SphereShape3D.new()
+	shape.radius = 0.3
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape
+	query.transform.origin = pos + Vector3.UP * 0.2
+	query.collision_mask = 1
+	return not get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
+
+
 ## Eigene Figur in der Luft: lenkbarer freier Fall, CHUTE_HEIGHT über dem Boden der Fallschirm.
 func _air_tick(delta: float) -> void:
 	var own := _avatars.local_avatar
@@ -428,7 +441,7 @@ func _track_player(id: int, delta: float) -> void:
 		Phase.FALL, Phase.CHUTE:
 			_air_time[id] += delta
 			var altitude := _altitude(pos)
-			if altitude <= 0.6:
+			if altitude <= 0.6 or _touches_ground(pos):
 				_set_phase(id, Phase.GROUND)
 			elif _air_time[id] > MAX_AIR_TIME:
 				_avatars.force_position(id, pos + Vector3.DOWN * altitude)
@@ -451,13 +464,13 @@ func _zone_tick(delta: float) -> void:
 
 ## Nur Server: Steht dieser Spieler da, wo die Zone Schaden macht?
 func in_zone_damage(id: int) -> bool:
-	return _zone.dps(_clock) > 0.0 and _phase[id] != Phase.PLANE and _zone.is_outside(_avatars.position_of(id), _clock)
+	return _zone.dps(_clock) > 0.0 and on_ground(id) and _zone.is_outside(_avatars.position_of(id), _clock)
 
 
 ## Nur Server: einziger Weg, jemandem Leben abzuziehen. by = Täter oder -1. Erst geht der Schild
-## ab; die Zone geht an ihm vorbei. Liefert den angerichteten Schaden.
+## ab; die Zone geht an ihm vorbei. Bis zur Landung ist man vor allem geschützt. Liefert den angerichteten Schaden.
 func server_damage(id: int, amount: float, cause: Cause, by := -1) -> float:
-	if not is_server() or _state != State.RUNNING or _end_left >= 0.0 or not _alive.has(id) or _died.has(id):
+	if not is_server() or _state != State.RUNNING or _end_left >= 0.0 or not _alive.has(id) or _died.has(id) or not on_ground(id):
 		return 0.0
 	if is_down(id):
 		if cause != Cause.PLAYER or _revive.is_guarded(id):
@@ -542,9 +555,9 @@ func can_help_now() -> bool:
 	return _revive.target != 0
 
 
-## Wen Schüsse und Explosionen treffen können.
+## Wen Schüsse und Explosionen treffen können: alle, die gelandet sind.
 func targets() -> Array[int]:
-	return _alive.filter(func(id: int) -> bool: return _phase.get(id) != Phase.PLANE)
+	return _alive.filter(on_ground)
 
 
 ## Nur Server: Kreis, in den der nächste Lootdrop fällt.
@@ -972,7 +985,7 @@ func _update_zone(own_alive: bool) -> void:
 	_zone_wall.position = Vector3(circle[0].x, 70.0, circle[0].y)
 	_zone_wall.scale = Vector3(r, 1.0, r)
 	_zone_mat.albedo_color = Color(1.0, 0.25, 0.15, 0.24 + 0.06 * sin(Time.get_ticks_msec() / 250.0))
-	var outside := own_alive and _state == State.RUNNING and _zone.dps(_clock) > 0.0 \
+	var outside := own_alive and _state == State.RUNNING and on_ground(local_id()) and _zone.dps(_clock) > 0.0 \
 			and _zone.is_outside(_avatars.local_avatar.global_position, _clock)
 	_zone_tint.visible = outside
 	if outside:
@@ -983,7 +996,7 @@ func _update_zone(own_alive: bool) -> void:
 	elif own_alive and is_down(local_id()):
 		_hint_label.text = Keybinds.fill(tr("{move}: kriechen – ein Mitspieler muss bei dir {interact.1} halten"))
 	elif own_alive and _own_air:
-		_hint_label.text = Keybinds.fill(tr("{move}: lenken"))
+		_hint_label.text = Keybinds.fill(tr("{move}: lenken · bis zur Landung geschützt"))
 	elif not own_alive and _state == State.RUNNING:
 		_hint_label.text = Keybinds.fill(tr("Du bist raus – du schaust zu ({spectate_prev} / {spectate_next}: wechseln)") if is_participant() else tr("Du schaust zu ({spectate_prev} / {spectate_next}: wechseln)"))
 	else:
