@@ -61,7 +61,9 @@ Faustregeln: Der leichte Angriff ist schneller und schwächer als der schwere (d
 kein Angriff dauert über 1,5 s, Schaden höchstens 25. Der leichte Angriff sollte nach dem Treffer
 nicht mehr Vorteil bringen, als die Benommenheit dauert (`hitstun` höchstens `startup + recovery`), sonst
 trifft Dauerklicken immer wieder; spätestens die Kombo-Grenze in `fight_rules.gd` (4 Treffer in Folge,
-dann bricht der Getroffene aus) beendet jede Folge.
+dann bricht der Getroffene aus) beendet jede Folge. Als Vergleich gilt der Schaden pro Sekunde
+(`damage / (startup + active + recovery)`): leicht etwa 14–19, schwer etwa 16–19. Wer schneller läuft oder
+mehr springt, gehört an den unteren Rand.
 
 ## Zierteile (`fighter_part.gd`)
 
