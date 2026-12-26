@@ -15,7 +15,7 @@ func _ready() -> void:
 	layer = 11 # über der Rundenanzeige (Main/UI ist 10)
 	_panel = PanelContainer.new()
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_panel.add_theme_stylebox_override("panel", PartyTheme.box(PartyTheme.NIGHT, ConnectionIcon.BAD, 1, 10, 10, 3))
+	_panel.add_theme_stylebox_override("panel", PartyTheme.box(Color(PartyTheme.NIGHT, 1.0), ConnectionIcon.BAD, 1, 10, 10, 3))
 	add_child(_panel)
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
