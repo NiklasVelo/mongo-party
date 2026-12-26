@@ -29,6 +29,8 @@ func _ready() -> void:
 	NetworkManager.mode = NetworkManager.Mode.HOST
 	NetworkManager._joined = true
 	GameManager.set_process(false)
+	# Höchstens 1/60 s Spielzeit je Bild, auch auf vollem Rechner: Die Prüfungen zählen Bilder, in langen schösse ein Mech schon zweimal
+	Engine.max_physics_steps_per_frame = 1
 	_world = Node3D.new()
 	_world.name = "World"
 	add_child(_world)
