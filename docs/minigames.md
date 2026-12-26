@@ -2837,7 +2837,7 @@ immer **1 gegen 1 im K.-o.-Turnier**.
   noch benommen oder höchstens 0,15 s danach erwischt (geblockte Treffer beenden sie). Beim 4. Treffer in
   Folge bricht der Getroffene aus: nur 0,15 s benommen, mindestens 6 m/s Rückstoß und 0,8 s unverwundbar
   (endet früher, wenn er selbst angreift); Anzeige „Ausgebrochen!“. So gibt es keine Endloskombos
-  (Wiesels Handkante war schneller wiederholbar, als die Benommenheit dauerte).
+  (Wiesels Handkante war einmal schneller wiederholbar, als die Benommenheit dauerte).
 - **Vier Helden** (je eine Datei in `heroes/`), sichtbar verschieden durch Größe und Zierteile auf der
   Spielfigur in Spielerfarbe:
 
@@ -2847,6 +2847,10 @@ immer **1 gegen 1 im K.-o.-Turnier**.
   | Brummbär | groß, 130 Leben, langsam, steckt wenig Rückstoß ein (Ringergürtel, Boxhandschuhe) | Erdbeben: Bodenwelle rundum, Springen hilft |
   | Wiesel | klein, schnell, Doppelsprung, 85 Leben (Ninja-Maske, Stirnband) | Blitzschritt: Vorstoß quer durch die Arena |
   | Funkel | Fernkampf (Zauberhut, glühende Hände) | Feuerball: Geschoss, man kann sich ducken |
+
+  **Balance:** Wiesels Vorteil ist Tempo, nicht Schaden. Bei Schaden pro Sekunde (leicht und schwer, ohne Pause geschlagen)
+  darf sie nicht über dem Schnitt der anderen liegen (Handkante 4 Schaden je 0,29 s, Drehtritt 9 je 0,54 s); das hält
+  `tools/mongo_fighters_test.gd` fest (`_test_weasel_balance`).
 
   **Neuen Helden hinzufügen:** eine Datei in `minigames/mongo_fighters/heroes/` anlegen, fertig.
   Anleitung mit allen Feldern: [`docs/mongo_fighters.md`](mongo_fighters.md).

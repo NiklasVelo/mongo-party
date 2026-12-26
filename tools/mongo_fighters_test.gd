@@ -7,7 +7,8 @@ extends Node
 ## Host-Modus ganze Turniere mit 2 bis 12 Spielern durch: Kämpfe per K.o. und per Zeitablauf,
 ## Freilos bei ungerader Zahl, Zuschauer auf der Bank, Platzierung nach Runde des Ausscheidens,
 ## Blocken, Angriffe, die der Server ablehnt, ein Spieler, der mitten im Kampf geht, und dass
-## Dauerklicken auf den leichten Angriff keine Endloskombo ergibt (Kombo-Grenze). Dazu: Tipps der Bank,
+## Dauerklicken auf den leichten Angriff keine Endloskombo ergibt (Kombo-Grenze) und Wiesel beim
+## Schaden pro Sekunde nicht herausragt. Dazu: Tipps der Bank,
 ## Trefferpause nur im Bild, Haltungen ohne Sprünge, Schlussbild vor der Tafel, Zeitlimit reicht.
 ## Endet mit 0 (alles gut) oder 1.
 
@@ -35,6 +36,7 @@ func _ready() -> void:
 	_test_hitboxes()
 	_test_rules()
 	_test_no_endless_combo()
+	_test_weasel_balance()
 	# Host ohne Netzwerk: Anfragen und Eingaben landen direkt beim „Server“
 	NetworkManager.mode = NetworkManager.Mode.HOST
 	NetworkManager._joined = true
@@ -300,6 +302,25 @@ func _test_no_endless_combo() -> void:
 	_check(FightRules.combo_hit(seq, 0.8, 0.3, false)["combo"] == 1, "Block beendet die Kombo nicht")
 	# Wer lange genug frei war, fängt bei 1 an
 	_check(FightRules.combo_hit(seq, 5.0, 0.3, false)["combo"] == 1, "Kombo zählt über eine Pause hinweg weiter")
+
+
+# --- Balance --------------------------------------------------------------------------
+
+## Wiesel ist die Schnellste und springt doppelt, darf dafür beim Schaden pro Sekunde nicht über dem
+## Schnitt der anderen liegen (leicht und schwer), aber auch nicht weit darunter.
+func _test_weasel_balance() -> void:
+	var weasel := HeroRegistry.get_hero("wiesel")
+	var others := HeroRegistry.all().filter(func(h: FighterHero) -> bool: return h.id != "wiesel")
+	for key: String in ["light", "heavy"]:
+		var average := 0.0
+		for hero: FighterHero in others:
+			average += hero.move(key).damage / hero.move(key).total() / others.size()
+		var own := weasel.move(key).damage / weasel.move(key).total()
+		_check(own <= average, "Wiesel/%s: %.1f Schaden pro Sekunde, die anderen im Schnitt %.1f" % [key, own, average])
+		_check(own >= average * 0.7, "Wiesel/%s: mit %.1f Schaden pro Sekunde zu schwach (Schnitt %.1f)" % [key, own, average])
+	for hero: FighterHero in others:
+		_check(weasel.walk_speed > hero.walk_speed and weasel.light.total() < hero.light.total(),
+				"Wiesel ist nicht mehr schneller als %s" % hero.id)
 
 
 # --- Ganzes Turnier im Host-Modus -----------------------------------------------------
