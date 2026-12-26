@@ -79,5 +79,20 @@
 	"Bereit?": "Ready?",
 	"Alle sind bereit – du kannst starten!": "Everyone's ready – you can start!",
 	"An": "On",
-	"Gibt es nicht auf %s": "Not available in %s"
+	"Gibt es nicht auf %s": "Not available in %s",
+	" – passt nicht zu diesen Teams": " – doesn't work with these teams",
+	"Kein eingeschalteter Modus passt zu diesen Teams, so lässt sich nicht starten.": "None of the enabled modes work with these teams, so you can't start.",
+	"Such dir rechts ein Team aus!": "Pick a team on the right!",
+	"Noch ohne Team: %s": "Still without a team: %s",
+	"Alle sind im selben Team. Mindestens zwei Teams brauchen Spieler.": "Everyone is on the same team. At least two teams need players.",
+	"Kein eingeschalteter Modus passt zu diesen Teams (%s). %s": "None of the enabled modes work with these teams (%s). %s",
+	"Team-Modus": "Team mode",
+	"Feste Teams für die ganze Partie, die Punkte zählen fürs Team": "Fixed teams for the whole match, points count for the team",
+	"Teams": "Teams",
+	"Zufällig verteilen": "Shuffle teams",
+	"%d von %d Modi passen zu diesen Teams.": "%d of %d modes work with these teams.",
+	"Mit gleich großen Teams sind es mehr.": "Teams of equal size get more.",
+	"In ein anderes Team verschieben": "Move to another team",
+	"In dieses Team wechseln": "Join this team",
+	"Noch ohne Team": "No team yet"
 }

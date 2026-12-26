@@ -119,6 +119,7 @@ Nur für den Server (bzw. Host):
 | `--minigame ID`     | immer dieses Minispiel spielen, z. B. `--minigame wissensabfrage` |
 | `--mode solo` / `--mode team` | Solo bzw. Team erzwingen statt auszulosen (Team geht dann schon ab 2 Spielern). Ohne den Schalter ist die letzte Runde immer solo, bei `--rounds 1` also jede |
 | `--team-size N`     | nur Teams dieser Größe, z. B. `--mode team --team-size 3`       |
+| `--team-match N`    | Team-Modus mit N Teams von Anfang an; Bots gehen von selbst ins kleinste Team (docs/framework.md, „Team-Modus“) |
 | `--net-sync MODUS`  | Netz-Sync: alle Minispiele mit Vorhersage in diesem Modus (`aus`, `interpolation`, `extrapolation`, `hybrid`; `standard` = Standard je Minispiel) |
 | `--net-sync-debug`  | Netz-Sync: Messwerte und Geister an (auch im Log der Clients) |
 | `--potato-raw`      | Heiße Kartoffel: Server prüft Berührungen mit Rohwerten |
@@ -184,6 +185,7 @@ Das Framework selbst musst du nicht anfassen. Vorlage: `minigames/tasten_duell/`
    `uneven_teams` (Teams dürfen sich um einen Spieler unterscheiden, das Spiel gleicht selbst aus),
    Reine Team-Minispiele (`supports_solo = false`) wählt die Auswahl (`MinigameRegistry.pick`) nur, wenn sich die
    Spielerzahl gleichmäßig auf ihre Teams aufteilen lässt (`MinigameInfo.is_team_blocked`); bleibt sonst nichts übrig, gilt die Sperre nicht.
+   Im Team-Modus der Partie entscheiden dieselben Felder, ob es zu den festen Teams passt (`docs/framework.md`, „Team-Modus“).
    `emotes_while_playing` (siehe „Emotes“) und `off_by_default` (anfangs ausgeschaltet, kommt
    erst dran, wenn der Spielleiter es im Menü „Modi & Mutationen“ einschaltet).
    Tippen, hören oder raten alle gemeinsam Wörter, gehört `content_languages` dazu ([sprachen.md](sprachen.md#minispiele-mit-sprachinhalt)).

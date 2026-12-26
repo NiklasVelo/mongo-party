@@ -6,6 +6,7 @@ extends Control
 
 const GlassShader := preload("res://core/shaders/glass.gdshader")
 const RankRow := preload("res://ui/rank_row.gd")
+const TeamRow := preload("res://ui/team_row.gd")
 const FaceThumbs := preload("res://ui/face_thumbs.gd")
 const TimeRing := preload("res://ui/time_ring.gd")
 const LoadingClip := preload("res://ui/loading_clip.gd")
@@ -128,6 +129,9 @@ func _build_game() -> void:
 func _build_table() -> void:
 	for child in _table.get_children():
 		child.queue_free()
+	if GameManager.team_match:
+		_build_team_table()
+		return
 	var entries: Array = GameManager.standings.filter(func(s: Dictionary) -> bool: return s["connected"])
 	var per_column := ceili(entries.size() / 2.0) if entries.size() > 4 else entries.size()
 	var width := (WIDTH - 14.0) / 2.0
@@ -148,6 +152,23 @@ func _build_table() -> void:
 		row.value_label.text = str(s["total"])
 		_table.add_child(row)
 		row.target_position = Vector2((i / per_column) * (width + 14.0), (i % per_column) * (height + 5.0))
+		row.position = row.target_position + Vector2(-WIDTH - i * 60.0, 0)
+
+
+## Team-Modus: bis zu vier Teams, zwei nebeneinander.
+func _build_team_table() -> void:
+	var teams := GameManager.team_standings
+	var row_size := Vector2((WIDTH - 14.0) / 2.0, 89.0)
+	var best := maxf(1.0, teams[0]["total"] if not teams.is_empty() else 0)
+	for i in teams.size():
+		var t: Dictionary = teams[i]
+		var row := TeamRow.new()
+		row.setup_team(t["team"], t["members"], row_size, _faces)
+		row.place = 1 + teams.filter(func(other: Dictionary) -> bool: return other["total"] > t["total"]).size()
+		row.share = t["total"] / best
+		row.value_label.text = str(t["total"])
+		_table.add_child(row)
+		row.target_position = Vector2((i % 2) * (row_size.x + 14.0), (i / 2) * (row_size.y + 7.0))
 		row.position = row.target_position + Vector2(-WIDTH - i * 60.0, 0)
 
 

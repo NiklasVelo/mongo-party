@@ -2,6 +2,7 @@ extends Node
 ## Prüfbilder der Bildschirme zwischen den Spielen, ohne Server und ohne ganze Partie:
 ##   DISPLAY=:99 godot --path . res://tools/ui_schau.tscn -- --bilder ORDNER [--spieler N] [--nur warten,ergebnis,…]
 ##       [--tragen ID,ID+ID,…]  Kosmetiks der Spieler, der Reihe nach (mit „+“ zusammen getragen)
+##       [--teams N]  Team-Modus mit N Teams, --ungleich: die Teams sind verschieden groß; dazu die Bilder „team_…“ einer Team-Runde
 ##       [--karte ID]  bei modi zusätzlich die Karte dieses Minispiels
 ##       [--lang en] [--server-lang en]  eigene Sprache und Serversprache (docs/sprachen.md)
 ## Namen: abstimmung, finale, warten, ergebnis, zwischenstand, laden, auslosung, mutation, countdown, sieger, pause, menue, lobby,
@@ -10,6 +11,7 @@ extends Node
 const CmdLine := preload("res://core/cmdline.gd")
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
 const Teams := preload("res://core/teams.gd")
+const TeamMatch := preload("res://core/team_match.gd")
 const OverlayScene := preload("res://ui/round_overlay.tscn")
 const NAMES := ["Josh", "Niklas", "Mika", "Lena", "Tim", "Nora", "Finn", "Paula", "Olli", "Emma", "Ben", "Ida", "Max"]
 
@@ -35,14 +37,21 @@ func _ready() -> void:
 		_ids.append(id)
 		NetworkManager.players[id] = { "name": NAMES[i], "color": i, "ready": i % 3 != 1, "order": id, "cosmetics": _worn(i) }
 	_state()
+	_team_state(false)
 	await _run_vote()
 	await _run("finale", GameManager.Phase.FINALE, [1.3, 3.0])
 	await _run("warten", GameManager.Phase.PLAYING, [0.4, 1.5, 3.0])
 	await _run("ergebnis", GameManager.Phase.ROUND_RESULTS, [0.5, 0.9, 1.4, 2.6])
 	await _run("zwischenstand", GameManager.Phase.STANDINGS, [0.6, 1.3, 1.95, 3.0])
 	await _run("laden", GameManager.Phase.INTRO, [1.0])
-	GameManager.team_drawn = true
-	if _ids.size() % 2 == 0:
+	if GameManager.team_match:
+		_team_state(true)
+		await _run("ergebnis", GameManager.Phase.ROUND_RESULTS, [2.6], "team_")
+		await _run("laden", GameManager.Phase.INTRO, [1.0], "team_")
+		_state()
+		_team_state(false)
+	GameManager.team_drawn = not GameManager.team_match
+	if not GameManager.team_match and _ids.size() % 2 == 0:
 		GameManager.teams = Teams.make_teams(_ids, 2)
 	await _run("auslosung", GameManager.Phase.TEAM_DRAW, [0.6, 1.4, 2.7, 5.0])
 	GameManager.teams = []
@@ -61,6 +70,13 @@ func _ready() -> void:
 			var node: Node = load(scene[1]).instantiate()
 			add_child(node)
 			await _shoot(scene[0], [1.5])
+			if scene[0] == "lobby" and GameManager.team_match: # und mit Spielern ohne Team
+				var picks := GameManager.team_picks.duplicate()
+				for id: int in _ids.slice(_ids.size() - 2):
+					GameManager.team_picks.erase(id)
+				GameManager.state_changed.emit()
+				await _shoot("lobby_ohne_team", [0.5])
+				GameManager.team_picks = picks
 			if scene[0] == "menue" and is_instance_valid(node._account_panel): # Anmeldefenster liegt darüber
 				node._account_panel.queue_free()
 				await _shoot("menue_frei", [0.3])
@@ -206,7 +222,41 @@ func _state() -> void:
 		GameManager.board["entries"].append({ "value": 20.0 + i, "name": NAMES[i], "date": "2026-12-11" })
 
 
-func _run(what: String, phase: int, times: Array) -> void:
+## Team-Modus: die Spieler reihum auf N Teams verteilt (--ungleich: das erste Team bekommt die Hälfte), Wertung wie auf dem Server.
+func _team_state(team_round: bool) -> void:
+	var count := CmdLine.get_value("teams", "0").to_int()
+	if count < 2:
+		return
+	GameManager.team_match = true
+	GameManager.team_count = count
+	var members := {}
+	for i in _ids.size():
+		var team := i % count
+		if CmdLine.has_flag("ungleich"):
+			team = 0 if i < _ids.size() / 2 else 1 + i % (count - 1)
+		GameManager.team_picks[_ids[i]] = team
+		members.get_or_add(team, []).append(GameManager.round_results[i])
+	GameManager.round_slots.assign(TeamMatch.occupied(GameManager.team_picks, _ids, count) if team_round else [])
+	GameManager.teams = TeamMatch.groups(GameManager.team_picks, _ids, GameManager.round_slots)
+	GameManager.minigame_id = "rocket_mongos" if team_round and count == 2 else "malerei" if team_round else "tasten_duell"
+	if team_round:
+		for team: int in members:
+			for r: Dictionary in members[team]:
+				r["place"] = 1 + team
+	GameManager._name_teams(GameManager.get_current_info())
+	GameManager.team_results = TeamMatch.score_round(members, team_round, GameManager.PLACE_POINTS, 1)
+	GameManager._team_totals.clear()
+	for row: Dictionary in GameManager.team_results:
+		GameManager._team_totals[row["team"]] = row["points"] + 20 + (row["team"] * 5) % 11
+	for s: Dictionary in GameManager.standings:
+		s["team"] = GameManager.team_picks[_ids[NAMES.find(s["name"])]]
+		s["total"] = GameManager._team_totals[s["team"]]
+	GameManager.standings.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return a["total"] > b["total"] if a["total"] != b["total"] else a["color"] < b["color"])
+	GameManager.team_standings = GameManager._build_team_standings(GameManager.standings)
+
+
+func _run(what: String, phase: int, times: Array, prefix := "") -> void:
 	if not _wanted(what):
 		return
 	GameManager.phase = phase as GameManager.Phase
@@ -216,7 +266,7 @@ func _run(what: String, phase: int, times: Array) -> void:
 	add_child(overlay)
 	if what == "pause":
 		overlay._set_menu_open(true)
-	await _shoot(what, times)
+	await _shoot(prefix + what, times)
 	overlay.queue_free()
 	await get_tree().process_frame
 

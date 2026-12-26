@@ -2,12 +2,14 @@ extends Control
 ## Lobby (Etappe 7b, docs/plan-konten.md): Alle Spieler stehen groß nebeneinander auf der Bühne
 ## (PartyBackground.show_lineup), Name darüber, Spielleiter und „bereit“ markiert. Oben die
 ## Reiterleiste (Lobby · Spind · Shop · Battle Pass), unten rechts „Bereit“ bzw. „Spiel starten“,
-## links klein die Einstellungen des Spielleiters (Runden, Serversprache, Modi, Bots). Die Spielerfarbe gibt es im Spind.
+## links klein die Einstellungen des Spielleiters (Runden, Serversprache, Modi, Team-Modus, Bots), im Team-Modus
+## rechts die Teams (team_panel.gd). Die Spielerfarbe gibt es im Spind.
 
 const CmdLine := preload("res://core/cmdline.gd")
 const SettingsPanel := preload("res://ui/settings_panel.gd")
 const EmoteWheel := preload("res://ui/emote_wheel.gd")
 const ModeMenu := preload("res://ui/mode_menu.gd")
+const TeamPanel := preload("res://lobby/team_panel.gd")
 const HubBar := preload("res://ui/hub_bar.gd")
 const PrivateRoundPanel := preload("res://ui/private_round_panel.gd")
 const MenuPad := preload("res://ui/menu_pad.gd")
@@ -25,6 +27,11 @@ var _language_row: Control
 var _language_option: OptionButton
 var _language_ids: Array[String] = []
 var _modes_button: Button
+var _team_switch: CheckButton
+var _team_options: Control
+var _team_count_spin: SpinBox
+var _shuffle_button: Button
+var _team_panel: TeamPanel
 var _bot_add_button: Button
 var _bot_remove_button: Button
 var _hint_label: Label
@@ -44,7 +51,8 @@ func _ready() -> void:
 	var side := _build_side_panel()
 	var bottom := _build_bottom()
 	_bar = HubBar.new("Lobby", "Verlassen") # loc
-	_bar.home_nodes = [side, bottom]
+	var team_frame := _build_team_panel()
+	_bar.home_nodes = [side, bottom, team_frame]
 	_bar.settings_pressed.connect(_open_settings)
 	_bar.exit_pressed.connect(NetworkManager.leave)
 	_bar.tab_changed.connect(func(id: String) -> void: _background.set_lineup_visible(id == "home"))
@@ -117,6 +125,12 @@ func _build_side_panel() -> Control:
 	_modes_button = Button.new()
 	_modes_button.pressed.connect(func() -> void: add_child(ModeMenu.new()))
 	box.add_child(_modes_button)
+	_team_switch = CheckButton.new()
+	_team_switch.text = "Team-Modus"
+	_team_switch.tooltip_text = "Feste Teams für die ganze Partie, die Punkte zählen fürs Team"
+	_team_switch.toggled.connect(func(on: bool) -> void: GameManager.request_set_team_match(on, GameManager.team_count))
+	box.add_child(_team_switch)
+	box.add_child(_build_team_options())
 	if DevBots.available():
 		var bots := HBoxContainer.new()
 		box.add_child(bots)
@@ -135,6 +149,76 @@ func _build_side_panel() -> Control:
 			_refresh_bot_buttons.call_deferred(true))
 		bots.add_child(_bot_remove_button)
 	return panel
+
+
+## Team-Modus: wie viele Teams, und alle zufällig verteilen (nur der Spielleiter).
+func _build_team_options() -> Control:
+	_team_options = VBoxContainer.new()
+	_team_options.add_theme_constant_override("separation", 6)
+	var row := HBoxContainer.new()
+	_team_options.add_child(row)
+	var label := _label("Teams", 16, Color.WHITE)
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(label)
+	_team_count_spin = SpinBox.new()
+	_team_count_spin.min_value = GameManager.TeamMatch.MIN_TEAMS
+	_team_count_spin.max_value = GameManager.Teams.MAX_TEAMS
+	_team_count_spin.value_changed.connect(func(v: float) -> void: GameManager.request_set_team_match(true, int(v)))
+	row.add_child(_team_count_spin)
+	_shuffle_button = Button.new()
+	_shuffle_button.text = "Zufällig verteilen"
+	_shuffle_button.pressed.connect(GameManager.request_shuffle_teams)
+	_team_options.add_child(_shuffle_button)
+	return _team_options
+
+
+## Rechts die Teams, in einem Rahmen über die ganze Bildhöhe (der Rahmen selbst fängt keine Klicks).
+func _build_team_panel() -> Control:
+	var frame := Control.new()
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(frame)
+	frame.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
+	frame.offset_left = -TeamPanel.WIDTH - 14
+	frame.offset_right = -14
+	frame.offset_top = HubBar.HEIGHT + 14
+	_team_panel = TeamPanel.new()
+	frame.add_child(_team_panel)
+	return frame
+
+
+func _refresh_teams(is_leader: bool) -> void:
+	_team_switch.set_pressed_no_signal(GameManager.team_match)
+	_team_switch.disabled = not is_leader
+	_team_options.visible = GameManager.team_match and is_leader
+	_team_count_spin.set_value_no_signal(GameManager.team_count)
+	_team_panel.refresh()
+	# Testbots wählen kein Team, der Server steckt sie ins kleinste
+	var my_id := NetworkManager.local_id()
+	if CmdLine.has_flag("bot") and GameManager.team_match and not GameManager.team_picks.has(my_id):
+		GameManager.request_set_team.call_deferred(my_id, -1)
+
+
+## Warum die Partie so nicht starten kann, "" = sie kann.
+func _block_text(is_leader: bool) -> String:
+	var total := NetworkManager.players.size()
+	var who := tr("Schalte unter „Modi“ einen dazu.") if is_leader else tr("Der Spielleiter muss einen dazuschalten.")
+	match GameManager.start_block():
+		GameManager.StartBlock.NO_TEAM:
+			var missing := GameManager.get_teamless()
+			if missing.has(NetworkManager.local_id()):
+				return tr("Such dir rechts ein Team aus!")
+			return tr("Noch ohne Team: %s") % ", ".join(missing.map(NetworkManager.get_player_name))
+		GameManager.StartBlock.ONE_TEAM:
+			return tr("Alle sind im selben Team. Mindestens zwei Teams brauchen Spieler.")
+		GameManager.StartBlock.LANGUAGE:
+			return tr("Kein eingeschalteter Modus geht auf %s. Andere Serversprache oder andere Modi wählen.") \
+					% Languages.get_language_name(GameManager.server_language)
+		GameManager.StartBlock.NO_MODE:
+			if GameManager.team_match:
+				return tr("Kein eingeschalteter Modus passt zu diesen Teams (%s). %s") % ["/".join(GameManager.get_team_sizes().map(str)), who]
+			return Loc.n("Kein eingeschalteter Modus passt zu %d Spielern. %s", "Kein eingeschalteter Modus passt zu %d Spielern. %s", total) % [
+					total, who]
+	return ""
 
 
 ## Serversprache (nur der Spielleiter kann sie ändern). Ausgeblendet, solange es bloß eine gibt.
@@ -242,22 +326,19 @@ func _refresh() -> void:
 	_refresh_language(is_leader)
 	_modes_button.text = ModeMenu.summary()
 	_modes_button.disabled = false # Nicht-Spielleiter sehen die Auswahl nur an (ModeMenu prüft selbst)
+	_refresh_teams(is_leader)
 	_refresh_bot_buttons(is_leader)
 
 	var total := NetworkManager.players.size()
 	var ready_count := NetworkManager.players.values().filter(func(p: Dictionary) -> bool: return p["ready"]).size()
 	var everyone_ready := NetworkManager.all_ready()
 	_start_button.visible = is_leader
-	var playable := GameManager.has_playable_minigame()
-	_start_button.disabled = not everyone_ready or not playable
+	var block := _block_text(is_leader)
+	_start_button.disabled = not everyone_ready or block != ""
 	_start_glow.set_shader_parameter(&"active", 0.0 if _start_button.disabled else 1.0)
 	_ready_glow.set_shader_parameter(&"active", 0.15 if am_ready else 0.8)
-	if GameManager.is_blocked_by_language():
-		_hint_label.text = tr("Kein eingeschalteter Modus geht auf %s. Andere Serversprache oder andere Modi wählen.") \
-				% Languages.get_language_name(GameManager.server_language)
-	elif not playable:
-		_hint_label.text = Loc.n("Kein eingeschalteter Modus passt zu %d Spielern. %s", "Kein eingeschalteter Modus passt zu %d Spielern. %s", total) % [
-				total, tr("Schalte unter „Modi“ einen dazu.") if is_leader else tr("Der Spielleiter muss einen dazuschalten.")]
+	if block != "":
+		_hint_label.text = block
 	elif is_leader:
 		_hint_label.text = "Alle sind bereit – du kannst starten!" if everyone_ready \
 				else tr("Du bist Spielleiter. Warte, bis alle bereit sind (%d/%d).") % [ready_count, total]

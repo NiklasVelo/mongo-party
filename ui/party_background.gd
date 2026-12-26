@@ -9,6 +9,7 @@ extends NativeViewport
 
 const CharacterScene := preload("res://core/character/character.tscn")
 const PlayerColors := preload("res://core/player_colors.gd")
+const Teams := preload("res://core/teams.gd")
 
 ## Die ersten Figuren stehen immer da, die weiteren nur als Mitspieler in der Lobby.
 const EXTRAS_FROM := 8
@@ -154,6 +155,10 @@ func show_lineup(ids: Array[int]) -> void:
 		var info := NetworkManager.get_player(id)
 		# Farbe kann sich in der Lobby ändern (Spind); setup_for_player läuft nur bei neuem Spieler
 		c.set_color(NetworkManager.get_player_color(id))
+		var team := GameManager.get_fixed_team(id) # Team-Modus: Stirnband und Name in Teamfarbe
+		if c.get_meta(&"team", -1) != team:
+			c.set_meta(&"team", team)
+			c.set_team_color(Teams.fixed_color(team) if team >= 0 else Color.TRANSPARENT)
 		var ready_now := bool(info.get("ready", false))
 		c.anim = "cheer" if ready_now else "idle"
 		# Krone und Häkchen direkt am Namen: eigene Zeilen darüber überdecken sich bei zwei Reihen

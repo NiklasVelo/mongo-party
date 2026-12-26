@@ -310,7 +310,10 @@ func _refresh() -> void:
 	for entry in _cards:
 		_refresh_card(entry, settings, leader, active, count, master)
 	_set_hint("" if leader else "Nur der Spielleiter kann hier etwas ändern.", GRAY)
-	if not MinigameRegistry.any_playable(count, CmdLine.has_flag("test-minigames"), GameManager.unavailable_modes(settings)):
+	if _team_sizes().size() > 0:
+		if not MinigameRegistry.any_playable(count, CmdLine.has_flag("test-minigames"), GameManager.unavailable_modes(settings), false, _team_sizes()):
+			_set_hint("Kein eingeschalteter Modus passt zu diesen Teams, so lässt sich nicht starten.", AMBER)
+	elif not MinigameRegistry.any_playable(count, CmdLine.has_flag("test-minigames"), GameManager.unavailable_modes(settings)):
 		_set_hint(Loc.n("Kein eingeschalteter Modus passt zu %d Spielern, so lässt sich nicht starten.",
 				"Kein eingeschalteter Modus passt zu %d Spielern, so lässt sich nicht starten.", count) % count, AMBER)
 	elif leader and active == 1:
@@ -338,6 +341,9 @@ func _refresh_card(entry: Dictionary, settings: Dictionary, leader: bool, active
 	var fits := count >= info.min_players and count <= info.max_players
 	var players: Label = entry["players"]
 	players.text = _players_text(info) + ("" if fits else tr(" – passt nicht zu %d") % count)
+	if fits and _team_sizes().size() > 0 and not info.fits_teams(_team_sizes()):
+		fits = false
+		players.text += tr(" – passt nicht zu diesen Teams")
 	if not has_content:
 		fits = false
 		players.text += tr(" – gibt es nicht auf %s") % Languages.get_language_name(server_language)
@@ -354,6 +360,12 @@ func _refresh_card(entry: Dictionary, settings: Dictionary, leader: bool, active
 		item["note"].visible = has_content and not possible # sonst steht es schon beim Minispiel
 		item["note"].text = tr("Gibt es nicht auf %s") % Languages.get_language_name(server_language)
 		item["box"].modulate.a = 1.0 if on and mutation_on and master and possible else 0.7 if item["note"].visible else 0.45
+
+
+## Team-Modus: Größe der Teams, sobald jeder eins hat (vorher und ohne Team-Modus leer).
+func _team_sizes() -> Array[int]:
+	var sizes := GameManager.get_team_sizes()
+	return sizes if sizes.size() >= 2 and GameManager.get_teamless().is_empty() else ([] as Array[int])
 
 
 func _players_text(info: MinigameInfo) -> String:

@@ -1,10 +1,11 @@
 extends Control
 ## Ansage vor der letzten Runde: „FINALE“ schlägt Buchstabe für Buchstabe ein, dann „Doppelte Punkte“,
-## „Jeder gegen jeden“ (die letzte Runde ist immer solo) und wer vorn liegt. Wie lange sie steht, bestimmt der Server (GameManager.PHASE_DURATIONS).
+## „Jeder gegen jeden“ (die letzte Runde ist solo, außer im Team-Modus: „Team gegen Team“) und wer vorn liegt. Wie lange sie steht, bestimmt der Server (GameManager.PHASE_DURATIONS).
 
 const TITLE_FONT := preload("res://assets/fonts/title_font.tres")
 const BackShader := preload("res://core/shaders/finale.gdshader")
 const PlayerColors := preload("res://core/player_colors.gd")
+const Teams := preload("res://core/teams.gd")
 const WORD := "FINALE" # loc
 const GOLD := Color(1.0, 0.8, 0.25)
 const FIRST_LETTER := 0.35
@@ -45,9 +46,9 @@ func _ready() -> void:
 	_double = _label("DOPPELTE PUNKTE", 62, Color.WHITE, true)
 	_double.modulate.a = 0.0
 	_stage.add_child(_double)
-	_solo = _label("Jeder gegen jeden!", 30, GOLD, true)
+	_solo = _label("Team gegen Team!" if GameManager.team_match else "Jeder gegen jeden!", 30, GOLD, true)
 	_solo.modulate.a = 0.0
-	_solo.visible = GameManager.can_end_solo()
+	_solo.visible = GameManager.team_match or GameManager.can_end_solo()
 	_stage.add_child(_solo)
 	_build_leaders()
 	Sfx.play("mutation", -6.0, 0.0, self, 0.9)
@@ -115,7 +116,7 @@ func _land() -> void:
 				.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
-## Die ersten drei mit ihrem Abstand nach vorn: Da ist noch alles drin.
+## Die ersten drei (im Team-Modus alle Teams) mit ihrem Abstand nach vorn: Da ist noch alles drin.
 func _build_leaders() -> void:
 	_leaders = HBoxContainer.new()
 	_leaders.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -127,10 +128,11 @@ func _build_leaders() -> void:
 	_leaders.offset_bottom = -70
 	_leaders.offset_top = -70
 	_stage.add_child(_leaders)
-	var table := GameManager.standings
-	for i in mini(3, table.size()):
+	var team_match := GameManager.team_match
+	var table := GameManager.team_standings if team_match else GameManager.standings
+	for i in mini(4 if team_match else 3, table.size()):
 		var entry: Dictionary = table[i]
-		var color := PlayerColors.get_color(entry["color"])
+		var color := Teams.fixed_color(entry["team"]) if team_match else PlayerColors.get_color(entry["color"])
 		var panel := PanelContainer.new()
 		panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		panel.modulate.a = 0.0
@@ -146,8 +148,9 @@ func _build_leaders() -> void:
 		var lines := VBoxContainer.new()
 		lines.add_theme_constant_override("separation", 0)
 		panel.add_child(lines)
-		var player := _label(entry["name"], 26, color.lightened(0.3), false)
-		Loc.raw(player)
+		var player := _label(Teams.fixed_name(entry["team"]) if team_match else entry["name"], 26, color.lightened(0.3), false)
+		if not team_match:
+			Loc.raw(player)
 		lines.add_child(player)
 		var behind: int = table[0]["total"] - entry["total"]
 		lines.add_child(_label(Loc.n("%d Punkte", "%d Punkte", entry["total"]) % entry["total"] if behind == 0

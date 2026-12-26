@@ -111,6 +111,7 @@ automatisch ein Release** an alle Spieler.
 | Private Runden mit Einladungscode (Verwalter, Serverprozess, Fenster) | `tools/runden_verwalter.py`, `core/round_server.gd`, `ui/private_round_panel.gd`, **Anleitung: [`docs/private-runden.md`](docs/private-runden.md)** |
 | Mutationen, Menü „Modi & Mutationen“ | `core/mutation_info.gd`, `core/mode_settings.gd`, `ui/mode_menu.gd` (`docs/framework.md`, „Mutationen“) |
 | Plattform (Zwischenschicht: Sprache, Gerät, Anmeldung; nie direkt fragen) | `core/platform/` (`Platform`, `docs/framework.md`, „Plattform“) |
+| Team-Modus (feste Teams für die ganze Partie) | `core/team_match.gd`, Zustand im `GameManager`, `lobby/team_panel.gd`, `ui/team_row.gd` (`docs/framework.md`, „Team-Modus“) |
 | Kommandozeile | `core/cmdline.gd`, Tabelle in `docs/entwicklung.md` |
 | Tastenbelegung (InputMap, Fenster, Platzhalter `{jump}` in Hinweisen) | `core/keybinds.gd`, `ui/keybind_panel.gd` (`docs/framework.md`, „Tastenbelegung“) |
 | Menüs mit dem Controller (Fokus, A/B, neue Fenster anmelden) | `ui/menu_pad.gd` (`docs/framework.md`, „Menüs mit dem Controller“) |
