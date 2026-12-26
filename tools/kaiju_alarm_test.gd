@@ -562,6 +562,9 @@ func _test_tank() -> void:
 	_put(game, 1, Vector3(-60, 0, 86))
 	own.facing = -PI / 2.0 # nach Osten
 	own.controls_enabled = true
+	# Die Wanne dreht im Physikschritt, das Modell im Bild danach: immer beides im Wechsel, auch auf vollem Rechner
+	var steps := Engine.max_physics_steps_per_frame
+	Engine.max_physics_steps_per_frame = 1
 	Input.action_press(&"move_forward")
 	await _physics(90)
 	_check(own.global_position.x > -60.0 + 4.0 and absf(own.global_position.z - 86.0) < 0.5,
@@ -573,6 +576,7 @@ func _test_tank() -> void:
 	Input.action_release(&"move_left")
 	_check(own.facing > -PI / 2.0 + 0.3, "Panzer lenkt nicht (%.2f)" % own.facing)
 	_check(absf(wrapf(tank.rotation.y - own.facing, -PI, PI)) < 0.01, "Modell dreht nicht mit")
+	Engine.max_physics_steps_per_frame = steps
 	# Turm und Lage gehen an die anderen (für fremde Panzer)
 	_check(game._local_pose(own, Rules.Unit.TANK) == Vector2(tank.drive.turret_yaw, tank.drive.barrel_pitch), "Lage des Turms")
 	game._rpc_pose_of(3, 0.7, 0.2)
