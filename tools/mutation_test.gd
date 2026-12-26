@@ -623,6 +623,7 @@ func _test_left_click() -> void:
 	_check(game._counts[1] == 5, "Paket zählt nicht genau einmal")
 	game._rpc_press_key(0, 0)
 	_check(game._counts[1] == 5, "Zufallstasten-Paket zählt bei Linksklick")
+	game._time_left = game._duration # Die Grenze wächst mit der Spielzeit, und die hängt hier davon ab, wie voll der Rechner ist
 	for i in 100:
 		game._rpc_press()
 	_check(game._counts[1] < 20, "Ratengrenze greift bei Linksklick nicht: %d" % game._counts[1])
