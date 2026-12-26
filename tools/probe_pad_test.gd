@@ -34,7 +34,7 @@ func _ready() -> void:
 		"hot_potato": _pad_potato, "stichfest": _pad_stichfest, "mongo_kueche": _pad_kitchen, "piratenschiffe": _pad_pirates,
 		"kaiju_alarm": _pad_kaiju, "runner_sniper": _pad_sniper, "tung_sahur": _pad_tung, "mongo_imbiss": _pad_imbiss, "mongo_taktik": _pad_taktik,
 		"kissenschlacht": _pad_pillow, "rocket_mongos": _pad_rocket, "schwerkraft_billard": _pad_billiard, "mongo_mechs": _pad_mechs,
-		"seifenkiste": _pad_soapbox, "jump_and_run": _pad_jump, "wechsel": _pad_switch, "menue": _pad_menu, "ladescreen": _pad_loading_screen,
+		"battle_royale": _pad_royale, "seifenkiste": _pad_soapbox, "jump_and_run": _pad_jump, "wechsel": _pad_switch, "menue": _pad_menu, "ladescreen": _pad_loading_screen,
 	}
 	var only := CmdLine.get_value("nur").split(",", false)
 	for id: String in jobs:
@@ -538,6 +538,48 @@ func _pad_pillow() -> void:
 		_check(game._swing_cooldown > 0.0, "Kissen: RT schlägt nicht")
 		await _trigger(JOY_AXIS_TRIGGER_LEFT)
 		_check(game._throw_cooldown > 0.0, "Kissen: LT wirft nicht")
+	await _drop(game)
+
+
+## RB/LB wechseln den Platz; Granate: RT oder LT halten zeigt die Flugbahn, RT loslassen wirft.
+func _pad_royale() -> void:
+	var game := _setup("battle_royale", 2, true)
+	_go(game)
+	_names(Keybinds.fill(game.info.controls), ["RT halten", "Kreuz hoch Messer", "Kreuz runter ablegen", "X aufheben"], "Royale")
+	var spot := Vector3(26, game._map.ground_y(26, -104) + 0.02, -104)
+	for id: int in game.players:
+		game._phase[id] = game.Phase.GROUND
+		game._avatars.force_position(id, spot + Vector3(id * 3.0, 0, 0))
+	var own: PlayerAvatar = game._avatars.local_avatar
+	own.global_position = spot + Vector3(3, 0, 0)
+	game._own_air = true
+	game._land()
+	game._camera.yaw = 0.0
+	game._camera.pitch = 0.1
+	var combat: Node3D = game._combat
+	combat.fighters[1].take_in(preload("res://minigames/battle_royale/br_rules.gd").make_item("grenade", -1, 3))
+	combat.fighters[1].select(0)
+	await _frames(20)
+	await _check_look("Royale")
+	if _screen:
+		combat._select(0)
+		await _button(JOY_BUTTON_RIGHT_SHOULDER)
+		_check(combat.own_selected == 1 and combat._own_item().get("kind") == "grenade", "Royale: RB nimmt nicht die Granate (Platz %d)" % combat.own_selected)
+		_names(combat._hud.hint, ["RT halten"], "Royale")
+		await _axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+		_check(combat._preview.visible, "Royale: LT zeigt keine Flugbahn")
+		await _axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+		_check(not combat._preview.visible, "Royale: Flugbahn bleibt stehen")
+		await _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+		await _frames(10)
+		_check(combat._preview.visible and combat._projectiles.is_empty(), "Royale: RT halten zeigt keine Flugbahn oder wirft")
+		await _axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+		_check(combat._projectiles.size() == 1 and not combat._preview.visible, "Royale: RT loslassen wirft nicht")
+		await _frames(60)
+		await _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+		await _button(JOY_BUTTON_LEFT_SHOULDER)
+		await _axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+		_check(combat.own_selected == 0 and combat.fighters[1].slots[1]["count"] == 2, "Royale: LB bricht den Wurf nicht ab")
 	await _drop(game)
 
 

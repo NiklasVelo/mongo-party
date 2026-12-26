@@ -37,12 +37,22 @@ const ROCKET := { # loc
 	&"move_left": "Stick links", &"move_right": "Stick rechts", &"move_forward": "RT", &"move_back": "LT",
 	&"aim": "A", &"dash": "B", &"jump": "Y", &"look_back": "RB",
 }
+const ROYALE := { # loc
+	&"move": "linker Stick", &"look": "rechter Stick",
+	&"move_left": "Stick links", &"move_right": "Stick rechts", &"move_forward": "Stick hoch", &"move_back": "Stick runter",
+	&"jump": "A", &"interact": "X", &"crouch": "B", &"reload": "Y", &"primary": "RT", &"aim": "LT",
+	&"melee": "Kreuz hoch", &"drop": "Kreuz runter", &"spectate_prev": "LB", &"spectate_next": "RB",
+}
 ## Modi mit eigener Belegung, alle anderen nehmen BUTTONS, TRIGGERS und MOVES.
 const BINDINGS := {
 	"seifenkiste": { "buttons": { &"jump": JOY_BUTTON_A, &"look_back": JOY_BUTTON_RIGHT_SHOULDER },
 			"triggers": DRIVE_TRIGGERS, "moves": DRIVE_MOVES },
 	"rocket_mongos": { "buttons": { &"aim": JOY_BUTTON_A, &"dash": JOY_BUTTON_B, &"jump": JOY_BUTTON_Y,
 			&"look_back": JOY_BUTTON_RIGHT_SHOULDER }, "triggers": DRIVE_TRIGGERS, "moves": DRIVE_MOVES },
+	"battle_royale": { "buttons": { &"jump": JOY_BUTTON_A, &"interact": JOY_BUTTON_X, &"crouch": JOY_BUTTON_B, # LB/RB: br_combat.gd
+			&"reload": JOY_BUTTON_Y, &"melee": JOY_BUTTON_DPAD_UP, &"drop": JOY_BUTTON_DPAD_DOWN,
+			&"spectate_prev": JOY_BUTTON_LEFT_SHOULDER, &"spectate_next": JOY_BUTTON_RIGHT_SHOULDER },
+			"triggers": TRIGGERS, "moves": MOVES },
 }
 ## Mongo Fighters liest den Controller selbst (mongo_fighters.gd, _joy_state)
 const FIGHTERS := { # loc
@@ -58,6 +68,7 @@ const MODES := {
 	"mongo_kueche": NAMES, "piratenschiffe": NAMES, "kaiju_alarm": NAMES, "runner_sniper": NAMES,
 	"tung_sahur": NAMES, "mongo_imbiss": CLICKS, "mongo_taktik": CLICKS,
 	"jump_and_run": NAMES, "kissenschlacht": NAMES, "schwerkraft_billard": NAMES, "mongo_mechs": NAMES, "seifenkiste": SOAPBOX, "rocket_mongos": ROCKET, "mongo_fighters": FIGHTERS,
+	"battle_royale": ROYALE,
 }
 const DEADZONE := 0.2
 const TRIGGER_ON := 0.5

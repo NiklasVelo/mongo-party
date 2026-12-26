@@ -2086,6 +2086,11 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   für jede Art in `Rules.KINDS` und jede Stufe. Ein neuer Gegenstand braucht also kein eigenes Bild.
 - **Gegenstände:** Granate (2,5 s Zünder, Wurf mit 18,4 m/s plus 3,7 m/s nach oben), Verband, Verbandskasten, Schildtrank (mit 40 % der häufigste Fund); beim Heilen ist man
   langsam. Der Schild fängt Schaden zuerst ab, nur die Zone geht an ihm vorbei.
+- **Flugbahn der Granate** (`br_throw_preview.gd`): `primary` halten (oder `aim`) zeigt den Bogen und einen Ring am ersten
+  Aufprall, Loslassen wirft; ein kurzer Druck wirft gleich. Platzwechsel, Inventar oder Menü brechen ab, ohne zu werfen. Nur der
+  Werfer sieht es. Gerechnet wird mit demselben Schritt wie beim echten Wurf (`throw_path`, `_grenade_step` in `br_combat.gd`).
+- **Controller:** `PadPlay` mit eigener Belegung: LB/RB wechselt den Platz (`_pad_slots`), Steuerkreuz hoch Messer, runter ablegen.
+  Das Inventarfenster braucht weiter die Maus.
 - **Beute** (`br_loot.gd`): 40 Kisten (je eine Waffe und ein Gegenstand) und 60 Fundstellen. Die Plätze
   stehen fest, den Inhalt würfelt der Server jede Runde neu; übers Netz gehen nur Änderungen.
 - **Lootdrops:** zwei oder drei je Runde (`DROP_TIMES`), am Fallschirm in den Kreis, in den die Zone
@@ -2096,7 +2101,7 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   Server prüft Phase, Feuerrate, Munition, Reichweite und Wände und rechnet Streuung und Treffer.
 - Tests: `godot --headless --path . res://tools/battle_royale_test.tscn`, über das Netz
   `[TEAM=2] tools/battle_royale_lauf.sh AUSGABEORDNER PORT BOTS`; das Inventar mit Server und zwei
-  Clients: `tools/royale_inventar_lauf.sh AUSGABEORDNER`.
+  Clients: `tools/royale_inventar_lauf.sh AUSGABEORDNER`. Bilder der Flugbahn: Lagen in `tools/schau/battle_royale.gd`.
 
 ## Tung Tung Tung Sahur
 

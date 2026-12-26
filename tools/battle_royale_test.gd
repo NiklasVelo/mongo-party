@@ -315,6 +315,7 @@ func _test_game() -> void:
 	await _test_server_swap()
 	await _test_out()
 	await _test_local()
+	await _test_throw_preview()
 	await _test_inventory()
 	await _test_knife()
 	_stop()
@@ -788,6 +789,100 @@ func _test_local() -> void:
 	for i in 3:
 		_game._process(0.016)
 		await get_tree().process_frame
+
+
+## Die Flugbahn vor dem Wurf ist die des echten Wurfs: im freien Flug und an einer Wand. Halten zeigt sie, Loslassen wirft.
+func _test_throw_preview() -> void:
+	var own: PlayerAvatar = _avatars.local_avatar
+	var before: Array = [_game._camera.yaw, _game._camera.pitch]
+	var wall := StaticBody3D.new()
+	var col := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(12, 12, 0.3)
+	col.shape = box
+	wall.add_child(col)
+	for case: String in ["frei", "hoch", "Wand"]:
+		_place(1, _spot)
+		_game._camera.yaw = 0.0
+		_game._camera.pitch = 0.9 if case == "hoch" else 0.1
+		if case == "Wand":
+			_game.add_child(wall)
+			wall.global_position = _spot + Vector3(0, 2, -7)
+		_combat.fighters[1] = BrFighter.new()
+		_give(1, "grenade", -1, 2)
+		_game._clock += 5.0
+		_combat.server_tick(0.1)
+		_game._process(0.016)
+		_game._camera.snap_to_target()
+		await _frames()
+		_combat._fire_wait = 0.0
+		# Drücken: Bahn zu sehen, noch kein Wurf
+		_combat._trigger = true
+		_combat._clicked = true
+		_combat._update_throw(own)
+		_combat._update_throw(own)
+		_check(_combat._preview.visible and _combat._projectiles.is_empty() and _combat.fighters[1].item()["count"] == 2,
+				case + ": Halten zeigt keine Bahn oder wirft schon")
+		var path: Dictionary = _combat.throw_path(_combat._muzzle(1), _combat._aim_point())
+		var points: PackedVector3Array = path["points"]
+		# Loslassen: Wurf
+		_combat._trigger = false
+		_combat._preview.visible = false
+		_combat._update_throw(own)
+		_check(_combat._projectiles.size() == 1 and _combat.fighters[1].item()["count"] == 1 and not _combat._preview.visible,
+				case + ": Loslassen wirft nicht")
+		var p: Dictionary = _combat._projectiles.values()[0]
+		var off: float = p["pos"].distance_to(points[0])
+		var early := false # schon vor dem Ende der Bahn abgeprallt?
+		for i in range(1, points.size()):
+			var speed: Vector3 = p["vel"]
+			_combat.server_tick(1.0 / Engine.physics_ticks_per_second)
+			off = maxf(off, p["pos"].distance_to(points[i]))
+			early = early or (i < points.size() - 1 and not (p["vel"] - speed).normalized().is_equal_approx(Vector3.DOWN))
+		_check(off < 0.001 and not early, "%s: echter Wurf weicht %s m von der Bahn ab (früher Aufprall: %s)" % [case, off, early])
+		if case == "Wand":
+			_check(path["hit"] and _near(points[-1].z, wall.global_position.z + 0.21, 0.01) and path["normal"].is_equal_approx(Vector3.BACK)
+					and p["vel"].z > 0.0, "Bahn endet nicht an der Wand: %s" % points[-1])
+		else:
+			_check(points[-1].distance_to(_spot) > 5.0, "%s: Bahn endet bei %s" % [case, points[-1]])
+		while not _combat._projectiles.is_empty():
+			_combat.server_tick(0.05)
+	wall.free()
+	# Kurzer Druck (Drücken und Loslassen im selben Bild) wirft gleich
+	_game._clock += 5.0
+	_combat._fire_wait = 0.0
+	_combat._clicked = true
+	_combat._update_throw(own)
+	_check(_combat._projectiles.size() == 1, "kurzer Druck wirft nicht")
+	while not _combat._projectiles.is_empty():
+		_combat.server_tick(0.05)
+	# Platzwechsel bricht ab; Zielen zeigt die Bahn, ohne zu werfen
+	_give(1, "grenade", -1, 2)
+	_game._clock += 5.0
+	_combat.server_tick(0.1)
+	_combat._fire_wait = 0.0
+	_combat._trigger = true
+	_combat._clicked = true
+	_combat._update_throw(own)
+	_check(_combat._throwing, "Halten nach dem letzten Wurf")
+	var slot: int = _combat.own_selected
+	_combat._select(Rules.KNIFE_SLOT)
+	_combat._trigger = false
+	_combat._preview.visible = false
+	_combat._update_throw(own)
+	_check(not _combat._throwing and _combat._projectiles.is_empty() and not _combat._preview.visible, "Platzwechsel wirft trotzdem")
+	_combat._select(slot)
+	Input.action_press("aim")
+	_combat._update_throw(own)
+	Input.action_release("aim")
+	_check(_combat._preview.visible and _combat._projectiles.is_empty(), "Zielen zeigt keine Bahn")
+	_game._process(0.016) # ohne gefangene Maus: weg damit
+	_check(not _combat._preview.visible and _combat._hud.hint != "", "Bahn bleibt stehen oder kein Hinweis")
+	_game._health[1] = 100.0
+	_game._died.clear()
+	_game._camera.yaw = before[0]
+	_game._camera.pitch = before[1]
+	await _frames()
 
 
 # --- Umsortieren: Server und Fenster ------------------------------------------------------------------

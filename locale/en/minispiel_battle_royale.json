@@ -24,6 +24,7 @@
 	"Du liegst am Boden!": "You're down!",
 	"Außerhalb der Zone! Lauf in den Kreis (Karte oben rechts)": "Outside the zone! Run into the circle (map at the top right)",
 	"Tab: Inventar": "Tab: inventory",
+	"{primary.1} halten: Flugbahn · loslassen: werfen": "Hold {primary.1}: flight path · release: throw",
 	"Abschüsse: %d": "Kills: %d",
 	"Tab: zurück ins Spiel": "Tab: back to the game",
 	"Ziehen: umsortieren   ·   Klick: in die Hand   ·   1–5 über einem Gegenstand: auf diesen Platz": "Drag: rearrange   ·   Click: take in hand   ·   1–5 over an item: move to that slot",

@@ -17,9 +17,11 @@ const BrTracers := preload("res://minigames/battle_royale/br_tracers.gd")
 const BrHud := preload("res://minigames/battle_royale/br_hud.gd")
 const BrIcons := preload("res://minigames/battle_royale/br_icons.gd")
 const BrInventory := preload("res://minigames/battle_royale/br_inventory.gd")
+const BrThrowPreview := preload("res://minigames/battle_royale/br_throw_preview.gd")
 const Models := preload("res://minigames/battle_royale/br_models.gd")
 const ScopeOverlay := preload("res://minigames/scharfschuetzen/scope_overlay.gd")
 const Explosion := preload("res://core/explosion.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 
 const HITBOX_LAYER := 4
 const SYNC := 0.05
@@ -74,6 +76,11 @@ var _fire_wait := 0.0
 var _trigger := false
 var _clicked := false
 var _aiming := false
+## Granate: Abzug gehalten (Flugbahn zu sehen), Loslassen wirft. Dazu der Platz, auf dem sie lag.
+var _throwing := false
+var _throw_slot := 0
+var _preview: BrThrowPreview
+var _pad_held := 0 # Controller: LB (-1) oder RB (1) schon gedrückt
 var _face_time := 0.0
 var _target := {}
 var _tracers: BrTracers
@@ -126,6 +133,8 @@ func setup_view(hud_parent: Control, camera: ThirdPersonCamera) -> void:
 	_inventory.picked.connect(_select)
 	hud_parent.add_child(_inventory)
 	BrIcons.prepare(self)
+	_preview = BrThrowPreview.new()
+	add_child(_preview)
 
 
 func _add_hitbox(id: int, avatar: PlayerAvatar) -> void:
@@ -241,7 +250,7 @@ func server_primary(id: int, point: Vector3, aiming: bool) -> bool:
 		if not fighter.try_throw(now):
 			return false
 		_count_use("grenade")
-		_launch("grenade", origin, dir * Rules.GRENADE_SPEED + Vector3.UP * Rules.GRENADE_LIFT, Rules.GRENADE_FUSE, id, -1)
+		_launch("grenade", origin, _throw_velocity(dir), Rules.GRENADE_FUSE, id, -1)
 		return true
 	return fighter.start_use(now, _game.health_of(id), _game.shield_of(id))
 
@@ -437,19 +446,45 @@ func _spark_mesh() -> Mesh:
 	return mesh
 
 
+func _throw_velocity(dir: Vector3) -> Vector3:
+	return dir * Rules.GRENADE_SPEED + Vector3.UP * Rules.GRENADE_LIFT
+
+
+## Ein Schritt Granatenflug, für den echten Wurf und die Flugbahn davor. p: { "pos", "vel" }. Liefert den Aufprall oder {}.
+func _grenade_step(p: Dictionary, delta: float) -> Dictionary:
+	p["vel"] += Vector3.DOWN * GRENADE_GRAVITY * delta
+	var to: Vector3 = p["pos"] + p["vel"] * delta
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(p["pos"], to, 1))
+	if hit.is_empty():
+		p["pos"] = to
+		return hit
+	p["pos"] = hit["position"] + hit["normal"] * 0.06
+	p["vel"] = p["vel"].bounce(hit["normal"]) * 0.42
+	if p["vel"].length() < 0.8:
+		p["vel"] = Vector3.ZERO
+	return hit
+
+
+## Flugbahn eines Wurfs von origin auf point, in den Schritten des Servers bis zum ersten Aufprall oder bis der Zünder
+## abläuft: { "points": PackedVector3Array, "normal": Richtung der getroffenen Fläche, "hit": Aufprall? }
+func throw_path(origin: Vector3, point: Vector3) -> Dictionary:
+	var p := { "pos": origin, "vel": _throw_velocity((point - origin).normalized()) }
+	var points := PackedVector3Array([origin])
+	var delta := 1.0 / Engine.physics_ticks_per_second
+	var fuse := Rules.GRENADE_FUSE
+	while fuse > 0.0:
+		fuse -= delta
+		var hit := _grenade_step(p, delta)
+		points.append(p["pos"])
+		if not hit.is_empty():
+			return { "points": points, "normal": hit["normal"], "hit": true }
+	return { "points": points, "normal": Vector3.UP, "hit": false }
+
+
 ## Einen Schritt weiter. Granaten prallen an der Karte ab, Raketen fliegen geradeaus.
 func _fly(p: Dictionary, delta: float) -> void:
 	if p["kind"] == "grenade":
-		p["vel"] += Vector3.DOWN * GRENADE_GRAVITY * delta
-		var to: Vector3 = p["pos"] + p["vel"] * delta
-		var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(p["pos"], to, 1))
-		if hit.is_empty():
-			p["pos"] = to
-		else:
-			p["pos"] = hit["position"] + hit["normal"] * 0.06
-			p["vel"] = p["vel"].bounce(hit["normal"]) * 0.42
-			if p["vel"].length() < 0.8:
-				p["vel"] = Vector3.ZERO
+		_grenade_step(p, delta)
 	else:
 		p["pos"] += p["vel"] * delta
 	if p["node"]:
@@ -816,6 +851,7 @@ func local_tick(delta: float, active: bool) -> void:
 	var weapon := Rules.is_weapon(item)
 	_hud.active = active
 	_scope.visible = false
+	_preview.visible = false
 	_inventory.can_open = own != null and active and not own.bot and not _game.is_helping_now()
 	if _inventory.is_open(): # ein noch gedrückter Abzug zählt nach dem Schließen nicht weiter
 		_trigger = false
@@ -824,6 +860,7 @@ func local_tick(delta: float, active: bool) -> void:
 		_aiming = false
 		_trigger = false
 		_clicked = false
+		_throwing = false
 		camera_distance = 5.0
 		_camera.arm_offset = Vector3.ZERO
 		_camera._base_fov = FOV_NORMAL
@@ -845,19 +882,53 @@ func local_tick(delta: float, active: bool) -> void:
 	_camera._base_fov = lerpf(_camera._base_fov, FOV_SCOPE if scoped else (FOV_AIM if _aiming else FOV_NORMAL), 1.0 - exp(-16.0 * delta))
 	_camera.mouse_sensitivity = 0.003 * _camera._base_fov / FOV_NORMAL
 	own.hide_model = scoped
-	own.face_camera = _aiming or _face_time > 0.0
+	var grenade: bool = item.get("kind") == "grenade" and free and not own.bot
+	if grenade:
+		_update_throw(own)
+	else:
+		_throwing = false
+	own.face_camera = _aiming or _face_time > 0.0 or _preview.visible
 	own.speed_factor = Rules.RUN_SPEED * (Rules.USE_SPEED if _own_use >= 0.0 else (Rules.AIM_SPEED if _aiming else 1.0))
 	_target = _loot.nearest(own.global_position)
 	var holds: bool = Rules.is_knife(item) or (weapon and Rules.WEAPONS[item["kind"]]["auto"]) # gedrückt halten geht
-	if free and not own.bot and (_clicked or (_trigger and holds)):
+	if free and not own.bot and not grenade and (_clicked or (_trigger and holds)):
 		if primary(_aim_point()):
 			_clicked = false
 	if not _trigger:
 		_clicked = false
+	if free and not own.bot:
+		_pad_slots()
 	_update_hud(item, weapon, scoped)
 
 
-## Linksklick: was man in der Hand hat, abfeuern, werfen oder benutzen.
+## Granate in der Hand: Gedrückt halten (oder zielen) zeigt die Flugbahn, Loslassen wirft; ein kurzer Druck wirft also gleich.
+## Platzwechsel, Inventar und Menü brechen ab, ohne zu werfen.
+func _update_throw(own: PlayerAvatar) -> void:
+	_throwing = _throwing and own_selected == _throw_slot
+	if _fire_wait > 0.0:
+		return
+	if _clicked:
+		_clicked = false
+		_throwing = true
+		_throw_slot = own_selected
+	if _throwing and not _trigger:
+		_throwing = false
+		primary(_aim_point())
+	elif _throwing or Input.is_action_pressed("aim"):
+		var origin := own.global_position + Vector3.UP * (MUZZLE_CROUCH if _is_crouching(own.player_id) else MUZZLE)
+		_preview.show_path(throw_path(origin, _aim_point()), _camera.camera.global_position)
+
+
+## Controller: LB und RB wechseln den Platz wie das Mausrad.
+func _pad_slots() -> void:
+	var pad := MenuPad.pad()
+	var step := int(MenuPad.is_down(pad, JOY_BUTTON_RIGHT_SHOULDER)) - int(MenuPad.is_down(pad, JOY_BUTTON_LEFT_SHOULDER))
+	if step != 0 and step != _pad_held:
+		_select(posmod(own_selected + step, Rules.SLOTS))
+	_pad_held = step
+
+
+## Was man in der Hand hat, abfeuern, werfen oder benutzen (Linksklick, bei der Granate das Loslassen).
 func primary(point: Vector3) -> bool:
 	var item := _own_item()
 	if item.is_empty() or _fire_wait > 0.0 or _own_use >= 0.0:
@@ -927,6 +998,7 @@ func _update_hud(item: Dictionary, weapon: bool, scoped: bool) -> void:
 	elif _own_reload >= 0.0 and weapon:
 		_hud.progress = 1.0 - _own_reload / Rules.WEAPONS[item["kind"]]["reload"]
 		_hud.progress_text = tr("Nachladen")
+	_hud.hint = Keybinds.fill(Loc.t("{primary.1} halten: Flugbahn · loslassen: werfen")) if item.get("kind") == "grenade" else ""
 	_hud.prompt = ""
 	if not _target.is_empty():
 		_hud.prompt = Keybinds.first_label(&"interact") + ": " + _target["text"]

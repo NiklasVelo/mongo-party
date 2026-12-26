@@ -21,6 +21,7 @@ const BrPlane := preload("res://minigames/battle_royale/br_plane.gd")
 const Biplane := preload("res://minigames/flieger/biplane.gd")
 const BrMinimap := preload("res://minigames/battle_royale/br_minimap.gd")
 const BrAvatarSync := preload("res://minigames/battle_royale/br_avatar_sync.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const BrCombat := preload("res://minigames/battle_royale/br_combat.gd")
 const BrLoot := preload("res://minigames/battle_royale/br_loot.gd")
 const BrRevive := preload("res://minigames/battle_royale/br_revive.gd")
@@ -155,6 +156,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_combat.setup(self, _loot, _avatars)
 	if not visual:
 		return
+	PadPlay.make(self)
 	_plane = BrPlane.new()
 	add_child(_plane)
 	_plane.build()
