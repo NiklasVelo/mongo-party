@@ -137,6 +137,8 @@ Wichtige Muster:
   schickt Zustand per `rpc_clients`. Im Host-Modus ruft `rpc_server` direkt auf.
 - Alles, was auf allen Rechnern gleich aussehen muss (z. B. Objektverteilung), mit einem
   `RandomNumberGenerator` mit fester Saat bauen, **nie** mit dem globalen Zufall.
+- Sofort treffende Schüsse zählen dort, wo der Schütze die Figur sieht, und unmögliche Sprünge lehnt der Server ab:
+  `AvatarSync.use_rewind`, `limit_movement`, `cast_shot` (`docs/framework.md`, „Lag und faire Treffer“).
 - Lauf-Spiele: `AvatarSync.spawn(players, positions, facings)`; `PlayerAvatar` hat
   `controls_enabled`, `speed_factor`, `knockback()`, `teleport()`, `bot_brain` (Callable →
   Richtung `Vector2`). Bots (`--bot`) sollen jedes neue Minispiel grob spielen können.

@@ -1886,8 +1886,8 @@ Ideenliste vom 13.12.2026.
   `tools/scharfschuetzen_kugelkamera_test.tscn` (Kugelkamera bei abweichender Figur, Randtreffern und Mauern), Partie über das Netz
   `tools/scharfschuetzen_lauf.sh ORDNER auto KARTE BOTS`, Bilder mit `tools/modus_schau.tscn` und den Lagen aus
   `tools/schau/scharfschuetzen.gd`.
-- Der Server prüft jeden Schuss mit einem Strahl gegen Karte und Trefferzonen der Figuren, dazu den
-  Abstand zum letzten Schuss (`SHOT_COOLDOWN`, etwas kürzer als das Repetieren). Das Magazin zählt
+- Der Server prüft jeden Schuss mit einem Strahl gegen Karte und Trefferzonen der Figuren, und zwar dort, wo der Schütze sie gesehen
+  hat ([Lag und faire Treffer](framework.md#lag-und-faire-treffer)), dazu den Abstand zum letzten Schuss (`SHOT_COOLDOWN`, etwas kürzer als das Repetieren). Das Magazin zählt
   der Spieler selbst.
 
 ### Das Kar98k der Sniper-Modi

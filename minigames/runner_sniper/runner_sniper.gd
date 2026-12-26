@@ -161,6 +161,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		positions.append(Course.runner_spawn(i))
 		facings.append(-PI / 2.0)
 	_avatars.spawn(p_players, positions, facings)
+	_avatars.use_rewind("runner_sniper") # Treffer zählen dort, wo der Schütze die anderen sieht
 	for id in p_players:
 		var avatar := _avatars.get_avatar(id)
 		avatar.can_crouch = true
@@ -250,7 +251,7 @@ func _physics_process(delta: float) -> void:
 			_check_progress()
 		# Schüsse im Physik-Schritt auswerten (nur dort darf der Raum abgefragt werden)
 		for shot: Array in _pending_shots:
-			_server_shot(shot[0], shot[1], shot[2], shot[3])
+			_server_shot(shot[0], shot[1], shot[2], shot[3], shot[4])
 		_pending_shots.clear()
 	if _fp_camera:
 		_bot_sniper(delta)
@@ -600,12 +601,12 @@ func _rpc_aim_dir(yaw: float, pitch: float) -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_shoot(origin: Vector3, dir: Vector3) -> void:
+func _rpc_shoot(origin: Vector3, dir: Vector3, claims: Array) -> void:
 	if is_server() and _pending_shots.size() < 32:
 		# Zielen jetzt merken: Beim Quickscope kommt das Loslassen oft noch vor der Auswertung an
 		var id := get_sender_id()
 		var aiming: bool = _guns.has(id) and _guns[id]["aiming"]
-		_pending_shots.append([id, origin, dir, aiming])
+		_pending_shots.append([id, origin, dir, aiming, claims])
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -634,21 +635,24 @@ func _send_gun(id: int) -> void:
 	rpc_clients(&"_rpc_gun", id, gun["ammo"], gun["reload"], gun["cooldown"])
 
 
-## Was ein Schuss von id trifft (leer: nichts).
+## Eigener Rechner: Was ein Schuss von id trifft, so wie es hier zu sehen ist (leer: nichts).
 func _shot_ray(id: int, origin: Vector3, dir: Vector3) -> Dictionary:
 	var query := PhysicsRayQueryParameters3D.create(origin, origin + dir * Rules.SHOT_RANGE, 1 | HITBOX_LAYER)
-	# Eigene Seite hält keine Schüsse auf
-	var side := _snipers if _snipers.has(id) else _runners
 	var excluded: Array[RID] = []
-	for mate in side:
+	for mate in _side_of(id):
 		if _hitboxes.has(mate):
 			excluded.append((_hitboxes[mate] as StaticBody3D).get_rid())
 	query.exclude = excluded
 	return get_world_3d().direct_space_state.intersect_ray(query)
 
 
-## aiming: hat der Schütze gezielt, als der Schuss beim Server ankam?
-func _server_shot(id: int, origin: Vector3, dir: Vector3, aiming: bool) -> void:
+## Die eigene Seite hält keine Schüsse auf.
+func _side_of(id: int) -> Array[int]:
+	return _snipers if _snipers.has(id) else _runners
+
+
+## aiming: hat der Schütze gezielt, als der Schuss beim Server ankam? claims: wo er die anderen sah (AvatarSync.view_claims)
+func _server_shot(id: int, origin: Vector3, dir: Vector3, aiming: bool, claims: Array = []) -> void:
 	if not _guns.has(id):
 		return
 	var gun: Dictionary = _guns[id]
@@ -672,14 +676,13 @@ func _server_shot(id: int, origin: Vector3, dir: Vector3, aiming: bool) -> void:
 	var eye := _trusted(id) + Vector3.UP * (EYE_HEIGHT_CROUCH if crouched else EYE_HEIGHT)
 	if origin.distance_to(eye) > 0.8:
 		origin = eye # unplausibler Startpunkt
-	var hit := _shot_ray(id, origin, dir)
 	var end := origin + dir * Rules.SHOT_RANGE
+	var hit := _avatars.cast_shot(id, origin, end, claims, _hitboxes, _hitbox_size, _side_of(id))
 	var victim := -1
 	if not hit.is_empty():
 		end = hit["position"]
-		var collider: Object = hit["collider"]
-		if collider and collider.has_meta("player_id") and _alive.has(collider.get_meta("player_id")):
-			victim = collider.get_meta("player_id")
+		if _alive.has(hit["id"]):
+			victim = hit["id"]
 	_on_shot(id, origin, end)
 	rpc_clients(&"_rpc_shot", id, origin, end)
 	_send_gun(id)
@@ -1175,7 +1178,8 @@ func _try_shoot() -> void:
 		var origin := _fp_camera.global_position
 		var dir := _aim_dir(_yaw, _pitch)
 		_show_own_tracer(_shot_ray(local_id(), origin, dir).get("position", origin + dir * Rules.SHOT_RANGE))
-	rpc_server(&"_rpc_shoot", _fp_camera.global_position, _aim_dir(_yaw, _pitch))
+	rpc_server(&"_rpc_shoot", _fp_camera.global_position, _aim_dir(_yaw, _pitch),
+			_avatars.view_claims(_fp_camera.global_position, _aim_dir(_yaw, _pitch)))
 	_pitch = clampf(_pitch + 0.03, -1.45, 1.45) # Rückstoß, bleibt (neu anvisieren)
 
 
@@ -1420,12 +1424,17 @@ func _set_hitbox(id: int, active: bool) -> void:
 		(_hitboxes[id] as StaticBody3D).collision_layer = HITBOX_LAYER if active else 0
 
 
+## [Höhe, Radius] der Trefferzone
+func _hitbox_size(_id: int, anim: String) -> Vector2:
+	return Vector2(1.5 if anim.begins_with("crouch") else 1.9, 0.42)
+
+
 func _update_hitbox_heights() -> void:
 	for id: int in _hitboxes:
-		var crouched := _avatars.get_avatar(id).character.anim.begins_with("crouch")
+		var height := _hitbox_size(id, _avatars.get_avatar(id).character.anim).x
 		var collision: CollisionShape3D = _hitboxes[id].get_child(0)
-		(collision.shape as CapsuleShape3D).height = 1.5 if crouched else 1.9
-		collision.position.y = 0.75 if crouched else 0.95
+		(collision.shape as CapsuleShape3D).height = height
+		collision.position.y = height / 2.0
 
 
 func _add_rifle(id: int, avatar: PlayerAvatar) -> void:

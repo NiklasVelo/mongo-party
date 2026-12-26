@@ -36,6 +36,8 @@ const KILL_BONUS := 30.0
 const WALL_HEIGHT := 4.0
 ## Weicher Mindestabstand zwischen zwei Mechs.
 const BODY_DISTANCE := 2.6
+## Weg am Stück über das Lauftempo hinaus (Düsenarm 17 m/s, Hammer), siehe AvatarSync.limit_movement
+const MOVE_EXTRA := 10.0
 ## So weit darf der Abschussort von der gemeldeten Position abweichen (m).
 const ORIGIN_SLACK := 4.0
 ## So oft schickt der Server reparierte Lebenspunkte (s).
@@ -156,6 +158,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_avatars.spawn(p_players, positions, facings)
 	# Netz-Sync: fremde Mechs beim Spieler vorhersagen (Standard Hybrid wie Lasertag); Treffer prüft der Server
 	_avatars.use_remote_motion("mongo_mechs")
+	_avatars.limit_movement(_top_speed, MOVE_EXTRA)
 	for id in p_players:
 		var avatar := _avatars.get_avatar(id)
 		_add_mech_body(avatar)
@@ -462,6 +465,11 @@ func _add_mech_body(avatar: PlayerAvatar) -> void:
 
 
 # --- Server: Ablauf ----------------------------------------------------------------
+
+## So schnell kommt ein Mech höchstens voran: Beine, Turbo, dazu 3 m/s für Düsenarm, Stöße und Auseinanderschieben.
+func _top_speed(id: int) -> float:
+	return PlayerAvatar.SPEED * float(Parts.stats(_loadouts.get(id, {}))["speed"]) * Parts.TURBO_SPEED + 3.0
+
 
 func _start_build() -> void:
 	var rng := RandomNumberGenerator.new()

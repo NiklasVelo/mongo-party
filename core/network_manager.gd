@@ -8,6 +8,7 @@ extends Node
 
 const PlayerColors := preload("res://core/player_colors.gd")
 const CmdLine := preload("res://core/cmdline.gd")
+const ConnectionWatch := preload("res://core/connection_watch.gd")
 
 ## Spielerliste hat sich geändert (auf allen Instanzen).
 signal players_changed
@@ -61,6 +62,8 @@ var _accounts: Dictionary = {}
 var _account_ticket := ""
 ## Nur Client: ohne Konto beigetreten.
 var joined_as_guest := false
+## Wessen Verbindung ist gerade schlecht? (auf allen Instanzen)
+var connection_watch: ConnectionWatch
 
 
 func _ready() -> void:
@@ -70,6 +73,9 @@ func _ready() -> void:
 	scene_multiplayer.peer_authenticating.connect(_on_peer_authenticating)
 	scene_multiplayer.peer_authentication_failed.connect(_on_peer_authentication_failed)
 	set_process(false) # nur solange jemand ein Endlos-Emote macht
+	connection_watch = ConnectionWatch.new()
+	connection_watch.name = "ConnectionWatch" # gleicher Pfad auf allen Rechnern (RPC)
+	add_child(connection_watch)
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connected_to_server.connect(_on_connected_to_server)
@@ -788,6 +794,14 @@ func rpc_all(node: Node, method: StringName, ...args: Array) -> void:
 	for id in multiplayer.get_peers():
 		if is_peer_connected(id):
 			node.callv("rpc_id", [id, method] + args)
+
+
+## Nur Server: gemessene Laufzeit hin und zurück in Sekunden (ENet, geglättet). 0 = eigener Spieler oder nicht verbunden.
+func get_ping(id: int) -> float:
+	if not is_peer_connected(id):
+		return 0.0
+	return (multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(id).get_statistic(
+			ENetPacketPeer.PEER_ROUND_TRIP_TIME) / 1000.0
 
 
 ## Ist die Verbindung zu diesem Peer (noch) vollständig aufgebaut?

@@ -16,6 +16,7 @@ const EmoteWheel := preload("res://ui/emote_wheel.gd")
 ## avatar_sync.gd sie gleichzeitig im Hintergrund, und unter Last bleibt der Client dabei
 ## manchmal im Ladescreen hängen.
 const PlayerAvatarScene := preload("res://core/character/player_avatar.tscn")
+const ConnectionHint := preload("res://ui/connection_hint.gd")
 const MenuPad := preload("res://ui/menu_pad.gd")
 const MouseGuard := preload("res://core/mouse_guard.gd")
 const SplashScreen := preload("res://ui/splash_screen.gd")
@@ -65,6 +66,7 @@ func _ready() -> void:
 	add_child(MenuPad.new())
 	move_child(get_child(-1), 0) # erster Knoten: sieht Eingaben nach allen anderen
 	add_child(EmoteWheel.new())
+	add_child(ConnectionHint.new())
 	add_child(MouseGuard.new())
 
 	# Einleitung mit Musik (Logo, Kamerafahrt, Titel). Zum Testen überspringen: --no-intro

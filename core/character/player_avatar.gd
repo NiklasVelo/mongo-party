@@ -102,6 +102,8 @@ func setup(id: int, local: bool, start_facing: float) -> void:
 ## flüssig, wenn Pakete in Schüben ankommen (z. B. Fenster des Spielers im Hintergrund,
 ## Windows bremst es dann aus).
 var _snapshots: Array = []
+## Fremde Figur: Absenderzeit des gerade gezeigten Bilds (LagFair), INF = noch keins
+var shown_time := INF
 var _clock_offset := INF # Ortszeit - Absenderzeit (kleinster beobachteter Wert, driftet nach oben)
 var _last_arrival := -1.0
 var _gap := 0.05 # größter Abstand zwischen Paketen in letzter Zeit
@@ -311,6 +313,7 @@ func _remote_update(delta: float) -> void:
 	if remote_motion and not remote_motion.is_empty():
 		var shown := remote_motion.sample(delta) # auch im Aus-Modus, für die Messwerte
 		if RemoteMotion.is_active(remote_motion.game_id):
+			shown_time = remote_motion.view_time(RemoteMotion.clock())
 			global_position = shown[0]
 			facing = shown[1]
 			anim = shown[2]
@@ -331,6 +334,7 @@ func _play_snapshots(delta: float) -> void:
 	# Versatz langsam nach oben treiben, damit er sich an höhere Laufzeiten anpasst
 	_clock_offset += 0.1 * delta
 	var render_time := Time.get_ticks_usec() / 1000000.0 - _clock_offset - _delay
+	shown_time = render_time
 	while _snapshots.size() >= 2 and float(_snapshots[1][0]) <= render_time:
 		_snapshots.pop_front()
 	var a: Array = _snapshots[0]
