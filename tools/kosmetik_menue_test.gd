@@ -3,6 +3,7 @@ extends Node
 ##   godot --headless --path . res://tools/kosmetik_menue_test.tscn
 ## Wählt in jeder Kategorie mit Maus, Tastatur und Gamepad Stücke aus: Die Liste darf dabei nicht
 ## springen und der Fokus nicht verloren gehen. Endet mit 0 (alles gut) oder 1.
+## Testlauf-Zeit: 600   (rund 180 s reine Rechenzeit, auf vollem Rechner 230 bis über 300 s Wanduhr)
 
 const Wardrobe := preload("res://ui/wardrobe.gd")
 const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
