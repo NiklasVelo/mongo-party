@@ -22,6 +22,8 @@ var crosshair := false
 var lift := 0.0
 var prompt := ""
 var prompt_color := Color.WHITE
+## Kleine Zeile darunter: wie man benutzt, was man in der Hand hat
+var hint := ""
 ## Eigene Figur am Boden: Balken 0..1, -1 = steht
 var down_part := -1.0
 var down_text := ""
@@ -82,6 +84,8 @@ func _draw() -> void:
 		_text(c + Vector2(-110, 52 - lift), progress_text, 18, Color.WHITE)
 	if prompt != "":
 		_text(c + Vector2(-200, 110 - lift), prompt, 24, prompt_color, 400.0, HORIZONTAL_ALIGNMENT_CENTER)
+	if hint != "":
+		_text(c + Vector2(-300, 138 - lift), hint, 18, Color(1, 1, 1, 0.85), 600.0, HORIZONTAL_ALIGNMENT_CENTER)
 	_draw_inventory()
 
 
