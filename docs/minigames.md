@@ -1788,27 +1788,31 @@ Ideenliste vom 13.12.2026.
   beim Aufprall auf, die Sonne flammt auf, wenn sie einen Mond verschluckt. Schnelle Monde ziehen eine Leuchtspur, der Ring unter dem eigenen Mond
   zeigt das Nachladen. Sterne in der Punktetafel = Abschüsse (höchstens vier).
 - **Arena** (`billard_space.gd`, ohne Autoloads): Sonne in der Mitte (Radius 2,2), Bande als Ring
-  (Radius 18), die kräftig zurückfedert (senkrecht 115 % des Tempos, mindestens 3, nie über das Höchsttempo 16), drei Planeten auf festen Kreisbahnen (Radius 5, 10,4 und 15,2; der
+  (Radius 18), die kräftig zurückfedert (senkrecht 115 % des Tempos, mindestens 3, nie über das Höchsttempo 18), drei Planeten auf festen Kreisbahnen (Radius 5, 10,4 und 15,2; der
   äußere andersherum), die mit der Spielzeit wandern, Monde abprallen lassen (auch liegende anschubsen)
   und selbst etwas anziehen.
 - **Kleine Runden** (`SMALL_ROUNDS`, `Space.configure(Spielerzahl)` in `setup`): Mit 2 bis 4 Spielern
   schrumpft das Sonnensystem, sonst treffen sich die wenigen Monde zu selten. Maßstab 0,75/0,78/0,85
   für Planetenbahnen und -größen und den Startring, Bande entsprechend (2 Spieler: Radius 13,9), Sonne
-  0,72/0,74/0,8-mal so stark (der Sog-Ring nimmt trotzdem etwas mehr der Arena ein). Mond, Sonnengröße und
-  Schusstempo bleiben, die Kamera rückt mit. Ab 5 Spielern unverändert. Bot-Simulation (90 s, ohne Netz)
-  vorher/nachher, Abschüsse je Runde: 2 Spieler 2,3 → 3,7, 3 Spieler 4,5 → 6,6, 4 Spieler 7,7 → 9,7
-  (5 Spieler: 10,9).
-- **Physik:** alles flach in der XZ-Ebene, 4 Unterschritte je Physik-Tick. Anziehung der Sonne 110/r²,
-  der Planeten schwächer. Sternenstaub bremst (1,4 m/s² fest + 0,45 × Tempo), ein Schuss (3–16 m/s)
-  rollt ohne Schwerkraft rund 23 m. Innerhalb des **Sogs** (Radius √(110/1,4) ≈ 8,9 m, orange Linie)
+  0,59/0,64/0,71-mal so stark. Mehr geht dort nicht: Zwischen Sog und Startring bleiben so mindestens 1,6 m.
+  Mond, Sonnengröße und Schusstempo bleiben, die Kamera rückt mit.
+- **Physik:** alles flach in der XZ-Ebene, 4 Unterschritte je Physik-Tick. Anziehung der Sonne 150/r²,
+  der Planeten schwächer. Sternenstaub bremst (1,4 m/s² fest + 0,45 × Tempo), ein Schuss (3–18 m/s)
+  rollt ohne Schwerkraft rund 27 m. Innerhalb des **Sogs** (Radius √(150/1,4) ≈ 10,4 m, orange Linie)
   zieht die Sonne stärker, als der Staub bremst, und der Mond fällt hinein, wenn er nicht herausgeschossen
   wird. **Die Sonne wirkt auf der ganzen Karte:** Außerhalb des Sogs fängt der Staub einen langsamen Mond
-  ab, er driftet aber langsam weiter zur Sonne (`sun_creep`), mit `SUN_CREEP` (0,2) × ihrer Anziehung
+  ab, er driftet aber langsam weiter zur Sonne (`sun_creep`), mit `SUN_CREEP` (0,147) × ihrer Anziehung
   (1/r², Mindestabstand Sonnenradius), höchstens `SUN_CREEP_MAX` (0,29 m/s): an der Bande 0,07 m/s, auf dem
-  Startring 0,14 m/s, am Sog-Rand 0,28 m/s. Vom Startring bis in den Sog rund 19 s (2 Spieler: 10 s), wer
+  Startring 0,14 m/s, am Sog-Rand 0,21 m/s. Vom Startring bis in den Sog rund 13 s (2 Spieler: 10 s), wer
   nie schießt, muss also ab und zu nach außen. Zwei driftende Monde schieben sich nur auseinander (kein
   Stoß, keine Schuld). Fliegende Monde spüren die volle Anziehung ohnehin überall, auch in der
   Bahnvorschau. Monde stoßen sich (gleiche Masse, 0,95).
+- **Rückstoß:** Wer angestoßen wird, bekommt doppelt so viel Schwung wie bei einem echten Stoß (`HIT_KICK`), der
+  Stoßende nur den normalen. Der Verstärker endet bei 30 m/s (`KICK_MAX_SPEED`), sonst schaukeln sich Monde im Haufen auf.
+- **Abstimmung (26.12.2026, Wunsch: leichter hinauswerfen):** Bot-Simulation ohne Netz, 90 s, vorher → nachher je Runde.
+  Abschüsse: 2 Spieler 5,0 → 5,4, 4 Spieler 13,5 → 15,7, 8 Spieler 26,1 → 34,4; selbst hineingefallen 1,9 → 2,3,
+  3,9 → 5,0, 6,7 → 8,7. Eine stärkere Sonne allein bringt fast nur mehr eigene Abstürze; es wirken Rückstoß und Schusstempo.
+  Bots rechnen voraus und retten sich fast immer selbst, deshalb steigen ihre Zahlen zu zweit kaum.
 - **Wertung:** Verglüht ein Mond, bekommt einen Punkt, wer ihn zuletzt angestoßen hat (höchstens 8 s
   her; angestoßen hat, wer schneller auf den anderen zuflog). Schießt der Angestoßene selbst, um sich zu retten, zählt der Stoß
   noch 3 s ab diesem Schuss (`RESCUE_CREDIT`). Ohne fremde Hilfe hineingefallen: −1 für

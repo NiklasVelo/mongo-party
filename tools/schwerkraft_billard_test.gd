@@ -174,7 +174,7 @@ func _test_physics() -> void:
 	_run([m], 10.0)
 	_check(Space.creeping(m) and m.pos.length() > Space.PULL_RADIUS + 2.0, "Mond kommt nicht zur Ruhe: %s %s" % [m.pos, m.vel])
 	# Ausrollen ohne Schwerkraft entspricht der Formel (grob, die Schwerkraft ist außen schwach)
-	_check(absf(Space.roll_distance(Space.MAX_SPEED) - 23.0) < 2.0, "Rollweg: %.1f" % Space.roll_distance(Space.MAX_SPEED))
+	_check(absf(Space.roll_distance(Space.MAX_SPEED) - 27.0) < 2.0, "Rollweg: %.1f" % Space.roll_distance(Space.MAX_SPEED))
 	# Stoß: der Schütze gibt sein Tempo ab, der andere merkt sich, wer es war
 	var a := _moon(Vector2(0.0, 16.0), Vector2(-12.0, 0.0), 0)
 	var b := _moon(Vector2(-3.0, 16.0), Vector2.ZERO, 1)
@@ -183,6 +183,7 @@ func _test_physics() -> void:
 		for ev: Array in Space.step([a, b], i * DT, DT, true):
 			hit = hit or ev[0] == "hit"
 	_check(hit and b.vel.x < -8.0 and a.vel.length() < 2.0, "Stoß überträgt nicht (%s, %s)" % [a.vel, b.vel])
+	_test_kick()
 	_check(b.touched_by == 0 and a.touched_by == -1, "Schuld beim Stoß falsch (%d, %d)" % [b.touched_by, a.touched_by])
 	_check(a.pos.distance_to(b.pos) >= Space.MOON_RADIUS * 2.0 - 0.01, "Monde stecken ineinander")
 	# Planet wirft zurück, Mond steckt nicht drin
@@ -198,6 +199,34 @@ func _test_physics() -> void:
 	var shot := Space.preview(Vector2(-6.0, 4.0), Vector2(14.0, 0.0), 0.0, 0.8, 16)
 	_check(shot.size() > 5 and shot[shot.size() - 1].y < 3.0, "Sonne lenkt nicht (%s)" % [shot[shot.size() - 1]])
 	_done.append("physics")
+
+
+## Rückstoß: Nur der Angestoßene fliegt stärker weg, höchstens mit KICK_MAX_SPEED (sonst schaukelt es sich auf).
+func _test_kick() -> void:
+	for swap: bool in [false, true]: # egal, wer in der Liste zuerst steht
+		for speed: float in [6.0, Space.MAX_SPEED]:
+			var shooter := _moon(Vector2(0.0, 16.0), Vector2(-speed, 0.0), 0)
+			var victim := _moon(Vector2(-1.3, 16.0), Vector2.ZERO, 1)
+			if swap:
+				Space._collide(victim, shooter, 0.0)
+			else:
+				Space._collide(shooter, victim, 0.0)
+			var normal := speed * (1.0 + Space.MOON_BOUNCE) * 0.5
+			_check(absf(victim.vel.x + minf(normal * Space.HIT_KICK, Space.KICK_MAX_SPEED)) < 0.01, "Rückstoß bei %.0f m/s: %s" % [speed, victim.vel])
+			_check(absf(shooter.vel.x + speed - normal) < 0.01, "Stoßender wird mit weggeschleudert: %s" % shooter.vel)
+	# Ist jemand schon schneller als der Deckel, bremst der Stoß ihn nicht aus
+	_check(Space._kicked(Vector2(35.0, 0.0), Vector2(2.0, 0.0)).is_equal_approx(Vector2(37.0, 0.0)), "Deckel bremst einen normalen Stoß")
+	# Dichter Haufen: Tempo bleibt begrenzt (zwei Monde am Deckel können einander ihr ganzes Tempo übergeben: mal Wurzel 2)
+	var pile: Array = []
+	for i in 12: # zwei Ringe fliegen von allen Seiten auf einen Punkt zu
+		var dir := Vector2.from_angle(TAU * i / 6.0 + (0.4 if i >= 6 else 0.0))
+		pile.append(_moon(Vector2(0.0, 13.0) + dir * (1.7 if i < 6 else 3.4), -dir * 15.0, i))
+	var fastest := 0.0
+	for i in 300:
+		Space.step(pile, i * DT, DT, true)
+		for m: Space.Moon in pile:
+			fastest = maxf(fastest, m.vel.length())
+	_check(fastest < 30.0 * sqrt(2.0), "Monde schaukeln sich auf: %.0f m/s" % fastest)
 
 
 ## Die Sonne wirkt auf der ganzen Karte, nah stärker als fern, mit Obergrenze (Wunsch von Niklas).
@@ -274,7 +303,9 @@ func _far_from_planets(r: float) -> Vector2:
 func _test_spots() -> void:
 	for n in range(2, 13):
 		Space.configure(n)
-		_check(Space.PULL_RADIUS > Space.SUN_RADIUS + 3.0 and Space.PULL_RADIUS < Space.START_RADIUS - 2.0, "%d Spieler: Sog unpassend groß" % n)
+		# Abstand Sog zu Startring: groß 2 m; in kleinen Runden liegt alles enger, dort mehr als ein Mond breit ist
+		var gap := 2.0 if n >= 4 else Space.MOON_RADIUS * 2.0 + 0.2
+		_check(Space.PULL_RADIUS > Space.SUN_RADIUS + 3.0 and Space.PULL_RADIUS < Space.START_RADIUS - gap, "%d Spieler: Sog unpassend groß" % n)
 		for k in Space.PLANETS.size():
 			var p: Dictionary = Space.PLANETS[k]
 			# Startring liegt zwischen den Planetenbahnen, außen bleibt Platz für einen Mond
@@ -322,7 +353,7 @@ func _test_helpers() -> void:
 	_check(absf(Space.shot_velocity(0.0, 0.0).length() - Space.MIN_SPEED) < 0.01, "Mindesttempo")
 	# Bot: Gegner liegt zwischen ihm und der Sonne -> schießt ihn hinein
 	var me := _moon(Vector2(0.0, 15.0), Vector2.ZERO, 0)
-	var other := _moon(Vector2(0.0, 10.2), Vector2.ZERO, 1)
+	var other := _moon(Vector2(0.0, 10.6), Vector2.ZERO, 1)
 	var t0 := _quiet_time(Vector2(0.0, 12.0))
 	var shot := Space.bot_shot([me, other], 0, t0)
 	_check(shot[2] > 5.0, "Bot findet den Abschuss nicht (%s)" % [shot])
