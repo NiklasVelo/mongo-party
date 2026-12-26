@@ -5,7 +5,7 @@ extends Node
 ## erlaubten Sprung und ganze Aufstiege mit echter Physik, dass die Lava jeden Stehenden einholt (Gegenprobe: die alte
 ## tat es nicht) und nie zu schnell steigt, dazu Einbrechen, Stampfen, Brocken, Geysir, Wertung, Weggang, einen Client
 ## mit verspäteten Meldungen und dass jede Runde endet. Endet mit 0 (alles gut) oder 1.
-## Testlauf-Zeit: 400
+## Testlauf-Zeit: 900   (rund 330 s reine Rechenzeit auf vollem Rechner; 400 s Wanduhr reichten dann nicht)
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const GameScene := preload("res://minigames/bodenlava/bodenlava.tscn")
