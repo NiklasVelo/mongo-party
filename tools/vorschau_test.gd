@@ -195,6 +195,8 @@ func _serve(files: Dictionary, manifest: String) -> void:
 
 ## Sync und warten; Ergebnis [ok, Meldung].
 func _sync(previews: Node, port: int = _port) -> Array:
+	# Schlüssel erzeugen und Dienst starten halten das Bild an, auf vollem Rechner über 10 s. Diese Zeit zählte sonst die Anfrage mit.
+	await _frames(2)
 	var result: Array = []
 	var done := func(ok: bool, message: String) -> void: result.assign([ok, message])
 	previews.finished.connect(done, CONNECT_ONE_SHOT)
