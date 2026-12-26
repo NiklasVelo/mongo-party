@@ -542,6 +542,12 @@ func _layout_lobby(picks: Array, what: String) -> void:
 		_apart(panel, lobby._ready_button.get_global_rect(), "Teams und Bereit, " + what)
 		_apart(panel, side, "Teams und Einstellungen, " + what)
 		_apart(side, lobby._ready_button.get_parent().get_global_rect(), "Einstellungen und Leiste unten, " + what)
+		var camera: Camera3D = lobby._background._camera
+		var view := camera.get_viewport().get_visible_rect().size
+		for figure: Character in lobby._background._lineup:
+			if figure.visible:
+				var head := camera.unproject_position(figure.global_position + Vector3.UP * 1.5) / view * lobby.size
+				_check(not panel.has_point(head) and not side.has_point(head), "Lobby, %s: Figur hinter einer Leiste (%s)" % [what, head])
 		for i in range(picks.size() - 2, picks.size()): # zweiter Durchgang: alle verteilt, dafür der Hinweis unten
 			_do(func() -> void: GameManager._server_set_team(1, i + 1, picks[i]))
 	lobby.free()

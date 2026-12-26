@@ -192,6 +192,7 @@ func _refresh_teams(is_leader: bool) -> void:
 	_team_options.visible = GameManager.team_match and is_leader
 	_team_count_spin.set_value_no_signal(GameManager.team_count)
 	_team_panel.refresh()
+	_background.lineup_back = 3.0 if GameManager.team_match else 0.0
 	# Testbots wählen kein Team, der Server steckt sie ins kleinste
 	var my_id := NetworkManager.local_id()
 	if CmdLine.has_flag("bot") and GameManager.team_match and not GameManager.team_picks.has(my_id):

@@ -37,6 +37,10 @@ var _world: Node3D
 var _lineup_root := Node3D.new()
 ## Wohin die Aufstellung rückt (Hauptmenü: Figur rechts neben dem Menüfeld).
 var lineup_offset := Vector3.ZERO
+## So viel weiter weg steht die Kamera (Lobby im Team-Modus: rechts liegen die Teams, die Reihe braucht Platz).
+var lineup_back := 0.0
+## Von der Kamera bis zur vorderen Reihe ohne lineup_back
+const LINEUP_DISTANCE := 6.4
 
 
 func _init() -> void:
@@ -77,7 +81,10 @@ func _process(delta: float) -> void:
 	_time += delta
 	var t := _time
 	if _lineup_mode: # Kamera fast ruhig vor der Aufstellung
-		_camera.look_at_from_position(Vector3(lineup_offset.x * 0.35 + sin(t * 0.13) * 0.25, 2.5, 9.6),
+		var back := lineup_back
+		if back > 0.0: # in schmalen Bildern noch weiter, damit die Reihe gleich viel Breite behält
+			back += (LINEUP_DISTANCE + back) * (maxf(16.0 / 9.0 * size.y / maxf(size.x, 1.0), 1.0) - 1.0)
+		_camera.look_at_from_position(Vector3(lineup_offset.x * 0.35 + sin(t * 0.13) * 0.25, 2.5, 9.6 + back),
 				Vector3(lineup_offset.x * 0.35, 2.05, 1.2))
 	else:
 		_camera_float(t)
