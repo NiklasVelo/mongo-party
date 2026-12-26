@@ -44,7 +44,9 @@ func _ready() -> void:
 	# Zeitraffer mit denselben Physikschritten wie im Spiel
 	Engine.time_scale = SPEED
 	Engine.physics_ticks_per_second = 60 * SPEED
-	Engine.max_physics_steps_per_frame = 64
+	# Höchstens 1/6 s Spielzeit je Bild: Auf vollem Rechner läuft der Zeitraffer dann langsamer, statt dass zwischen zwei
+	# Bildern eine ganze Sekunde vergeht. Practice zählt je Bild, _until je Physikschritt; mit 64 lagen beide so weit auseinander.
+	Engine.max_physics_steps_per_frame = SPEED
 	_world = Node3D.new()
 	_world.name = "World"
 	add_child(_world)
