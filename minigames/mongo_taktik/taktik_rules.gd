@@ -206,7 +206,7 @@ func choose_perk(id: int, index: int) -> bool:
 	return true
 
 
-## Wer sich nicht entscheidet, bekommt eins aus der Auswahl (bei „Bereit“ oder zum Kampfbeginn).
+## Wer sich nicht entscheidet, bekommt eins aus der Auswahl (zum Kampfbeginn).
 func settle_perk(id: int) -> void:
 	var p: Player = players.get(id)
 	if p and not p.offer.is_empty():

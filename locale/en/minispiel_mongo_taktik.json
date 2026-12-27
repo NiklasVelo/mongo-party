@@ -23,7 +23,12 @@
 	"Verkaufen (+%d)": "Sell (+%d)",
 	"Verkaufen": "Sell",
 	"Such dir ein Fundstück aus!": "Pick a treasure!",
-	"Warte auf andere …": "Waiting for others …",
+	"Doch nicht bereit": "Not ready after all",
+	"Warte auf andere … %d von %d bereit": "Waiting for others … %d of %d ready",
+	"Brett voll (%d/%d): tauschen oder verkaufen": "Board full (%d/%d): swap or sell",
+	"Auf dem Brett": "On the board",
+	"+1 Platz": "+1 spot",
+	"+%d Plätze": "+%d spots",
 	"Brett": {
 		"text": "Board",
 		"contexts": {
@@ -113,6 +118,6 @@
 	"Vom Tüftler gebaut.": "Built by the Tinkerer.",
 	"Blechschaden": "Fender Bender",
 	"Helden kaufen: %d/%d": "Buy heroes: %d/%d",
-	"Aufs Brett ziehen": "Drag to the board",
+	"Aufs Brett ziehen: %d/%d": "Drag to the board: %d/%d",
 	"Controller: A nimmt den Helden, dann den Platz wählen": "Controller: A picks up the hero, then choose a spot"
 }

@@ -67,7 +67,7 @@ static func next(state: Dictionary, round_index: int, rng: RandomNumberGenerator
 		return [&"_rpc_buy", pick]
 	if gold >= 3 and rng.randf() < 0.75:
 		return [&"_rpc_reroll"]
-	return [&"_rpc_ready"]
+	return [&"_rpc_ready", true]
 
 
 static func value(unit: Array) -> float:
