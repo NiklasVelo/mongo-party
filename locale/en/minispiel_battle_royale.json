@@ -12,7 +12,7 @@
 	"{jump}: abspringen · {emote_menu}: Emote": "{jump}: jump out · {emote_menu}: emote",
 	"{emote_menu}: Emote": "{emote_menu}: emote",
 	"{move}: kriechen – ein Mitspieler muss bei dir {interact.1} halten": "{move}: crawl – a teammate has to hold {interact.1} next to you",
-	"{move}: lenken": "{move}: steer",
+	"{move}: lenken · bis zur Landung geschützt": "{move}: steer · protected until you land",
 	"Zone schrumpft noch %d:%02d": "Zone shrinking for %d:%02d",
 	"Zone schrumpft in %d:%02d": "Zone shrinks in %d:%02d",
 	"%d übrig": "%d left",

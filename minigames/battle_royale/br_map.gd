@@ -19,6 +19,10 @@ const SEA_Y := -0.7
 const SEABED := -1.6
 const WALL_H := 3.0
 const WALL_T := 0.3
+## Deckenloch über einer Rampe: Breite, Länge und Abstand von der Nordkante des Hauses
+const HOLE_W := 1.7
+const HOLE_D := 4.6
+const HOLE_FROM := 1.0
 
 enum Biome { TOWN, FOREST, SNOW, DESERT, HARBOR }
 
@@ -562,6 +566,7 @@ func _build_house(house: Array) -> void:
 	_footprints.append(Rect2(c2 - Vector2(w, d) / 2.0, Vector2(w, d)).grow(1.0))
 	var floors := 2 if style == "stock" else 1
 	house_spots.append([c, w, d, floors])
+	var ramp := 1.0 if door == "w" else -1.0 # Seite der unteren Rampe, die obere liegt gegenüber
 	# Bodenplatte
 	_box(c - Vector3(0, 0.8, 0), Vector3(w, 0.8, d), LIGHT_WOOD.darkened(0.15), "holz")
 	for level in floors:
@@ -575,7 +580,9 @@ func _build_house(house: Array) -> void:
 			if side == door and level == 0:
 				holes = [[0.0, 3.0 if w > 13.0 else 1.6, 0.0, 2.4]]
 			elif _has_window(side, door, level):
-				holes = [[0.0, 1.4, 1.1, 2.1]]
+				# Neben einer Rampe hinter deren Fuß, sonst klafft das Fenster knapp über den Stufen
+				var beside := style == "stock" and not along_x and s == (ramp if level == 0 else -ramp)
+				holes = [[(HOLE_FROM + HOLE_D - WALL_T) / 2.0 if beside else 0.0, 1.4, 1.1, 2.1]]
 				stats["windows"] += 1
 			_wall(y + off, length, along_x, WALL_H, holes, wall, kind)
 	var top := c + Vector3(0, floors * (WALL_H + 0.2) - 0.2, 0)
@@ -588,7 +595,7 @@ func _build_house(house: Array) -> void:
 		if door in ["n", "s"]:
 			_box(top + Vector3(0, 0.25, s * (d / 2.0)), Vector3(w + 0.3, 1.4, 0.2), wall.darkened(0.1), "holz")
 	else:
-		_build_upper_floors(c, w, d, roof, 1.0 if door == "w" else -1.0)
+		_build_upper_floors(c, w, d, wall, roof, kind, ramp)
 	# Einrichtung: Regal und Tisch
 	if style != "stock":
 		_box(c + Vector3(w / 2.0 - 0.9, 0, -d / 2.0 + 0.9), Vector3(0.9, 1.8, 0.9), WOOD, "holz")
@@ -597,22 +604,24 @@ func _build_house(house: Array) -> void:
 
 ## Zwischendecke und begehbares Flachdach: je eine Rampe an der West- bzw. Ostwand.
 ## first: auf welcher Seite die untere liegt (-1 Westen, 1 Osten), nie vor der Tür.
-func _build_upper_floors(c: Vector3, w: float, d: float, roof: Color, first: float) -> void:
-	const HOLE_W := 1.7
-	const HOLE_D := 4.6
+func _build_upper_floors(c: Vector3, w: float, d: float, wall: Color, roof: Color, kind: String, first: float) -> void:
 	for level in 2:
 		var y := (level + 1) * (WALL_H + 0.2)
 		var side := first if level == 0 else -first
 		var slab := roof if level == 1 else LIGHT_WOOD.darkened(0.2)
 		var hole_x := side * (w / 2.0 - WALL_T - HOLE_W / 2.0)
 		# Loch in der Decke: an der Wand, von der Nordwand aus HOLE_D lang (mit 0,9 m Rand)
-		var hole_from := -d / 2.0 + 1.0
+		var hole_from := -d / 2.0 + HOLE_FROM
 		var main_w := w - HOLE_W - WALL_T
 		_box(c + Vector3(-side * (HOLE_W + WALL_T) / 2.0, y - 0.2, 0), Vector3(main_w, 0.2, d), slab, "holz")
 		var strip_x := side * (w / 2.0 - (HOLE_W + WALL_T) / 2.0)
-		_box(c + Vector3(strip_x, y - 0.2, -d / 2.0 + 0.5), Vector3(HOLE_W + WALL_T, 0.2, 1.0), slab, "holz")
-		var rest := d - 1.0 - HOLE_D
+		_box(c + Vector3(strip_x, y - 0.2, (HOLE_FROM - d) / 2.0), Vector3(HOLE_W + WALL_T, 0.2, HOLE_FROM), slab, "holz")
+		var rest := d - HOLE_FROM - HOLE_D
 		_box(c + Vector3(strip_x, y - 0.2, d / 2.0 - rest / 2.0), Vector3(HOLE_W + WALL_T, 0.2, rest), slab, "holz")
+		# Das Loch endet an der Wand: Deren Lücke in Deckenhöhe schließen, innen als Wand, außen als Deckenkante
+		for part: Array in [[0.0, 0.1, slab, "holz"], [0.1, WALL_T - 0.1, wall, kind]]:
+			_box(c + Vector3(side * (w / 2.0 - part[0] - part[1] / 2.0), y - 0.2, hole_from + HOLE_D / 2.0),
+					Vector3(part[1], 0.2, HOLE_D), part[2], part[3])
 		# Rampe: unten am Südende des Lochs, oben an dessen Nordende
 		var rise := WALL_H + 0.2
 		var length := sqrt(rise * rise + HOLE_D * HOLE_D)

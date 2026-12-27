@@ -304,7 +304,10 @@ func _test_game() -> void:
 
 	await _test_spots(_game.get("_map"))
 	_test_sight(_game.get("_map"))
+	_test_house_walls(_game.get("_map"))
+	await _test_stairs(_game.get("_map"))
 	_test_not_landed()
+	await _test_air_protection()
 	for id in [1, 2, 3, 4]:
 		_game._phase[id] = _game.Phase.GROUND
 	await _test_loot()
@@ -435,6 +438,155 @@ func _test_sight(map: RefCounted) -> void:
 		var at := Vector3(spot[0], map.ground_y(spot[0], spot[1]) + 2.5, spot[1])
 		for side: Vector3 in [Vector3(8, 0, 0), Vector3(0, 0, 8)]:
 			_check(not _combat._ray(at + side, at - side, 1).is_empty(), "Schuss geht durch die Deckung bei %s" % [spot])
+
+
+## Zweistöckige Häuser: Neben den Rampen ist die Außenwand auch in Höhe der Decken dicht, und kein Fenster klafft dort.
+func _test_house_walls(map: RefCounted) -> void:
+	var space: PhysicsDirectSpaceState3D = _game.get_world_3d().direct_space_state
+	var houses := 0
+	for spot: Array in map.house_spots:
+		if spot[3] != 2:
+			continue
+		houses += 1
+		var c: Vector3 = spot[0]
+		var ramp_from: float = -spot[2] / 2.0 + BrMap.HOLE_FROM
+		for side: float in [-1.0, 1.0]:
+			var open: Array = []
+			var z := ramp_from + 0.05
+			while z < ramp_from + BrMap.HOLE_D:
+				for y: float in [2.9, 3.02, 3.1, 3.18, 3.3, 6.1, 6.22, 6.3, 6.38, 6.5]:
+					var at := c + Vector3(side * spot[1] / 2.0, y, z)
+					var out := Vector3(side * 0.4, 0, 0) # von außen nach innen, nur durch die Wand
+					if space.intersect_ray(PhysicsRayQueryParameters3D.create(at + out, at - out, 1)).is_empty():
+						open.append(Vector2(z, y))
+				z += 0.25
+			_check(open.is_empty(), "Haus bei %s, Seite %s: Schlitz an der Treppe %s" % [c, side, open.slice(0, 4)])
+			# Vor einer Rampe liegt kein Fenster (Brusthöhe über den Stufen)
+			var level := 0 if _has_ramp(space, c, spot, side, 0) else 1
+			_check(_has_ramp(space, c, spot, side, level), "keine Rampe bei %s" % c)
+			for i in 9:
+				var part := 0.05 + i * 0.1
+				var y := level * 3.2 + 3.2 * part + 0.6
+				var at := c + Vector3(side * spot[1] / 2.0, y, ramp_from + BrMap.HOLE_D * (1.0 - part))
+				_check(not space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3(side, 0, 0), at - Vector3(side * 0.4, 0, 0), 1)).is_empty(),
+						"Haus bei %s: Loch neben der Rampe, Höhe %.1f" % [c, y])
+	_check(houses == 5, "%d zweistöckige Häuser" % houses)
+
+
+func _has_ramp(space: PhysicsDirectSpaceState3D, c: Vector3, spot: Array, side: float, level: int) -> bool:
+	var at := c + Vector3(side * (spot[1] / 2.0 - 1.15), level * 3.2 + 2.5, -spot[2] / 2.0 + BrMap.HOLE_FROM + BrMap.HOLE_D / 2.0)
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at, at + Vector3.DOWN * 2.0, 1))
+	return not hit.is_empty() and _near(hit["position"].y, at.y - 0.9, 0.3)
+
+
+## Eine echte Figur läuft beide Rampen hoch und wieder runter, dicht an der Außenwand entlang (kleines und großes Haus).
+func _test_stairs(map: RefCounted) -> void:
+	var avatar: PlayerAvatar = _avatars.get_avatar(1)
+	var before := [avatar.bot, avatar.bot_brain, avatar.controls_enabled, avatar.speed_factor]
+	var dir := [Vector2.ZERO]
+	avatar.bot = true
+	avatar.bot_brain = func(_pos: Vector3) -> Vector2: return dir[0]
+	avatar.controls_enabled = true
+	avatar.speed_factor = 1.0
+	avatar.set_physics_process(true)
+	var houses: Array = map.house_spots.filter(func(s: Array) -> bool: return s[3] == 2)
+	for spot: Array in [houses[0], houses[4]]:
+		var c: Vector3 = spot[0]
+		var space: PhysicsDirectSpaceState3D = _game.get_world_3d().direct_space_state
+		var first := 1.0 if _has_ramp(space, c, spot, 1.0, 0) else -1.0
+		for level in 2:
+			var side := first if level == 0 else -first
+			var floor_y := c.y + level * 3.2
+			var top_z: float = c.z - spot[2] / 2.0 + 0.7
+			var foot_z: float = c.z - spot[2] / 2.0 + BrMap.HOLE_FROM + BrMap.HOLE_D + 0.7
+			avatar.teleport(Vector3(c.x + side * (spot[1] / 2.0 - 1.15), floor_y + 0.05, foot_z), 0.0)
+			for way: Array in [[-1.0, top_z, floor_y + 3.2, "hoch"], [1.0, foot_z, floor_y, "runter"]]:
+				dir[0] = Vector2(side * 0.3, way[0]).normalized() # drückt dabei gegen die Wand
+				var frames := 0
+				while (avatar.global_position.z - way[1]) * way[0] < 0.0 and frames < 240:
+					frames += 1
+					await get_tree().physics_frame
+				_check(frames < 240 and _near(avatar.global_position.y, way[2], 0.35),
+						"Rampe %d bei %s: kommt nicht %s, steht bei %s" % [level, c, way[3], avatar.global_position])
+	avatar.set_physics_process(false)
+	avatar.bot = before[0]
+	avatar.bot_brain = before[1]
+	avatar.controls_enabled = before[2]
+	avatar.speed_factor = before[3]
+
+
+## Vom Absprung bis zur Landung schadet einem nichts, danach sofort wieder alles.
+func _test_air_protection() -> void:
+	await _reset()
+	var far := Vector3(5000, 0, 5000) # sicher außerhalb der Zone
+	_game._phase[1] = _game.Phase.GROUND
+	_game._clock = 200.0
+	_check(_game._zone.dps(_game._clock) > 0.0, "Zone macht noch keinen Schaden")
+	for phase: int in [_game.Phase.PLANE, _game.Phase.FALL, _game.Phase.CHUTE, _game.Phase.GROUND]:
+		var landed: bool = phase == _game.Phase.GROUND
+		var name: String = _game.Phase.keys()[phase]
+		_game._phase[2] = phase
+		_check(_game.targets().has(2) == landed, "%s: Ziel für andere" % name)
+		_place(2, _spot + Vector3(0, 0, -6))
+		await _frames()
+		# Schuss, Messer, Explosion und Zone auf dem echten Weg
+		var hits := {
+			"Schuss": func() -> void: _combat._server_shot(1, Rules.make_item("sniper", 4), _chest_at(1), Vector3.FORWARD, true),
+			"Messer": func() -> void: _combat._server_stab(1, _chest_at(2) + Vector3(0, 0, 1.2), Vector3.FORWARD),
+			"Explosion": func() -> void: _combat.explode(_chest_at(2) + Vector3(0.8, 0, 0), 60.0, 1),
+			"Zone": func() -> void:
+				_place(2, far)
+				_game._zone_tick(0.1),
+		}
+		for kind: String in hits:
+			_game._health[2] = 100.0
+			hits[kind].call()
+			_check((_game._health[2] < 100.0) == landed, "%s: %s ergibt %.1f Leben" % [name, kind, _game._health[2]])
+			_game._died.clear()
+		if not landed: # Schüsse fliegen durch Geschützte hindurch
+			_game._phase[3] = _game.Phase.GROUND
+			_place(2, _spot + Vector3(0, 0, -6))
+			_place(3, _spot + Vector3(0, 0, -9))
+			_game._health[3] = 100.0
+			await _frames()
+			_combat._server_shot(1, Rules.make_item("sniper", 4), _chest_at(1), Vector3.FORWARD, true)
+			_check(_game._health[3] < 100.0, "%s: fängt den Schuss für den dahinter ab" % name)
+			_game._died.clear()
+			_place(3, _spot + Vector3(0, 0, 11))
+	# Bots schießen nicht auf Fliegende (Bot = eigene Figur 1, Gegner 2 frei zu sehen)
+	for id in [3, 4]:
+		_game._phase[id] = _game.Phase.CHUTE
+	_place(2, _spot + Vector3(0, 0, -6))
+	await _frames()
+	_check(_combat._bot_find_enemy(_spot) == 2, "Bot sieht den Gelandeten nicht")
+	_game._phase[2] = _game.Phase.CHUTE
+	_check(_combat._bot_find_enemy(_spot) == 0, "Bot zielt auf einen am Fallschirm")
+	# Der Server stellt die Landung fest: auf dem Boden, auf einer Kante neben der Mitte, spätestens nach MAX_AIR_TIME
+	_game._air_time[2] = 10.0
+	_place(2, _spot + Vector3(0, 5, -6))
+	_game._track_player(2, 0.1)
+	_check(_game._phase[2] == _game.Phase.CHUTE and _game.server_damage(2, 10.0, _game.Cause.PLAYER, 1) == 0.0, "5 m über dem Boden ungeschützt")
+	_place(2, _spot + Vector3(0, 0.1, -6))
+	_game._track_player(2, 0.1)
+	_check(_game._phase[2] == _game.Phase.GROUND and _game.server_damage(2, 10.0, _game.Cause.PLAYER, 1) == 10.0, "nach der Landung noch geschützt")
+	var spot: Array = _game._map.house_spots.filter(func(s: Array) -> bool: return s[3] == 2)[0]
+	var edge: Vector3 = spot[0] + Vector3(spot[1] / 2.0 + 0.2, 7.0, 0)
+	_game._phase[2] = _game.Phase.CHUTE
+	_place(2, edge + Vector3(0.5, 0, 0)) # daneben, noch in der Luft
+	_game._track_player(2, 0.1)
+	_check(_game._phase[2] == _game.Phase.CHUTE, "neben der Dachkante schon gelandet")
+	_place(2, edge)
+	_game._track_player(2, 0.1)
+	_check(_game._phase[2] == _game.Phase.GROUND, "auf der Dachkante nicht gelandet")
+	_game._phase[2] = _game.Phase.CHUTE
+	_place(2, _spot + Vector3(0, 20, -6))
+	_game._air_time[2] = _game.MAX_AIR_TIME
+	_game._track_player(2, 0.1)
+	_check(_game._phase[2] == _game.Phase.GROUND and _near(_avatars.position_of(2).y, _spot.y, 0.3), "bleibt endlos geschützt in der Luft")
+	_game._shield[2] = 0.0
+	_combat._shots.clear()
+	_combat._hits.clear()
+	_game._clock = 30.0
 
 
 func _test_not_landed() -> void:
@@ -1218,10 +1370,13 @@ func _test_down() -> void:
 	_check(_revive.is_down(3), "verblutet zu früh")
 	_tick(0.3)
 	_check(not _game._alive.has(3) and _game.kills_of(4) == 1, "verblutet nicht")
-	# Am Fallschirm getroffen: liegt, landet weiter
+	# Am Fallschirm getroffen: geschützt bis zur Landung
 	_game._phase[5] = _game.Phase.CHUTE
 	_hit(5, 500.0, 1)
-	_check(_revive.is_down(5) and _game._phase[5] == _game.Phase.CHUTE and not _revive.can_revive(4, 5, 99.0), "am Fallschirm getroffen")
+	_check(not _revive.is_down(5) and _game._health[5] > 0.0, "am Fallschirm getroffen")
+	_game._phase[5] = _game.Phase.GROUND
+	_hit(5, 500.0, 1)
+	_check(_revive.is_down(5), "nach der Landung noch geschützt (Team)")
 
 
 ## Schutz nach dem Umfallen (DOWN_GUARD).
@@ -1307,6 +1462,7 @@ func _test_guard() -> void:
 	# Solo: kein Schutz, sofort raus
 	_stop()
 	await _start([1, 2, 3], [])
+	_game._phase[2] = _game.Phase.GROUND
 	_hit(2, 500.0, 1)
 	_check(_revive.downed.is_empty() and not _game._alive.has(2), "solo geschützt")
 
