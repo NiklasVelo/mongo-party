@@ -27,6 +27,18 @@ const MIN_PIECE := 1.4
 ## Steiler geht die Straße nicht (Höhe je Meter).
 const MAX_SLOPE := 0.7
 
+## Sprung über eine Lücke: Jede Achse folgt derselben Wurfparabel, so viel fällt sie je Meter² (halbiert: s·d − DROP/2·d²).
+## Alle Fahrzeuge fliegen gleich weit; schwere belasten die Landung stärker.
+const JUMP_DROP := 0.3
+## So viel tiefer (m) darf die Fahrbahn drüben noch getroffen werden: Das Rad springt über die Kante.
+const JUMP_LIP := 0.2
+## Knick zwischen Flugbahn und Fahrbahn (Steigung), ab dem die Landung schiefgeht, und wie stark er die Achslast erhöht.
+const JUMP_HARD := 0.95
+const JUMP_IMPACT := 1.0
+const JUMP_IMPACT_LENGTH := 1.0 # so lange (m) wirkt der Stoß nach der Landung
+const JUMP_ROOM := 5.0 # so weit (m) hinter der Kante am Ziel darf man noch aufkommen
+const JUMP_CLEAR := 1.3 # so hoch ist ein Fahrzeug: Darunter durch passt es nur mit so viel Luft
+
 ## Mutation „Termiten“: Holz trägt nur noch so viel, Stahl kostet nur noch so viel.
 const TERMITE_WOOD := 0.5
 const TERMITE_STEEL_PRICE := 0.6
@@ -304,9 +316,9 @@ static func clean(map: Dictionary, plan: PackedInt32Array, termites := false) ->
 
 # --- Fahrweg und Wertung ---------------------------------------------------------------------
 
-## Straße vom Start aus: [Index des Bauteils, …] von links nach rechts. Führt keine bis zum Ziel, dann der Weg,
-## der am weitesten kommt. alive: je Bauteil 0 = gebrochen (leer = alle heil).
-static func road_path(map: Dictionary, plan: PackedInt32Array, alive := PackedByteArray()) -> Array[int]:
+## Straße vom Start (oder von from) aus: [Index des Bauteils, …] von links nach rechts. Führt keine bis zum Ziel, dann
+## der Weg, der am weitesten kommt. alive: je Bauteil 0 = gebrochen (leer = alle heil).
+static func road_path(map: Dictionary, plan: PackedInt32Array, alive := PackedByteArray(), from := Vector2i.ZERO) -> Array[int]:
 	var next: Dictionary = {} # Punkt -> [Bauteil, …]
 	for i in count(plan):
 		var p := part(plan, i)
@@ -315,9 +327,9 @@ static func road_path(map: Dictionary, plan: PackedInt32Array, alive := PackedBy
 				next[p[1]] = []
 			next[p[1]].append(i)
 	var goal := goal_point(map)
-	var came: Dictionary = { start_point(): -1 }
-	var queue: Array[Vector2i] = [start_point()]
-	var best := start_point()
+	var came: Dictionary = { from: -1 }
+	var queue: Array[Vector2i] = [from]
+	var best := from
 	while not queue.is_empty():
 		var at: Vector2i = queue.pop_front()
 		if at.x > best.x:
@@ -339,6 +351,105 @@ static func road_path(map: Dictionary, plan: PackedInt32Array, alive := PackedBy
 
 static func reaches_goal(map: Dictionary, plan: PackedInt32Array, path: Array[int]) -> bool:
 	return not path.is_empty() and part(plan, path[-1])[2] == goal_point(map)
+
+
+## Ganzer Fahrweg samt Sprüngen. Führt die Straße durch, gibt es keinen Sprung; sonst fliegt das Fahrzeug am Ende der
+## Straße geradeaus weiter und landet vielleicht auf dem nächsten Stück oder drüben. Allein aus dem Bauplan, ohne Durchbiegung.
+##   path: Bauteile der Straße, jumps: gelungene Flüge (flight), whole: kommt bis zum Ziel, miss: der letzte Flug, der
+##   nirgends ankommt (leer, wenn whole), jump: Sprungbrücke, also ein Sprung oder ein Ende, das nach oben über das Ziel zeigt
+static func route(map: Dictionary, plan: PackedInt32Array, alive := PackedByteArray()) -> Dictionary:
+	var path := road_path(map, plan, alive)
+	var result := { "path": path, "jumps": [], "whole": reaches_goal(map, plan, path), "miss": {}, "jump": false }
+	while not result["whole"]:
+		var from := Vector2.ZERO
+		var slope := 0.0
+		if not path.is_empty():
+			var last := part(plan, path[-1])
+			from = world(last[2])
+			slope = (from.y - world(last[1]).y) / (from.x - world(last[1]).x)
+		var jump := flight(map, plan, alive, from, slope)
+		if not jump["lands"]:
+			result["miss"] = jump
+			var goal := world(goal_point(map))
+			result["jump"] = not result["jumps"].is_empty() or slope > maxf((goal.y - from.y) / (goal.x - from.x), 0.0) + 0.05
+			break
+		result["jump"] = true
+		result["jumps"].append(jump)
+		var on: int = jump["part"]
+		if on < 0:
+			result["whole"] = true
+			break
+		path.append(on)
+		path.append_array(road_path(map, plan, alive, part(plan, on)[2]))
+		result["whole"] = reaches_goal(map, plan, path)
+	return result
+
+
+## Höhe über dem Absprung nach d Metern.
+static func arc(slope: float, d: float) -> float:
+	return slope * d - JUMP_DROP / 2.0 * d * d
+
+
+## Strecke, nach der ein Flug mit dieser Steigung um drop Meter tiefer ist als am Absprung.
+static func reach(slope: float, drop: float) -> float:
+	return (slope + sqrt(maxf(slope * slope + 2.0 * JUMP_DROP * drop, 0.0))) / JUMP_DROP
+
+
+## Flug von einem Straßenende: { from, slope, to: Aufprall oder Landung, lands, part: Bauteil der Landung (-1 = Boden am
+## Ziel), hard: Knick bei der Landung }. Es zählt, was die Flugbahn zuerst trifft.
+static func flight(map: Dictionary, plan: PackedInt32Array, alive: PackedByteArray, from: Vector2, slope: float) -> Dictionary:
+	# Ohne Treffer endet der Flug unten in der Schlucht
+	var drop := maxf(from.y - map["bottom"] * STEP_Y, 0.0)
+	var result := { "from": from, "slope": slope, "to": from + Vector2(reach(slope, drop), -drop), "lands": false, "part": -1, "hard": 0.0 }
+	var goal := world(goal_point(map))
+	_meet(result, goal, goal + Vector2(100.0, 0.0), -1)
+	if result["to"].x >= goal.x and not result["lands"]: # gegen die Felswand
+		result["to"] = Vector2(goal.x, from.y + arc(slope, goal.x - from.x))
+	for i in count(plan):
+		var p := part(plan, i)
+		if p[0] == Kind.ROAD and (alive.is_empty() or alive[i] != 0):
+			_meet(result, world(p[1]), world(p[2]), i)
+	return result
+
+
+## Trifft der Flug das Straßenstück a–b früher als alles bisher? Von oben ist es eine Landung, von vorn oder unten ein Aufprall.
+static func _meet(result: Dictionary, a: Vector2, b: Vector2, index: int) -> void:
+	var from: Vector2 = result["from"]
+	var slope: float = result["slope"]
+	if b.x <= from.x + 0.001:
+		return
+	var tilt := (b.y - a.y) / (b.x - a.x)
+	var start := maxf(a.x - from.x, 0.0)
+	var over := from.y + arc(slope, start) - (a.y + tilt * (from.x + start - a.x)) # so hoch über der Fahrbahn
+	var at := -1.0
+	var lands := false
+	if over >= -JUMP_LIP and over <= 0.001 and a.x > from.x: # genau auf der Kante
+		at = start
+		lands = true
+	elif over > 0.0: # Schnittpunkt der Parabel mit der Fahrbahn
+		var lean := slope - tilt - JUMP_DROP * start
+		at = start + (lean + sqrt(lean * lean + 2.0 * JUMP_DROP * over)) / JUMP_DROP
+		lands = true
+	elif a.x > from.x and over > -JUMP_CLEAR:
+		at = start
+	else: # drunter: stößt er von unten an?
+		var lean := slope - tilt - JUMP_DROP * start
+		var root := lean * lean + 2.0 * JUMP_DROP * over
+		if lean > 0.0 and root >= 0.0:
+			at = start + (lean - sqrt(root)) / JUMP_DROP
+	var x := from.x + at
+	# Nahtstelle zweier Stücke: Das rechte zählt
+	if at < 0.0 or x >= b.x - 0.001 or x > result["to"].x + 0.001 and (result["lands"] or index >= 0):
+		return
+	result["to"] = Vector2(x, a.y + tilt * (x - a.x) if lands else from.y + arc(slope, at))
+	result["lands"] = lands
+	result["part"] = index if lands else -1
+	result["hard"] = maxf(tilt - slope + JUMP_DROP * at, 0.0) + maxf(-over, 0.0) if lands else 0.0
+
+
+## Geht diese Landung schief, egal wie stark gebaut ist?
+static func too_hard(map: Dictionary, jump: Dictionary) -> bool:
+	return jump["hard"] > JUMP_HARD or jump["to"].x > span(map) + JUMP_ROOM
 
 
 ## Wonach der Rekord getrennt ist: je Karte, und je schwerstem Fahrzeug. Mit dem Elefanten heißt er wie immer nur nach der
