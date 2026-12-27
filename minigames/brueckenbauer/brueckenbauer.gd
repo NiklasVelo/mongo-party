@@ -19,6 +19,7 @@ const Spur := preload("res://minigames/brueckenbauer/bruecken_spur.gd")
 const Bau := preload("res://minigames/brueckenbauer/bruecken_bau.gd")
 const Hud := preload("res://minigames/brueckenbauer/bruecken_hud.gd")
 const GameHelp := preload("res://minigames/shared/game_help.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const CmdLine := preload("res://core/cmdline.gd")
 
@@ -84,9 +85,12 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		spur.crashed.connect(_on_crashed.bind(id))
 		spur.splashed.connect(_on_splashed.bind(id))
 		spur.passed.connect(_on_passed.bind(id))
+		spur.jumped.connect(_on_jumped.bind(id))
+		spur.landed.connect(_on_landed.bind(id))
 		spuren[id] = spur
 		_plans[id] = PackedInt32Array()
 	_view = maxi(players.find(local_id()), 0)
+	PadPlay.make(self)
 	help = GameHelp.make(self, "brueckenbauer")
 	if NetworkManager.is_dedicated_server():
 		return
@@ -108,8 +112,8 @@ func start() -> void:
 	if not NetworkManager.is_dedicated_server():
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	help.intro("Bau eine Brücke, die die ganze Kolonne trägt!", "", Color.WHITE, [ # loc
-		"Unten einen Baustoff wählen (Mausrad), dann mit {primary} von Punkt zu Punkt ziehen. {aim} reißt ab.",
-		"Eine Straße allein bricht: Stütz sie mit Dreiecken aus Holz oder Stahl. Grün hält, Rot bricht.",
+		"Unten einen Baustoff wählen (Mausrad oder {spectate_prev} / {spectate_next}), dann mit {primary} von Punkt zu Punkt ziehen. {aim} reißt ab.",
+		"Eine Straße allein bricht: Stütz sie mit Dreiecken aus Holz oder Stahl. Grün hält, Rot bricht. Mutige springen über eine Rampe.",
 		"{reload}: Probefahrt, so oft du willst. Am Ende zählt, wie viele Fahrzeuge es schaffen, dann das gesparte Geld.",
 	] if is_participant() else [])
 
@@ -397,6 +401,18 @@ func _on_passed(index: int, id: int) -> void:
 		Sfx.play("ziel", -12.0, 0.0, self, 1.0 + index * 0.08)
 
 
+func _on_jumped(_at: Vector3, id: int) -> void:
+	if _in_view(id):
+		Sfx.play("wusch", -9.0, 0.08, self)
+
+
+func _on_landed(at: Vector3, index: int, id: int) -> void:
+	if _in_view(id):
+		Sfx.play("rempler", -13.0 + index * 1.5, 0.06, self)
+		_dust(at, Color(0.85, 0.78, 0.65), 12 + index * 4, 3.0)
+		_shake = maxf(_shake, 0.25 + index * 0.08)
+
+
 ## Splitter, Staub oder Spritzer an einer Stelle.
 func _dust(at: Vector3, color: Color, amount: int, speed := 4.0) -> void:
 	var puff := CPUParticles3D.new()
@@ -461,6 +477,8 @@ func _update_hud() -> void:
 	for i in Rules.CONVOY.size():
 		_convoy.states[i] = 0 if shown == null else (1 if i < shown.crossed else (2 if shown.down and i == shown.crossed else 0))
 	_title.text = "Die Kolonne kommt!" if _drive_time < 0.0 else map["name"]
+	if _drive_time < 0.0 and shown and shown.result.get("jump", false):
+		_title.text = "Sprungbrücke: keine Garantie!"
 	_view_label.text = (tr("Brücke von %s") % get_player_name(players[_view]) if shown else tr("Überblick")) \
 			+ "   " + Keybinds.fill(tr("{spectate_prev} / {spectate_next}: wechseln"))
 	var rows: Array = []

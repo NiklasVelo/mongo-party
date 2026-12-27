@@ -1174,6 +1174,8 @@ einen Crash-Knopf; Niklas wollte es intuitiver (Inbox #3692), daher die radikale
 - **Bauen** (`bruecken_bau.gd`): Baustoff wählen (Mausrad oder Karte), dann mit `primary` von Punkt zu Punkt ziehen. Jeder
   Zug beginnt an einem Anker (gold) oder einem vorhandenen Punkt; lange Linien werden von selbst geteilt. `aim` reißt ab
   (halten und wischen), das Geld kommt voll zurück. `reload`: Probefahrt auf der eigenen Brücke, beliebig oft.
+  Q/E (`spectate_prev`/`spectate_next`) wechselt den Baustoff auch. **Controller:** Die Sticks bewegen einen eigenen Zeiger, RT zieht, LT
+  reißt ab, LB/RB Baustoff, Y Probefahrt.
 
   | Baustoff | Preis je m | höchstens | Eigenheit |
   |---|---|---|---|
@@ -1185,6 +1187,21 @@ einen Crash-Knopf; Niklas wollte es intuitiver (Inbox #3692), daher die radikale
 - **Statik** (`bruecken_statik.gd`): ebener Stabwerksrahmen (Verschiebungsmethode) mit Zug, Druck, Knicken und Biegung; schlaffe
   Seile fallen heraus. Rund 10 ms je Brücke, rechnet beim Bauen im Hintergrund. Danach sind die Teile nach Belastung gefärbt
   (grün, gelb, rot), und oben rechts steht, welche Fahrzeuge hinüberkämen.
+- **Rampen** (`Rules.route`, `Rules.flight`): Führt die Straße nicht durch, fliegt jedes Fahrzeug an ihrem Ende geradeaus weiter und landet auf
+  dem nächsten Straßenstück oder drüben; mehrere Sprünge hintereinander gehen. Führt sie durch, gibt es nie einen Sprung.
+  - **Flug:** eine feste Parabel aus der Steigung des letzten Stücks (`JUMP_DROP`), für alle Fahrzeuge gleich. Auf gleicher Höhe: 1 Raster hoch auf 1,5 m
+    fliegt 2,2 m, 1 auf 1 (3 m lang, 3 Raster) 3,3 m, 2 Raster auf 1,5 m 4,4 m; tiefer liegende Landungen weiter. Ohne Zufall und nur aus dem Bauplan,
+    die Probefahrt zeigt also dasselbe wie die Kolonne.
+  - **Landung:** Bis 20 cm unter der Kante hüpft das Rad noch hoch (`JUMP_LIP`), darunter prallt es ab. Beim Aufkommen drückt die Achse auf dem
+    ersten Meter stärker (`JUMP_IMPACT` × Knick zwischen Flugbahn und Straße, auf gleicher Höhe je nach Rampe das 1,3- bis 1,7-Fache); ist der Knick größer als
+    `JUMP_HARD` (flach abgesprungen: ab 1,5 m Fall auf eine ebene Straße), bricht das Straßenstück bzw. kippt das Fahrzeug am Ziel um.
+  - **Keine Zusage:** Bei einer Sprungbrücke (`jump`: ein Sprung gelingt, oder das Ende zeigt nach oben über das Ziel hinaus) steht beim Bauen „Rampe: Sprung ohne
+    Garantie!“, die Fahrzeuge oben rechts bleiben offen, und vor der Kolonne steht „Sprungbrücke: keine Garantie!“. Goldene Punkte zeigen nur den Absprung.
+  - **Risiko und Gewinn:** kein Bonus, der Sprung spart Straße und Stützen, und das gesparte Geld zählt. Günstigste gefundene Bauten, die alle fünf
+    Fahrzeuge tragen (Suche mit je fünf Startwerten), durchgehend gegen Sprung: Waldschlucht 1520 / 1150 €, Himmelsinseln 2280 / 1860 €, Geistermoor
+    2240 / 1790 €, Eisbogen 2160 / 1890 €, Wasserfall 1760 / 1820 €. In Kirschgarten und Korallenriff trug keine gefundene Sprungbrücke den Panzer,
+    durchgehende schon. Verschiebt man einen freien Punkt dieser Bauten um ein Raster, scheitert bei Sprungbrücken in rund der Hälfte der Fälle schon das Fahrrad,
+    bei durchgehenden nie.
 - **Kolonne** (`Rules.CONVOY`): Nach der Bauzeit fahren über jede Brücke gleichzeitig Fahrrad, Roller, Auto, Laster und Panzer
   (Gewicht 0,5 bis 8,5). **Versuch:** Früher fuhr kein Fahrrad mit und am Ende ein Elefant (Gewicht 13). Zurückdrehen: nur die Zeile
   `const CONVOY` in `bruecken_rules.gd` ändern (die alte steht darüber); Modell und Bild des Elefanten sind noch da, Anzeigen, Bots
@@ -1225,7 +1242,7 @@ einen Crash-Knopf; Niklas wollte es intuitiver (Inbox #3692), daher die radikale
 - Bots bauen ein Fachwerk (`Rules.bot_plan`, drei Stufen).
 - Prüfbilder: `tools/bruecken_schau.tscn`. Kürzer testen: `--bauzeit 20`. Test: `godot --headless --path .
   res://tools/brueckenbauer_test.tscn`, über das Netz `tools/brueckenbauer_lauf.sh AUSGABEORDNER [PORT [BOTS [MUTATION]]]`
-  (alle Rechner kommen auf dasselbe Ergebnis).
+  (alle Rechner kommen auf dasselbe Ergebnis). Sprungbrücke ansehen: `--karten wald --plan tools/bruecken_plaene/sprung_wald.txt`.
 
 ## Pointen-Battle
 

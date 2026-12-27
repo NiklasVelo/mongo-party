@@ -3,6 +3,9 @@
 	"Zu wenig Geld": "Not enough money",
 	"Mehr Teile gehen nicht": "No more parts allowed",
 	"{primary} ziehen: bauen   ·   {aim}: abreißen   ·   Mausrad: Baustoff   ·   {reload}: Probefahrt": "{primary} drag: build   ·   {aim}: tear down   ·   Mouse wheel: material   ·   {reload}: test drive",
+	"{primary} ziehen: bauen   ·   {aim}: abreißen   ·   {spectate_prev} / {spectate_next}: Baustoff   ·   {reload}: Probefahrt": "{primary} drag: build   ·   {aim}: tear down   ·   {spectate_prev} / {spectate_next}: material   ·   {reload}: test drive",
+	"Rampe: Sprung ohne Garantie!": "Ramp: jump at your own risk!",
+	"Sprungbrücke: keine Garantie!": "Jump bridge: no guarantee!",
 	"Zieh eine Straße zur anderen Seite!": "Build a road to the other side!",
 	"Die Straße ist noch nicht durchgehend": "The road still has a gap",
 	"Hält sich nicht einmal selbst!": "Can't even hold itself up!",
@@ -50,8 +53,8 @@
 	"Brücke von %s": "%s's bridge",
 	"Überblick": "Overview",
 	"Bau eine Brücke, die die ganze Kolonne trägt!": "Build a bridge that holds the whole convoy!",
-	"Unten einen Baustoff wählen (Mausrad), dann mit {primary} von Punkt zu Punkt ziehen. {aim} reißt ab.": "Pick a material below (mouse wheel), then drag from point to point with {primary}. {aim} tears down.",
-	"Eine Straße allein bricht: Stütz sie mit Dreiecken aus Holz oder Stahl. Grün hält, Rot bricht.": "A road alone breaks: support it with triangles of wood or steel. Green holds, red breaks.",
+	"Unten einen Baustoff wählen (Mausrad oder {spectate_prev} / {spectate_next}), dann mit {primary} von Punkt zu Punkt ziehen. {aim} reißt ab.": "Pick a material below (mouse wheel or {spectate_prev} / {spectate_next}), then drag from point to point with {primary}. {aim} tears down.",
+	"Eine Straße allein bricht: Stütz sie mit Dreiecken aus Holz oder Stahl. Grün hält, Rot bricht. Mutige springen über eine Rampe.": "A road alone breaks: support it with triangles of wood or steel. Green holds, red breaks. The brave jump off a ramp.",
 	"{reload}: Probefahrt, so oft du willst. Am Ende zählt, wie viele Fahrzeuge es schaffen, dann das gesparte Geld.": "{reload}: test drive as often as you like. In the end it's about how many vehicles make it across, then the money you saved.",
 	"Die Kolonne kommt!": "Here comes the convoy!"
 }

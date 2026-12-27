@@ -33,7 +33,7 @@ func _ready() -> void:
 		"showdown": _pad_showdown, "mongo_fighters": _pad_fighters, "woolblock": _pad_walking.bind("woolblock"), "uboot_flut": _pad_uboot,
 		"hot_potato": _pad_potato, "stichfest": _pad_stichfest, "mongo_kueche": _pad_kitchen, "piratenschiffe": _pad_pirates,
 		"kaiju_alarm": _pad_kaiju, "runner_sniper": _pad_sniper, "tung_sahur": _pad_tung, "mongo_imbiss": _pad_imbiss, "mongo_taktik": _pad_taktik,
-		"kissenschlacht": _pad_pillow, "rocket_mongos": _pad_rocket, "schwerkraft_billard": _pad_billiard, "mongo_mechs": _pad_mechs,
+		"kissenschlacht": _pad_pillow, "rocket_mongos": _pad_rocket, "schwerkraft_billard": _pad_billiard, "mongo_mechs": _pad_mechs, "brueckenbauer": _pad_bridge,
 		"battle_royale": _pad_royale, "seifenkiste": _pad_soapbox, "jump_and_run": _pad_jump, "wechsel": _pad_switch, "menue": _pad_menu, "ladescreen": _pad_loading_screen,
 	}
 	var only := CmdLine.get_value("nur").split(",", false)
@@ -621,6 +621,38 @@ func _pad_rocket() -> void:
 
 
 ## Beide Sticks zielen, RT lädt und schießt, LT bricht ab.
+## Zeiger mit dem Stick, RT zieht eine Rampe, LT reißt sie ab, LB/RB Baustoff, Y Probefahrt
+func _pad_bridge() -> void:
+	var game := _setup("brueckenbauer", 4, false)
+	_go(game)
+	await _frames(3)
+	game.help.clear() # Karte „So geht's“
+	var bau: Node = game._bau
+	_names(bau._hint.text, ["RT", "LT", "LB", "RB", "Y"], "Brücke")
+	await _button(JOY_BUTTON_RIGHT_SHOULDER)
+	_check(bau._kind == 1, "Brücke: RB wechselt den Baustoff nicht")
+	await _button(JOY_BUTTON_LEFT_SHOULDER)
+	_check(bau._kind == 0, "Brücke: LB wechselt den Baustoff nicht zurück")
+	if game.can_capture_mouse():
+		await _frames(30)
+		_check(bau._hover == Vector2i.ZERO, "Brücke: Der Zeiger beginnt nicht am Start")
+		await _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+		var before: Vector2 = bau._pad_at
+		await _axis(JOY_AXIS_LEFT_X, 1.0)
+		await _axis(JOY_AXIS_LEFT_X, 0.0)
+		_check(bau._pad_at.x > before.x + 5.0 and is_equal_approx(bau._pad_at.y, before.y), "Brücke: Stick bewegt den Zeiger nicht")
+		bau._pad_at = bau._screen(Vector2(1.5, 0.5))
+		await _axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+		_check(bau.current_plan() == PackedInt32Array([0, 0, 0, 1, 1]), "Brücke: RT zieht keine Rampe: %s" % [bau.current_plan()])
+		await _button(JOY_BUTTON_Y)
+		_check(bau._test_time >= 0.0, "Brücke: Y startet keine Probefahrt")
+		bau._pad_at = bau._screen(Vector2(0.75, 0.25))
+		await _axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+		await _axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+		_check(bau.current_plan().is_empty() and bau._test_time < 0.0, "Brücke: LT reißt nicht ab")
+	await _drop(game)
+
+
 func _pad_billiard() -> void:
 	var game := _setup("schwerkraft_billard", 4, true)
 	_go(game)

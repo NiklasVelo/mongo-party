@@ -4,6 +4,7 @@ extends Node
 ##       [--film 12,16] nur die Fahrt von Sekunde 12 bis 16 als Einzelbilder (bild_0000.png, mit --fixed-fps 12 für den Lade-Clip)
 ##       [--karten wald,eis] [--spieler N] [--zeiten 1,8,14] [--ansicht -1] [--mutation termiten]
 ## Tragfähige Brücken statt der Bots zeigt PLAENE=tools/bruecken_plaene davor (für die Karten ab der siebten).
+## Eine bestimmte eigene Brücke: --plan DATEI, z. B. die Sprungbrücke tools/bruecken_plaene/sprung_wald.txt mit --karten wald.
 ## Je Karte: KARTE_bau.png (beim Ziehen), KARTE_farben.png (fertig, nach Belastung gefärbt) und KARTE_t.png in der Fahrt.
 
 const CmdLine := preload("res://core/cmdline.gd")
@@ -86,7 +87,7 @@ func _show(index: int, count: int) -> void:
 
 ## Bauplan aus einer Datei (PLAENE=Ordner mit plan_KARTE.txt), sonst der eines Bots.
 func _plan(map: Dictionary, level: int) -> PackedInt32Array:
-	var path := "%s/plan_%s.txt" % [OS.get_environment("PLAENE"), map["id"]]
+	var path := CmdLine.get_value("plan", "%s/plan_%s.txt" % [OS.get_environment("PLAENE"), map["id"]])
 	if level == 2 and FileAccess.file_exists(path):
 		return PackedInt32Array(JSON.parse_string(FileAccess.get_file_as_string(path)))
 	return Rules.bot_plan(map, level)
