@@ -246,7 +246,7 @@ static func _looped(sound: String) -> AudioStream:
 ## sich bei vielen gleichzeitig laufenden Tönen die Lautstärken ändern (jeder AudioStreamPlayer3D
 ## tut das in jedem Physik-Tick). Mit mehreren Bots, vielen Schritten und Plattformen und schneller
 ## Spielzeit traf das in Plattform-Fallen einen von etwa 13 Clients je Partie. Szenen-Tests laufen
-## im Host-Modus und hören weiter alles.
+## im Host-Modus und hören weiter alles. Den Fehler selbst fängt core/audio_guard.gd ab, auch für Dauergeräusche.
 static func _silent_once() -> bool:
 	return NetworkManager.is_dedicated_server() or (NetworkManager.mode == NetworkManager.Mode.CLIENT
 			and DisplayServer.get_name() == "headless")

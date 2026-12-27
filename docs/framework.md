@@ -1029,6 +1029,13 @@ Dort hört sie niemand, und Godot 4.7.2 stürzt im Mix-Thread ab (Signal 11 oder
 Lautstärken ändern (jeder `AudioStreamPlayer3D` in jedem Physik-Tick). Aufrufer prüfen das
 Ergebnis also immer auf `null`. Szenen-Tests laufen im Host-Modus und hören weiter alles.
 
+Dauergeräusche (`attach_loop`, `loop`) und Musik laufen auch dort weiter, und mit Fenster ohnehin alles. Dafür schützt
+`core/audio_guard.gd` (Autoload `AudioGuard`) vor demselben Godot-Fehler (godot#124217): Es wartet einmal je Bild, bis der
+Ton-Thread mit dem angefangenen Stück fertig ist, damit Godot ihm keine Ton-Einstellungen unter den Händen löscht.
+Aufgefallen ist das an den Motoren in Rocket Mongos (drei Schleifen je Kart). Steht im Protokoll
+„propagate_notification() on /root“ direkt vor „crashed with signal“, ist der Absturz nicht im Hauptthread passiert; die
+Meldung selbst kommt nur vom Absturz-Melder. Prüft `tools/audio_guard_test.tscn`.
+
 Hintergrundmusik für ein Minispiel: `MinigameMusic.play(self, MinigameMusic.RACE)` in `start()`
 (`minigames/shared/minigame_music.gd`, Bus „Musik“). `RACE` läuft in Kartrennen und
 Seifenkistenrennen (Schleife), `JUMP` in Jump and Run, Bodenlava und Sand Run (ohne Schleife), `SUBMARINE` in Leck im U-Boot (Schleife, `-8.9` dB: lauter abgemischt und auf Wunsch 40 % leiser). `SUMO` im Sumo-Ring
