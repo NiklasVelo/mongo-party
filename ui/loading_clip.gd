@@ -5,7 +5,7 @@ extends HBoxContainer
 ##
 ## Clips: zuerst das Vorschauvideo vom Server (Autoload PreviewVideos, Cache unter user://vorschau/), sonst
 ## assets/ladeclips/<id>.ogv bzw. <id>-<Mutation>.ogv aus dem Spiel (aufnehmen: tools/lade_clips.sh). Fehlt
-## beides, steht dort das Bild aus dem Menü „Modi & Mutationen“. Texte: assets/ladeclips/tipps.json;
+## beides, steht dort das Bild aus dem Menü „Modi & Mutationen“. Texte: assets/ladeclips/tipps.json (für Team-Varianten unter „teams“);
 ## fehlt ein Text, steht dort die Beschreibung aus info.tres.
 ## Auszeichnung in den Texten: *Ziel* gold, {aktion} Taste hellblau (wie Keybinds.fill), ~Gefahr~ rot.
 
@@ -29,10 +29,11 @@ var text: RichTextLabel
 
 
 ## Ladescreen-Block für ein Minispiel (mutation darf null sein). notes: weitere Zeilen in kleiner Schrift
-## unter dem Kurztext (Steuerung, Emotes), damit sie neben dem Clip stehen statt darunter.
-static func create(info: MinigameInfo, mutation: MutationInfo, notes: Array[String] = []) -> HBoxContainer:
+## unter dem Kurztext (Steuerung, Emotes), damit sie neben dem Clip stehen statt darunter. in_teams: Die Runde wird in
+## Teams gespielt; hat das Minispiel dafür einen eigenen Text, steht der da.
+static func create(info: MinigameInfo, mutation: MutationInfo, notes: Array[String] = [], in_teams := false) -> HBoxContainer:
 	var box: HBoxContainer = load("res://ui/loading_clip.gd").new()
-	box._build(info, mutation, notes)
+	box._build(info, mutation, notes, in_teams)
 	return box
 
 
@@ -48,7 +49,7 @@ func compact(factor: float) -> void:
 	text.text = text.text.replace("[font_size=16]", "[font_size=14]")
 
 
-func _build(info: MinigameInfo, mutation: MutationInfo, notes: Array[String]) -> void:
+func _build(info: MinigameInfo, mutation: MutationInfo, notes: Array[String], in_teams: bool) -> void:
 	add_theme_constant_override("separation", 18)
 	alignment = BoxContainer.ALIGNMENT_CENTER
 	var frame := PanelContainer.new()
@@ -102,7 +103,7 @@ func _build(info: MinigameInfo, mutation: MutationInfo, notes: Array[String]) ->
 	text.add_theme_constant_override("paragraph_separation", 8)
 	text.add_theme_font_size_override("normal_font_size", 22)
 	text.add_theme_font_size_override("bold_font_size", 22)
-	text.text = tip_bbcode(info, mutation)
+	text.text = tip_bbcode(info, mutation, in_teams)
 	for note in notes:
 		text.text += "\n[font_size=16][color=#%s]%s[/color][/font_size]" % [NOTE_COLOR.to_html(false), note.replace("[", "[lb]")]
 	add_child(text)
@@ -143,10 +144,11 @@ static func load_stream(path: String) -> VideoStream:
 
 
 ## Der Text neben dem Clip als BBCode (Tasten schon eingesetzt).
-static func tip_bbcode(info: MinigameInfo, mutation: MutationInfo) -> String:
+static func tip_bbcode(info: MinigameInfo, mutation: MutationInfo, in_teams := false) -> String:
 	var lines: Array[String] = []
 	if mutation == null or not mutation.replaces_description:
-		lines.append(markup(tip_source(info.id, info.description)))
+		var team_tip := team_tip_source(info.id) if in_teams else ""
+		lines.append(markup(team_tip if team_tip != "" else tip_source(info.id, info.description)))
 	if mutation:
 		var line := tip_source(info.id + "/" + mutation.id, mutation.description)
 		lines.append("[color=#%s]%s[/color] %s" % [MUTATION_COLOR.to_html(false), Loc.t("Mutation „%s“:") % Loc.t(mutation.title), markup(line)])
@@ -158,6 +160,12 @@ static func tip_source(key: String, fallback: String) -> String:
 	var tips := load_tips()
 	var group: Dictionary = tips.get("mutationen" if key.contains("/") else "modi", {})
 	return Loc.t(str(group.get(key, fallback)))
+
+
+## Eigener Kurztext für Runden in Teams, "" = keiner.
+static func team_tip_source(id: String) -> String:
+	var text_id := str((load_tips().get("teams", {}) as Dictionary).get(id, ""))
+	return Loc.t(text_id) if text_id != "" else ""
 
 
 static func load_tips() -> Dictionary:

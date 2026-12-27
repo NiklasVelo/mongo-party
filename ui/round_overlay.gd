@@ -371,7 +371,7 @@ func _show_intro(info: MinigameInfo) -> void:
 		notes.append(Keybinds.fill(tr("Emotes: {emote_menu} halten oder 1 bis 8")))
 	# Clip aus einer echten Runde, daneben Kurztext mit markierten Kernpunkten (auch zur Mutation)
 	# und die Steuerung
-	_loading_clip = LoadingClip.create(info, mutation, notes)
+	_loading_clip = LoadingClip.create(info, mutation, notes, not GameManager.teams.is_empty())
 	_body.add_child(_loading_clip)
 	Keybinds.pad_names = shown_names
 	for i in GameManager.teams.size():

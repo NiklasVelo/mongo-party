@@ -19,6 +19,7 @@ controls = "{move} laufen · {dash} sprinten · {jump} springen · {look}: Kamer
 scene_path = "res://minigames/hot_potato/hot_potato.tscn"
 supports_solo = true
 supports_teams = false
+team_match_variant = true
 min_players = 5
 max_players = 12
 max_duration = 240.0

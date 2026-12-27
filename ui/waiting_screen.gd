@@ -116,7 +116,7 @@ func _build_game() -> void:
 	for side in ["left", "right", "top", "bottom"]:
 		margin.add_theme_constant_override("margin_" + side, 12)
 	card.add_child(margin)
-	var clip: HBoxContainer = LoadingClip.create(info, GameManager.get_current_mutation())
+	var clip: HBoxContainer = LoadingClip.create(info, GameManager.get_current_mutation(), [], not GameManager.teams.is_empty())
 	clip.alignment = BoxContainer.ALIGNMENT_BEGIN
 	clip.compact(0.86)
 	clip.text.custom_minimum_size.x = WIDTH - LoadingClip.CLIP_SIZE.x * 0.86 - 50.0

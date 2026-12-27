@@ -370,7 +370,7 @@ func _team_sizes() -> Array[int]:
 
 func _players_text(info: MinigameInfo) -> String:
 	var mode := tr("Solo oder Team") if info.supports_solo and info.supports_teams \
-			else (tr("nur Team") if info.supports_teams else tr("nur Solo"))
+			else (tr("nur Team") if info.supports_teams else tr("Solo, im Team-Modus als Team") if info.team_match_variant else tr("nur Solo"))
 	var range_text := str(info.min_players) if info.min_players == info.max_players \
 			else tr("%d bis %d") % [info.min_players, info.max_players]
 	return tr("%s Spieler, %s%s") % [range_text, mode, tr(", anfangs aus") if info.off_by_default else ""]

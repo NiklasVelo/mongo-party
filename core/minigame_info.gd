@@ -30,6 +30,13 @@ enum Record { NONE, HIGHEST, FASTEST }
 ## Teams dürfen sich um einen Spieler unterscheiden (z. B. 5 Spieler: 3 gegen 2). Nur, wenn das
 ## Minispiel das selbst ausgleicht; team_size/team_sizes gelten dann nicht.
 @export var uneven_teams := false
+## Wie uneven_teams, aber nur im Team-Modus der Partie (feste Teams). Ohne Team-Modus wird bei 5, 7, 11 Spielern weiter
+## solo gespielt. Nur, wo die Teamgröße nachweislich nichts ausmacht (docs/framework.md, „Ungleich große Teams“).
+@export var uneven_team_match := false
+## Solo-Minispiel mit eigener Team-Variante, die es nur im Team-Modus der Partie gibt: Dann bekommt es die festen Teams,
+## egal wie groß (auch ein Team mit nur einem Spieler). Ohne Team-Modus bleibt es ein reines Solo-Minispiel.
+## Kurztext dazu in assets/ladeclips/tipps.json unter „teams“.
+@export var team_match_variant := false
 ## Reichen die Spieler nicht für richtige Teams (2 oder 3), bildet jeder ein eigenes Team
 ## (1 gegen 1 bzw. 1 gegen 1 gegen 1).
 @export var single_teams := false
@@ -95,9 +102,13 @@ func get_preview(mutation_id := "") -> Texture2D:
 ## Mögliche Team-Anzahlen für so viele Spieler (leer = keine Teams möglich): nur gleich große
 ## Teams (außer bei uneven_teams), höchstens max_teams, passend zu team_size/team_sizes.
 func team_counts_for(player_count: int) -> Array[int]:
+	return _team_counts(player_count, uneven_teams)
+
+
+func _team_counts(player_count: int, uneven: bool) -> Array[int]:
 	var counts: Array[int] = []
 	if supports_teams:
-		counts.assign(Teams.team_counts(player_count, uneven_teams).filter(func(c: int) -> bool:
+		counts.assign(Teams.team_counts(player_count, uneven).filter(func(c: int) -> bool:
 			return c <= max_teams and (team_size <= 0 or c * team_size == player_count) \
 					and (team_sizes.is_empty() or team_sizes.has(player_count / c))))
 		if single_teams and player_count >= 2 and player_count < 2 * Teams.MIN_TEAM_SIZE and player_count <= max_teams:
@@ -106,8 +117,8 @@ func team_counts_for(player_count: int) -> Array[int]:
 
 
 ## Team-Modus der Partie: Geht das Minispiel mit genau diesen festen Teams (Mitgliederzahl je Team)? Reine Solo-Minispiele
-## gehen immer, dort zählt der Durchschnitt. Alle anderen nur als echtes Teamspiel, nach denselben Regeln wie
-## team_counts_for: gleich große Teams, mit uneven_teams höchstens ein Spieler Unterschied.
+## gehen immer: mit team_match_variant als Teamspiel, sonst zählt der Durchschnitt. Alle anderen nur als echtes Teamspiel, nach
+## denselben Regeln wie team_counts_for: gleich große Teams, mit uneven_teams oder uneven_team_match höchstens ein Spieler Unterschied.
 func fits_teams(sizes: Array[int]) -> bool:
 	if sizes.size() < 2:
 		return false
@@ -116,7 +127,17 @@ func fits_teams(sizes: Array[int]) -> bool:
 	var total := 0
 	for size in sizes:
 		total += size
-	return sizes.max() - sizes.min() <= 1 and team_counts_for(total).has(sizes.size())
+	return sizes.max() - sizes.min() <= 1 and _team_counts(total, uneven_teams or uneven_team_match).has(sizes.size())
+
+
+## Wird es im Team-Modus der Partie mit den festen Teams gespielt? (sonst jeder für sich, und der Durchschnitt zählt)
+func has_team_match_teams() -> bool:
+	return supports_teams or team_match_variant
+
+
+## Team-Anzahlen, mit denen Tests und Prüfbilder es zeigen: wie team_counts_for, dazu die Team-Variante des Team-Modus.
+func shown_team_counts(player_count: int) -> Array[int]:
+	return Teams.valid_team_counts(player_count) if team_match_variant else team_counts_for(player_count)
 
 
 ## Reines Team-Minispiel (nicht solo spielbar), dessen Teams sich mit dieser Spielerzahl nicht

@@ -5,6 +5,7 @@ extends Minigame
 ##
 ## Wertung: Wer im Ziel ist, nach Zielzeit. Wer es nach TIME_LIMIT nicht geschafft
 ## hat, nach Fortschritt (weiteste erreichte Stelle auf festem Boden).
+## Im Team-Modus zählt der Durchschnitt der Plätze jedes Teams (_team_places), der kleinste gewinnt.
 ## Ab zwei Teilnehmern endet die Runde auch, wenn nach dem ersten Zieleinlauf nur noch einer läuft.
 ##
 ## Server: verfolgt Fortschritt und Zieleinlauf anhand der Positionen und beendet das Spiel.
@@ -12,6 +13,7 @@ extends Minigame
 ##          und Stöße der Drehbalken berechnet jeder Client für seine eigene Figur.
 ##          Bewegte Teile laufen auf allen Instanzen nach derselben Uhr.
 
+const Teams := preload("res://core/teams.gd")
 const CmdLine := preload("res://core/cmdline.gd")
 const Courses := preload("res://minigames/jump_and_run/courses.gd")
 const CourseBuilder := preload("res://minigames/jump_and_run/course_builder.gd")
@@ -347,6 +349,11 @@ func _end_game() -> void:
 
 
 func _make_final_ranking() -> Array:
+	return make_team_ranking(_team_places(), false) if is_team_mode() else make_ranking(_scores())
+
+
+## Wertungszahl je Spieler, höher ist besser.
+func _scores() -> Dictionary:
 	var score := {}
 	for id in players:
 		# Im Ziel: immer vor allen anderen, schneller ist besser. Sonst: Fortschritt in Metern.
@@ -356,7 +363,31 @@ func _make_final_ranking() -> Array:
 			score[id] = -_builder.finish_z + 1.0 + slower
 		else:
 			score[id] = _progress.get(id, 0.0)
-	return make_ranking(score)
+	return score
+
+
+## Durchschnittlicher Platz je Team, so ist die Teamgröße egal. Wer die Verbindung verloren hat, zählt nicht mit, die anderen
+## rücken auf. Ein Team ohne Spieler liegt hinter allen.
+func _team_places() -> Array:
+	var score := _scores()
+	var here := players.filter(func(id: int) -> bool: return NetworkManager.players.has(id))
+	# Gleich gut teilt sich die Mitte der Plätze (1, 2,5, 2,5, 4): So ist der Durchschnitt aller immer gleich
+	var place := {}
+	for id: int in here:
+		var better := 0
+		var equal := 0
+		for other: int in here:
+			if is_equal_approx(score[other], score[id]):
+				equal += 1
+			elif score[other] > score[id]:
+				better += 1
+		place[id] = better + (equal + 1) / 2.0
+	return teams.map(func(team: Array) -> float:
+		var members := team.filter(func(id: int) -> bool: return place.has(id))
+		var total := 0.0
+		for id: int in members:
+			total += place[id]
+		return total / members.size() if not members.is_empty() else players.size() + 1.0)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -396,6 +427,9 @@ func _on_round_over(reason: End, winners: Array) -> void:
 			_show_message("Rennen vorbei!", 5.0)
 		End.TIME:
 			_show_message("Zeit um!", 5.0)
+	if is_team_mode() and not winners.is_empty():
+		var text := Loc.render(winner_message(winner_labels(winners)))
+		_show_message((tr("Zeit um!") + "\n" + text) if reason == End.TIME else text, 5.0)
 	_play_finale(winners)
 
 
@@ -593,7 +627,21 @@ func _update_hud() -> void:
 		scores[id] = roundi(100.0 * _progress[id] / total)
 		if _finish_times.has(id):
 			extra[id] = { "value": _format_time(_finish_times[id]), "score": 100000.0 - _finish_times[id], "marks": [[&"crown", PartyTheme.GOLD]] }
-	_board.show_scores(self, scores, true, extra)
+	if is_team_mode():
+		_board.set_rows(HudKit.Scores.rows(self, scores, true, extra), _team_rows())
+	else:
+		_board.show_scores(self, scores, true, extra)
+
+
+## Teams nach dem Durchschnitt ihrer Plätze, so wie es gerade steht.
+func _team_rows() -> Array:
+	var averages := _team_places()
+	var order := range(teams.size())
+	order.sort_custom(func(a: int, b: int) -> bool: return averages[a] < averages[b] if averages[a] != averages[b] else a < b)
+	return order.map(func(i: int) -> Dictionary:
+		var gone: bool = averages[i] > players.size()
+		return { "team": i, "name": Teams.team_name(i), "color": Teams.team_color(i),
+				"value": tr("weg") if gone else "Ø " + Loc.decimal("%.1f" % averages[i]) })
 
 
 func _show_message(text: String, seconds: float) -> void:

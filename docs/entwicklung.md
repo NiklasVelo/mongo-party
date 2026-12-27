@@ -183,6 +183,8 @@ Das Framework selbst musst du nicht anfassen. Vorlage: `minigames/tasten_duell/`
    `max_duration`, optional `max_teams`, `team_size` (feste Teamgröße, z. B. 2),
    `team_sizes` (mehrere erlaubte Größen, z. B. 2 und 3; geht keine auf, wird solo gespielt),
    `uneven_teams` (Teams dürfen sich um einen Spieler unterscheiden, das Spiel gleicht selbst aus),
+   `uneven_team_match` (dasselbe, aber nur im Team-Modus der Partie), `team_match_variant` (Solo-Minispiel mit eigenen
+   Team-Regeln im Team-Modus, siehe `docs/framework.md`, „Team-Modus“).
    Reine Team-Minispiele (`supports_solo = false`) wählt die Auswahl (`MinigameRegistry.pick`) nur, wenn sich die
    Spielerzahl gleichmäßig auf ihre Teams aufteilen lässt (`MinigameInfo.is_team_blocked`); bleibt sonst nichts übrig, gilt die Sperre nicht.
    Im Team-Modus der Partie entscheiden dieselben Felder, ob es zu den festen Teams passt (`docs/framework.md`, „Team-Modus“).

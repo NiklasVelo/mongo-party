@@ -111,7 +111,17 @@ eingeschalteter Modus passt (`GameManager.start_block()`), sonst steht der Grund
 | Minispiel | im Team-Modus |
 |---|---|
 | kann Teams (`supports_teams`) | immer als Teamspiel mit den festen Teams, nie solo. Passt Anzahl oder Größe nicht, wird es übersprungen: verlangt sind gleich große Teams (mit `uneven_teams` höchstens ein Spieler Unterschied) mit mindestens 2 Spielern, dazu `max_teams`, `team_size`, `team_sizes`, `single_teams` |
+| Solo mit Team-Variante (`team_match_variant`: Woolblock, Jump and Run, Heiße Kartoffel) | immer als Teamspiel mit den festen Teams, egal wie groß, auch ein Team mit nur einem Spieler. Ohne Team-Modus bleibt es ein reines Solo-Minispiel |
 | kann keine Teams | immer (wenn die Spielerzahl passt): jeder für sich, das Team zählt im Durchschnitt |
+
+**Ungleich große Teams:** `uneven_teams` gilt in jeder Partie und verlangt, dass das Minispiel selbst ausgleicht. `uneven_team_match`
+erlaubt einen Spieler Unterschied nur im Team-Modus (mindestens 2 je Team), ohne Team-Modus bleibt es bei 5, 7 und 11 Spielern beim
+Solo. Das haben nur Klavier-Hero und Wissensabfrage: Beide werten den Durchschnitt je Kopf, und niemand kann andere behindern. Nicht
+freischalten, wo Punkte addiert werden, wo das letzte Team gewinnt oder wo man gegeneinander kämpft: Dort hilft jeder Kopf mehr (beim
+Minigolf schadet er, weil die wenigsten Schläge gewinnen).
+
+**Eigene Team-Variante:** `team_match_variant = true` in der `info.tres`, Kurztext für den Ladescreen in `assets/ladeclips/tipps.json`
+unter „teams“. Im Minispiel gilt dann `is_team_mode()`; die Wertung muss mit jeder Teamgröße zurechtkommen (`make_team_ranking`).
 
 Es gibt keine Auslosung (`TEAM_DRAW` entfällt), und die letzte Runde ist nicht zwingend solo. Leere Teams zählen nicht mit: `teams` enthält nur die
 besetzten, `round_slots` sagt, welches feste Team dahintersteht. Namen und Farben im Minispiel sind die des festen Teams, außer das Minispiel
@@ -121,8 +131,8 @@ hat eigene (`team_names`, z. B. „Team Orange“); dann nennt der Ladescreen be
 **Wertung** (`TeamMatch.score_round`): Jede Runde gibt jedem Team einmal 10/7/5/3 Punkte nach Platz, egal wie viele Mitglieder es hat, im Finale
 doppelt. Gleichstand teilt den Platz, der nächste folgt direkt.
 
-- Team-Minispiel: Es zählt der Platz, den das Minispiel dem Team gibt.
-- Solo-Minispiel: Jeder bekommt die gewohnten Einzelpunkte für seinen Platz (ab 9 Spielern die lange Liste). Der **Durchschnitt je Kopf**
+- Team-Minispiel und Team-Variante: Es zählt der Platz, den das Minispiel dem Team gibt.
+- Solo-Minispiel ohne Team-Variante: Jeder bekommt die gewohnten Einzelpunkte für seinen Platz (ab 9 Spielern die lange Liste). Der **Durchschnitt je Kopf**
   reiht die Teams. Beispiel: Plätze 1 und 5 (10 + 2, Schnitt 6) schlagen die Plätze 2, 3 und 4 (7 + 5 + 3, Schnitt 5).
 - Wer die Verbindung verloren hat, zählt im Durchschnitt nicht mit. Ist niemand aus einem Team mehr da, bekommt es nichts.
 
@@ -134,7 +144,7 @@ erzählen (`Awards.RANK_AWARDS`), gibt es nicht.
 **Kommen und gehen:** Wer mit demselben Namen zurückkommt, ist wieder in seinem Team. Neue kommen ins kleinste Team, das beim Start besetzt war.
 Ändert sich dadurch die Größe, fallen Minispiele weg oder kommen dazu. Hat nur noch ein Team Spieler, endet die Partie nach der Runde mit der Siegerehrung.
 
-Zum Testen: `--team-match N`. Prüfen: `tools/team_modus_test.tscn`, Bilder: `tools/ui_schau.tscn -- --teams 4 [--ungleich] --spieler 8`.
+Zum Testen: `--team-match N`. Prüfen: `tools/team_modus_test.tscn`, Team-Varianten und ungleiche Teams: `tools/team_varianten_test.tscn`, Bilder: `tools/ui_schau.tscn -- --teams 4 [--ungleich] --spieler 8`.
 
 ### Siegerbild vor der Ergebnistafel
 
@@ -955,7 +965,7 @@ Netz oder Rundenablauf.
 |---|---|
 | Clips | `assets/ladeclips/<id>.ogv`, mit Mutation `<id>-<Kennung>.ogv` (Theora, 960×540, bei detailreichen Kulissen 768×432 oder 640×360, 12 Bilder/s, 4 s, höchstens 600 KB) |
 | Clips in anderer Sprache | `assets/ladeclips/en/<id>.ogv`, nur wo man den Text braucht ([sprachen.md](sprachen.md#bilder-und-filme)) |
-| Kurztexte | `assets/ladeclips/tipps.json`: `modi` je Minispiel-ID, `mutationen` je `id/Kennung` |
+| Kurztexte | `assets/ladeclips/tipps.json`: `modi` je Minispiel-ID, `teams` je Minispiel-ID für Runden in Teams (nur Team-Varianten), `mutationen` je `id/Kennung` |
 | Aufnehmen | `tools/lade_clips.sh` (Liste mit Bots und Startzeit je Clip steht im Skript) |
 | Test | `tools/ladeclips_test.tscn` (läuft im Standardlauf von `tools/tests.sh`) |
 

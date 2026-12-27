@@ -268,6 +268,10 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
   Lava mit Vulkan; versunkener Dschungeltempel mit Pyramide). Neben der Strecke bleibt ein Streifen von 15 m frei, damit
   nichts wie eine Plattform aussieht. Platten in `platte.gdshader`: heller Rand = Standfläche, blaues Lauflicht = fährt,
   Risse und roter Rand = bröckelt. Rangliste und Uhr aus `hud_kit.gd`.
+- **Im Team-Modus** zählt der Durchschnitt der Plätze jedes Teams, der kleinste gewinnt; gleicher Durchschnitt = geteilter Platz. So
+  ist die Teamgröße egal (Einer auf Platz 2 schlägt drei auf 1, 3 und 4). Gleich weite Läufer teilen sich die Mitte ihrer Plätze. Wer die
+  Verbindung verliert, zählt nicht mit, die anderen rücken auf. Die Rangliste zeigt je Team den Schnitt („Ø 2,5“), am Ende jubelt das ganze
+  Team. Rekorde bleiben je Spieler. Test: `tools/team_varianten_test.tscn`.
 - Für Tests: `--course 0/1/2` erzwingt eine Strecke (auf Server und Clients angeben).
 
 ## Flieger
@@ -584,7 +588,7 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
 
 ## Heiße Kartoffel
 
-- Nur solo, ab 5 Spielern (`minigames/hot_potato/`). Runder Sandplatz (Radius 18 m) mit Zaun
+- Solo, ab 5 Spielern, im Team-Modus in Teams (`minigames/hot_potato/`). Runder Sandplatz (Radius 18 m) mit Zaun
   (unsichtbar erhöht, damit niemand hinausspringt), Lagerfeuer in der Mitte, Baumstämme,
   drei Zelte, Holzstapel, Felsgruppen und Kistenstapel.
 - **Aussehen:** Erntefest in der Dämmerung (`erntefest.gd`): Kartoffeläcker, Hof mit Windmühle, Lichterketten. Die Hindernisse baut
@@ -603,6 +607,10 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
 - Solange mehr als 8 mitspielen, brennt die Lunte 40 % kürzer und die Pause dauert 2 s, damit die
   Ersten nicht zu lange zuschauen.
 - Bots: mit Kartoffel zum Nächsten rennen, sonst vom Träger weg (und nicht in den Zaun).
+- **Im Team-Modus** nehmen nur Gegner die Kartoffel (`same_team`), und das letzte Team mit einem Spieler gewinnt. Gewertet wird, wann der Letzte
+  eines Teams ausscheidet. Unter jeder Figur liegt ein Ring in der Teamfarbe, oben steht je Team, wie viele noch da sind. Eine
+  neue Kartoffel bekommt weiter jeder mit gleicher Wahrscheinlichkeit. „Doppelt heiß“: Die zweite gibt es nur, solange jeder mindestens
+  zwei Gegner hat, sonst fände ein Träger keinen Abnehmer. Test: `tools/team_varianten_test.tscn`.
 - **Probe für Neulinge** (`minigames/shared/practice.gd`, 18 s): zwei Wellen Übungskartoffeln mit 7 s Lunte, je für die Hälfte der
   Spieler, zuerst für Neulinge, dann für alle, die noch keine hatten. Weitergeben wie sonst, ein Pfeil zeigt auf den Nächsten ohne
   Kartoffel. Am Ende verpuffen sie, niemand scheidet aus. Danach stehen alle am Startplatz, mit voller Ausdauer.
@@ -875,9 +883,12 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
   Endphase und der letzten Runde. Ein Spiel dauert so höchstens gut 2 Minuten (Zeitlimit 240 s).
 - Sieg: Der Letzte gewinnt. Wer die letzte Runde (1 Block) übersteht, gewinnt gemeinsam mit den
   anderen, die sie überstanden haben. Fallen in einer Runde alle runter, gewinnen alle, die vor
-  dieser Runde noch dabei waren. Wer in derselben Runde ausscheidet, teilt den Platz. Nur solo,
+  dieser Runde noch dabei waren. Wer in derselben Runde ausscheidet, teilt den Platz. Solo,
   1 bis 12 Spieler (so viele erlaubt der Server); allein spielt man, bis man fällt oder die letzte
   Runde übersteht.
+- **Im Team-Modus** gewinnt das letzte Team, aus dem noch jemand steht; stehen nur noch Spieler eines Teams, ist sofort Schluss. Gewertet wird die
+  Runde, in der der Letzte eines Teams fällt. Fallen die Letzten mehrerer Teams in derselben Runde, teilen sie sich den Platz. Links oben
+  steht je Team, wie viele noch stehen (`resolve_team_round`, `team_scores`). Test: `tools/team_varianten_test.tscn`.
 - Verteilung (`woolblock_rules.gd`): Die Plattform besteht aus zusammenhängenden Farbflächen
   unterschiedlicher Größe. Jede der 6 Farben kommt in mindestens 2 getrennten Flächen von je
   mindestens 4 Blöcken (6 x 6 m) vor, nie als Einzelblock, und liegt in mindestens 3 der 4

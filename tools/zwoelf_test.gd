@@ -26,6 +26,7 @@ const ModeMenu := preload("res://ui/mode_menu.gd")
 const SniperMap := preload("res://minigames/scharfschuetzen/sniper_map.gd")
 const SpellingRules := preload("res://minigames/spelling_bee/rules.gd")
 const Teams := preload("res://core/teams.gd")
+const TeamStart := preload("res://tools/team_start.gd")
 const RunnerRules := preload("res://minigames/runner_sniper/rules.gd")
 
 const MAX := 12
@@ -224,7 +225,7 @@ func _test_minigame(info: MinigameInfo) -> void:
 			if count >= mutation.min_players and (not quick or not played.has("m:" + mutation.id)):
 				played["m:" + mutation.id] = true
 				await _play(info, count, 0, mutation.id)
-		for team_count in info.team_counts_for(count):
+		for team_count in info.shown_team_counts(count):
 			if not quick or not played.has("t:%d" % team_count) or count == fewest:
 				played["t:%d" % team_count] = true
 				await _play(info, count, team_count, "")
@@ -251,7 +252,10 @@ func _play(info: MinigameInfo, count: int, team_count: int, mutation: String) ->
 	GameManager.mode_settings = { "off": MinigameRegistry.all_infos().map(func(i: MinigameInfo) -> String: return i.id).filter(
 			func(id: String) -> bool: return id != info.id), "chances": chances }
 	GameManager.phase = GameManager.Phase.LOBBY
-	GameManager._start_round()
+	if team_count > 0 and info.team_match_variant:
+		TeamStart.start_round(info, _ids, team_count)
+	else:
+		GameManager._start_round()
 	if GameManager.phase == GameManager.Phase.TEAM_DRAW:
 		GameManager.teams = Teams.make_teams(_ids, team_count) if team_count > 0 else []
 	while GameManager.phase != GameManager.Phase.INTRO:

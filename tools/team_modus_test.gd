@@ -175,7 +175,7 @@ func _test_fits() -> void:
 				_equal(info.fits_teams(sizes), not info.supports_teams or info.team_counts_for(count * size).has(count),
 						"%s mit %s" % [info.id, sizes])
 		if info.supports_teams:
-			_equal(info.fits_teams(_sizes([3, 2])), info.uneven_teams, info.id + " mit 3 gegen 2")
+			_equal(info.fits_teams(_sizes([3, 2])), info.uneven_teams or info.uneven_team_match, info.id + " mit 3 gegen 2")
 			_check(not info.fits_teams(_sizes([4, 2])), info.id + ": 4 gegen 2")
 		else:
 			_check(info.fits_teams(_sizes([1, 5])), info.id + ": Solo-Minispiel lehnt Teams ab")

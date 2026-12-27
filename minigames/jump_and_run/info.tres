@@ -13,6 +13,7 @@ record = 2
 record_min = 28.0
 supports_solo = true
 supports_teams = false
+team_match_variant = true
 min_players = 1
 max_players = 12
 max_duration = 165.0

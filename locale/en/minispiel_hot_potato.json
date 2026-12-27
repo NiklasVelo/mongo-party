@@ -18,5 +18,9 @@
 	"Losgeworden! Jetzt weg da!": "Got rid of it! Now run!",
 	"Pfff! Ab gleich bist du damit raus.": "Pfft! From now on that means you're out.",
 	"Übungskartoffeln": "Practice potatoes",
-	"Weg von den Kartoffeln!": "Stay away from the potatoes!"
+	"Weg von den Kartoffeln!": "Stay away from the potatoes!",
+	"{move} laufen · {dash} sprinten (Ausdauer) · {jump} springen · Kartoffel weitergeben: einen Gegner berühren": "{move} move · {dash} sprint (stamina) · {jump} jump · Pass the potato: touch an opponent",
+	"Du hast die Kartoffel – berühr einen Gegner!": "You've got the potato – touch an opponent!",
+	"Du hast eine Kartoffel – berühr einen Gegner!": "You've got a potato – touch an opponent!",
+	"BUMM! Du bist raus, dein Team ist noch dabei.": "BOOM! You're out, but your team is still in."
 }

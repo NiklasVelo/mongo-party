@@ -51,6 +51,11 @@
 		"schwerkraft_billard": "*Schieß die anderen in die Sonne!* {primary} halten für Kraft – ~die Schwerkraft lenkt auch dich~.",
 		"sand_run": "*Renn und bleib nie stehen!* Der Sand ~bricht direkt hinter dir weg~, {jump} rettet dich über Löcher."
 	},
+	"teams": {
+		"woolblock": "*Stell dich auf die angesagte Farbe!* Das *letzte Team*, von dem noch jemand steht, gewinnt.",
+		"jump_and_run": "*Kommt alle schnell ins Ziel!* Der Schnitt eurer Plätze zählt, springen mit {jump}.",
+		"hot_potato": "Hast du die Kartoffel, *berühr einen Gegner*, dein eigenes Team nimmt sie nicht. *Das letzte Team gewinnt.*"
+	},
 	"mutationen": {
 		"lampenfieber/kleines_feld": "Nur *vier große Lampen* – die Reihenfolge wird aber genauso lang.",
 		"flieger/flak": "~Flak am Boden schießt auf alle!~ *Nicht langsam und geradeaus fliegen.*",

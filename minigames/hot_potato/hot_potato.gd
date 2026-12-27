@@ -1,7 +1,9 @@
 extends Minigame
 ## Heiße Kartoffel: Einer trägt eine glühende Kartoffel über dem Kopf. Berührt er jemanden,
 ## wandert sie weiter. Wer sie hält, wenn sie platzt, ist raus. Dann bekommt ein zufälliger
-## Spieler eine neue, bis nur noch einer übrig ist. Nur solo, ab 5 Spielern.
+## Spieler eine neue, bis nur noch einer übrig ist. Ab 5 Spielern.
+## Im Team-Modus nehmen nur Gegner die Kartoffel, und das letzte Team mit einem Spieler gewinnt. Ein Ring in der Teamfarbe
+## unter jeder Figur zeigt, wer wohin gehört.
 ## Wie lange die Lunte brennt, weiß nur der Server; die Kartoffel glüht und blinkt
 ## zum Ende hin immer schneller.
 ## Mutation „Doppelt heiß“: zwei Kartoffeln gleichzeitig (_spuds), solange mindestens SECOND_MIN Spieler
@@ -11,6 +13,7 @@ extends Minigame
 ## je die Hälfte der Spieler (Neulinge zuerst), sodass jeder einmal eine hatte. Weitergeben geht wie sonst, am Ende
 ## verpuffen sie nur, und niemand scheidet aus.
 
+const Teams := preload("res://core/teams.gd")
 const Explosion := preload("res://core/explosion.gd")
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const RemoteMotion := preload("res://core/remote_motion.gd")
@@ -140,6 +143,8 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	var own := _avatars.local_avatar
 	if own and own.bot:
 		own.bot_brain = _bot_brain
+	if is_team_mode():
+		_build_team_rings()
 	for k in 2 if has_mutation(TWO_POTATOES) else 1:
 		_add_spud()
 	if not NetworkManager.is_dedicated_server():
@@ -248,7 +253,7 @@ func _server_spud(k: int, delta: float) -> void:
 		if _practice.running: # verteilt _practice_waves
 			return
 		spud.pause -= delta
-		if spud.pause <= 0.0 and _alive.size() > 1 and (k == 0 or _alive.size() >= SECOND_MIN):
+		if spud.pause <= 0.0 and _alive.size() > 1 and (k == 0 or _alive.size() >= SECOND_MIN and _fewest_foes() >= 2):
 			# Neue Kartoffel für einen zufälligen Spieler; kürzere Lunte, je weniger übrig sind
 			spud.fuse_total = randf_range(FUSE_MIN, FUSE_MAX) * lerpf(0.75, 1.0, clampf(_alive.size() / 8.0, 0.0, 1.0))
 			if _alive.size() > CROWD:
@@ -266,7 +271,7 @@ func _server_spud(k: int, delta: float) -> void:
 		var best := -1
 		var best_d := PASS_DISTANCE
 		for id in _alive:
-			if _spud_of(id) >= 0 or (id == spud.last_giver and spud.pass_time < NO_RETURN):
+			if _spud_of(id) >= 0 or same_team(spud.holder, id) or (id == spud.last_giver and spud.pass_time < NO_RETURN):
 				continue
 			var other := _avatars.get_avatar(id)
 			if other == null:
@@ -302,9 +307,33 @@ func _spud_of(id: int) -> int:
 	return -1
 
 
-## Tragen die letzten beiden je eine Kartoffel, könnte keiner mehr weitergeben: Die zweite verpufft.
+## Nehmen diese beiden einander keine Kartoffel ab?
+func same_team(a: int, b: int) -> bool:
+	return is_team_mode() and get_team_of(a) == get_team_of(b)
+
+
+## Teams (Index), aus denen noch jemand dabei ist.
+func _standing_teams() -> Array[int]:
+	var result: Array[int] = []
+	for id in _alive:
+		var team := get_team_of(id)
+		if not result.has(team):
+			result.append(team)
+	return result
+
+
+## So viele mögliche Abnehmer hat der, der die wenigsten hat (solo: alle anderen).
+func _fewest_foes() -> int:
+	var fewest := maxi(0, _alive.size() - 1)
+	for id in _alive:
+		fewest = mini(fewest, _alive.filter(func(other: int) -> bool: return other != id and not same_team(id, other)).size())
+	return fewest
+
+
+## Tragen die letzten beiden je eine Kartoffel, könnte keiner mehr weitergeben: Die zweite verpufft. Ebenso im Team-Modus,
+## wenn einem Team nur noch ein Gegner gegenübersteht.
 func _drop_second() -> void:
-	if _spuds.size() > 1 and _alive.size() <= 2 and _spuds[0].holder >= 0 and _spuds[1].holder >= 0:
+	if _spuds.size() > 1 and _fewest_foes() <= 1 and _spuds[0].holder >= 0 and _spuds[1].holder >= 0:
 		_set_holder(1, -1, -1)
 
 
@@ -326,7 +355,7 @@ func _set_holder(k: int, id: int, giver: int) -> void:
 func _check_end() -> void:
 	if _game_over or not is_server():
 		return
-	if _alive.size() <= 1:
+	if _alive.size() <= 1 or is_team_mode() and _standing_teams().size() <= 1:
 		_end_game()
 
 
@@ -345,7 +374,12 @@ func _end_game() -> void:
 	_practice.stop(false)
 	_on_game_over(_alive.duplicate())
 	rpc_clients(&"_rpc_game_over", _alive)
-	finish_after(make_ranking(score))
+	if is_team_mode():
+		# Ein Team ist so gut wie sein Mitglied, das am längsten dabei war
+		finish_after(make_team_ranking(teams.map(func(team: Array) -> float:
+			return team.map(func(id: int) -> float: return score[id]).max())))
+	else:
+		finish_after(make_ranking(score))
 
 
 # --- Ereignisse ------------------------------------------------------------------------
@@ -416,6 +450,9 @@ func _on_exploded(k: int, id: int) -> void:
 	_alive.erase(id)
 	var avatar := _avatars.get_avatar(id)
 	_add_feed(tr("BUMM! %s ist raus") % get_player_name(id))
+	var team_left := is_team_mode() and _standing_teams().has(get_team_of(id))
+	if is_team_mode() and not team_left:
+		_add_feed(tr("%s ist raus!") % tr(Teams.team_name(get_team_of(id))), Teams.team_color(get_team_of(id)))
 	if avatar:
 		if _camera:
 			Explosion.spawn(_world, avatar.global_position + Vector3(0, 1.2, 0))
@@ -426,7 +463,7 @@ func _on_exploded(k: int, id: int) -> void:
 		if avatar.is_local:
 			avatar.controls_enabled = false
 			_blast_view_until = Time.get_ticks_msec() + 3500
-			_show_message("BUMM! Du bist raus.", 3.0)
+			_show_message(tr("BUMM! Du bist raus.") if not team_left else tr("BUMM! Du bist raus, dein Team ist noch dabei."), 3.0)
 
 
 func _on_player_left(id: int) -> void:
@@ -450,7 +487,8 @@ func _on_game_over(winners: Array[int]) -> void:
 			_fx.confetti(avatar.global_position + Vector3(0, 2.0, 0))
 	if _center_label:
 		_message_time = 99.0
-		_center_label.text = (tr("%s gewinnt!") % get_player_name(winners[0])) if not winners.is_empty() else "Niemand übrig!"
+		_center_label.text = Loc.render(winner_message(winner_labels(winners))) if is_team_mode() and not winners.is_empty() \
+				else (tr("%s gewinnt!") % get_player_name(winners[0])) if not winners.is_empty() else "Niemand übrig!"
 
 
 # --- Probe -----------------------------------------------------------------------------
@@ -478,12 +516,26 @@ func _practice_waves(delta: float) -> void:
 	ids.shuffle()
 	var rank := func(id: int) -> int: return (2 if _had_one.has(id) else 0) + (0 if _practice.is_newcomer_id(id) else 1)
 	ids.sort_custom(func(a: int, b: int) -> bool: return rank.call(a) < rank.call(b))
-	# Einer muss immer ohne sein, sonst kann niemand weitergeben
 	var count := ceili(_alive.size() / 2.0) if _wave > 1 else floori(_alive.size() / 2.0)
-	for k in mini(count, _alive.size() - 1):
+	var takers := _practice_takers(ids, count)
+	for k in takers.size():
 		_spuds[k].fuse_total = PRACTICE_FUSE
 		_spuds[k].fuse = PRACTICE_FUSE
-		_set_holder(k, ids[k], -1)
+		_set_holder(k, takers[k], -1)
+
+
+## Die ersten count aus ids, aber nur so, dass jeder von ihnen noch jemanden ohne Kartoffel hat, dem er sie geben kann.
+func _practice_takers(ids: Array[int], count: int) -> Array[int]:
+	var takers: Array[int] = []
+	for id in ids:
+		if takers.size() >= count:
+			break
+		var tried: Array[int] = takers.duplicate()
+		tried.append(id)
+		if tried.all(func(taker: int) -> bool: return ids.any(func(other: int) -> bool:
+				return not tried.has(other) and not same_team(taker, other))):
+			takers = tried
+	return takers
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -543,7 +595,7 @@ func _update_practice_marker() -> void:
 	if _practice.running and own and _spud_of(own.player_id) >= 0:
 		for id in _alive:
 			var other := _avatars.get_avatar(id)
-			if other == null or _spud_of(id) >= 0:
+			if other == null or _spud_of(id) >= 0 or same_team(own.player_id, id):
 				continue
 			var d := other.global_position.distance_to(own.global_position) - (1.5 if other == _marked else 0.0) # springt nicht hin und her
 			if d < best_d:
@@ -595,11 +647,13 @@ func _update_sprint(delta: float) -> void:
 		_stamina_bar.modulate = Color(1, 0.45, 0.35) if _exhausted else Color.WHITE
 
 
-## Träger, der einer Stelle am nächsten ist (null = gerade keiner).
+## Träger, der einer Stelle am nächsten ist (null = gerade keiner). Für die Bots; vor dem eigenen Team muss niemand fliehen.
 func _nearest_holder(pos: Vector3) -> PlayerAvatar:
 	var best: PlayerAvatar = null
 	for spud in _spuds:
 		var avatar := _avatars.get_avatar(spud.holder)
+		if avatar and same_team(spud.holder, local_id()):
+			continue
 		if avatar and (best == null or avatar.global_position.distance_to(pos) < best.global_position.distance_to(pos)):
 			best = avatar
 	return best
@@ -930,6 +984,37 @@ func _update_camera() -> void:
 		_camera.target = target
 
 
+## Farbiger Ring am Boden unter jeder Figur: die Stirnbänder allein sieht man im Getümmel von hinten und unter Hüten schlecht.
+func _build_team_rings() -> void:
+	var mesh := TorusMesh.new()
+	mesh.inner_radius = 0.52
+	mesh.outer_radius = 0.66
+	mesh.rings = 28
+	mesh.ring_segments = 4
+	for id: int in _avatars.avatars:
+		var ring := MeshInstance3D.new()
+		ring.name = "TeamRing"
+		ring.mesh = mesh
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = Teams.team_color(get_team_of(id))
+		ring.material_override = mat
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ring.scale.y = 0.3
+		ring.position.y = 0.07
+		_avatars.avatars[id].character.add_child(ring) # verschwindet mit der Figur, wenn sie platzt
+
+
+## Je Team, aus dem noch jemand dabei ist: „Team Gold 2“.
+func _teams_text() -> String:
+	var parts: Array[String] = []
+	for i in teams.size():
+		var left := (teams[i] as Array).filter(func(id: int) -> bool: return _alive.has(id)).size()
+		if left > 0:
+			parts.append("%s %d" % [tr(Teams.team_name(i)), left])
+	return "  ·  ".join(parts)
+
+
 ## Testbot: Mit Kartoffel zum Nächsten rennen, sonst vor dem Träger weglaufen.
 func _bot_brain(pos: Vector3) -> Vector2:
 	var own := _avatars.local_avatar
@@ -937,7 +1022,7 @@ func _bot_brain(pos: Vector3) -> Vector2:
 		var best: PlayerAvatar = null
 		var best_d := INF
 		for id in _alive:
-			if _spud_of(id) >= 0:
+			if _spud_of(id) >= 0 or same_team(own.player_id, id):
 				continue
 			var other := _avatars.get_avatar(id)
 			if other and other.global_position.distance_to(pos) < best_d:
@@ -981,6 +1066,8 @@ func _update_hud(delta: float) -> void:
 		elif holders.size() == 2:
 			holder_text = tr("Kartoffeln: %s + %s") % holders
 		_status_label.text = (tr("Noch %d  ·  %s") if _spuds.size() > 1 else tr("Noch %d im Spiel  ·  %s")) % [_alive.size(), holder_text]
+		if is_team_mode():
+			_status_label.text = _teams_text() + "\n" + holder_text
 		if _practice.running:
 			_status_label.text = "Übungskartoffeln" if own_spud >= 0 else "Weg von den Kartoffeln!"
 	_warn_label.visible = own_spud >= 0 and not _game_over
@@ -990,12 +1077,15 @@ func _update_hud(delta: float) -> void:
 	if _avatars.local_avatar and not _alive.has(local_id()) and not _game_over:
 		_hint_label.text = Keybinds.fill(tr("{spectate_prev}/{spectate_next}: anderen zuschauen"))
 	elif _elapsed < 10.0:
-		_hint_label.text = Keybinds.fill(tr("{move} laufen · {dash} sprinten (Ausdauer) · {jump} springen · Kartoffel weitergeben: jemanden berühren"))
+		_hint_label.text = Keybinds.fill(tr("{move} laufen · {dash} sprinten (Ausdauer) · {jump} springen · Kartoffel weitergeben: jemanden berühren") if not is_team_mode()
+				else tr("{move} laufen · {dash} sprinten (Ausdauer) · {jump} springen · Kartoffel weitergeben: einen Gegner berühren"))
 	else:
 		_hint_label.text = ""
 
 
 func _warn_text() -> String:
+	if is_team_mode():
+		return tr("Du hast die Kartoffel – berühr einen Gegner!") if _spuds.size() == 1 else tr("Du hast eine Kartoffel – berühr einen Gegner!")
 	return tr("Du hast die Kartoffel – berühr jemanden!") if _spuds.size() == 1 else tr("Du hast eine Kartoffel – berühr jemanden!")
 
 
@@ -1047,16 +1137,16 @@ func _build_hud() -> void:
 	_hud.add_child(_stamina_bar)
 	_feed = VBoxContainer.new()
 	_feed.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_feed.position = Vector2(-420, 96)
+	_feed.position = Vector2(-420, 96 if not is_team_mode() else 170) # die Zeile mit den Teams oben ist breiter und höher
 	_feed.custom_minimum_size = Vector2(400, 0)
 	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(_feed)
 
 
-func _add_feed(text: String) -> void:
+func _add_feed(text: String, color := Color(1, 0.85, 0.6)) -> void:
 	if _feed == null:
 		return
-	var label := _label(20, Color(1, 0.85, 0.6))
+	var label := _label(20, color)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	label.text = text
 	_feed.add_child(label)
