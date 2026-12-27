@@ -967,7 +967,7 @@ Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
 ## Mongo Date
 
 - Visual Novel mit absurden Dates: Jeder hat gleichzeitig sein eigenes Date mit einer anderen
-  seltsamen Gestalt (ein Toaster, eine Taube mit Lebenskrise, ein Kaktus, der Mond, ein Leuchtturm, eine Forscherin mit Pferdeohren, ein bärtiger Philosoph, ein schwebender Roboter, der das Spiel entwickelt …). Nur solo,
+  seltsamen Gestalt (ein Toaster, eine Taube mit Lebenskrise, ein Kaktus, der Mond, ein Leuchtturm, eine Forscherin mit Pferdeohren, ein bärtiger Philosoph, ein schwebender Roboter, der das Spiel entwickelt, ein Politiker mit Rednerpult …). Nur solo,
   1 bis 12 Spieler, jede Figur kommt pro Runde höchstens einmal vor. Inhalt immer jugendfrei: albern und ein bisschen romantisch, nie anzüglich.
 - **Aussehen** (`dachterrasse.gd`, Himmel `abendhimmel.gdshader`): Dachterrasse über der Stadt im Abendrot, jeder Tisch mit Rosenbogen in Herzform.
   Je besser die Antwort, desto mehr Herzen steigen auf; im Textfeld füllen sich bis zu drei, und der gewählte Knopf färbt sich nach den Punkten.
@@ -978,11 +978,14 @@ Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
 - Jede Antwort hat feste Herzen: 3 (beste), 2 (gute), 1 (mittlere), 0 (Troll-Antwort); keine
   Antwort 0. Die meisten Herzen gewinnen, Gleichstand teilt den Platz. Rechts oben stehen die
   Herzen aller.
-- Figuren und Texte: `minigames/mongo_date/dates.gd` (18 Figuren mit je 7 Fragen plus einer
+- Figuren und Texte: `minigames/mongo_date/dates.gd` (19 Figuren mit je 7 Fragen plus einer
   Abschiedsfrage; pro Runde kommen 5 zufällige und die Abschiedsfrage). Aufbau oben in der Datei.
   Die Figuren sind Platzhalter aus einfachen Formen (`date_figure.gd`), eine Liste von Bauteilen
   pro Figur. Neue Figur: Eintrag in `DATES` ergänzen, der Test prüft Vollständigkeit, Herzen
   und Längen.
+- **Figur abschalten:** Kennung in `SWITCHED_OFF` (oben in `dates.gd`) eintragen, dann wird sie nie gezogen. Gedacht für Parodien auf
+  reale Personen, falls ein Shop sie nicht zulässt. `bibi` ist so eine: Satire auf Politiker-Gehabe (endlose Reden, Schautafeln,
+  Ausweichen, Sitzenbleiben), bewusst ohne Krieg, Religion, Herkunft, echte Zitate oder Vorwürfe. Das gilt auch für spätere Texte.
 - **Sprache:** Jeder liest sein Date in seiner eigenen Sprache, Englisch steht vollständig in `locale/en/content/mongo_date.json`. Neue oder
   geänderte Texte dort nachtragen (`tools/sprachen_inhalte.py en mongo_date --schreiben`), sonst erscheinen sie deutsch.
 - Prüfbilder der Abschiedsszene: `tools/modus_schau.tscn -- --modus mongo_date --lagen sieg,niederlage,gleichstand --zeiten 2.5`.

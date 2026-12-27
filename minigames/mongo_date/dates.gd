@@ -29,6 +29,10 @@ const MAX_QUESTION := 150
 const MAX_ANSWER := 72
 const MAX_REACTION := 130
 const MAX_LINE := 175
+## Kennungen von Figuren, die nie gezogen werden. Zum Abschalten einer Figur (z. B. der Parodie auf eine reale Person für
+## Steam) hier eintragen: ["bibi"]. Gilt für Server und Clients derselben Version. Ganz entfernen: Eintrag in DATES und
+## seine Texte in locale/<Kennung>/content/mongo_date.json löschen.
+const SWITCHED_OFF: Array[String] = []
 
 const DATES: Array = [
 	{
@@ -1510,6 +1514,107 @@ const DATES: Array = [
 			],
 		},
 	},
+	{
+		"id": "bibi", # Parodie auf eine reale Person, abschalten: SWITCHED_OFF
+		"name": "Bibi Nettanjahu",
+		"title": "ein Politiker, der nur kurz etwas sagen will",
+		"color": "#8fb4dc",
+		"greeting": "Guten Abend! Ich bin Bibi Nettanjahu. Ich möchte nur kurz etwas sagen. Dafür habe ich ein Rednerpult, zwölf Schautafeln und vier Stunden Text mitgebracht.",
+		"questions": [
+			{ "q": "Meine Begrüßungsrede hat nur 94 Seiten. Soll ich die kurze Fassung nehmen?", "a": [
+				["Die lange. Ich habe mir den Abend freigehalten.", 3, "Die LANGE! Das hat noch nie jemand gesagt. Seite eins: „Guten Abend“. Seite zwei: Pause für Applaus."],
+				["Die kurze, aber mit allen Gesten.", 2, "Mit allen Gesten! Mein Zeigefinger hat sogar ein Solo. Auf Seite vierzig."],
+				["Geht es auch in einem Satz?", 1, "In einem Satz? Natürlich! Er hat allerdings 211 Kommas."],
+				["Ich lese so lange laut die Speisekarte vor.", 0, "Eine Gegenrede?! Beim ersten Date?! Dann fange ich noch mal von vorn an. Bei der Einleitung."],
+			] },
+			{ "q": "Ich habe eine Schautafel über mich gemalt. Der große Balken ist mein Charme. Was fällt dir auf?", "a": [
+				["Dass die Tafel dafür fast zu klein ist.", 3, "Genau! Ich brauche eine zweite Tafel, nur für das obere Ende. Du hast ein Auge für Daten!"],
+				["Sehr sauber ausgemalt.", 2, "Kein einziges Mal über den Rand! Drei Filzstifte sind dabei leer geworden."],
+				["Wofür steht der winzige Balken daneben?", 1, "Das ist meine Bescheidenheit. Selbst mit der Lupe kaum zu erkennen."],
+				["Dass die Tafel auf dem Kopf steht.", 0, "Auf dem Kopf?! Dann sinkt mein Charme ja seit Stunden! Dreh sie um, bevor es jemand merkt!"],
+			] },
+			{ "q": "Frag mich etwas! Irgendetwas! Ich beantworte jede Frage. Ganz direkt.", "a": [
+				["Magst du mich?", 3, "Eine wichtige Frage! Sie hat drei Teile. Auf den ersten komme ich … Ja. Huch! Das war ja wirklich direkt."],
+				["Was ist dein Lieblingseis?", 2, "Eis! Ein großes Thema. Es ist kalt, es gibt Streusel. Danke für die Frage. Die nächste, bitte."],
+				["Wie spät ist es?", 1, "Ich möchte die Frage größer denken: Was IST Zeit? Und warum schaust du dabei zur Tür?"],
+				["Antworte nur mit Ja oder Nein: Hast du Hunger?", 0, "Ja ODER Nein?! So redet man nicht mit einem Politiker! Davon bekomme ich Schluckauf!"],
+			] },
+			{ "q": "Der Kellner sagt, mein Stuhl ist seit acht Uhr für andere Gäste reserviert. Ich sitze aber so gut. Was rätst du mir?", "a": [
+				["Steh auf und tanz mit mir. Dann merkst du es kaum.", 3, "Aufstehen? Freiwillig? Für einen Tanz mache ich eine Ausnahme. Es ist die erste meiner Laufbahn."],
+				["Bestell Nachtisch. Das bringt zwanzig Minuten.", 2, "Zwanzig Minuten! Dann nehme ich sieben Nachtische. Nacheinander. Mit einem sehr kleinen Löffel."],
+				["Aufstehen. Die anderen Gäste warten schon.", 1, "Aufstehen … ein interessantes Wort. Ich schlage es nach. Im Sitzen."],
+				["Ich zähle bis drei, dann ziehe ich den Stuhl weg.", 0, "Bis drei?! Ich beantrage eine Verlängerung! Wir zählen bis tausend. Und ich mache die Pausen."],
+			] },
+			{ "q": "Mein Zeigefinger geht beim Reden immer von allein hoch. Stört dich das beim Essen?", "a": [
+				["Nein. Ich finde, er winkt mir zu.", 3, "Er winkt! Jahrelang dachten alle, er mahnt. Dabei ist er nur schüchtern. Er winkt dir gleich noch mal."],
+				["Praktisch. So kommt gleich der Kellner.", 2, "Er kommt jedes Mal! Ich habe heute aus Versehen neun Suppen bestellt."],
+				["Ein bisschen. Er war gerade in meiner Suppe.", 1, "Das war eine Betonung! Ein wichtiger Punkt! Er schmeckte nach Tomate."],
+				["Ich habe auch einen. Fingerhakeln?", 0, "Das ist ein Redefinger, kein Sportgerät! Er muss morgen wieder drei Stunden arbeiten."],
+			] },
+			{ "q": "Findest du, dass ich zu viel rede? Antworte ruhig ausführlich. Ich unterbreche dich nur achtmal.", "a": [
+				["Red weiter. Ich sage Bescheid, wenn die Sonne aufgeht.", 3, "Bis Sonnenaufgang! Endlich jemand, der weiß, was „kurz“ bedeutet!"],
+				["Ein bisschen. Aber du betonst sehr schön.", 2, "Nicht wahr? Ich kann das mit jedem Wort. Kar-TOF-fel-sa-LAT! Siehst du? Große Politik."],
+				["Darf ich auch mal etwas sagen?", 1, "Selbstverständlich! Du stehst auf der Rednerliste. Gleich nach mir. Und danach noch mal nach mir."],
+				["Wie bitte? Ich war kurz eingenickt.", 0, "Genickt hast du! Das war Zustimmung! Ich habe es schon als Applaus gezählt."],
+			] },
+			{ "q": "Für unser zweites Date gibt es einen Zehn-Punkte-Plan. Welcher Punkt ist dir am wichtigsten?", "a": [
+				["Punkt eins: wir zwei. Den Rest streichen wir.", 3, "Neun Punkte STREICHEN? Das wäre der kürzeste Plan meiner Laufbahn. Und der schönste."],
+				["Der Punkt mit dem Essen.", 2, "Das sind die Punkte zwei bis sechs! Punkt vier ist allerdings nur eine Rede über Suppe."],
+				["Punkt zehn. Dann haben wir es geschafft.", 1, "Punkt zehn lautet: „Siehe Punkt eins“. Es ist ein sehr runder Plan."],
+				["Die Pause.", 0, "Eine Pause? Die hat niemand eingeplant! Dafür gründe ich einen Ausschuss. Er tagt bis Mittwoch."],
+			] },
+		],
+		"last": { "q": "Ich komme nun zum Schluss. Das sage ich schon seit einer Stunde. Wie verabschieden wir uns?", "a": [
+			["Mit einer Zugabe. Du hast bestimmt eine dabei.", 3, "Eine ZUGABE! Ich habe drei dabei! Ich nehme die kürzeste, nur für dich: „Du bist toll.“ Ende."],
+			["Mit Applaus. Im Stehen.", 2, "Im Stehen! Das ist heute der erste Applaus, mit dem ich nicht selbst angefangen habe."],
+			["Kurz winken reicht.", 1, "Kurz? Das Wort höre ich oft. Meistens rufen es die Leute von hinten."],
+			["Ich habe dein Mikrofon ausgesteckt.", 0, "Hallo? Hört man … HALLO! Macht nichts! Ich kann das auch ohne Strom! Seite eins!"],
+		] },
+		"farewell": [
+			"Die Umfragewerte für dieses Date sind furchtbar. Ich nenne es trotzdem einen Erfolg. Und bleibe noch ein bisschen sitzen.",
+			"Ein ordentliches Date! Auf meiner Schautafel ist das ein mittlerer Balken. Ich male ihn heute Nacht noch etwas höher.",
+			"Ich bin sprachlos! So steht es in meiner Rede, auf Seite drei. Auf den nächsten neunzig Seiten erkläre ich dir, wie sprachlos.",
+		],
+		"figure": {
+			"eyes": [1.62, 0.25, 0.22, 0.1],
+			"parts": [
+				["cyl", "#1b1e29", [0, 0.3, 0], [0.5, 0.6, 0.4]],
+				["cyl", "#232838", [0, 0.95, 0], [0.84, 0.8, 0.5]],
+				["box", "#f4f4f6", [0, 1.15, 0.255], [0.2, 0.44, 0.02]],
+				["box", "#7d2440", [0, 1.02, 0.27], [0.09, 0.6, 0.02]],
+				["box", "#7d2440", [0, 1.31, 0.268], [0.11, 0.08, 0.03]],
+				["box", "#2e3448", [-0.13, 1.16, 0.262], [0.07, 0.42, 0.02], [0, 0, 12]],
+				["box", "#2e3448", [0.13, 1.16, 0.262], [0.07, 0.42, 0.02], [0, 0, -12]],
+				["box", "#232838", [-0.49, 1.0, 0.08], [0.19, 0.5, 0.24], [-25, 0, 6]],
+				["box", "#232838", [0.52, 1.06, 0.12], [0.19, 0.48, 0.24], [-35, 0, -10]],
+				["sphere", "#f0c2a0", [-0.42, 0.93, 0.32], [0.16, 0.13, 0.17]],
+				["sphere", "#f0c2a0", [0.6, 1.33, 0.3], [0.17, 0.17, 0.17]],
+				["sphere", "#f0c2a0", [0.52, 1.33, 0.36], [0.07, 0.12, 0.07], [0, 0, -20]],
+				["cyl", "#f0c2a0", [0.58, 1.49, 0.3], [0.055, 0.24, 0.055], [0, 0, -4]],
+				["sphere", "#f0c2a0", [0, 1.61, 0], [0.58, 0.58, 0.54]],
+				["sphere", "#f0c2a0", [-0.29, 1.6, 0.0], [0.08, 0.14, 0.1]],
+				["sphere", "#f0c2a0", [0.29, 1.6, 0.0], [0.08, 0.14, 0.1]],
+				["sphere", "#d2d4d9", [0, 1.79, -0.08], [0.62, 0.34, 0.54]],
+				["sphere", "#e2e4e8", [0.06, 1.87, 0.08], [0.5, 0.14, 0.3], [0, 0, -10]],
+				["sphere", "#c2c5cc", [-0.27, 1.7, -0.08], [0.12, 0.26, 0.36]],
+				["sphere", "#c2c5cc", [0.27, 1.7, -0.08], [0.12, 0.26, 0.36]],
+				["box", "#a9adb5", [-0.11, 1.725, 0.25], [0.13, 0.028, 0.02], [0, 0, 6]],
+				["box", "#a9adb5", [0.11, 1.725, 0.25], [0.13, 0.028, 0.02], [0, 0, -6]],
+				["box", "#9a4a48", [0, 1.44, 0.25], [0.14, 0.04, 0.02]],
+				["box", "#8a5a34", [0, 0.44, 0.3], [0.6, 0.88, 0.24]],
+				["box", "#a87242", [0, 0.92, 0.33], [0.74, 0.05, 0.32], [14, 0, 0]],
+				["box", "#f8f6ee", [-0.04, 0.955, 0.35], [0.3, 0.03, 0.22], [14, 0, 0]],
+				["cyl", "#2a2a30", [0.2, 1.05, 0.37], [0.025, 0.26, 0.025], [-20, 0, 0]],
+				["sphere", "#2a2a30", [0.2, 1.18, 0.32], [0.08, 0.1, 0.08]],
+				["cyl", "#8a5a34", [1.27, 0.5, -0.2], [0.05, 1.0, 0.05]],
+				["box", "#8a5a34", [1.27, 1.4, -0.2], [0.86, 0.94, 0.04], [0, 8, 0]],
+				["box", "#fbfaf4", [1.272, 1.4, -0.18], [0.78, 0.86, 0.04], [0, 8, 0]],
+				["box", "#3a3f4c", [1.277, 1.06, -0.157], [0.64, 0.025, 0.02], [0, 8, 0]],
+				["box", "#e2584a", [1.13, 1.375, -0.135], [0.2, 0.6, 0.02], [0, 8, 0]],
+				["box", "#4a90d8", [1.45, 1.1, -0.18], [0.2, 0.05, 0.02], [0, 8, 0]],
+			],
+		},
+	},
 ]
 
 
@@ -1521,17 +1626,22 @@ static func get_date(index: int) -> Dictionary:
 	return DATES[index]
 
 
+## Nummern (in DATES) der Figuren, die gezogen werden können.
+static func playable(off: Array[String] = SWITCHED_OFF) -> Array:
+	return range(DATES.size()).filter(func(index: int) -> bool: return not off.has(DATES[index]["id"]))
+
+
 ## Plan einer Runde für alle Teilnehmer, auf allen Rechnern gleich (feste Saat):
 ## Peer-ID -> { "date": Index in DATES, "questions": [Frage, …], "orders": [[Antwort-Index × 4], …] }.
-## Jeder bekommt eine andere Figur (solange es genug gibt). Die Fragen sind Dictionaries aus
+## Jeder bekommt eine andere Figur (solange es genug gibt), abgeschaltete kommen nicht vor. Die Fragen sind Dictionaries aus
 ## "questions", die letzte ist immer "last". orders[n][k] = welche Antwort (Index in "a") als
 ## k-te Möglichkeit angezeigt wird.
-static func make_plan(ids: Array, seed: int) -> Dictionary:
+static func make_plan(ids: Array, seed: int, off: Array[String] = SWITCHED_OFF) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
 	var sorted := ids.duplicate()
 	sorted.sort()
-	var figures := _shuffled(range(DATES.size()), rng)
+	var figures := _shuffled(playable(off), rng)
 	var plan := {}
 	for i in sorted.size():
 		var date_index: int = figures[i % figures.size()]
