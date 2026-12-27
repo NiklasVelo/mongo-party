@@ -64,20 +64,23 @@ var _pos := PackedVector2Array()
 var _dof := PackedInt32Array() # je Punkt 3: Nummer des Freiheitsgrads oder -1 (fest)
 var _dofs := 0
 var _alive := PackedByteArray()
+var _jumps: Array = [] # gelungene Flüge der Fahrbahn (Rules.flight)
 var _states: Dictionary = {} # Schlüssel (lebende Teile, schlaffe Seile) -> gelöster Zustand
 
 
 ## Ganze Kolonne über diese Brücke. Ergebnis:
-##   crossed: Fahrzeuge drüben, progress: wie weit (0..1) das nächste kam, reason: "", "loch" oder "bruch"
+##   crossed: Fahrzeuge drüben, progress: wie weit (0..1) das nächste kam, reason: "", "loch", "bruch",
+##     "sprung" (Sprung kommt nirgends an) oder "hart" (Landung am Ziel zu hart)
 ##   nodes: Punkte, path: Straße, broken_first: Teile, die schon ohne Fahrzeug fallen
 ##   runs: je Fahrzeug { "samples": [{ "x", "disp", "stress" }], "breaks": [[x, Teil], …], "fail": x oder -1 }
+##   jump: Sprungbrücke, jumps und miss: die Flüge (Rules.route)
 ##   worst: größte Belastung je Teil über alles (über 1 = gebrochen)
 func run(map: Dictionary, plan: PackedInt32Array, termites := false) -> Dictionary:
 	_prepare(map, plan, termites)
 	var worst := PackedFloat32Array()
 	worst.resize(_count)
 	var result := { "crossed": 0, "progress": 0.0, "reason": "", "nodes": _nodes, "path": [], "broken_first": [], "runs": [],
-			"worst": worst, "cost": Rules.cost(plan, termites) }
+			"worst": worst, "jump": false, "jumps": [], "miss": {}, "cost": Rules.cost(plan, termites) }
 	_drop_loose(result["broken_first"])
 	# Hält sie sich selbst?
 	for i in MAX_BREAKS:
@@ -86,23 +89,33 @@ func run(map: Dictionary, plan: PackedInt32Array, termites := false) -> Dictiona
 		if rest["max"] <= 1.0 and rest["sag"] <= MAX_SAG:
 			break
 		_break(rest["worst"], result["broken_first"])
-	var path := Rules.road_path(map, plan, _alive)
-	result["path"] = path
+	var route := Rules.route(map, plan, _alive)
+	var path: Array[int] = route["path"]
+	for key: String in ["path", "jump", "jumps", "miss"]:
+		result[key] = route[key]
+	_jumps = route["jumps"]
 	var span := Rules.span(map)
 	var road_end := 0.0
 	if not path.is_empty():
 		road_end = _pos[_b[path[-1]]].x
-	var whole := Rules.reaches_goal(map, plan, path)
+	var whole: bool = route["whole"]
+	# Wer weit hinter der Kante aufkommt, ist erst dort drüben
+	var landed: float = _jumps[-1]["to"].x if not _jumps.is_empty() else 0.0
 	for vehicle: Dictionary in Rules.CONVOY:
 		var run_info := { "samples": [], "breaks": [], "fail": -1.0 }
 		result["runs"].append(run_info)
 		var gap: float = vehicle["gap"]
 		var axle: float = vehicle["weight"] / 2.0
 		var x := 0.0
-		while x <= span + gap + 0.01:
+		while x <= maxf(span + gap, landed + SAMPLE) + 0.01:
 			if not whole and x >= road_end - 0.01:
 				run_info["fail"] = road_end
-				result["reason"] = "loch"
+				result["reason"] = "sprung" if result["jump"] else "loch"
+				break
+			var hard := _hard_landing(map, x)
+			if hard >= 0 and _jumps[hard]["part"] < 0:
+				run_info["fail"] = _jumps[hard]["to"].x
+				result["reason"] = "hart"
 				break
 			var tries := 0
 			var failed := false
@@ -113,7 +126,9 @@ func run(map: Dictionary, plan: PackedInt32Array, termites := false) -> Dictiona
 				var state := _evaluate(loads)
 				_note(worst, state["stress"])
 				var collapse: bool = state["sag"] > MAX_SAG
-				if state["max"] <= 1.0 and not collapse:
+				if hard >= 0: # Der Aufprall schlägt das Straßenstück durch
+					state["worst"] = _jumps[hard]["part"]
+				elif state["max"] <= 1.0 and not collapse:
 					run_info["samples"].append({ "x": x, "disp": state["disp"], "stress": state["stress"] })
 					break
 				tries += 1
@@ -135,6 +150,14 @@ func run(map: Dictionary, plan: PackedInt32Array, termites := false) -> Dictiona
 			break
 		result["crossed"] += 1
 	return result
+
+
+## Sprung, nach dem die Vorderachse bei x gerade zu hart aufgekommen ist, sonst -1.
+func _hard_landing(map: Dictionary, x: float) -> int:
+	for i in _jumps.size():
+		if x >= _jumps[i]["to"].x and Rules.too_hard(map, _jumps[i]):
+			return i
+	return -1
 
 
 func _note(worst: PackedFloat32Array, stress: PackedFloat32Array) -> void:
@@ -186,8 +209,19 @@ func _prepare(map: Dictionary, plan: PackedInt32Array, termites: bool) -> void:
 		_push.append(PUSH[kind] * weak * minf(1.0, (BUCKLE_LENGTH / l) * (BUCKLE_LENGTH / l)))
 
 
-## Fahrzeugachse bei x auf die beiden Punkte des Straßenstücks darunter verteilen.
+## Fahrzeugachse bei x auf die beiden Punkte des Straßenstücks darunter verteilen. Im Flug trägt nichts, nach der Landung
+## drückt sie kurz stärker.
 func _load(loads: Dictionary, path: Array[int], x: float, weight: float) -> void:
+	for jump: Dictionary in _jumps:
+		if absf(x - jump["from"].x) < 0.01: # genau auf der Absprungkante
+			for i in path:
+				if absf(_pos[_b[i]].x - x) < 0.01:
+					loads[_b[i]] = loads.get(_b[i], 0.0) + weight
+			return
+		if x > jump["from"].x and x < jump["to"].x:
+			return
+		if x >= jump["to"].x and x < jump["to"].x + Rules.JUMP_IMPACT_LENGTH:
+			weight *= 1.0 + Rules.JUMP_IMPACT * jump["hard"]
 	for i in path:
 		var x0 := _pos[_a[i]].x
 		var x1 := _pos[_b[i]].x

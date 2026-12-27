@@ -11,7 +11,7 @@
 	"Das Licht ist aus, nur die Lava leuchtet. Je näher sie kommt, desto mehr siehst du.": "The lights are out and only the lava glows. The closer it gets, the more you see.",
 	"Brückenbauer": "Bridge Builder",
 	"Bau aus Straße, Holz, Stahl und Seilen deine eigene Brücke. Dann rollt die Kolonne an, und jedes Fahrzeug ist schwerer als das davor!": "Build your own bridge from road, wood, steel and ropes. Then the convoy rolls in, and every vehicle is heavier than the last!",
-	"{primary} ziehen: bauen · {aim}: abreißen · Mausrad: Baustoff · {reload}: Probefahrt": "{primary} drag: build · {aim}: remove · Mouse wheel: material · {reload}: test drive",
+	"{primary} ziehen: bauen · {aim}: abreißen · Mausrad oder {spectate_prev} / {spectate_next}: Baustoff · {reload}: Probefahrt": "{primary} drag: build · {aim}: remove · Mouse wheel or {spectate_prev} / {spectate_next}: material · {reload}: test drive",
 	"Termiten": "Termites",
 	"Termiten im Holz: Es trägt nur noch halb so viel. Dafür ist Stahl viel billiger.": "There are termites in the wood: it only holds half as much. Steel is a lot cheaper, though.",
 	"Chaos-Minigolf": "Chaos Mini Golf",

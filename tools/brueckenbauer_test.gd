@@ -4,7 +4,7 @@ extends Node
 ## Endet mit 0 (alles gut) oder 1. Der Weg über das echte Netz: tools/brueckenbauer_lauf.sh AUSGABEORDNER [PORT [BOTS]]
 ## Geprüft: Anmeldung, 16 Karten (Anker, Höhen, Baupläne der Bots, Lösbarkeit, Aussehen, gesperrte Bereiche), Preise und Regeln, Zerlegen gezogener Linien,
 ## Prüfung durch den Server, Statik (allein bricht die Straße, Dreiecke halten, Seile nur auf Zug, Termiten), eine
-## Kolonne (Fahrzeuge, Fahrrad, Rekordname), ganze Partie bis zur Rangliste, knappes Restgeld, Verlassen, Zeitablauf und 12 Spieler.
+## Kolonne (Fahrzeuge, Fahrrad, Rekordname), Rampen (guter und schlechter Sprung, harte Landung, Hinweis, Wertung), ganze Partie bis zur Rangliste, knappes Restgeld, Verlassen, Zeitablauf und 12 Spieler.
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const GameScene := preload("res://minigames/brueckenbauer/brueckenbauer.tscn")
@@ -14,6 +14,8 @@ const Land := preload("res://minigames/brueckenbauer/bruecken_land.gd")
 ## Je Karte ab der siebten ein Bauplan im Budget, der die ganze Kolonne trägt: [Baustoff, ax, ay, bx, by, …]
 const PLANS := "res://tools/bruecken_plaene/plan_%s.txt"
 const FIRST_NEW := 6
+## Sprungbrücke über die Waldschlucht: Rampe, 3 m Lücke, Landebahn; trägt die ganze Kolonne
+const JUMP_PLAN := "res://tools/bruecken_plaene/sprung_wald.txt"
 const Statik := preload("res://minigames/brueckenbauer/bruecken_statik.gd")
 
 var _failed := 0
@@ -36,6 +38,10 @@ func _ready() -> void:
 	_test_rules()
 	_test_statics()
 	_test_convoy()
+	_test_jumps()
+	_test_jump_drive()
+	await _test_jump_hint()
+	await _test_jump_game()
 	await _test_game()
 	await _test_close_money()
 	await _test_leaving()
@@ -199,6 +205,156 @@ func _test_convoy() -> void:
 	_check(seen == range(mini(spur.result["crossed"] + 1, Rules.CONVOY.size())), "losgefahren: %s" % [seen])
 	_check(spur.crossed == spur.result["crossed"], "drüben: %d statt %d" % [spur.crossed, spur.result["crossed"]])
 	world.free()
+
+
+func _jump_plan() -> PackedInt32Array:
+	return PackedInt32Array(JSON.parse_string(FileAccess.get_file_as_string(JUMP_PLAN)))
+
+
+## Straßenstück anders legen: [Baustoff, ax, ay, bx, by] ersetzt das zwischen a und b.
+func _without(plan: PackedInt32Array, a: Vector2i, b: Vector2i) -> PackedInt32Array:
+	return Rules.without(plan, Rules.find(plan, a, b))
+
+
+func _test_jumps() -> void:
+	var map: Dictionary = Rules.MAPS[0]
+	var good := _jump_plan()
+	_check(Rules.clean(map, good) == good, "Sprungbrücke verstößt gegen die Regeln")
+	var result := _run(map, good)
+	_check(result["jump"] and result["jumps"].size() == 1 and result["crossed"] == Rules.CONVOY.size() and result["reason"] == "",
+			"guter Sprung kommt nicht an: %d, %s" % [result["crossed"], result["reason"]])
+	_check(var_to_bytes(_run(map, good)) == var_to_bytes(result), "Sprung nicht wiederholbar")
+	var jump: Dictionary = result["jumps"][0]
+	_check(jump["from"] == Vector2(3.0, 0.5) and jump["to"].x > 6.0 and jump["to"].x < 7.5 and is_zero_approx(jump["to"].y), "Landung: %s" % jump["to"])
+	# Lücke zu breit: prallt gegen das nächste Stück; ohne Landebahn: fällt in die Schlucht
+	for bad: PackedInt32Array in [_without(good, Vector2i(4, 0), Vector2i(5, 0)), good.slice(0, 4 * Rules.FIELDS)]:
+		result = _run(map, bad)
+		_check(result["crossed"] == 0 and result["reason"] == "sprung" and result["jump"], "schlechter Sprung: %d, %s" % [result["crossed"], result["reason"]])
+		_check(result["progress"] == 0.25, "verfehlter Sprung zählt nur bis zur Rampe")
+	# Flache Lücke, fehlendes Stück, nichts gebaut: weiter ein Loch, keine Sprungbrücke
+	for hole: PackedInt32Array in [_without(_road(map), Vector2i(4, 0), Vector2i(5, 0)), _road(map).slice(0, 3 * Rules.FIELDS), PackedInt32Array()]:
+		var route := Rules.route(map, hole)
+		_check(not route["jump"] and not route["whole"] and route["jumps"].is_empty(), "flache Lücke gilt als Sprung")
+	_check(_run(map, PackedInt32Array())["reason"] == "loch" and not _run(map, PackedInt32Array())["jump"], "nichts gebaut ist ein Loch")
+	# Durchgehende Brücken: kein Sprung, auch wenn daneben etwas nach oben ragt
+	for any: Dictionary in Rules.MAPS:
+		for level in 3:
+			var plan := Rules.bot_plan(any, level)
+			var route := Rules.route(any, plan)
+			_check(route["whole"] and not route["jump"] and route["path"] == Rules.road_path(any, plan), "%s: Bot-Brücke %d gilt als Sprung" % [any["id"], level])
+	_check(not _run(map, Rules.with(Rules.bot_plan(map, 0), Rules.Kind.ROAD, Vector2i(4, 0), Vector2i(5, 2)))["jump"], "Rampe neben durchgehender Straße")
+	# Steiler heißt weiter, aber auch härter; die Kante drüben verzeiht wenig
+	_check(is_equal_approx(Rules.reach(2.0 / 3.0, 0.0), 2.0 * Rules.reach(1.0 / 3.0, 0.0)), "doppelt so steil, doppelt so weit")
+	var free := PackedByteArray()
+	var ledge := PackedInt32Array([Rules.Kind.ROAD, 4, 0, 5, 0])
+	var from := Vector2(6.0 - Rules.reach(1.0 / 3.0, 0.0), 0.0)
+	_check(Rules.flight(map, ledge, free, from - Vector2(0.4, 0.0), 1.0 / 3.0)["lands"], "knapp unter der Kante hüpft das Rad hoch")
+	_check(not Rules.flight(map, ledge, free, from - Vector2(0.9, 0.0), 1.0 / 3.0)["lands"], "tiefer prallt es ab")
+	_check(not Rules.flight(map, ledge, free, Vector2(3.0, -1.0), 2.0 / 3.0)["lands"], "von unten durch die Straße")
+	# Zu harte Landung: auf der Straße bricht das Stück, am Ziel ist das Fahrzeug hin
+	var high := good.duplicate()
+	high[1 * Rules.FIELDS + 4] = 2
+	high[2 * Rules.FIELDS + 4] = 2
+	result = _run(map, high)
+	_check(result["crossed"] == 0 and result["reason"] == "bruch" and Rules.too_hard(map, result["jumps"][0]), "harte Landung hält: %s" % result["reason"])
+	var deep: Dictionary = Rules.MAPS[Rules.map_index(0, "himmel")]
+	var far := PackedInt32Array([Rules.Kind.ROAD, 0, 0, 1, 0, Rules.Kind.WOOD, 0, -3, 1, 0])
+	for x in range(1, 5):
+		far.append_array(PackedInt32Array([Rules.Kind.ROAD, x, 0, x + 1, 0]))
+	far.append_array(PackedInt32Array([Rules.Kind.ROPE, 3, 4, 3, 0, Rules.Kind.ROPE, 3, 4, 5, 0, Rules.Kind.ROPE, 3, 4, 2, 0, Rules.Kind.ROPE, 3, 4, 4, 0]))
+	far.append_array(PackedInt32Array([Rules.Kind.ROAD, 5, 0, 6, 1, Rules.Kind.ROPE, 7, 1, 6, 1]))
+	result = _run(deep, far)
+	_check(result["crossed"] == 0 and result["reason"] == "hart", "Sturz auf den Boden am Ziel: %s" % result["reason"])
+	# Beim Aufkommen drückt die Achse stärker
+	var soft := Statik.new()
+	soft._prepare(map, good, false)
+	var route := Rules.route(map, good)
+	soft._jumps = route["jumps"]
+	var weights: Array = []
+	for x: float in [5.0, jump["to"].x + 0.1, jump["to"].x + Rules.JUMP_IMPACT_LENGTH + 0.1]:
+		var loads := {}
+		soft._load(loads, route["path"], x, 1.0)
+		weights.append(loads.values().reduce(func(sum: float, w: float) -> float: return sum + w, 0.0))
+	_check(weights[0] == 0.0 and weights[1] > 1.5 and is_equal_approx(weights[2], 1.0), "Last im Flug, bei der Landung, danach: %s" % [weights])
+
+
+## Die Fahrt zeigt, was gerechnet wurde: fliegen, landen, abstürzen.
+func _test_jump_drive() -> void:
+	var map: Dictionary = Rules.MAPS[0]
+	var good := _jump_plan()
+	for plan: PackedInt32Array in [good, _without(good, Vector2i(4, 0), Vector2i(5, 0)), good.slice(0, 4 * Rules.FIELDS)]:
+		var world := Node3D.new()
+		add_child(world)
+		var spur := Game.Spur.new()
+		spur.setup(map, world, Color.RED, -6.0)
+		spur.set_plan(plan)
+		spur.result = _run(map, plan)
+		var seen := { "jumped": 0, "landed": 0, "crashed": 0, "passed": 0, "splashed": 0 }
+		spur.jumped.connect(func(_at: Vector3) -> void: seen["jumped"] += 1)
+		spur.landed.connect(func(_at: Vector3, _k: int) -> void: seen["landed"] += 1)
+		spur.crashed.connect(func(_at: Vector3) -> void: seen["crashed"] += 1)
+		spur.passed.connect(func(_k: int) -> void: seen["passed"] += 1)
+		spur.splashed.connect(func(_at: Vector3) -> void: seen["splashed"] += 1)
+		var t := -1.0
+		var last := Vector3.ZERO
+		var steady := true
+		while t < spur.duration():
+			spur.animate(t)
+			var bike: Node3D = spur.vehicles[0]
+			if t > 0.0 and bike.visible and last != Vector3.ZERO:
+				steady = steady and bike.position.distance_to(last) < 1.0
+			last = bike.position if bike.visible else Vector3.ZERO
+			t += 0.05
+		var all: int = Rules.CONVOY.size() if spur.result["crossed"] > 0 else 0
+		_check(seen["jumped"] == maxi(all, 1) and seen["landed"] == all and seen["passed"] == all, "Flug: %s" % seen)
+		_check(seen["crashed"] == (0 if all > 0 else 1) and seen["splashed"] == seen["crashed"] and spur.down == (all == 0), "Absturz: %s" % seen)
+		_check(steady, "das Fahrrad springt im Bild")
+		world.free()
+
+
+## Der Hinweis „ohne Garantie“ steht beim Bauen und vor der Kolonne, aber nur bei Sprungbrücken.
+func _test_jump_hint() -> void:
+	var good := _jump_plan()
+	var cases := [[good, true], [_without(good, Vector2i(4, 0), Vector2i(5, 0)), true], [Rules.bot_plan(Rules.MAPS[0], 1), false],
+			[_road(Rules.MAPS[0]).slice(0, 3 * Rules.FIELDS), false], [_road(Rules.MAPS[0]), false]]
+	for i in cases.size():
+		var game := _start(2, "wald")
+		await _physics(1)
+		game._bau.use_plan(cases[i][0])
+		for wait in 300:
+			await get_tree().process_frame
+			if not game._bau._checked.is_empty():
+				break
+		await get_tree().process_frame
+		var warned: bool = game._bau._money.verdict == tr("Rampe: Sprung ohne Garantie!")
+		_check(warned == cases[i][1], "Hinweis beim Bauen, Fall %d: %s" % [i, game._bau._money.verdict])
+		if warned: # keine Zusage: weder Haken noch Kreuz
+			_check(game.convoy_bar().states.all(func(s: int) -> bool: return s == 0), "Fall %d: Fahrzeuge schon abgehakt" % i)
+		game.server_plan(1, cases[i][0])
+		game._server_end_build()
+		game._update_hud()
+		_check((game._title.text == "Sprungbrücke: keine Garantie!") == cases[i][1], "Hinweis vor der Fahrt, Fall %d: %s" % [i, game._title.text])
+		game.queue_free()
+		await _physics(1)
+
+
+## Gewertet wie immer: Der gelungene Sprung gewinnt über das gesparte Geld, der verfehlte verliert gegen jede stehende Brücke.
+func _test_jump_game() -> void:
+	var game := _start(4, "wald")
+	var good := _jump_plan()
+	game.server_plan(1, Rules.bot_plan(game.map, 1))
+	game.server_plan(2, good)
+	game.server_plan(3, _without(good, Vector2i(4, 0), Vector2i(5, 0)))
+	game.server_plan(4, good)
+	game.time_left = 0.0
+	for i in 60:
+		await get_tree().physics_frame
+	_check(game.spuren[1].result["crossed"] == Rules.CONVOY.size(), "Vergleichsbrücke trägt nicht")
+	game._drive_time = game._drive_end + Game.END_DELAY
+	await _physics(3)
+	_check(_ranking == [[2, 4], [1], [3]], "Wertung mit Sprung: %s" % [_ranking])
+	game.queue_free()
+	await _physics(2)
 
 
 func _start(count: int, map: String, mutation := "") -> Game:

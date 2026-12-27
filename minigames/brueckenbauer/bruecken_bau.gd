@@ -9,11 +9,14 @@ const Statik := preload("res://minigames/brueckenbauer/bruecken_statik.gd")
 const Look := preload("res://minigames/brueckenbauer/bruecken_look.gd")
 const Hud := preload("res://minigames/brueckenbauer/bruecken_hud.gd")
 const CmdLine := preload("res://core/cmdline.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const BotLevel := preload("res://core/bot_level.gd")
 
 const SNAP := 0.8 # so nah (m) muss die Maus an einem Punkt sein
 const SEND_EVERY := 0.5
 const TEST_SPEED := 1.5
+const PAD_SPEED := 900.0 # voll ausgelenkter Stick: Bildpunkte je Sekunde
 const NONE := Vector2i(-999, -999)
 
 var _game # brueckenbauer.gd
@@ -25,6 +28,7 @@ var _from := NONE # Punkt, an dem der Zug begann
 var _pieces: Array = [] # Vorschau: [[a, b, Problem], …]
 var _pieces_cost := 0
 var _mouse := Vector2.ZERO # Stelle unter der Maus in Metern
+var _pad_at := Vector2(-1, -1) # Zeiger am Controller (Bildpunkte)
 var _hover := NONE
 var _erasing := false
 var _job := Statik.Job.new()
@@ -112,6 +116,8 @@ func input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		_pick(posmod(_kind + (1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1), 4))
+	elif event.is_action_pressed("spectate_next") or event.is_action_pressed("spectate_prev"):
+		_pick(posmod(_kind + (1 if event.is_action_pressed("spectate_next") else -1), 4))
 	elif event.is_action_pressed("reload"):
 		toggle_test()
 	elif event.is_action_pressed("primary"):
@@ -129,6 +135,24 @@ func input(event: InputEvent) -> void:
 		_erasing = true
 	elif event.is_action_released("aim"):
 		_erasing = false
+
+
+## Zeiger im Bild: die Maus oder, wenn der Controller gilt, ein eigener, den beide Sticks bewegen.
+func _pointer() -> Vector2:
+	return _pad_at if MenuPad.pad() >= 0 else get_viewport().get_mouse_position()
+
+
+func _move_pointer(delta: float) -> void:
+	var pad := MenuPad.pad()
+	if pad < 0:
+		return
+	if _pad_at.x < 0.0:
+		_pad_at = _screen(Rules.world(Rules.start_point()))
+	if GameManager.local_menu_open:
+		return
+	var stick := PadPlay.stick_of(pad, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y) if not MenuPad.stick_spent() else Vector2.ZERO
+	stick = (stick + PadPlay.stick_of(pad, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y)).limit_length(1.0)
+	_pad_at = (_pad_at + stick * stick.length() * PAD_SPEED * delta).clamp(Vector2.ZERO, get_viewport().get_visible_rect().size)
 
 
 func _pick(kind: int) -> void:
@@ -226,7 +250,7 @@ func _plan_pieces() -> void:
 ## Stelle unter der Maus auf der Vorderseite der Brücke und der nächste vorhandene Punkt.
 func _find_mouse() -> void:
 	var camera: Camera3D = _game.camera()
-	var screen := get_viewport().get_mouse_position()
+	var screen := _pointer()
 	var origin := camera.project_ray_origin(screen)
 	var dir := camera.project_ray_normal(screen)
 	var z: float = _spur.node.position.z + Look.SIDE_Z
@@ -264,6 +288,7 @@ func _process(delta: float) -> void:
 		return
 	_time += delta
 	if _game.phase == _game.Phase.BUILD and _game.time_left > 0.0:
+		_move_pointer(delta)
 		_find_mouse()
 		if _erasing:
 			_erase()
@@ -336,7 +361,8 @@ func _update_hud() -> void:
 	var left: float = maxf(_game.time_left, 0.0)
 	_clock.text = str(ceili(left))
 	_clock.add_theme_color_override("font_color", Color(1.0, 0.4, 0.35) if left < 10.0 else Color.WHITE)
-	_hint.text = Keybinds.fill(tr("{primary} ziehen: bauen   ·   {aim}: abreißen   ·   Mausrad: Baustoff   ·   {reload}: Probefahrt"))
+	_hint.text = Keybinds.fill(tr("{primary} ziehen: bauen   ·   {aim}: abreißen   ·   {spectate_prev} / {spectate_next}: Baustoff   ·   {reload}: Probefahrt")) \
+			if MenuPad.pad() >= 0 else Keybinds.fill(tr("{primary} ziehen: bauen   ·   {aim}: abreißen   ·   Mausrad: Baustoff   ·   {reload}: Probefahrt"))
 	var convoy: Hud.Convoy = _game.convoy_bar()
 	var text := tr("Zieh eine Straße zur anderen Seite!")
 	var color := Color.WHITE
@@ -345,7 +371,10 @@ func _update_hud() -> void:
 	convoy.active = _spur.crossed if _test_time >= 0.0 and not _spur.down else -1
 	if not _checked.is_empty() and Rules.count(_plan) > 0:
 		var crossed: int = _checked["crossed"]
-		if _checked["reason"] == "loch":
+		if _checked["jump"] and _checked["broken_first"].is_empty(): # Die Statik sagt nichts über den Flug: kein Haken, kein Kreuz
+			text = tr("Rampe: Sprung ohne Garantie!")
+			color = PartyTheme.GOLD
+		elif _checked["reason"] in ["loch", "sprung"]:
 			text = tr("Die Straße ist noch nicht durchgehend")
 			color = PartyTheme.GOLD
 			if not _checked["broken_first"].is_empty():
@@ -376,7 +405,7 @@ func _update_cursor() -> void:
 		color = Hud.RED if problem != "" or _pieces_cost > _left() else PartyTheme.GOLD
 	_cursor.text = text
 	_cursor.add_theme_color_override("font_color", color)
-	_cursor.position = get_viewport().get_mouse_position() + Vector2(20, 12)
+	_cursor.position = _pointer() + Vector2(20, 12)
 
 
 # --- Hilfslinien ----------------------------------------------------------------------------------
@@ -400,6 +429,7 @@ func _draw_overlay() -> void:
 			var near := 1.0 - clampf(pos.distance_to(center) / 4.5, 0.0, 1.0)
 			_overlay.draw_circle(_screen(pos), 1.6 + near * 1.6, Color(1, 1, 1, 0.1 + near * 0.55))
 	_draw_blocked()
+	_draw_takeoff()
 	for piece: Array in _pieces:
 		var bad: bool = piece[2] != "" or _pieces_cost > _left()
 		var tint := Hud.RED if bad else Look.COLORS[_kind].lightened(0.35)
@@ -421,6 +451,31 @@ func _draw_overlay() -> void:
 			_overlay.draw_circle(at, 3.6, Color.WHITE)
 		if p == _hover or p == _from:
 			_overlay.draw_arc(at, 14.0, 0.0, TAU, 28, Color.WHITE, 3.0, true)
+	_draw_pointer()
+
+
+func _draw_pointer() -> void:
+	if MenuPad.pad() < 0:
+		return
+	for width: float in [6.0, 2.5]:
+		var tint := PartyTheme.INK if width > 3.0 else Color.WHITE
+		_overlay.draw_arc(_pad_at, 10.0, 0.0, TAU, 24, tint, width, true)
+		_overlay.draw_circle(_pad_at, width * 0.6, tint)
+
+
+## Wohin eine Rampe abspringt: nur der Anfang der Flugbahn, die Landung zeigt erst die Probefahrt.
+func _draw_takeoff() -> void:
+	if not _checked.get("jump", false):
+		return
+	var flights: Array = _checked["jumps"].duplicate()
+	if not _checked["miss"].is_empty():
+		flights.append(_checked["miss"])
+	for jump: Dictionary in flights:
+		for i in 6:
+			var d := 0.35 + i * 0.4
+			var pos: Vector2 = jump["from"] + Vector2(d, Rules.arc(jump["slope"], d) + 0.15)
+			_overlay.draw_circle(_screen(pos), 5.5 - i * 0.5, Color(PartyTheme.INK, 0.7 - i * 0.1))
+			_overlay.draw_circle(_screen(pos), 4.0 - i * 0.45, Color(PartyTheme.GOLD, 1.0 - i * 0.15))
 
 
 ## Gesperrte Bereiche schraffiert, mit dem Grund darin.
