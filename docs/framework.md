@@ -773,6 +773,11 @@ godot --path . --fixed-fps 30 res://tools/modus_schau.tscn -- --modus malerei --
   Paketen) zwischen zwei Zuständen ab (`PlayerAvatar._play_snapshots`).
 - Grund: Ist das Fenster eines Spielers im Hintergrund, bremst Windows es aus, und seine
   Pakete kommen in Schüben. Ohne Puffer ruckelte seine Figur bei allen anderen.
+- Den Zeitstempel liefert `core/send_clock.gd` (`SendClock`): die Summe der Physikschritte, weil sie genau zur Bewegung passt.
+  Hakt das Spiel des Absenders länger als 0,13 s, verwirft Godot die übrigen Schritte; `SendClock` trägt diese Zeit im übernächsten
+  Bild nach. Ohne das galten danach alle seine Zustände als zu alt, und seine Figur sprang bei den anderen rund 30 s lang (Task 2820).
+  Eigene Netz-Zustände mit Schrittsumme als Stempel (Mongo Fighters, Piratenschiffe) nutzen dieselbe Klasse, nie eine eigene
+  `_clock += delta`. Fahrzeuge und Flieger stempeln direkt mit der Uhrzeit. Test: `tools/uhrversatz_test.tscn`.
 - Fahrzeuge (Kart, Seifenkiste) nutzen dafür `StateBuffer` (`core/state_buffer.gd`): Zustand
   mit Absender-Uhr, geschätzter Uhrversatz, Abspielen 0,12 s verzögert, kurz extrapolieren.
 - In den Minispielen mit Netz-Sync (nächster Abschnitt) ersetzt standardmäßig `RemoteMotion`

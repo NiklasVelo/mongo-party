@@ -13,6 +13,7 @@ const RemoteMotion := preload("res://core/remote_motion.gd")
 const RemoteMotionDebug := preload("res://core/remote_motion_debug.gd")
 const LagFair := preload("res://core/lag_fair.gd")
 const MoveGuard := preload("res://core/move_guard.gd")
+const SendClock := preload("res://core/send_clock.gd")
 const SEND_INTERVAL := 0.05
 
 ## Peer-ID -> PlayerAvatar
@@ -205,15 +206,15 @@ func remove(id: int) -> void:
 		local_avatar = null
 
 
-## Simulationszeit dieser Instanz (Summe der Physikschritte) als Zeitstempel der Zustände
-var _sim_time := 0.0
+## Simulationszeit dieser Instanz (Summe der Physikschritte, Haken nachgetragen) als Zeitstempel der Zustände
+var _send_clock := SendClock.new()
 var _last_step := 0.0 # Server: Uhrzeit des letzten Physikschritts
 ## Server: noch nicht verteilte Zustände je Spieler (alle, nicht nur der letzte)
 var _pending: Dictionary = {}
 
 
 func _physics_process(delta: float) -> void:
-	_sim_time += delta
+	_send_clock.step(delta)
 	if move_guard:
 		var now := LagFair.clock()
 		if _last_step > 0.0 and now - _last_step > 0.25: # der Server hing, nicht die Spieler
@@ -230,9 +231,9 @@ func _physics_process(delta: float) -> void:
 			_send_timer = SEND_INTERVAL
 			var a := local_avatar
 			if NetworkManager.is_server():
-				_store_state(a.player_id, a.global_position, a.facing, a.character.anim, _sim_time)
+				_store_state(a.player_id, a.global_position, a.facing, a.character.anim, _send_clock.time)
 			else:
-				_rpc_client_state.rpc_id(1, a.global_position, a.facing, a.character.anim, _sim_time)
+				_rpc_client_state.rpc_id(1, a.global_position, a.facing, a.character.anim, _send_clock.time)
 
 	# Server: alle Positionen gebündelt verteilen
 	if NetworkManager.is_server():
