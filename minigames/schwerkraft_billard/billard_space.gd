@@ -25,25 +25,31 @@ const WALL_BOUNCE := 1.15
 const WALL_KICK := 3.0
 ## Sonne: Radius, Stärke (Beschleunigung = SUN_PULL / r²).
 const SUN_RADIUS := 2.2
-const BASE_SUN_PULL := 110.0
+const BASE_SUN_PULL := 150.0
 static var SUN_PULL := BASE_SUN_PULL
 ## Mond: Radius, Höchsttempo eines Schusses, Bremsen (fest + mit dem Tempo), ab wann er liegt.
 const MOON_RADIUS := 0.7
-const MAX_SPEED := 16.0
+const MAX_SPEED := 18.0
 const MIN_SPEED := 3.0
 const DUST_DECEL := 1.4
 const DUST_DRAG := 0.45
 const STOP_SPEED := 0.3
 const MOON_BOUNCE := 0.95
+## Rückstoß: Der Angestoßene (touched_by) bekommt so viel mal so viel Schwung, wie ein echter Stoß
+## gäbe; der Stoßende verliert nur sein normales Tempo, wird also nicht mit weggeschleudert. MAX_SPEED
+## gilt nur für Schüsse. Der Verstärker endet bei KICK_MAX_SPEED: Ohne diesen Deckel schaukeln sich
+## Monde in einem Haufen gegenseitig auf (in der Simulation bis über 500 m/s).
+const HIT_KICK := 2.0
+const KICK_MAX_SPEED := 30.0
 const SUBSTEPS := 4
 ## Sog: innerhalb dieses Abstands zieht die Sonne stärker als der Staub bremst (kein Liegenbleiben).
 static var PULL_RADIUS := sqrt(SUN_PULL / DUST_DECEL)
 ## Drift außerhalb des Sogs: Ein Mond, den der Staub abgefangen hat, kriecht mit
 ## SUN_CREEP × Anziehung der Sonne (also SUN_CREEP × SUN_PULL / r², Mindestabstand SUN_RADIUS) auf
-## sie zu, höchstens mit SUN_CREEP_MAX. Mit SUN_PULL 110: an der Bande (18 m) 0,07 m/s, auf dem
-## Startring (12,5 m) 0,14 m/s, am Sog-Rand immer 0,2 × 1,4 = 0,28 m/s; vom Startring bis zum Sog
-## rund 19 s, von der Bande rund 75 s. Langsamer als STOP_SPEED, also nie ein „richtiger“ Flug.
-const SUN_CREEP := 0.2
+## sie zu, höchstens mit SUN_CREEP_MAX. Mit SUN_PULL 150: an der Bande (18 m) 0,07 m/s, auf dem
+## Startring (12,5 m) 0,14 m/s, am Sog-Rand immer 0,147 × 1,4 = 0,21 m/s; vom Startring bis zum Sog
+## rund 13 s, von der Bande rund 70 s. Langsamer als STOP_SPEED, also nie ein „richtiger“ Flug.
+const SUN_CREEP := 0.147
 const SUN_CREEP_MAX := 0.29
 ## Startring der Monde und Abstand der Rückkehrplätze.
 static var START_RADIUS := 12.5
@@ -61,10 +67,9 @@ static var PLANETS: Array[Dictionary] = BASE_PLANETS.duplicate(true)
 ## Kleine Runden: Mit wenigen Monden in der großen Arena treffen sie sich zu selten (2 Spieler:
 ## ca. 2 Abschüsse pro Runde). Deshalb schrumpft das Sonnensystem: Spielerzahl -> [Maßstab,
 ## Sonnenstärke]. Mond, Sonnenkugel und Schusstempo bleiben gleich groß, also liegen die Monde
-## dichter beieinander und der Sonne näher. Die Sonne zieht etwas schwächer, aber der Sog nimmt einen
-## etwas größeren Teil der Arena ein als mit vielen Spielern (2 Spieler: Abschüsse je Runde in der
-## Bot-Simulation 2,3 -> 3,7). Ab 5 Spielern alles wie bisher.
-const SMALL_ROUNDS := { 2: [0.75, 0.72], 3: [0.78, 0.74], 4: [0.85, 0.8] }
+## dichter beieinander und der Sonne näher. Die Sonne zieht etwas schwächer, sonst läge der Startring
+## fast am Sog: Zwischen beiden bleiben mindestens 1,6 m (mehr als ein Mond breit ist).
+const SMALL_ROUNDS := { 2: [0.75, 0.59], 3: [0.78, 0.64], 4: [0.85, 0.71] }
 
 
 ## Werte für eine Runde mit count Spielern einstellen (vor dem Aufbau, auf allen Rechnern gleich).
@@ -302,17 +307,26 @@ static func _collide(a: Moon, b: Moon, t: float) -> float:
 	var rel := (a.vel - b.vel).dot(n)
 	if rel <= 0.0:
 		return 0.0
-	# Wer den anderen angestoßen hat: wer schneller auf den anderen zufliegt
+	var impulse := rel * (1.0 + MOON_BOUNCE) * 0.5
+	# Wer den anderen angestoßen hat: wer schneller auf den anderen zufliegt. Der Angestoßene
+	# bekommt den stärkeren Rückstoß.
 	if a.vel.dot(n) >= -b.vel.dot(n):
 		b.touched_by = a.index
 		b.touched_at = t
+		a.vel -= n * impulse
+		b.vel = _kicked(b.vel, n * impulse)
 	else:
 		a.touched_by = b.index
 		a.touched_at = t
-	var impulse := rel * (1.0 + MOON_BOUNCE) * 0.5
-	a.vel -= n * impulse
-	b.vel += n * impulse
+		a.vel = _kicked(a.vel, -n * impulse)
+		b.vel += n * impulse
 	return rel
+
+
+## Tempo des Angestoßenen: verstärkter Rückstoß, höchstens KICK_MAX_SPEED, aber nie langsamer als
+## nach einem normalen Stoß.
+static func _kicked(vel: Vector2, push: Vector2) -> Vector2:
+	return (vel + push * HIT_KICK).limit_length(maxf(KICK_MAX_SPEED, (vel + push).length()))
 
 
 ## Weg, den ein Mond mit Tempo v ohne Schwerkraft rollt, bis er liegt.
