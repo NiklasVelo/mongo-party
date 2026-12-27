@@ -503,6 +503,8 @@ func _test_other_games() -> void:
 		_check(avatars.lag_fair != null, "%s: Rückrechnung nicht an" % id)
 		var hitboxes: Dictionary = game._combat._hitboxes if id == "battle_royale" else game._hitboxes
 		var size: Callable = game._combat._hitbox_size if id == "battle_royale" else game._hitbox_size
+		if id == "battle_royale":
+			game._phase[TARGET] = game.Phase.GROUND # bis zur Landung fliegt jeder Schuss vorbei
 		(hitboxes[TARGET] as StaticBody3D).collision_layer = 4
 		var high := Vector3(0, 300, 0) # über der Karte ist nichts im Weg
 		avatars.lag_fair.forget(TARGET)
