@@ -39,6 +39,8 @@ enum Stage { WAIT, SHOP, BATTLE, RESULT, OVER }
 ## eher mehr als in Runde 1. Sind alle „Bereit“, geht es sofort los. Summe gegen max_duration: siehe Test.
 const SHOP_TIME: Array[float] = [45.0, 50.0, 50.0]
 const RESULT_TIME := 4.0
+## Ein Doppelklick auf „Bereit“ zählt als ein Klick, sonst nähme er es gleich wieder zurück (ms).
+const READY_PAUSE := 400
 ## Führung für Neulinge: gemerkt, sobald man das erste Mal „Bereit“ gedrückt hat
 const GUIDE_KEY := "mongo_taktik_einkauf"
 ## So lange sieht man das Ende des eigenen Kampfs noch, bevor ein anderer gezeigt wird.
@@ -127,6 +129,7 @@ var _battles: Array = [] # je Kampf { "a", "b", "battle" }
 var _tick_timer := 0.0
 var _battle_clock := 0.0
 var _left: Dictionary = {}
+var _skipped := 0.0 # so viel Einkaufszeit fiel weg, weil alle bereit waren
 var _met: Dictionary = {} # „a-b“ -> so oft schon gegeneinander gekämpft
 
 # Anzeige
@@ -142,6 +145,8 @@ var _mvp_text := ""
 var _selected := 0
 var _drag := 0
 var _drag_from := -1
+var _wish: Array = [] # [uid, Platz]: von der Bank auf ein freies Feld, Antwort des Servers steht aus
+var _ready_at := -READY_PAUSE # letzter Klick auf „Bereit“ (ms)
 var _cursor: MeshInstance3D
 var _bar_mats: Array[StandardMaterial3D] = []
 
@@ -179,7 +184,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_hud.reroll_pressed.connect(func() -> void: _request(&"_rpc_reroll"))
 	_hud.sell_pressed.connect(_request_sell)
 	_hud.perk_pressed.connect(func(index: int) -> void: _request(&"_rpc_perk", index))
-	_hud.ready_pressed.connect(func() -> void: _request(&"_rpc_ready"))
+	_hud.ready_pressed.connect(_toggle_ready)
 	_hud.slot_pressed.connect(_pick_slot)
 	_help = GameHelp.make(self, "mongo_taktik")
 	_help.step_bottom = 160.0 # über dem Laden
@@ -260,6 +265,7 @@ func _server_process(delta: float) -> void:
 
 func _server_begin_shop(index: int) -> void:
 	_rules.start_round(index)
+	_skipped = 0.0
 	_broadcast(&"_rpc_stage", Stage.SHOP, index, SHOP_TIME[index])
 	_broadcast(&"_rpc_ready_list", [])
 	for id: int in _rules.players:
@@ -272,8 +278,8 @@ func _server_check_ready() -> void:
 	for id: int in _rules.players:
 		if not _rules.players[id].ready:
 			return
-	_time_left = minf(_time_left, 0.5)
-	_broadcast(&"_rpc_stage", Stage.SHOP, _round, _time_left)
+	_skipped += maxf(0.0, _time_left - 0.5)
+	_broadcast(&"_rpc_stage", Stage.SHOP, _round, minf(_time_left, 0.5))
 
 
 func _server_begin_battle() -> void:
@@ -476,17 +482,20 @@ func _rpc_perk(index: int) -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_ready() -> void:
+func _rpc_ready(on: bool) -> void:
 	var id := get_sender_id()
-	var p := _shop_player(id)
-	if p == null:
-		return
-	p.ready = true
-	_rules.settle_perk(id)
+	if _rules == null or _stage != Stage.SHOP or not _rules.players.has(id) or _rules.players[id].ready == on:
+		return # auch zu spät: der Kampf läuft schon
+	_rules.players[id].ready = on
 	_send_own(id)
 	var ids: Array = _rules.players.keys().filter(func(other: int) -> bool: return _rules.players[other].ready)
 	_broadcast(&"_rpc_ready_list", ids)
-	_server_check_ready()
+	if on:
+		_server_check_ready()
+	elif _skipped > 0.0: # alle waren bereit: Die übersprungene Zeit läuft weiter
+		_time_left += _skipped
+		_skipped = 0.0
+		_broadcast(&"_rpc_stage", Stage.SHOP, _round, _time_left)
 
 
 func _send_own(id: int) -> void:
@@ -518,6 +527,8 @@ func _rpc_stage(stage: int, index: int, time_left: float) -> void:
 	if was != _stage:
 		_phase_total = time_left
 		_bought_enough = false
+		_wish = []
+		_hud.show_alert("")
 	if _scenery:
 		_scenery.set_round(index)
 	if _stage == Stage.SHOP and was != Stage.SHOP:
@@ -548,8 +559,12 @@ func _rpc_own(state: Dictionary) -> void:
 	_place_boost_tiles(_my.get("boost", -1))
 	if _selected != 0 and not _my.get("units", {}).has(_selected):
 		_selected = 0
+	if _my.get("ready", false): # nichts bleibt in der Hand
+		_drag = 0
+		_selected = 0
 	_refresh_shop_figures()
 	_refresh_hud()
+	_check_wish()
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -722,6 +737,48 @@ func _can_shop() -> bool:
 	return _stage == Stage.SHOP and is_participant() and not _my.is_empty() and not _my.get("ready", false)
 
 
+## „Bereit“ geht auch wieder zurück, solange eingekauft wird.
+func _can_ready() -> bool:
+	return _stage == Stage.SHOP and is_participant() and not _my.is_empty()
+
+
+## Schickt den gewünschten Zustand, nicht nur „umschalten“: So verdreht auch eine langsame Leitung nichts.
+func _toggle_ready() -> void:
+	var now := Time.get_ticks_msec()
+	if not _can_ready() or now - _ready_at < READY_PAUSE:
+		return
+	_ready_at = now
+	Sfx.play("druck", -14.0, 0.05, self)
+	rpc_server(&"_rpc_ready", not _my.get("ready", false))
+
+
+## Held auf einen Platz stellen (ziehen, klicken oder Controller).
+func _request_move(uid: int, slot: int) -> void:
+	_wish = [uid, slot] if _needs_place(uid, slot) else []
+	_request(&"_rpc_move", uid, slot)
+
+
+## Braucht der Zug einen weiteren Platz auf dem Brett? Tauschen und Umstellen nicht.
+func _needs_place(uid: int, slot: int) -> bool:
+	var unit: Array = _my.get("units", {}).get(uid, [])
+	return not unit.is_empty() and Rules.is_board(slot) and not Rules.is_board(unit[2]) and _unit_at(slot) == 0
+
+
+## Der Server hat geantwortet: Steht der Held noch auf der Bank und ist das Brett voll, sagen warum.
+func _check_wish() -> void:
+	if _wish.is_empty() or not _needs_place(_wish[0], _wish[1]):
+		_wish = []
+	elif _board_types().size() >= _my["limit"]:
+		_wish = []
+		_hud.warn_full()
+		Sfx.play("falsch", -12.0, 0.0, self)
+
+
+## Die eigenen Helden auf dem Brett (Typen), in der Reihenfolge, in der sie gekauft wurden.
+func _board_types() -> Array:
+	return _my.get("units", {}).values().filter(func(unit: Array) -> bool: return Rules.is_board(unit[2])).map(func(unit: Array) -> String: return unit[0])
+
+
 func _request(method: StringName, ...args: Array) -> void:
 	if not _can_shop():
 		return
@@ -748,7 +805,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_drag = uid
 			_drag_from = slot
 		elif _selected != 0 and slot >= 0:
-			_request(&"_rpc_move", _selected, slot)
+			_request_move(_selected, slot)
 			_selected = 0
 		else:
 			_selected = 0
@@ -761,7 +818,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_selected = 0 if _selected == uid else uid # Klick: auswählen
 		else:
 			_selected = 0
-			_request(&"_rpc_move", uid, slot)
+			_request_move(uid, slot)
 		_refresh_shop_figures()
 		_refresh_hud()
 	elif event.is_action_pressed("aim"):
@@ -776,7 +833,7 @@ func _pick_slot(slot: int) -> void:
 		return
 	var uid := _unit_at(slot)
 	if _selected != 0 and uid != _selected:
-		_request(&"_rpc_move", _selected, slot)
+		_request_move(_selected, slot)
 		_selected = 0
 	else:
 		_selected = uid if _selected == 0 else 0
@@ -786,10 +843,14 @@ func _pick_slot(slot: int) -> void:
 
 func _update_fields() -> void:
 	var fields := _hud.fields
-	_hud.set_pad(_can_shop() and GameManager.phase == GameManager.Phase.PLAYING)
+	_hud.set_pad(_can_ready() and GameManager.phase == GameManager.Phase.PLAYING)
 	fields.visible = MenuPad.pad() >= 0 and _can_shop()
 	if fields.visible:
 		fields.place(_camera, _slot_position, CELL * 0.5)
+	# Links neben der Bank, unter der eigenen Figur: Dort liegt nichts, was man anklickt
+	var corner := _camera.unproject_position(Vector3(_bench_x(0) - CELL * 0.5, 0.0, HOME_SPOT.z + 0.75))
+	corner.x = _camera.unproject_position(_slot_position(0) + Vector3(-CELL * 0.5, 0.0, CELL * 0.5)).x - 10.0
+	_hud.place_places(_can_ready(), corner)
 
 
 # --- Führung für Neulinge -------------------------------------------------------------
@@ -812,13 +873,14 @@ func _update_guide() -> void:
 	var card := _hud.affordable_card()
 	_bought_enough = _bought_enough or units.size() >= limit or (card == null and not units.is_empty())
 	var bench := 0
-	var placed := false
+	var placed := _board_types().size()
 	for uid: int in units:
 		if Rules.is_board(units[uid][2]):
-			placed = true
-		elif bench == 0 or units[uid][2] < units[bench][2]:
+			continue
+		if bench == 0 or units[uid][2] < units[bench][2]:
 			bench = uid
-	_hud.steps.show_steps(mini(units.size(), limit), limit, [_bought_enough, placed, false])
+	# Aufgestellt ist genug, wenn das Brett voll ist oder keiner mehr auf der Bank sitzt
+	_hud.steps.show_steps(mini(units.size(), limit), placed, limit, [_bought_enough, placed >= limit or (placed > 0 and bench == 0), false])
 	_help.step("Controller: A nimmt den Helden, dann den Platz wählen" if MenuPad.pad() >= 0 and _hud.steps.current() == 1 else "") # loc
 	match _hud.steps.current():
 		0:
@@ -830,16 +892,23 @@ func _update_guide() -> void:
 			if bench == 0:
 				_help.point_off()
 				return
-			var goal := _camera.unproject_position(_slot_position(_guide_slot()))
+			var goal := _camera.unproject_position(_slot_position(_guide_slot(units[bench][0])))
 			_help.point(goal, "", _camera.unproject_position(_slot_position(units[bench][2])) if _drag == 0 else Vector2.INF)
 		_:
 			_help.point_at(_hud.ready_button())
 
 
-## Wohin der erste Held soll: aufs Kraftfeld, dort ist er stärker (vor dem ersten Helden ist das Brett leer).
-func _guide_slot() -> int:
+## Wohin der nächste Held soll: der erste aufs Kraftfeld, dort ist er stärker, die anderen in die Mitte, Nahkämpfer nach
+## vorn (wie Rules.auto_fill).
+func _guide_slot(type: String) -> int:
 	var boost: int = _my.get("boost", -1)
-	return boost if Rules.is_board(boost) else Rules.board_slot(Rules.COLS / 2, 0)
+	if Rules.is_board(boost) and _unit_at(boost) == 0:
+		return boost
+	for row: int in ([0, 1, 2] if Rules.is_melee(type) else [2, 1, 0]):
+		for col: int in [3, 2, 4, 1, 5, 0, 6]:
+			if _unit_at(Rules.board_slot(col, row)) == 0:
+				return Rules.board_slot(col, row)
+	return Rules.board_slot(Rules.COLS / 2, 0)
 
 
 func _cancel_drag() -> void:
@@ -1453,12 +1522,14 @@ func _refresh_hud() -> void:
 	if _hud == null:
 		return
 	var units: Dictionary = _my.get("units", {})
-	var on_board := 0
-	for unit: Array in units.values():
-		on_board += int(Rules.is_board(unit[2]))
+	var types := _board_types()
+	var on_board := types.size()
 	var gold: int = _my.get("gold", 0)
 	var is_ready: bool = _my.get("ready", false) and _stage == Stage.SHOP
-	_hud.set_own(gold, on_board, _my.get("limit", Rules.BOARD_LIMIT[0]), units.size() - on_board)
+	var limit: int = _my.get("limit", Rules.BOARD_LIMIT[0])
+	_hud.set_own(gold, on_board, limit, units.size() - on_board)
+	if not _my.is_empty() and _hud.set_places(types, limit) > 0:
+		Sfx.play("item", -10.0, 0.0, self)
 	var sell := 0
 	if units.has(_selected):
 		sell = Rules.sell_value(units[_selected][0], units[_selected][1])
@@ -1497,6 +1568,9 @@ func _info_text(units: Dictionary) -> String:
 		return _mvp_text
 	if _stage != Stage.SHOP:
 		return ""
+	if _my.get("ready", false):
+		var here := players.filter(func(id: int) -> bool: return not _left.has(id))
+		return tr("Warte auf andere … %d von %d bereit") % [here.filter(func(id: int) -> bool: return _ready_ids.has(id)).size(), here.size()]
 	if units.has(_selected):
 		return TaktikHud.unit_text(units[_selected][0], units[_selected][1])
 	if _guiding: # die drei Schritte oben sagen, was dran ist

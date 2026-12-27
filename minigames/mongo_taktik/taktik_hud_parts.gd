@@ -3,6 +3,7 @@ extends RefCounted
 ## Gemeinschaftsfenster (ui/party_theme.gd): dunkles Violett, Gold, runde Ecken, Titelschrift.
 ##   TopBar: Runde als drei Medaillen (gewonnen, verloren), was gerade läuft, Zeit als Zahl und Balken.
 ##   Purse: Gold (zählt hoch und runter) und die Plätze auf dem Brett.
+##   Places: großer Zähler neben dem eigenen Brett, wie viele Helden darauf dürfen, ein Symbol je Platz.
 ##   Bands: die vier Banden mit je drei Punkten; leuchtet auf, wenn ein Bonus dazukommt.
 ##   Card: eine Ladenkarte, deckt sich nach dem Würfeln auf.
 ##   Scores: Punktetafel, Zeilen rutschen an ihren neuen Platz.
@@ -139,6 +140,94 @@ class Purse extends Control:
 			draw_circle(at, 6.5, PartyTheme.INK)
 			draw_circle(at, 5.0, Color(0.4, 0.8, 1.0) if i < on_board else Color(1, 1, 1, 0.18))
 		Draw.text(self, Vector2(size.x - 76, 65), Loc.t("Bank %d") % bench, 14, PartyTheme.SOFT, 64, HORIZONTAL_ALIGNMENT_RIGHT)
+
+
+class Places extends Control:
+	const SIZE := Vector2(216, 88)
+	const MORE_TIME := 4.0
+	const WARN_TIME := 0.7
+	var icons: Dictionary = {}
+	var types: Array = [] # wer auf dem Brett steht
+	var limit := 0
+	var _time := 0.0
+	var _more := 0.0 # „+1 Platz“ ist noch so lange zu sehen
+	var _gain := 0
+	var _warn := 0.0
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		size = SIZE
+		pivot_offset = SIZE * 0.5
+		visible = false
+
+	## Liefert, wie viele Plätze gerade dazugekommen sind (neue Runde, Klappstuhl).
+	func set_places(p_types: Array, p_limit: int) -> int:
+		var gain := p_limit - limit if limit > 0 else 0
+		if gain > 0:
+			_gain = gain
+			_more = MORE_TIME
+			_pop()
+		types = p_types
+		limit = p_limit
+		return maxi(gain, 0)
+
+	func is_full() -> bool:
+		return types.size() >= limit
+
+	## Kein Platz mehr: rot werden und wackeln.
+	func warn() -> void:
+		_warn = WARN_TIME
+		_more = 0.0
+
+	func is_warning() -> bool:
+		return _warn > 0.0
+
+	## Was links oben steht: sonst die Beschriftung, kurz auch der neue Platz.
+	func caption() -> String:
+		if _more <= 0.0:
+			return Loc.t("Auf dem Brett")
+		return Loc.t("+1 Platz") if _gain == 1 else Loc.t("+%d Plätze") % _gain
+
+	func _pop() -> void:
+		if is_inside_tree():
+			PartyTheme.pop(self, 1.35, 0.5)
+
+	func _process(delta: float) -> void:
+		_time += delta
+		_more = maxf(0.0, _more - delta)
+		_warn = maxf(0.0, _warn - delta)
+		queue_redraw()
+
+	func _draw() -> void:
+		var pulse := 0.5 + 0.5 * sin(_time * 5.0)
+		var color := RED if _warn > 0.0 else (GREEN if is_full() else PartyTheme.GOLD)
+		draw_set_transform(Vector2(sin(_time * 55.0) * 9.0 * _warn / WARN_TIME, 0.0))
+		draw_style_box(Draw.panel(color, FILL.lerp(RED, 0.3) if _warn > 0.0 else FILL, 3), Rect2(Vector2.ZERO, size))
+		var value := "%d/%d" % [types.size(), limit]
+		var wide := size.x - 34.0 - PartyTheme.TitleFont.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, 34).x
+		var fresh := _more > 0.0
+		Draw.title(self, Vector2(12, 33), caption(), Draw.fit(caption(), 24 if fresh else 18, wide), GREEN.lerp(Color.WHITE, pulse * 0.6) if fresh else Color.WHITE, wide)
+		Draw.title(self, Vector2(12, 40), value, 34, color, size.x - 24.0, HORIZONTAL_ALIGNMENT_RIGHT)
+		var step := minf(33.0, (size.x - 16.0) / limit)
+		for i in limit:
+			var at := Vector2(size.x * 0.5 + (i - (limit - 1) * 0.5) * step, 66)
+			if i < types.size():
+				Draw.icon(self, icons.get(types[i]), at, step - 2.0)
+				continue
+			# freier Platz: Umriss eines Helden, ein gerade dazugekommener leuchtet grün
+			var tint := Color(GREEN if fresh and i >= limit - _gain else color, 0.55 + 0.35 * pulse)
+			draw_circle(at, step * 0.5 - 2.0, Color(PartyTheme.INK, 0.75))
+			draw_arc(at, step * 0.5 - 2.0, 0.0, TAU, 28, tint, 2.0, true)
+			draw_circle(at + Vector2(0, -step * 0.13), step * 0.13, tint)
+			draw_circle_part(at + Vector2(0, step * 0.27), step * 0.23, tint)
+		draw_set_transform(Vector2.ZERO)
+
+	## Schultern unter dem Kopf: obere Hälfte eines Kreises.
+	func draw_circle_part(at: Vector2, radius: float, color: Color) -> void:
+		var points := PackedVector2Array()
+		for i in 13:
+			points.append(at + Vector2.LEFT.rotated(PI * i / 12.0) * radius)
+		draw_colored_polygon(points, color)
 
 
 class Bands extends Control:

@@ -1450,7 +1450,7 @@ Kleiner Auto-Battler mit den Helden aus der Liga der Mongos und acht eigenen (Ke
   und ist in `core/shader_warmup.gd` vorgewärmt. Der Test prüft, dass sich Formen und Farben
   deutlich unterscheiden.
 - **Ablauf:** 3 Runden, jede mit **Einkaufen** (45/50/50 s, vorbei, sobald alle „Bereit“ gedrückt
-  haben) und einem **Kampf** (höchstens 20 s, meist 8–17 s), danach 4 s Ergebnis samt „Held des
+  haben; bis zum Kampf lässt es sich mit „Doch nicht bereit“ zurücknehmen, dann läuft die alte Zeit weiter) und einem **Kampf** (höchstens 20 s, meist 8–17 s), danach 4 s Ergebnis samt „Held des
   Kampfs“ (meister Schaden). Die Paarungen lost der Server so, dass sich möglichst keine wiederholt;
   bei ungerader Zahl kämpft einer gegen die „Wilden Mongos“ (Computer-Mannschaft). Ist der eigene
   Kampf vorbei, zeigt der Server nach 1,6 s einen, der noch läuft (`_server_view`, `_watch`).
@@ -1480,7 +1480,7 @@ Kleiner Auto-Battler mit den Helden aus der Liga der Mongos und acht eigenen (Ke
   2,5 s zum Huhn (`State.HEN`).
 - **Fundstücke** (`taktik_perks.gd`): Vor Runde 2 und 3 wählt jeder eins von dreien, es gilt bis zum
   Ende (zehn Stück, z. B. Bananenschalen, Riesenkuchen, Klappstuhl, Kopierer). Wer nicht wählt,
-  bekommt bei „Bereit“ oder zum Kampfbeginn eins davon. Der Laden bleibt dabei bedienbar.
+  bekommt zum Kampfbeginn eins davon. Der Laden bleibt dabei bedienbar.
 - **Kraftfeld:** ein Brettplatz mit Stern, jede Runde woanders und für alle gleich (beim Gegner
   gespiegelt): Wer dort steht, hat 30 % mehr Leben und Schaden.
 - **Kampf** (`taktik_battle.gd`, nur Server, in Schritten von 0,1 s, ohne Zufall): Jeder Held läuft
@@ -1502,6 +1502,10 @@ Kleiner Auto-Battler mit den Helden aus der Liga der Mongos und acht eigenen (Ke
 - **Anzeige:** Oben links steht schon die allgemeine Rundenanzeige, deshalb beginnen Gold, Banden und
   Fundstücke erst darunter (`LEFT_TOP`, gezeichnete Teile in `taktik_hud_parts.gd`); der Test prüft das in sechs Bildschirmformaten. Zeigt die Maus auf
   Karte, Bande oder Fundstück, steht die Erklärung über dem Laden; im Kampf dort, was der Gegner hat.
+  Links neben der Bank zählt `Parts.Places` die Helden auf dem Brett („2/4“, ein Symbol je Platz): gold, solange etwas frei ist,
+  grün, wenn es voll ist. Kommt ein Platz dazu (neue Runde, Klappstuhl), steht dort kurz „+1 Platz“. Zieht man bei vollem Brett
+  noch einen von der Bank auf ein freies Feld, lehnt der Server ab; der Zähler wackelt rot, und über dem Laden steht, was noch geht
+  (`_check_wish`). Prüfbilder: `tools/taktik_schau.tscn -- --plaetze`.
 - **Punkte:** Ein Sieg bringt in Runde 1/2/3 2/3/4 Siegpunkte, unentschieden die Hälfte (mit leerem
   Brett nichts). Bei gleichen Siegpunkten entscheidet der ausgeteilte Schaden.
 - **Bedienung:** Karte anklicken = kaufen. Helden mit der Maus von der Bank aufs Brett (oder
@@ -1510,8 +1514,8 @@ Kleiner Auto-Battler mit den Helden aus der Liga der Mongos und acht eigenen (Ke
   Rechte Maustaste („Zielen“) hebt die Auswahl auf. Am Controller liegt über jedem Platz ein unsichtbarer Knopf
   (`taktik_felder.gd`): Steuerkreuz wählt, A kauft, nimmt einen Helden und stellt ihn auf dem nächsten gewählten Platz ab.
 - **Führung für Neulinge** (`taktik_schritte.gd`, `_update_guide`): beim Einkaufen oben drei Schritte zum Abhaken. „Helden kaufen: 2/4“ (bis das
-  Brett voll würde oder das Gold nicht mehr reicht; Pfeil auf eine Karte, die man sich leisten kann), „Aufs Brett ziehen“ (Punktelinie von der Bank
-  zum Kraftfeld), „Bereit“. Nach dem ersten „Bereit“ kommen sie nie wieder. Vor Runde 2 und 3 wartet die Leiste auf die Wahl des Fundstücks.
+  Brett voll würde oder das Gold nicht mehr reicht; Pfeil auf eine Karte, die man sich leisten kann), „Aufs Brett ziehen: 2/4“ (bis das Brett voll oder
+  die Bank leer ist; Punktelinie vom Helden auf der Bank zum Kraftfeld, danach zu freien Feldern), „Bereit“. Nach dem ersten „Bereit“ kommen sie nie wieder. Vor Runde 2 und 3 wartet die Leiste auf die Wahl des Fundstücks.
 - **Netz:** Regeln (`taktik_rules.gd`) und Kämpfe führt nur der Server. Clients schicken Klicks
   (`_rpc_buy`, `_rpc_reroll`, `_rpc_move`, `_rpc_sell`, `_rpc_perk`, `_rpc_ready`) und bekommen ihren Stand privat
   (`_rpc_own`), den Ablauf (`_rpc_stage`), die Paarungen samt Aufstellung (`_rpc_battles`) und im Kampf

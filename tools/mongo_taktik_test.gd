@@ -47,6 +47,8 @@ func _ready() -> void:
 	await _test_round()
 	await _test_layout()
 	await _test_watch()
+	await _test_places()
+	await _test_ready()
 	await _test_round_label()
 	_game.free()
 	GameManager.phase = GameManager.Phase.LOBBY
@@ -509,7 +511,7 @@ func _test_round() -> void:
 	hud.reroll_pressed.emit()
 	_check(_game._my["gold"] == gold + Rules.COSTS[shop[index]] - Rules.REROLL_COST, "Neu würfeln per Klick")
 	# Alle bereit: Einkauf endet sofort
-	hud.ready_pressed.emit()
+	hud.ready_button().pressed.emit()
 	_check(_game._ready_ids == [ME], "Bereit nicht gemeldet: %s" % [_game._ready_ids])
 	_game._rpc_buy(0)
 	_check(_game._my["gold"] == gold + Rules.COSTS[shop[index]] - Rules.REROLL_COST, "Kauf nach Bereit angenommen")
@@ -652,6 +654,162 @@ func _click(point: Vector2, pressed: bool) -> void:
 	_game._unhandled_input(event)
 
 
+## Zähler der Brettplätze: zählt mit, sagt bei vollem Brett warum, meldet neue Plätze und verdeckt nichts.
+func _test_places() -> void:
+	await _start_game([1, 2] as Array[int])
+	var rules: Rules = _game._rules
+	var hud: Control = _game._hud
+	var places: Parts.Places = hud._places
+	var p: Rules.Player = rules.players[ME]
+	p.gold = 100
+	for i in 6:
+		p.shop[0] = Rules.UNIT_TYPES[i]
+		rules.buy(ME, 0)
+	_game._send_own(ME)
+	_check(places.limit == 4 and places.types.is_empty() and not places.is_full(), "Zähler am Anfang: %s/%d" % [places.types, places.limit])
+	for i in 4:
+		_check(not places.is_full(), "Zähler zu früh voll: %s" % [places.types])
+		_drag_to(i, Rules.board_slot(i, 0))
+		_check(places.types.size() == i + 1 and places.types[i] == Rules.UNIT_TYPES[i], "Zähler nach %d Helden: %s" % [i + 1, places.types])
+	_check(places.is_full() and not places.is_warning() and hud._alert == "", "Brett voll, aber nicht grün")
+	# Einer zu viel: bleibt auf der Bank, Zähler und Meldung sagen warum
+	_drag_to(4, Rules.board_slot(5, 1))
+	_check(places.is_warning() and hud._info.text == "Brett voll (4/4): tauschen oder verkaufen" and hud._info_box.visible, "volles Brett ohne Meldung: %s" % hud._info.text)
+	_check(rules.board_count(ME) == 4 and rules.unit_at(ME, 4) != 0, "fünfter Held auf dem Brett")
+	hud._process(hud.ALERT_TIME + 0.1)
+	places._process(1.0)
+	_check(not places.is_warning() and hud._alert == "" and hud._info.text != "", "Meldung bleibt stehen")
+	# Tauschen und Umstellen gehen ohne Meldung; am Controller gilt dasselbe wie mit der Maus
+	_drag_to(4, Rules.board_slot(0, 0))
+	_check(places.types.has(Rules.UNIT_TYPES[4]) and not places.types.has(Rules.UNIT_TYPES[0]) and not places.is_warning(), "Tauschen bei vollem Brett: %s" % [places.types])
+	_drag_to(Rules.board_slot(0, 0), Rules.board_slot(6, 2))
+	_check(rules.unit_at(ME, Rules.board_slot(6, 2)) != 0 and not places.is_warning(), "Umstellen bei vollem Brett")
+	_game._pick_slot(5)
+	_game._pick_slot(Rules.board_slot(5, 1))
+	_check(places.is_warning(), "Controller: volles Brett ohne Meldung")
+	hud.show_alert("")
+	places._process(1.0)
+	# In jedem Fensterformat neben allem anderen, auch neben jedem Platz und der eigenen Figur
+	var window := get_window().size
+	var camera: Camera3D = _game.get_node("Camera")
+	rules.players[ME].units.values()[0][1] = 2
+	for canvas in CANVASES:
+		get_window().size = Vector2i(canvas)
+		await get_tree().process_frame
+		for text: String in ["Kurz", TaktikHud.unit_text("tueftler")]:
+			hud.set_info(text)
+			await get_tree().process_frame
+			_game._process(0.0)
+			var rect := places.get_global_rect()
+			_check(places.visible and get_viewport().get_visible_rect().encloses(rect), "%s: Zähler nicht im Bild: %s" % [canvas, rect])
+			for node: Control in [hud._purse, hud._bands, hud._scores, hud._shop_panel, hud._info_box, hud._offer_panel]:
+				_check(not rect.intersects(node.get_global_rect()), "%s: Zähler %s liegt auf %s" % [canvas, rect, node.get_global_rect()])
+			for x in range(int(rect.position.x), int(rect.end.x), 12):
+				for y in range(int(rect.position.y), int(rect.end.y), 12):
+					_check(_game._slot_at(Vector2(x, y)) < 0, "%s: Zähler liegt auf Platz %d" % [canvas, _game._slot_at(Vector2(x, y))])
+			_check_visible(camera, _game._commanders[ME], [rect] as Array[Rect2], "%s: eigene Figur" % canvas)
+	get_window().size = window
+	# Runde 2 und der Klappstuhl bringen je einen Platz
+	_game._server_begin_battle()
+	_game._process(0.0)
+	_check(not places.visible, "Zähler im Kampf")
+	places._process(9.0)
+	_game._server_begin_shop(1)
+	_check(places.limit == 5 and places.caption() == "+1 Platz", "Runde 2: %s, %d Plätze" % [places.caption(), places.limit])
+	places._process(places.MORE_TIME + 0.1)
+	_check(places.caption() == "Auf dem Brett", "„+1 Platz“ bleibt stehen")
+	p.offer.assign(["stuhl", "keks", "banane"])
+	_game._send_own(ME)
+	_check(places.caption() == "Auf dem Brett", "„+1 Platz“ ohne neuen Platz")
+	hud.perk_pressed.emit(0)
+	_check(places.limit == 6 and places.caption() == "+1 Platz", "Klappstuhl: %s, %d Plätze" % [places.caption(), places.limit])
+
+
+func _drag_to(from: int, to: int) -> void:
+	var camera: Camera3D = _game.get_node("Camera")
+	_click(camera.unproject_position(_game._slot_position(from)), true)
+	_click(camera.unproject_position(_game._slot_position(to)), false)
+
+
+## „Bereit“ zurücknehmen: danach geht wieder alles, der Kampf wartet, die Zeit läuft weiter; zu spät ändert nichts.
+func _test_ready() -> void:
+	await _start_game([1, 2, 3] as Array[int])
+	var rules: Rules = _game._rules
+	var hud: Control = _game._hud
+	var button: Button = hud.ready_button()
+	var p: Rules.Player = rules.players[ME]
+	p.gold = 100
+	_game._send_own(ME)
+	_run(5.0)
+	button.pressed.emit()
+	button.pressed.emit() # Doppelklick
+	_check(p.ready and _game._ready_ids == [ME], "Doppelklick nimmt „Bereit“ gleich zurück")
+	_check(not button.disabled and button.text == "Doch nicht bereit" and hud._shop_panel.visible, "Knopf nach „Bereit“: %s" % button.text)
+	_check(hud._info.text == "Warte auf andere … 1 von 3 bereit", "Warten nicht zu sehen: %s" % hud._info.text)
+	hud.buy_pressed.emit(0)
+	_check(p.units.is_empty() and hud._cards.all(func(card: Button) -> bool: return card.disabled), "Einkauf trotz „Bereit“")
+	var left: float = _game._time_left
+	_again(button)
+	_check(not p.ready and not _game._my["ready"] and _game._ready_ids == [] and button.text == "Bereit", "„Bereit“ nicht zurückgenommen: %s" % [_game._ready_ids])
+	_check(is_equal_approx(_game._time_left, left), "Zurücknehmen ändert die Zeit: %.2f statt %.2f" % [_game._time_left, left])
+	# Danach geht wieder alles
+	hud.buy_pressed.emit(0)
+	_check(p.units.size() == 1, "kein Einkauf nach dem Zurücknehmen")
+	_drag_to(0, Rules.board_slot(3, 1))
+	_check(rules.board_count(ME) == 1, "kein Umstellen nach dem Zurücknehmen")
+	_click(_game.get_node("Camera").unproject_position(_game._slot_position(Rules.board_slot(3, 1))), true)
+	_click(_game.get_node("Camera").unproject_position(_game._slot_position(Rules.board_slot(3, 1))), false)
+	hud.sell_pressed.emit()
+	_check(p.units.is_empty(), "kein Verkaufen nach dem Zurücknehmen")
+	# Der gewünschte Zustand zählt: zweimal dasselbe ändert nichts
+	_game._rpc_ready(false)
+	_check(not p.ready, "„nicht bereit“ schaltet um")
+	_game._rpc_ready(true)
+	_game._rpc_ready(true)
+	_check(p.ready, "zweimal „bereit“ schaltet um")
+	for id: int in rules.players: # jeder mit einem Helden, sonst ist der Kampf sofort vorbei
+		rules.players[id].gold = 100
+		rules.players[id].shop[0] = "brocken"
+		rules.buy(id, 0)
+	# Alle bereit, einer nimmt es im letzten Moment zurück: kein Kampf, die alte Zeit läuft weiter
+	rules.players[2].ready = true
+	rules.players[3].ready = true
+	left = _game._time_left
+	_game._server_check_ready()
+	_run(0.3)
+	_check(_game._stage == _game.Stage.SHOP and _game._time_left < 0.5, "Einkauf endet nicht, wenn alle bereit sind")
+	_again(button)
+	_check(absf(_game._time_left - (left - 0.3)) < 0.06, "Zeit nach dem Zurücknehmen: %.2f statt %.2f" % [_game._time_left, left - 0.3])
+	_run(3.0)
+	_check(_game._stage == _game.Stage.SHOP, "Kampf beginnt, obwohl einer nicht mehr bereit ist")
+	_again(button)
+	_run(0.7)
+	_check(_game._stage == _game.Stage.BATTLE, "Kampf beginnt nicht, als wieder alle bereit sind")
+	# Zu spät
+	left = _game._time_left
+	_game._rpc_ready(false)
+	_again(button)
+	_check(p.ready and _game._stage == _game.Stage.BATTLE and _game._time_left == left and _game._ready_ids.size() == 3, "zu spätes Zurücknehmen ändert etwas")
+	# Fundstück: „Bereit“ ohne Wahl nimmt sie nicht vorweg, wer zurückgeht, wählt noch selbst
+	_game._server_begin_shop(1)
+	_check(not p.ready, "in Runde 2 noch bereit")
+	_again(button)
+	_check(p.perks.is_empty() and p.offer.size() == 3 and not hud._offer_panel.visible, "Fundstück bei „Bereit“ ausgelost: %s" % [p.perks])
+	_again(button)
+	_check(hud._offer_panel.visible, "Auswahl nach dem Zurücknehmen weg")
+	_again(button)
+	_game._server_begin_battle()
+	_check(p.perks.size() == 1, "ohne Wahl kein Fundstück im Kampf")
+	_game._process(0.0)
+	_check(not _game._hud._places.visible, "Zähler im Kampf")
+
+
+## Noch ein Klick auf „Bereit“, lange genug nach dem letzten.
+func _again(button: Button) -> void:
+	_game._ready_at = -_game.READY_PAUSE
+	button.pressed.emit()
+
+
 func _test_layout() -> void:
 	get_window().size = Vector2i(1280, 720)
 	var ids: Array[int] = []
@@ -689,7 +847,7 @@ func _test_layout() -> void:
 		var point := camera.unproject_position(Vector3(far.x, 0.0, far.y))
 		_check(screen.has_point(point), "gegnerisches Feld %d außerhalb: %s" % [col, point])
 	var panels: Array[Rect2] = []
-	for node: Control in [_game._hud._purse, _game._hud._bands, _game._hud._scores, _game._hud._shop_panel, _game._hud._info_box]:
+	for node: Control in [_game._hud._purse, _game._hud._bands, _game._hud._scores, _game._hud._shop_panel, _game._hud._info_box, _game._hud._places]:
 		if node.is_visible_in_tree():
 			panels.append(node.get_global_rect())
 	# Jeder an seinem eigenen Brett, keine zwei Bretter am selben Ort; man selbst gut im Bild

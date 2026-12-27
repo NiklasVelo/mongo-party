@@ -515,6 +515,10 @@ func _pad_taktik() -> void:
 	await _pad_to(game._hud.ready_button(), "Taktik: Bereit")
 	await _button(JOY_BUTTON_A)
 	_check(game._my["ready"], "Taktik: A drückt nicht „Bereit“")
+	await _frames(4)
+	game._ready_at = -game.READY_PAUSE
+	await _button(JOY_BUTTON_A)
+	_check(not game._my["ready"], "Taktik: A nimmt „Bereit“ nicht zurück")
 	game._server_begin_battle()
 	await _frames(4)
 	_check(get_viewport().gui_get_focus_owner() == null and not game._hud.fields.visible, "Taktik: hält den Controller im Kampf fest")

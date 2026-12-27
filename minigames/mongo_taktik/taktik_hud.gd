@@ -15,6 +15,7 @@ const MenuPad := preload("res://ui/menu_pad.gd")
 signal buy_pressed(index: int)
 signal reroll_pressed
 signal sell_pressed
+## „Bereit“ oder „Doch nicht bereit“
 signal ready_pressed
 signal perk_pressed(index: int)
 ## Platz auf Bank oder Brett am Controller gewählt
@@ -29,6 +30,7 @@ const BANDS_TOP := LEFT_TOP + 84.0
 const PERKS_TOP := BANDS_TOP + 162.0
 const OFFER_CARD := Vector2(236, 122)
 const SHOP_WIDTH := 1112.0
+const ALERT_TIME := 2.5
 
 ## Symbole je Kennung (ImageTexture), vom Spiel gesetzt
 var icons: Dictionary = {}
@@ -39,6 +41,7 @@ var fields: Fields
 
 var _title: Parts.TopBar
 var _purse: Parts.Purse
+var _places: Parts.Places
 var _bands: Parts.Bands
 var _scores: Parts.Scores
 var _meter: Parts.Meter
@@ -55,12 +58,15 @@ var _cards: Array[Parts.Card] = []
 var _reroll: Button
 var _sell: Button
 var _ready_button: Button
+var _shown_ready := false
 var _perk_box: HBoxContainer
 var _perks: Array = []
 var _offer_panel: PanelContainer
 var _offer_cards: Array[Button] = []
 var _offer: Array = []
 var _base_info := ""
+var _alert := "" # Meldung statt der Erklärung
+var _alert_left := 0.0
 var _hover := ""
 
 
@@ -85,6 +91,10 @@ func _ready() -> void:
 	add_child(_bands)
 	_place(_bands, Control.PRESET_TOP_LEFT, Rect2(16, BANDS_TOP, LEFT_WIDTH, 4 * Parts.Bands.ROW + 10))
 	_bands.hovered.connect(func(band: String) -> void: _set_hover(_band_hint(band)))
+
+	_places = Parts.Places.new()
+	_places.icons = icons
+	add_child(_places)
 
 	_perk_box = HBoxContainer.new()
 	_perk_box.position = Vector2(16, PERKS_TOP)
@@ -111,7 +121,6 @@ func _ready() -> void:
 
 	_info_box = PanelContainer.new()
 	_info_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_info_box.add_theme_stylebox_override("panel", PartyTheme.box(Color(PartyTheme.NIGHT, 0.72), Color(PartyTheme.VIOLET, 0.25), 1, 10, 14, 3))
 	add_child(_info_box)
 	_info_box.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_info_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -120,6 +129,7 @@ func _ready() -> void:
 	_info_box.offset_bottom = -126
 	_info = _label(14, HORIZONTAL_ALIGNMENT_CENTER)
 	_info_box.add_child(_info)
+	_style_info()
 
 	_build_offer()
 	steps = Steps.new()
@@ -170,8 +180,15 @@ func _build_shop() -> void:
 	_reroll = _button(buttons, tr("Neu würfeln (%d)") % Rules.REROLL_COST, reroll_pressed)
 	_sell = _button(buttons, "Verkaufen", sell_pressed)
 	_ready_button = _button(buttons, "Bereit", ready_pressed)
-	_ready_button.add_theme_stylebox_override("normal", _slim(PartyTheme.box(Color(0.16, 0.45, 0.24), Color(0.45, 1.0, 0.55, 0.8), 2, 10, 12, 2)))
-	_ready_button.add_theme_stylebox_override("hover", _slim(PartyTheme.box(Color(0.22, 0.6, 0.32), PartyTheme.GOLD, 2, 10, 12, 2)))
+	_style_ready(false)
+
+
+## Grün lädt zum „Bereit“ ein, Orange nimmt es zurück.
+func _style_ready(is_ready: bool) -> void:
+	var fill := Color(0.55, 0.31, 0.08) if is_ready else Color(0.16, 0.45, 0.24)
+	var edge := Color(1.0, 0.7, 0.3, 0.8) if is_ready else Color(0.45, 1.0, 0.55, 0.8)
+	_ready_button.add_theme_stylebox_override("normal", _slim(PartyTheme.box(fill, edge, 2, 10, 12, 2)))
+	_ready_button.add_theme_stylebox_override("hover", _slim(PartyTheme.box(fill.lightened(0.15), PartyTheme.GOLD, 2, 10, 12, 2)))
 
 
 ## Auswahl der Fundstücke: über der gegnerischen Bretthälfte, die beim Einkaufen leer ist.
@@ -268,13 +285,49 @@ func _set_hover(text: String) -> void:
 
 
 func _show_info() -> void:
-	_info.text = _hover if _hover != "" else _base_info
+	_info.text = _alert if _alert != "" else (_hover if _hover != "" else _base_info)
 	_info_box.visible = _info.text != ""
 	# Wächst von hier nach beiden Seiten und oben; ohne Laden rückt sie ganz nach unten
 	_place(_info_box, Control.PRESET_CENTER_BOTTOM, Rect2(0, -126 if _shop_shown else -12, 0, 0))
 
 
+## Kurz statt der Erklärung über dem Laden: warum etwas nicht geht.
+func show_alert(text: String) -> void:
+	_alert = text
+	_alert_left = ALERT_TIME if text != "" else 0.0
+	_style_info()
+	_show_info()
+
+
+func _style_info() -> void:
+	var hot := _alert != ""
+	_info_box.add_theme_stylebox_override("panel", PartyTheme.box(Color(0.38, 0.07, 0.09, 0.92) if hot else Color(PartyTheme.NIGHT, 0.72),
+			Parts.RED if hot else Color(PartyTheme.VIOLET, 0.25), 2 if hot else 1, 10, 14, 3))
+	_info.add_theme_font_size_override("font_size", 20 if hot else 14)
+
+
+## Zähler der Brettplätze: types = wer auf dem Brett steht. Liefert, wie viele Plätze dazugekommen sind.
+func set_places(types: Array, limit: int) -> int:
+	return _places.set_places(types, limit)
+
+
+## Der Zähler steht links neben der Bank; corner ist die Ecke oben rechts (Bildschirm).
+func place_places(shown: bool, corner: Vector2) -> void:
+	_places.visible = shown
+	_places.position = corner - Vector2(Parts.Places.SIZE.x, 0.0)
+
+
+## Brett voll: Der Zähler wackelt rot, über dem Laden steht, was trotzdem geht.
+func warn_full() -> void:
+	_places.warn()
+	show_alert(tr("Brett voll (%d/%d): tauschen oder verkaufen") % [_places.types.size(), _places.limit])
+
+
 func _process(delta: float) -> void:
+	if _alert_left > 0.0:
+		_alert_left -= delta
+		if _alert_left <= 0.0:
+			show_alert("")
 	if _banner_left > 0.0:
 		_banner_left -= delta
 		_banner.visible = _banner_left > 0.0
@@ -371,6 +424,7 @@ func set_offer(offer: Array) -> void:
 
 ## have: { Typ: wie viele davon mit einem Stern man schon hat }, für die drei Punkte auf der Karte.
 ## shop: Typen (leer = verkauft). active: Laden bedienbar (Einkaufsphase, Teilnehmer, nicht bereit).
+## is_ready: „Bereit“ gedrückt; dann geht nur noch der Knopf, der das zurücknimmt.
 func set_shop(shop: Array, gold: int, active: bool, can_sell: bool, sell_value: int, is_ready: bool, have := {}) -> void:
 	var shown := active or is_ready
 	if shown != _shop_shown:
@@ -394,8 +448,11 @@ func set_shop(shop: Array, gold: int, active: bool, can_sell: bool, sell_value: 
 	_reroll.disabled = not active or gold < Rules.REROLL_COST
 	_sell.disabled = not active or not can_sell
 	_sell.text = tr("Verkaufen (+%d)") % sell_value if can_sell else "Verkaufen"
-	_ready_button.disabled = not active
-	_ready_button.text = "Warte auf andere …" if is_ready else "Bereit"
+	_ready_button.disabled = not shown
+	_ready_button.text = "Doch nicht bereit" if is_ready else "Bereit"
+	if is_ready != _shown_ready:
+		_shown_ready = is_ready
+		_style_ready(is_ready)
 
 
 ## Der Laden fährt von unten herein und wieder hinaus.

@@ -4,9 +4,10 @@ extends Control
 
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const SIZE := Vector2(740, 52)
-const TEXTS := ["Helden kaufen: %d/%d", "Aufs Brett ziehen", "Bereit"] # loc
+const TEXTS := ["Helden kaufen: %d/%d", "Aufs Brett ziehen: %d/%d", "Bereit"] # loc
 
 var _bought := 0
+var _placed := 0
 var _wanted := 0
 var _done: Array[bool] = [false, false, false]
 
@@ -21,9 +22,11 @@ func _init() -> void:
 	visible = false
 
 
-func show_steps(bought: int, wanted: int, done: Array[bool]) -> void:
-	if bought != _bought or wanted != _wanted or done != _done or not visible:
+## bought, placed: Helden gekauft und auf dem Brett, wanted: so viele dürfen darauf.
+func show_steps(bought: int, placed: int, wanted: int, done: Array[bool]) -> void:
+	if bought != _bought or placed != _placed or wanted != _wanted or done != _done or not visible:
 		_bought = bought
+		_placed = placed
 		_wanted = wanted
 		_done = done.duplicate()
 		queue_redraw()
@@ -39,7 +42,7 @@ func _draw() -> void:
 	draw_style_box(HudKit.Draw.panel(PartyTheme.GOLD, Color(PartyTheme.NIGHT, 0.92), 3), Rect2(Vector2.ZERO, SIZE))
 	var x := 16.0
 	for i in 3:
-		var width: float = [272.0, 272.0, 164.0][i]
+		var width: float = [266.0, 302.0, 140.0][i]
 		var now := i == current()
 		var color := HudKit.GREEN if _done[i] else (PartyTheme.GOLD if now else Color(1, 1, 1, 0.45))
 		var middle := Vector2(x + 15, SIZE.y / 2.0)
@@ -49,5 +52,5 @@ func _draw() -> void:
 			draw_circle(middle, 15.0, color)
 			HudKit.Draw.title(self, middle + Vector2(-15, 8), str(i + 1), 20, Color.WHITE, 30, HORIZONTAL_ALIGNMENT_CENTER)
 		var text := Loc.t(TEXTS[i])
-		HudKit.Draw.title(self, Vector2(x + 40, SIZE.y / 2.0 + 7), text % [_bought, _wanted] if i == 0 else text, 20, color, width - 50)
+		HudKit.Draw.title(self, Vector2(x + 40, SIZE.y / 2.0 + 7), text % [[_bought, _placed][i], _wanted] if i < 2 else text, 20, color, width - 44)
 		x += width

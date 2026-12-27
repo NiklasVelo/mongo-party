@@ -3,6 +3,8 @@ extends Node
 ##   godot --path . --fixed-fps 20 res://tools/taktik_schau.tscn -- --bilder ORDNER [--groessen 1280x720,1024x768]
 ##       [--film] statt der Bilder die Einzelbilder für den Lade-Clip: bild_0000.png … und zeiten.txt, dann mit
 ##       tools/lade_clip_film.gd zum Film (so wie in tools/lade_clips.sh). Dazu --fixed-fps 12 --resolution 960x540
+##       [--plaetze] nur die Plätze auf dem Brett und „Bereit“: plaetze_frei, plaetze_voll (Meldung), plaetze_bereit,
+##       plaetze_mehr („+1 Platz“ in Runde 2) und plaetze_schritte (Führung für Neulinge)
 ##       [--lang en] Anzeigen in dieser Sprache (docs/sprachen.md)
 ## Speichert einkauf_BxH.png (Runde 1), fundstueck_BxH.png (Runde 2), kampf_SEKUNDEN.png, huhn.png, ergebnis.png
 ## und symbole.png (alle Symbole).
@@ -59,6 +61,9 @@ func _show() -> void:
 	_save_icons()
 	var rules: Rules = _game._rules
 	var sizes: Array = Array(CmdLine.get_value("groessen", "1280x720").split(","))
+	if CmdLine.has_flag("plaetze"):
+		await _show_places(sizes)
+		return
 	rules.boost_slot = Rules.board_slot(2, 1)
 	_give(ME, ["volta", "volta", "frosti", "knallkopf", "angler", "gaukler", "trommler"])
 	rules.players[ME].shop.assign(["volta", "tueftler", "zunder", "frosti", "saebel"])
@@ -95,6 +100,48 @@ func _show() -> void:
 			await _save("huhn")
 	await _wait(0.6)
 	await _save("ergebnis")
+
+
+## Freie Plätze, volles Brett mit Meldung, „Bereit“, ein Platz mehr in Runde 2.
+func _show_places(sizes: Array) -> void:
+	var rules: Rules = _game._rules
+	rules.boost_slot = Rules.board_slot(2, 1)
+	rules.players[ME].gold = 100
+	for type: String in ["volta", "frosti", "knallkopf", "angler", "trommler", "saebel"]:
+		rules.players[ME].shop[0] = type
+		rules.buy(ME, 0)
+	rules.players[ME].shop.assign(["volta", "tueftler", "zunder", "frosti", "saebel"])
+	rules.players[ME].gold = 3
+	_place(0, Rules.board_slot(2, 1))
+	_place(1, Rules.board_slot(4, 0))
+	await _wait(3.0)
+	await _save_sizes("plaetze_frei", sizes)
+	_game._guiding = true
+	await _wait(0.4)
+	await _save_sizes("plaetze_schritte", sizes)
+	_game._guiding = false
+	_game._hud.steps.visible = false
+	_game._help.point_off()
+	_place(2, Rules.board_slot(3, 0))
+	_place(3, Rules.board_slot(1, 2))
+	await _wait(1.5)
+	for size: String in sizes: # die Meldung bleibt nicht lange
+		_game._pick_slot(4)
+		_game._pick_slot(Rules.board_slot(5, 1))
+		await _save_sizes("plaetze_voll", [size])
+	_game._hud.ready_pressed.emit()
+	await _wait(3.0)
+	await _save_sizes("plaetze_bereit", sizes)
+	_game._server_begin_battle()
+	_game._server_begin_shop(1)
+	_game._move_camera(10.0)
+	await _wait(0.9)
+	await _save_sizes("plaetze_mehr", sizes)
+
+
+func _place(bench: int, slot: int) -> void:
+	_game._rules.move(ME, _game._rules.unit_at(ME, bench), slot)
+	_game._send_own(ME)
 
 
 ## Runde 3, abends am Burgtor: starke Mannschaften auf allen Brettern.
