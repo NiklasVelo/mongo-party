@@ -543,6 +543,16 @@ func _test_air_protection() -> void:
 			hits[kind].call()
 			_check((_game._health[2] < 100.0) == landed, "%s: %s ergibt %.1f Leben" % [name, kind, _game._health[2]])
 			_game._died.clear()
+		if not landed: # Schüsse fliegen durch Geschützte hindurch
+			_game._phase[3] = _game.Phase.GROUND
+			_place(2, _spot + Vector3(0, 0, -6))
+			_place(3, _spot + Vector3(0, 0, -9))
+			_game._health[3] = 100.0
+			await _frames()
+			_combat._server_shot(1, Rules.make_item("sniper", 4), _chest_at(1), Vector3.FORWARD, true)
+			_check(_game._health[3] < 100.0, "%s: fängt den Schuss für den dahinter ab" % name)
+			_game._died.clear()
+			_place(3, _spot + Vector3(0, 0, 11))
 	# Bots schießen nicht auf Fliegende (Bot = eigene Figur 1, Gegner 2 frei zu sehen)
 	for id in [3, 4]:
 		_game._phase[id] = _game.Phase.CHUTE
