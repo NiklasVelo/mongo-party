@@ -767,6 +767,10 @@ func get_hud() -> BrHud:
 	return _hud
 
 
+func inventory_open() -> bool:
+	return _inventory != null and _inventory.is_open()
+
+
 func on_left(id: int) -> void:
 	_hitboxes.erase(id)
 	_holders.erase(id)

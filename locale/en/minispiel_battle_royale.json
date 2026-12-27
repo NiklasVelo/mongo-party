@@ -46,5 +46,13 @@
 	"Verband": "Bandage",
 	"Verbandskasten": "Med Kit",
 	"Schildtrank": "Shield Potion",
-	"Messer": "Knife"
+	"Messer": "Knife",
+	"{map}: Karte kleiner": "{map}: smaller map",
+	"{map}: Karte größer": "{map}: bigger map",
+	"Mietwucher-Meile": "Landlord Lane",
+	"Funkloch-Fürstentum": "No-Network Nowhere",
+	"Luxus-Latrinen": "Posh Privies",
+	"Bibber-Badeparadies": "Hypothermia Holidays",
+	"Pleite-Palast": "Bankrupt Boulevard",
+	"Dauerbaustellen-Dorf": "Decades-Delayed Docks"
 }
