@@ -41,7 +41,7 @@ const ROYALE := { # loc
 	&"move": "linker Stick", &"look": "rechter Stick",
 	&"move_left": "Stick links", &"move_right": "Stick rechts", &"move_forward": "Stick hoch", &"move_back": "Stick runter",
 	&"jump": "A", &"interact": "X", &"crouch": "B", &"reload": "Y", &"primary": "RT", &"aim": "LT",
-	&"melee": "Kreuz hoch", &"drop": "Kreuz runter", &"spectate_prev": "LB", &"spectate_next": "RB",
+	&"melee": "Kreuz hoch", &"drop": "Kreuz runter", &"map": "Kreuz links", &"spectate_prev": "LB", &"spectate_next": "RB",
 }
 ## Modi mit eigener Belegung, alle anderen nehmen BUTTONS, TRIGGERS und MOVES.
 const BINDINGS := {
@@ -50,7 +50,7 @@ const BINDINGS := {
 	"rocket_mongos": { "buttons": { &"aim": JOY_BUTTON_A, &"dash": JOY_BUTTON_B, &"jump": JOY_BUTTON_Y,
 			&"look_back": JOY_BUTTON_RIGHT_SHOULDER }, "triggers": DRIVE_TRIGGERS, "moves": DRIVE_MOVES },
 	"battle_royale": { "buttons": { &"jump": JOY_BUTTON_A, &"interact": JOY_BUTTON_X, &"crouch": JOY_BUTTON_B, # LB/RB: br_combat.gd
-			&"reload": JOY_BUTTON_Y, &"melee": JOY_BUTTON_DPAD_UP, &"drop": JOY_BUTTON_DPAD_DOWN,
+			&"reload": JOY_BUTTON_Y, &"melee": JOY_BUTTON_DPAD_UP, &"drop": JOY_BUTTON_DPAD_DOWN, &"map": JOY_BUTTON_DPAD_LEFT,
 			&"spectate_prev": JOY_BUTTON_LEFT_SHOULDER, &"spectate_next": JOY_BUTTON_RIGHT_SHOULDER },
 			"triggers": TRIGGERS, "moves": MOVES },
 }

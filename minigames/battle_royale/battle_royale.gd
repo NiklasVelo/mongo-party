@@ -108,6 +108,9 @@ var _zone_wall: MeshInstance3D
 var _zone_mat: StandardMaterial3D
 var _zone_tint: ColorRect
 var _minimap: BrMinimap
+var _map_note: Label  # welche Taste die Karte groß oder klein macht
+var _map_choice := -1 # selbst gewählt: 1 groß, 0 klein; -1 = in der Luft groß, am Boden klein
+var _map_landed := false
 var _status_label: Label
 var _center_label: Label
 var _hint_label: Label
@@ -225,6 +228,11 @@ func _process(delta: float) -> void:
 	_place_passengers()
 	if _camera:
 		_local_tick(delta)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _minimap and event.is_action_pressed("map") and not event.is_echo() and not GameManager.local_menu_open:
+		_map_choice = 0 if _minimap.big else 1
 
 
 func _physics_process(delta: float) -> void:
@@ -1015,6 +1023,7 @@ func _update_hud(own_alive: bool) -> void:
 		left_text = tr("%d Teams, %d Spieler übrig") % [_alive_units().size(), _alive.size()]
 	_status_label.text = "%s   ·   %s" % [left_text, zone_text]
 	_update_team()
+	_update_map_size(own_alive)
 	_minimap.zone = _zone.circle(_clock)
 	_minimap.next = _zone.next_circle(_clock)
 	_minimap.route = [Vector2(_route_from.x, _route_from.z), Vector2(_route_to.x, _route_to.z)] \
@@ -1024,6 +1033,33 @@ func _update_hud(own_alive: bool) -> void:
 	if own_alive:
 		_minimap.own_pos = _avatars.local_avatar.global_position
 		_minimap.own_yaw = _camera.yaw
+
+
+## Von selbst groß, solange man in der Luft ist (da sucht man sich einen Ort aus), nach der Landung klein.
+## Das offene Inventar braucht den Platz.
+func _update_map_size(own_alive: bool) -> void:
+	var landed := not own_alive or (on_ground(local_id()) and not _own_air)
+	if landed and not _map_landed:
+		_map_choice = -1
+	_map_landed = landed
+	var big := not landed if _map_choice < 0 else _map_choice == 1
+	big = big and not _combat.inventory_open()
+	if big != _minimap.big:
+		_minimap.big = big
+		_place_map()
+	_map_note.text = Keybinds.fill(tr("{map}: Karte kleiner") if big else tr("{map}: Karte größer"))
+
+
+## Oben rechts; die große rückt unter die Statuszeile.
+func _place_map() -> void:
+	var top := 56.0 if _minimap.big else 16.0
+	_minimap.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_minimap.offset_left = -_minimap.edge() - 16.0
+	_minimap.offset_right = -16.0
+	_minimap.offset_top = top
+	_minimap.offset_bottom = top + _minimap.edge()
+	_map_note.offset_top = top + _minimap.edge() + 2.0
+	_map_note.offset_bottom = _map_note.offset_top + 20.0
 
 
 ## Mitspieler auf der Minikarte und unten links.
@@ -1186,11 +1222,13 @@ func _build_hud() -> void:
 	_minimap = BrMinimap.new()
 	_minimap.texture = ImageTexture.create_from_image(_map.make_image(128))
 	_hud.add_child(_minimap)
-	_minimap.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_minimap.offset_left = -BrMinimap.SIZE - 16.0
-	_minimap.offset_right = -16.0
-	_minimap.offset_top = 16.0
-	_minimap.offset_bottom = 16.0 + BrMinimap.SIZE
+	_map_note = _make_label(14, Color(1, 1, 1, 0.85))
+	_map_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_hud.add_child(_map_note)
+	_map_note.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_map_note.offset_left = -316.0
+	_map_note.offset_right = -16.0
+	_place_map()
 	_feed = VBoxContainer.new()
 	_feed.position = Vector2(20, 60)
 	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE

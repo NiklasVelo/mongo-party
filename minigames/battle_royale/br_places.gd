@@ -1,0 +1,156 @@
+extends RefCounted
+## Orte der Insel mit ihren Spottnamen und die Rechnung, wo ihr Schild auf der großen Karte steht.
+## Reine Anzeige: Der Kartenaufbau (br_map.gd) weiß davon nichts, die Kennungen sieht kein Spieler.
+
+const BrMap := preload("res://minigames/battle_royale/br_map.gd")
+const MAP_SIZE := BrMap.HALF * 2.0
+
+## "at": Mitte des Ortes (x/z in Metern), Berg und See ein Stück auseinandergerückt, damit beide Schilder Platz haben.
+## Namen mit Stabreim; im Englischen eigene, keine Übersetzung.
+const PLACES: Array[Dictionary] = [ # loc
+	{ "id": "town", "at": Vector2(0, 0), "name": "Mietwucher-Meile" },
+	{ "id": "forest", "at": Vector2(-72, -62), "name": "Funkloch-Fürstentum" },
+	{ "id": "mountain", "at": Vector2(80, -62), "name": "Luxus-Latrinen" },
+	{ "id": "lake", "at": Vector2(26, -110), "name": "Bibber-Badeparadies" },
+	{ "id": "western", "at": Vector2(-76, 75), "name": "Pleite-Palast" },
+	{ "id": "harbor", "at": Vector2(80, 76), "name": "Dauerbaustellen-Dorf" },
+]
+
+## Schriftgröße: Auf dem Bildschirm sollen es auch im kleinen Fenster MIN_PIXELS sein.
+const FONT_SIZE := 17
+const FONT_MAX := 24
+const MIN_PIXELS := 12.0
+const PAD := Vector2(5, 3)
+## Zeilenabstand als Vielfaches der Schriftgröße (enger als sonst, damit die Schilder klein bleiben)
+const LINE := 1.05
+## So weit (in Metern) darf ein Schild von der Ortsmitte wegrücken, um Platz zu machen.
+const SHIFTS_X: Array[float] = [0.0, -12.0, 12.0, -24.0, 24.0, -36.0, 36.0, -54.0, 54.0]
+const SHIFTS_Y: Array[float] = [0.0, -9.0, 9.0, -18.0, 18.0, -27.0, 27.0]
+## Was ein Schild verdeckt, kostet: der eigene Pfeil am meisten, Linien am wenigsten.
+const COST_OWN := 400.0
+const COST_MARK := 100.0
+const COST_LINE := 8.0
+## So viel besser muss ein neuer Platz sein, sonst bleibt das Schild stehen (kein Zappeln).
+const STAY := 3.0
+
+
+## Schriftgröße bei diesem Maßstab des Fensters (1 = 1280 x 720).
+static func font_size(window_scale: float) -> int:
+	return clampi(ceili(MIN_PIXELS / maxf(window_scale, 0.1)), FONT_SIZE, FONT_MAX)
+
+
+## Name in zwei möglichst gleich breiten Zeilen, getrennt am Leerzeichen, sonst nach einem Bindestrich.
+static func lines(text: String) -> PackedStringArray:
+	var sign := " " if text.contains(" ") else "-"
+	var best := PackedStringArray([text])
+	for i in range(1, text.length() - 1):
+		if text[i] != sign:
+			continue
+		var parts := PackedStringArray([text.substr(0, i + 1).strip_edges(), text.substr(i + 1)])
+		if maxi(parts[0].length(), parts[1].length()) < Array(best).map(func(s: String) -> int: return s.length()).max():
+			best = parts
+	return best
+
+
+## Größe des Schilds samt Rand.
+static func plate_size(font: Font, text: String, size: int) -> Vector2:
+	var wide := 0.0
+	var parts := lines(text)
+	for line in parts:
+		wide = maxf(wide, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x)
+	return (Vector2(wide, LINE * size * parts.size()) + PAD * 2.0).ceil()
+
+
+## Schilder platzieren. sizes: Größe je Ort; edge: Kantenlänge der Karte; own: Rechteck des eigenen Pfeils (ohne
+## Größe = keiner); marks: Rechtecke von Mitspielern und Kisten; circles: [[Mitte, Radius], ...] und
+## line: [von, nach] oder leer, alles in Kartenpixeln;
+## old: Verschiebungen vom letzten Mal. Liefert je Ort die Verschiebung in Metern.
+## Überlappen können sich Schilder nie: Es beginnt mit einer Lage ohne Überlappung (die letzte oder alle am Ort
+## selbst), und jedes rückt nur dorthin, wo gerade kein anderes steht.
+static func arrange(sizes: Array[Vector2], edge: float, own: Rect2, marks: Array[Rect2], circles: Array, line: Array,
+		old: Array[Vector2] = []) -> Array[Vector2]:
+	var result: Array[Vector2] = old.duplicate()
+	var plates := _plates(result, sizes, edge)
+	if plates.is_empty() or _overlapping(plates):
+		result.resize(PLACES.size())
+		result.fill(Vector2.ZERO)
+		plates = _plates(result, sizes, edge)
+	for step in PLACES.size() * 2: # zweimal: Beim zweiten Mal haben die anderen schon Platz gemacht
+		var i := step % PLACES.size()
+		var best: Vector2 = result[i]
+		var best_cost := _cost(plates[i], best, own, marks, circles, line) - STAY
+		for dy in SHIFTS_Y:
+			for dx in SHIFTS_X:
+				var shift := Vector2(dx, dy)
+				var plate := plate_rect(i, shift, sizes[i], edge)
+				var cost := _cost(plate, shift, own, marks, circles, line)
+				if cost < best_cost and not _hits_other(plate, i, plates):
+					best_cost = cost
+					best = shift
+		result[i] = best
+		plates[i] = plate_rect(i, best, sizes[i], edge)
+	# Festgefahren (die Nachbarn lassen keinen Platz): noch einmal, alle vom Ort selbst aus
+	if own.has_area() and not old.is_empty() and plates.any(func(plate: Rect2) -> bool: return plate.intersects(own)):
+		return arrange(sizes, edge, own, marks, circles, line)
+	return result
+
+
+static func _plates(shifts: Array[Vector2], sizes: Array[Vector2], edge: float) -> Array[Rect2]:
+	var plates: Array[Rect2] = []
+	for i in shifts.size():
+		plates.append(plate_rect(i, shifts[i], sizes[i], edge))
+	return plates
+
+
+static func _hits_other(plate: Rect2, index: int, plates: Array[Rect2]) -> bool:
+	for i in plates.size():
+		if i != index and plate.grow(2.0).intersects(plates[i]):
+			return true
+	return false
+
+
+static func _overlapping(plates: Array[Rect2]) -> bool:
+	for i in plates.size():
+		if _hits_other(plates[i], i, plates):
+			return true
+	return false
+
+
+static func _cost(plate: Rect2, shift: Vector2, own: Rect2, marks: Array[Rect2], circles: Array, line: Array) -> float:
+	var cost := shift.length() * 0.1
+	if own.has_area() and plate.intersects(own):
+		cost += COST_OWN
+	for mark in marks:
+		if plate.intersects(mark):
+			cost += COST_MARK
+	for circle: Array in circles:
+		if _touches_circle(plate, circle[0], circle[1]):
+			cost += COST_LINE
+	if line.size() == 2 and _touches_line(plate, line[0], line[1]):
+		cost += COST_LINE
+	return cost
+
+
+## Schild des Ortes auf einer Karte dieser Kantenlänge, immer ganz auf der Karte.
+static func plate_rect(index: int, shift: Vector2, size: Vector2, edge: float) -> Rect2:
+	var center: Vector2 = ((PLACES[index]["at"] as Vector2) + shift) / MAP_SIZE * edge + Vector2(edge, edge) / 2.0
+	return Rect2((center - size / 2.0).clamp(Vector2(4, 4), Vector2(edge - 4.0, edge - 4.0) - size).round(), size)
+
+
+## Läuft die Kreislinie durch das Schild?
+static func _touches_circle(plate: Rect2, center: Vector2, radius: float) -> bool:
+	var near := center.clamp(plate.position, plate.end)
+	var far := 0.0
+	for corner: Vector2 in [plate.position, plate.end, Vector2(plate.position.x, plate.end.y), Vector2(plate.end.x, plate.position.y)]:
+		far = maxf(far, center.distance_to(corner))
+	return center.distance_to(near) <= radius + 2.0 and far >= radius - 2.0
+
+
+static func _touches_line(plate: Rect2, from: Vector2, to: Vector2) -> bool:
+	if plate.has_point(from) or plate.has_point(to):
+		return true
+	var corners: Array[Vector2] = [plate.position, Vector2(plate.end.x, plate.position.y), plate.end, Vector2(plate.position.x, plate.end.y)]
+	for i in 4:
+		if Geometry2D.segment_intersects_segment(from, to, corners[i], corners[(i + 1) % 4]) != null:
+			return true
+	return false

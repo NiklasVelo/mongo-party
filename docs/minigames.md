@@ -2081,6 +2081,11 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   Alles wird je 64-m-Kachel und Material zu einem Mesh zusammengefasst (zusammen knapp 100),
   der dedizierte Server baut nur die Kollision. Im Log steht eine Prüfsumme: Sie muss bei Server und
   Clients gleich sein.
+- **Ortsnamen** (`br_places.gd`, `PLACES`): sechs Orte mit Stabreim, satirisch; im Englischen eigene Namen, keine
+  Übersetzung. Sie stehen auf der großen Karte: Die Anzeige oben rechts ist groß, solange man in der Luft ist, und
+  mit `map` (M, Controller Kreuz links) jederzeit. Die Schilder weichen Figuren, Kisten, Zonenkreisen und
+  der Flugroute aus; im kleinen Fenster wird die Schrift größer. Auf der kleinen Karte stehen keine Namen, sie deckten
+  sie zu. Test: `tools/royale_orte_test.tscn`.
 - **Server** entscheidet über Flugphase, Zone, Leben und Ausscheiden. Gemeldete Positionen nimmt er
   nur an, wenn sie möglich sind (`_check_report`, `_check_ground`: Tempo, Kartenrand, Wände, Schweben),
   sonst setzt er die Figur zurück. Was schneller als normal bewegt (z. B. ein Rückstoß), muss dort
