@@ -65,7 +65,7 @@ func _test_data() -> void:
 	for error in DateBook.validate():
 		_check(false, error)
 	# Es gibt mindestens so viele Figuren wie Spieler (12), damit keine doppelt vorkommt.
-	_check(DateBook.count() >= 12, "nur %d Figuren" % DateBook.count())
+	_check(DateBook.playable().size() >= 12, "nur %d Figuren" % DateBook.playable().size())
 	_check(Info.min_players == 1 and Info.max_players == 12 and Info.supports_solo, "Spielerzahl nicht 1 bis 12")
 	_check(Info.resource_path in MinigameRegistry.MINIGAMES, "Minispiel nicht angemeldet")
 	_check(MinigameRegistry.get_info("mongo_date") == Info, "Registry findet das Minispiel nicht")
@@ -142,7 +142,21 @@ func _test_plan() -> void:
 			_check(texts.size() == questions.size(), "Frage doppelt in einem Date")
 			_check(DateBook.points_for(entry, 0, 4) == 0 and DateBook.points_for(entry, 0, -1) == 0
 					and DateBook.points_for(entry, 99, 0) == 0, "ungültige Wahl bringt Herzen")
-		_check(dates.size() == mini(count, DateBook.count()), "%d Spieler, aber nur %d verschiedene Dates" % [count, dates.size()])
+		_check(dates.size() == mini(count, DateBook.playable().size()), "%d Spieler, aber nur %d verschiedene Dates" % [count, dates.size()])
+	# Eine abgeschaltete Figur kommt nie vor, die anderen weiterhin; die Schalterliste nennt nur Figuren, die es gibt
+	var known: Array = DateBook.DATES.map(func(date: Dictionary) -> String: return date["id"])
+	for id in DateBook.SWITCHED_OFF:
+		_check(known.has(id), "abgeschaltet, aber unbekannt: " + id)
+	var off: Array[String] = ["bibi"]
+	var seen := {}
+	var seen_off := {}
+	for round_seed in 60:
+		for entry: Dictionary in DateBook.make_plan(range(1, 13), round_seed, []).values():
+			seen[DateBook.get_date(entry["date"])["id"]] = true
+		for entry: Dictionary in DateBook.make_plan(range(1, 13), round_seed, off).values():
+			seen_off[DateBook.get_date(entry["date"])["id"]] = true
+	_check(seen.size() == DateBook.count(), "nur %d von %d Figuren kommen vor" % [seen.size(), DateBook.count()])
+	_check(not seen_off.has("bibi") and seen_off.size() == DateBook.count() - 1, "abgeschaltete Figur kommt vor")
 	# Verschiedene Runden mischen verschieden
 	var a := DateBook.make_plan([1, 2, 3], 1)
 	var b := DateBook.make_plan([1, 2, 3], 2)
