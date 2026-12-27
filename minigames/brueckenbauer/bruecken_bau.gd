@@ -474,8 +474,8 @@ func _draw_takeoff() -> void:
 		for i in 6:
 			var d := 0.35 + i * 0.4
 			var pos: Vector2 = jump["from"] + Vector2(d, Rules.arc(jump["slope"], d) + 0.15)
-			_overlay.draw_circle(_screen(pos), 5.5 - i * 0.5, Color(PartyTheme.INK, 0.7 - i * 0.1))
-			_overlay.draw_circle(_screen(pos), 4.0 - i * 0.45, Color(PartyTheme.GOLD, 1.0 - i * 0.15))
+			_overlay.draw_circle(_screen(pos), 8.0 - i * 0.5, Color(PartyTheme.INK, 0.85 - i * 0.06))
+			_overlay.draw_circle(_screen(pos), 5.8 - i * 0.4, Color(PartyTheme.GOLD, 1.0 - i * 0.08))
 
 
 ## Gesperrte Bereiche schraffiert, mit dem Grund darin.

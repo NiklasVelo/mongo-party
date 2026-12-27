@@ -156,7 +156,11 @@ class Tools extends Control:
 					draw_style_box(Draw.panel(Color(PartyTheme.GOLD, 0.16), Color(PartyTheme.GOLD, 0.05), 3, 15 + ring * 3), rect.grow(3.0 + ring * 4.0))
 			draw_style_box(Draw.panel(PartyTheme.GOLD if i == selected else Color(tint, 0.5), Color(0.11, 0.06, 0.19, 0.93).lerp(tint, 0.08 + on * 0.1), 3 if i == selected else 2), rect)
 			_picture(i, Rect2(rect.position + Vector2(10, 12), Vector2(46, 40)))
-			Draw.title(self, rect.position + Vector2(64, 33), Loc.t(Rules.NAMES[i]), 21, PartyTheme.GOLD if i == selected else Color.WHITE)
+			var label := Loc.t(Rules.NAMES[i])
+			var letters := 21
+			while letters > 12 and PartyTheme.TitleFont.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, letters).x > CARD.x - 76.0:
+				letters -= 1 # „Straße“ stieß sonst an den Rand
+			Draw.title(self, rect.position + Vector2(64, 33), label, letters, PartyTheme.GOLD if i == selected else Color.WHITE)
 			var each: float = Rules.PRICES[i] * (Rules.TERMITE_STEEL_PRICE if termites and i == Rules.Kind.STEEL else 1.0)
 			draw_string(ThemeDB.fallback_font, rect.position + Vector2(65, 53), "%d € / m" % roundi(each), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, PartyTheme.SOFT)
 			draw_string(ThemeDB.fallback_font, rect.position + Vector2(8, 79), Loc.t(Rules.INFOS[i]), HORIZONTAL_ALIGNMENT_CENTER, CARD.x - 16, 13, Color(PartyTheme.SOFT, 0.85))
