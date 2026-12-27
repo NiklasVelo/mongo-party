@@ -27,6 +27,7 @@ PlayerProfiles="*res://core/player_profiles.gd"
 CosmeticProgress="*res://core/cosmetics/cosmetic_progress.gd"
 PreviewVideos="*res://core/preview_videos.gd"
 Account="*res://core/account/account_client.gd"
+AudioGuard="*res://core/audio_guard.gd"
 
 [display]
 
