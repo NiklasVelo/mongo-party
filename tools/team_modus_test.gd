@@ -1,0 +1,638 @@
+extends Node
+## Test: Team-Modus für die ganze Partie (GameManager.team_match, core/team_match.gd):
+##   godot --headless --path . res://tools/team_modus_test.tscn
+## Teamwahl und Start in der Lobby, gleiche Teams über mehrere Runden, Durchschnitt in Solo-Minispielen, ungleiche
+## Teams, Überspringen, Gleichstand, Wiederverbinden, Anzeigen, und dass ohne Team-Modus alles beim Alten ist.
+## Die Minispiele selbst werden nicht geladen, der Test liefert ihre Ranglisten. Endet mit 0 (alles gut) oder 1.
+
+const MinigameRegistry := preload("res://core/minigame_registry.gd")
+const TeamMatch := preload("res://core/team_match.gd")
+const Teams := preload("res://core/teams.gd")
+const ResultsBoard := preload("res://ui/results_board.gd")
+const VictoryScreen := preload("res://ui/victory_screen.gd")
+const WaitingScreen := preload("res://ui/waiting_screen.gd")
+const FinaleSplash := preload("res://ui/finale_splash.gd")
+const Awards := preload("res://core/awards.gd")
+
+var _failed := 0
+var _checks := 0
+var _all: Array = []
+
+
+func _ready() -> void:
+	PartyTheme.install()
+	get_tree().node_added.connect(PartyTheme.on_node_added)
+	Languages.apply("de")
+	NetworkManager.mode = NetworkManager.Mode.HOST
+	NetworkManager.set("_joined", true)
+	GameManager.set_process(false) # die Phasen schaltet nur der Test weiter
+	for info in MinigameRegistry.all_infos():
+		_all.append(info.id)
+	_test_rules()
+	_test_fits()
+	await _test_lobby()
+	_test_same_teams()
+	_test_average()
+	_test_uneven_and_gaps()
+	_test_ties()
+	_test_leave_and_rejoin()
+	_test_skip()
+	_test_finish()
+	await _test_screens()
+	await _test_layout()
+	_test_without()
+	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
+	get_tree().quit(1 if _failed > 0 else 0)
+
+
+func _check(ok: bool, what: String) -> void:
+	_checks += 1
+	if not ok:
+		_failed += 1
+		printerr("FEHLER: ", what)
+
+
+func _equal(value: Variant, wanted: Variant, what: String) -> void:
+	_check(value == wanted, "%s: %s statt %s" % [what, value, wanted])
+
+
+# --- Hilfen -------------------------------------------------------------------------------------------
+
+func _only(ids: Array) -> void:
+	GameManager.mode_settings = { "off": _all.filter(func(id: String) -> bool: return not ids.has(id)), "chances": {} }
+
+
+## Lobby mit so vielen Spielern (IDs 1 bis count, 1 ist Spielleiter), alle bereit, ohne Team-Modus.
+func _lobby(count: int) -> void:
+	GameManager._server_return_to_lobby()
+	GameManager.mode_settings = { "off": ["*"], "chances": {} } # alles an, nur keine Mutationen
+	_do(func() -> void: GameManager._server_set_team_match(NetworkManager.get_leader_id(), false, 2))
+	_check(not GameManager.team_match and GameManager.team_picks.is_empty(), "Team-Modus nicht aus")
+	NetworkManager.players.clear()
+	for id in range(1, count + 1):
+		_join(id, "Spieler %d" % id)
+	GameManager.rounds_total = 10
+
+
+func _join(id: int, player_name: String) -> void:
+	NetworkManager.players[id] = { "name": player_name, "color": (id - 1) % 12, "ready": true, "order": id, "cosmetics": {} }
+	NetworkManager.player_registered.emit(id)
+
+
+func _leave(id: int) -> void:
+	var info: Dictionary = NetworkManager.players[id]
+	NetworkManager.players.erase(id)
+	NetworkManager.player_left.emit(id, info)
+
+
+## Anfrage ohne die Bremse gegen zu schnelle Klicks.
+func _do(request: Callable) -> void:
+	NetworkManager._last_requests.clear()
+	request.call()
+
+
+## Partie mit festen Teams: teams[Spieler-ID - 1] = Team.
+func _start(picks: Array, modes: Array = []) -> void:
+	_lobby(picks.size())
+	_do(func() -> void: GameManager._server_set_team_match(1, true, 4))
+	for i in picks.size():
+		_do(func() -> void: GameManager._server_set_team(1, i + 1, picks[i]))
+	if not modes.is_empty():
+		_only(modes)
+	GameManager._loaded_round = 1 # Minispiel nicht laden
+	GameManager._server_start_game(1)
+	_to_round()
+
+
+## Bis zum Ladescreen der Runde weiterschalten (Finale-Ansage, Abstimmung, Mutation).
+func _to_round() -> void:
+	for i in 5:
+		_check(GameManager.phase != GameManager.Phase.TEAM_DRAW or not GameManager.team_match, "Auslosung im Team-Modus")
+		if GameManager.phase == GameManager.Phase.VOTE and GameManager.vote["winner"] < 0:
+			GameManager._finish_vote()
+		if GameManager.phase in [GameManager.Phase.FINALE, GameManager.Phase.VOTE, GameManager.Phase.MUTATION, GameManager.Phase.TEAM_DRAW]:
+			GameManager._advance()
+
+
+## Runde mit dieser Rangliste beenden; next: gleich die nächste beginnen.
+func _finish(ranking: Array, next := false) -> void:
+	GameManager.phase = GameManager.Phase.PLAYING
+	GameManager._on_minigame_finished(ranking)
+	if next:
+		GameManager._advance() # Zwischenstand
+		GameManager._loaded_round = GameManager.round_index + 1
+		GameManager._advance()
+		_to_round()
+
+
+## Rangliste einer Team-Runde: places = Reihenfolge der festen Teams.
+func _ranking(order: Array) -> Array:
+	return order.map(func(team: int) -> Array: return GameManager.teams[GameManager.round_slots.find(team)].duplicate())
+
+
+func _team(team: int) -> Dictionary:
+	for row: Dictionary in GameManager.team_results:
+		if row["team"] == team:
+			return row
+	return {}
+
+
+func _totals() -> Dictionary:
+	var totals := {}
+	for row: Dictionary in GameManager.team_standings:
+		totals[row["team"]] = row["total"]
+	return totals
+
+
+# --- Regeln -------------------------------------------------------------------------------------------
+
+func _test_rules() -> void:
+	_equal(TeamMatch.head_counts({ 1: 0, 2: 2, 3: 2, 9: 1 }, [1, 2, 3, 4], 4), [1, 0, 2, 0] as Array[int], "Kopfzahlen")
+	_equal(TeamMatch.occupied({ 1: 0, 2: 2, 3: 2 }, [1, 2, 3], 4), [0, 2] as Array[int], "besetzte Teams")
+	_equal(TeamMatch.smallest([3, 1, 0, 1] as Array[int], [0, 1, 3]), 1, "kleinstes erlaubtes Team")
+	for count in [2, 3, 4]:
+		var ids: Array[int] = []
+		ids.assign(range(1, 12))
+		var heads := TeamMatch.head_counts(TeamMatch.distribute(ids, count), ids, count)
+		_check(heads.max() - heads.min() <= 1 and heads.min() > 0, "Zufallsverteilung ungleich: %s" % [heads])
+
+
+func _sizes(list: Array) -> Array[int]:
+	var sizes: Array[int] = []
+	sizes.assign(list)
+	return sizes
+
+
+## Jedes Minispiel mit jeder Aufstellung: gleich große Teams gehen genau dann, wenn das Minispiel sie auch sonst bekäme.
+func _test_fits() -> void:
+	for info in MinigameRegistry.all_infos():
+		_check(not info.fits_teams(_sizes([4])), info.id + ": ein einziges Team")
+		for count in range(2, 5):
+			for size in range(1, 12 / count + 1):
+				var sizes := _sizes([])
+				for i in count:
+					sizes.append(size)
+				_equal(info.fits_teams(sizes), not info.supports_teams or info.team_counts_for(count * size).has(count),
+						"%s mit %s" % [info.id, sizes])
+		if info.supports_teams:
+			_equal(info.fits_teams(_sizes([3, 2])), info.uneven_teams, info.id + " mit 3 gegen 2")
+			_check(not info.fits_teams(_sizes([4, 2])), info.id + ": 4 gegen 2")
+		else:
+			_check(info.fits_teams(_sizes([1, 5])), info.id + ": Solo-Minispiel lehnt Teams ab")
+
+
+# --- Lobby --------------------------------------------------------------------------------------------
+
+func _test_lobby() -> void:
+	_lobby(4)
+	var lobby: Control = load("res://lobby/lobby_screen.tscn").instantiate()
+	add_child(lobby)
+	await get_tree().process_frame
+	_check(not lobby._team_panel.visible and not lobby._start_button.disabled, "Lobby ohne Team-Modus verändert")
+	_equal(GameManager.start_block(), GameManager.StartBlock.NONE, "ohne Team-Modus")
+	_do(func() -> void: GameManager._server_set_team_match(2, true, 3))
+	_check(not GameManager.team_match, "ein Mitspieler schaltet den Team-Modus an")
+	_do(func() -> void: GameManager._server_set_team(2, 2, 0))
+	_check(GameManager.team_picks.is_empty(), "Teamwahl ohne Team-Modus")
+	_do(func() -> void: GameManager._server_set_team_match(1, true, 9))
+	_check(GameManager.team_match and GameManager.team_count == 4, "Anzahl der Teams nicht begrenzt: %d" % GameManager.team_count)
+	_do(func() -> void: GameManager._server_set_team_match(1, true, 3))
+	_check(lobby._team_panel.visible and lobby._team_panel._boxes.map(func(b: Control) -> bool: return b.visible) == [true, true, true, false],
+			"Teams in der Lobby")
+	# Niemand hat ein Team
+	_equal(GameManager.start_block(), GameManager.StartBlock.NO_TEAM, "niemand hat ein Team")
+	_check(lobby._start_button.disabled and lobby._hint_label.text.contains("Team aus"), "Hinweis: " + lobby._hint_label.text)
+	GameManager._server_start_game(1)
+	_check(GameManager.is_in_lobby(), "Start ohne Teams")
+	# Selbst wählen, andere nur als Spielleiter, nichts Ungültiges
+	_do(func() -> void: GameManager._server_set_team(2, 2, 1))
+	_equal(GameManager.get_fixed_team(2), 1, "eigene Wahl")
+	_do(func() -> void: GameManager._server_set_team(2, 3, 1))
+	_equal(GameManager.get_fixed_team(3), -1, "Mitspieler verschiebt andere")
+	for bad: int in [3, 4, -2, 99]:
+		_do(func() -> void: GameManager._server_set_team(2, 2, bad))
+		_equal(GameManager.get_fixed_team(2), 1, "ungültiges Team %d" % bad)
+	_do(func() -> void: GameManager._server_set_team(77, 77, 1))
+	_do(func() -> void: GameManager._server_set_team(1, 77, 1))
+	_check(not GameManager.team_picks.has(77), "Unbekannter bekommt ein Team")
+	_do(func() -> void: GameManager._server_set_team(1, 1, 1))
+	_do(func() -> void: GameManager._server_set_team(1, 3, 1))
+	_equal(GameManager.start_block(), GameManager.StartBlock.NO_TEAM, "einer ohne Team")
+	_check(lobby._hint_label.text.contains("Spieler 4"), "Hinweis nennt den Fehlenden nicht: " + lobby._hint_label.text)
+	_do(func() -> void: GameManager._server_set_team(1, 4, 1))
+	_equal(GameManager.start_block(), GameManager.StartBlock.ONE_TEAM, "alle in einem Team")
+	_check(lobby._start_button.disabled and lobby._hint_label.text.contains("zwei Teams"), "Hinweis: " + lobby._hint_label.text)
+	GameManager._server_start_game(1)
+	_check(GameManager.is_in_lobby(), "Start mit einem Team")
+	# 3 gegen 1, nur ein Modus für gleich große Teams an
+	_do(func() -> void: GameManager._server_set_team(1, 4, 2))
+	_only(["liga_der_mongos"])
+	GameManager._broadcast_state()
+	_equal(GameManager.start_block(), GameManager.StartBlock.NO_MODE, "kein Modus passt zu 3 gegen 1")
+	_check(lobby._start_button.disabled and lobby._hint_label.text.contains("3/1"), "Hinweis: " + lobby._hint_label.text)
+	GameManager._server_start_game(1)
+	_check(GameManager.is_in_lobby(), "Start ohne passenden Modus")
+	_do(func() -> void: GameManager._server_set_team(3, 3, 2))
+	_equal(GameManager.start_block(), GameManager.StartBlock.NONE, "2 gegen 2")
+	_check(not lobby._start_button.disabled, "Start gesperrt, obwohl alles passt")
+	NetworkManager.players[2]["ready"] = false
+	GameManager._server_start_game(1)
+	_check(GameManager.is_in_lobby(), "Start, obwohl einer nicht bereit ist")
+	NetworkManager.players[2]["ready"] = true
+	# Bot: kleinstes Team; wer schon eins hat, wird dadurch nicht versetzt
+	_join(5, "Bot1")
+	_do(func() -> void: GameManager._server_set_team(5, 5, -1))
+	_equal(GameManager.get_fixed_team(5), 0, "Bot im kleinsten Team")
+	_do(func() -> void: GameManager._server_set_team(5, 2, -1))
+	_equal(GameManager.get_fixed_team(2), 1, "-1 versetzt jemanden")
+	# In der Lobby weg und wieder da
+	_leave(3)
+	_check(not GameManager.team_picks.has(3), "Weggegangener behält seinen Platz")
+	_join(30, "Spieler 3")
+	_equal(GameManager.get_fixed_team(30), 2, "in der Lobby zurück")
+	_join(31, "Neuer")
+	_equal(GameManager.get_fixed_team(31), -1, "Neuer wählt in der Lobby selbst")
+	# Mischen und weniger Teams
+	_do(func() -> void: GameManager._server_shuffle_teams(2))
+	_check(not GameManager.team_picks.has(31), "Mitspieler mischt")
+	_do(func() -> void: GameManager._server_shuffle_teams(1))
+	_equal(GameManager.get_team_sizes(), [2, 2, 2] as Array[int], "gemischt")
+	_do(func() -> void: GameManager._server_set_team_match(1, true, 2))
+	_equal(GameManager.get_teamless().size(), 2, "ein Team weniger")
+	_do(func() -> void: GameManager._server_set_team_match(1, false, 2))
+	_check(GameManager.team_picks.is_empty() and GameManager.get_team_sizes().is_empty() and not lobby._team_panel.visible, "wieder aus")
+	lobby.queue_free()
+	await get_tree().process_frame
+
+
+# --- Partie -------------------------------------------------------------------------------------------
+
+func _test_same_teams() -> void:
+	_start([0, 1, 0, 1, 0, 1], ["sumo_ring", "tasten_duell", "rocket_mongos", "malerei", "verstecken"])
+	var picks := GameManager.team_picks.duplicate()
+	var played := {}
+	var orders := {}
+	for i in 10:
+		_equal(GameManager.round_index, i + 1, "Rundenzähler")
+		var info := GameManager.get_current_info()
+		played[info.id] = true
+		_equal(GameManager.team_picks, picks, "Teams ändern sich")
+		_check(not GameManager.team_drawn, "Runde %d ausgelost" % (i + 1))
+		if info.supports_teams:
+			_equal(GameManager.teams.size(), 2, info.title + " nicht im Team")
+			for t in 2:
+				var ids: Array = GameManager.teams[t].duplicate()
+				orders[str(ids)] = true
+				ids.sort()
+				_equal(ids, [1, 3, 5] if t == 0 else [2, 4, 6], info.title + ": andere Teams")
+			_check(not GameManager.is_average_round(), info.title + " mit Durchschnitt")
+			_finish(_ranking([1, 0]), i < 9)
+		else:
+			_check(GameManager.teams.is_empty() and GameManager.is_average_round(), info.title + " nicht solo")
+			_finish([[1], [2], [3], [4], [5], [6]], i < 9)
+	_check(played.size() == 5, "nicht alle Modi dran: %s" % [played.keys()])
+	_check(orders.size() > 2, "Reihenfolge im Team wechselt nie")
+	# Letzte Runde ist das Finale, im Team-Modus nicht zwingend solo
+	_start([0, 0, 1, 1], ["rocket_mongos", "tasten_duell"])
+	GameManager.rounds_total = 3
+	GameManager.round_index = 2
+	GameManager._played_ids.assign(["tasten_duell"])
+	GameManager._loaded_round = 3
+	GameManager._next_round()
+	_to_round()
+	_check(GameManager.is_finale() and GameManager.minigame_id == "rocket_mongos" and GameManager.teams.size() == 2, "Finale nicht im Team")
+	_finish(_ranking([1, 0]))
+	_equal(_team(1)["points"], 20, "Finale zählt doppelt")
+	_equal(GameManager.round_results[0]["base"], 10, "einfache Punkte im Finale")
+
+
+func _test_average() -> void:
+	# Anna und Ben (Team 0) gegen drei andere (Team 1): 10 und 1 gegen 7, 5, 3
+	_start([0, 0, 1, 1, 1], ["tasten_duell"])
+	_finish([[1], [3], [4], [5], [2]])
+	_equal(_team(0)["average"], 6.0, "Schnitt Team Gold (10, 2)")
+	_equal(_team(1)["average"], 5.0, "Schnitt Team Türkis (7, 5, 3)")
+	_check(_team(0)["place"] == 1 and _team(0)["points"] == 10 and _team(1)["place"] == 2 and _team(1)["points"] == 7, "Plätze nach Schnitt")
+	_equal(_totals(), { 0: 10, 1: 7 }, "Zwischenstand")
+	# Größere Teams haben keinen Vorteil: in der Summe hätte Türkis mit 15 zu 12 gewonnen
+	_equal(GameManager.round_results.map(func(r: Dictionary) -> int: return r["points"]), [10, 7, 5, 3, 2], "Einzelpunkte in der Runde")
+	_equal(GameManager.standings.map(func(s: Dictionary) -> int: return s["total"]), [10, 10, 7, 7, 7], "Spieler zeigen den Stand ihres Teams")
+	# Einer verliert die Verbindung: Er zählt im Schnitt nicht mit
+	_start([0, 0, 1, 1], ["tasten_duell"])
+	_leave(2)
+	_finish([[3], [1], [4], [2]])
+	_equal(_team(0)["average"], 7.0, "Schnitt ohne den Weggegangenen")
+	_equal(_team(1)["average"], 7.5, "Schnitt des vollständigen Teams")
+	_equal(_team(0)["members"].size(), 2, "der Weggegangene fehlt in der Anzeige")
+	# Ein ganzes Team weg: Platz 0, keine Punkte
+	_start([0, 0, 1, 1], ["tasten_duell"])
+	_leave(1)
+	_leave(2)
+	_finish([[3], [4]])
+	_check(_team(0)["place"] == 0 and _team(0)["points"] == 0 and _team(1)["points"] == 10, "Team ohne Spieler: %s" % [_team(0)])
+
+
+func _test_uneven_and_gaps() -> void:
+	# Team Türkis ist leer: Gold (2) gegen Violett (3)
+	_start([0, 0, 2, 2, 2], ["mongo_kueche"])
+	_equal(GameManager.minigame_id, "mongo_kueche", "Modus für ungleiche Teams kommt nicht")
+	_equal(GameManager.round_slots, [0, 2] as Array[int], "besetzte Teams")
+	_equal(GameManager.teams.map(func(t: Array) -> int: return t.size()), [2, 3], "Größen")
+	_equal(Teams.team_name(1), "Team Violett", "Name des zweiten Teams in der Runde")
+	_equal(Teams.team_color(1), Teams.COLORS[2], "Farbe des zweiten Teams in der Runde")
+	_finish(_ranking([2, 0]))
+	_equal(_totals(), { 2: 10, 0: 7 }, "Punkte einmal je Team, nicht je Kopf")
+	_equal(GameManager.round_results.map(func(r: Dictionary) -> int: return r["points"]), [10, 10, 10, 7, 7], "Punkte an den Mitgliedern")
+	# Eigene Teamnamen des Minispiels gelten nur im Minispiel
+	_start([1, 1, 3, 3], ["rocket_mongos"])
+	_equal(Teams.team_name(0), "Team Orange", "Teamname des Minispiels")
+	_equal(Teams.fixed_name(GameManager.round_slots[0]), "Team Türkis", "festes Team dahinter")
+
+
+func _test_ties() -> void:
+	_start([0, 0, 1, 1, 2, 2], ["sumo_ring"])
+	_finish([GameManager.teams[0] + GameManager.teams[2], GameManager.teams[1]])
+	_check(_team(0)["place"] == 1 and _team(2)["place"] == 1 and _team(1)["place"] == 2, "Gleichstand in der Team-Runde")
+	_equal(_totals(), { 0: 10, 2: 10, 1: 7 }, "nächster Platz folgt direkt")
+	_start([0, 0, 1, 1], ["tasten_duell"])
+	_finish([[1, 3], [2, 4]])
+	_check(_team(0)["place"] == 1 and _team(1)["place"] == 1 and _team(1)["points"] == 10, "gleicher Schnitt")
+	# Gleicher Schnitt als Bruch
+	var rows := TeamMatch.score_round({ 0: [_result(1, 1), _result(2, 0), _result(2, 0)], 1: [_result(1, 1), _result(3, 0), _result(3, 0)] },
+			false, GameManager.PLACE_POINTS, 1)
+	_check(rows[0]["place"] == 1 and rows[1]["place"] == 1, "gleicher Bruch, verschiedene Plätze")
+	rows = TeamMatch.score_round({ 0: [], 1: [_result(0, 0)] }, true, GameManager.PLACE_POINTS, 1)
+	_check(rows.all(func(r: Dictionary) -> bool: return r["place"] == 0 and r["points"] == 0), "niemand gewertet: %s" % [rows])
+
+
+func _result(place: int, points: int) -> Dictionary:
+	return { "place": place, "points": points }
+
+
+func _test_leave_and_rejoin() -> void:
+	_start([0, 0, 1, 1], ["tasten_duell", "sumo_ring"])
+	_finish([[1], [2], [3], [4]] if GameManager.teams.is_empty() else _ranking([0, 1]))
+	_equal(_totals(), { 0: 10, 1: 7 }, "erste Runde")
+	_leave(3)
+	_equal(_totals(), { 0: 10, 1: 7 }, "Weggang ändert Punkte")
+	_check(GameManager.team_standings[1]["members"].any(func(m: Dictionary) -> bool: return not m["connected"]), "nicht als getrennt gezeigt")
+	# Ein Neuer kommt ins kleinste Team (jetzt 2 gegen 1), der Alte danach trotzdem zurück in seins
+	_join(8, "Neuling")
+	_equal(GameManager.get_fixed_team(8), 1, "Neuer im kleinsten Team")
+	_join(9, "Spieler 3")
+	_equal(GameManager.get_fixed_team(9), 1, "zurück im alten Team")
+	_equal(GameManager.get_team_sizes(), [2, 3] as Array[int], "Größen nach der Rückkehr")
+	_equal(_totals(), { 0: 10, 1: 7 }, "Rückkehr ändert Punkte")
+	_do(func() -> void: GameManager._server_set_team(9, 9, 0))
+	_do(func() -> void: GameManager._server_set_team(1, 9, 0))
+	_do(func() -> void: GameManager._server_shuffle_teams(1))
+	_do(func() -> void: GameManager._server_set_team_match(1, false, 2))
+	_check(GameManager.team_match and GameManager.get_fixed_team(9) == 1, "Teamwechsel mitten in der Partie")
+	GameManager._advance()
+	GameManager._loaded_round = 2
+	GameManager._advance()
+	_to_round()
+	_equal(GameManager.minigame_id, "tasten_duell", "nach dem Beitritt 2 gegen 3: nur noch das Solo-Minispiel passt")
+	_finish([[9], [8], [4], [1], [2]])
+	_equal(_team(1)["place"], 1, "Rückkehrer zählt für sein Team")
+	# Teams, die beim Start leer waren, bleiben zu, auch für jemanden, der früher darin war
+	_start([0, 0, 1, 1], ["tasten_duell"])
+	GameManager._team_by_name["gast"] = 3
+	_join(10, "Gast")
+	_check(GameManager.get_fixed_team(10) in [0, 1], "Neuer in einem unbesetzten Team")
+
+
+func _test_skip() -> void:
+	# 3 gegen 3 gegen 3: nichts für zwei Teams, nichts für Zweierteams
+	for i in 40:
+		var options := MinigameRegistry.pick_several(3, 9, [], false, [], false, _sizes([3, 3, 3]))
+		_equal(options.size(), 3, "Abstimmung mit drei Teams")
+		for id: String in options:
+			_check(MinigameRegistry.get_info(id).fits_teams(_sizes([3, 3, 3])), id + " zur Wahl, passt aber nicht")
+		_check(not MinigameRegistry.pick(9, [], false, [], false, _sizes([3, 3, 3])).id in ["rocket_mongos", "liga_der_mongos", "flieger", "kritzel_raten"],
+				"unpassender Modus gewählt")
+	# Unpassendes wird übersprungen, nicht mit Durchschnitt gespielt
+	_start([0, 0, 0, 1], ["sumo_ring", "tasten_duell", "rocket_mongos"])
+	for i in 4:
+		_equal(GameManager.minigame_id, "tasten_duell", "3 gegen 1")
+		_finish([[1], [2], [3], [4]], true)
+	var only_sumo := _all.filter(func(id: String) -> bool: return id != "sumo_ring")
+	_check(MinigameRegistry.pick(4, [], false, only_sumo, false, _sizes([3, 1])) == null, "Ersatzweg trotz fester Teams")
+	# Gewählt, dann geht jemand: Die Wahl passt nicht mehr, Ersatz passt wieder
+	_start([0, 0, 1, 1], ["sumo_ring", "tasten_duell"])
+	_leave(4)
+	GameManager._loaded_round = GameManager.round_index
+	GameManager._start_round(MinigameRegistry.get_info("sumo_ring"), true)
+	_equal(GameManager.minigame_id, "tasten_duell", "Ersatz nach der Abstimmung")
+
+
+func _test_finish() -> void:
+	# Nur noch ein Team da: Die Partie endet mit der Siegerehrung
+	_start([0, 0, 1, 1], ["tasten_duell"])
+	_finish([[1], [2], [3], [4]])
+	_leave(3)
+	_leave(4)
+	GameManager._advance()
+	GameManager._advance()
+	_equal(GameManager.phase, GameManager.Phase.FINAL_RESULTS, "Partie mit einem Team")
+	GameManager._server_return_to_lobby()
+	_check(GameManager.team_match and GameManager.team_picks.size() == 2, "Teams nach der Partie weg")
+	_check(GameManager.teams.is_empty() and GameManager.team_results.is_empty(), "Rest der Partie in der Lobby")
+	# Spezialpreise: nichts über den eigenen Rang, keiner fürs Siegerteam
+	_start([0, 0, 1, 1], ["tasten_duell"])
+	GameManager.rounds_total = 4
+	for i in 4:
+		_finish([[1], [2], [3], [4]] if i < 1 else [[2], [1], [4], [3]], i < 3)
+	GameManager._advance()
+	_equal(GameManager.phase, GameManager.Phase.AWARDS, "Spezialpreise fehlen")
+	_check(GameManager.awards.all(func(a: Dictionary) -> bool: return not Awards.RANK_AWARDS.has(a["id"]) \
+			and a["name"] in ["Spieler 3", "Spieler 4"]), "Preise: %s" % [GameManager.awards])
+	# Mitten in der Partie beigetretene Clients bekommen alles mit
+	var state: Dictionary = bytes_to_var(var_to_bytes(GameManager._get_state()))
+	var standings := GameManager.team_standings.duplicate(true)
+	GameManager.team_match = false
+	GameManager.team_picks = {}
+	GameManager.team_standings = []
+	GameManager._rpc_sync_state(state)
+	_check(GameManager.team_match and GameManager.team_standings == standings and GameManager.get_fixed_team(3) == 1, "Zustand für Nachzügler")
+
+
+# --- Anzeigen -----------------------------------------------------------------------------------------
+
+func _test_screens() -> void:
+	for picks: Array in [[0, 0, 1, 1], [0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3], [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]]:
+		_start(picks, ["tasten_duell"])
+		_finish(range(1, picks.size() + 1).map(func(id: int) -> Array: return [id]))
+		var frame := Control.new()
+		frame.size = Vector2(1280, 720)
+		add_child(frame)
+		for standings: bool in [false, true]:
+			var board := ResultsBoard.create(standings, true)
+			frame.add_child(board)
+			await get_tree().process_frame
+			_equal(board._rows.size(), GameManager.team_standings.size(), "Zeilen je Team")
+			var bottom := 0.0
+			for row: Control in board._rows:
+				_check(row.position.y >= bottom and row.position.y + row.size.y <= 720.0 and row.position.x >= 0.0 and row.position.x + row.size.x <= 1280.0,
+						"%d Spieler: Zeile liegt schlecht %s" % [picks.size(), row.get_rect()])
+				bottom = row.position.y + row.size.y
+				for label: Label in row.find_children("*", "Label", true, false):
+					_check(label.position.y >= -1.0 and label.position.y + label.size.y <= row.size.y + 1.0,
+							"%d Spieler: „%s“ ragt aus der Zeile (%s in %s)" % [picks.size(), label.text, label.get_rect(), row.size])
+			var texts := board.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)
+			for id in range(1, picks.size() + 1):
+				_check(texts.any(func(t: String) -> bool: return t.ends_with("Spieler %d" % id)), "Spieler %d fehlt in der Tafel" % id)
+			board.queue_free()
+		for script: GDScript in [VictoryScreen, WaitingScreen, FinaleSplash]:
+			var screen: Control = script.new()
+			frame.add_child(screen)
+			await get_tree().process_frame
+			var found := screen.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text.contains("Team Gold"))
+			_check(found, "%s zeigt keine Teams" % script.resource_path)
+			screen.queue_free()
+		frame.queue_free()
+		await get_tree().process_frame
+
+
+## Nichts überlappt und alles ist im Bild: Lobby mit vier Teams, Siegerehrung (samt Figuren auf der Bühne), Finale-Ansage
+## und Wartebildschirm, von 4 bis 12 Spielern und in schmalen und breiten Bildern.
+func _test_layout() -> void:
+	for canvas: Vector2i in [Vector2i(1280, 720), Vector2i(1280, 1024), Vector2i(2560, 720)]:
+		get_window().size = canvas
+		await get_tree().process_frame
+		for picks: Array in [[0, 0, 1, 1], [0, 1, 2, 3, 0, 1, 2, 3], [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1], [0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3],
+				[0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3]]:
+			var what := "%s, %s" % [canvas, picks]
+			await _layout_lobby(picks, what)
+			_start(picks, ["tasten_duell"])
+			for id in NetworkManager.players: # so lang wie erlaubt
+				var key := NetworkManager.get_player_name(id).to_lower()
+				NetworkManager.players[id]["name"] = "Mongo Maximal %02d" % id
+				GameManager._scores[key]["name"] = "Mongo Maximal %02d" % id
+			_finish(range(1, picks.size() + 1).map(func(id: int) -> Array: return [id]))
+			await _layout_victory(what)
+			await _layout_waiting(what)
+			await _layout_finale(what)
+	get_window().size = Vector2i(1280, 720)
+	await get_tree().process_frame
+
+
+func _apart(a: Rect2, b: Rect2, what: String) -> void:
+	_check(not a.grow(-0.5).intersects(b), "%s: %s und %s überlappen" % [what, a, b])
+
+
+func _inside(rect: Rect2, what: String) -> void:
+	_check(Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size).grow(1.0).encloses(rect), "%s: %s ragt aus dem Bild" % [what, rect])
+
+
+func _layout_lobby(picks: Array, what: String) -> void:
+	_lobby(picks.size())
+	_do(func() -> void: GameManager._server_set_team_match(1, true, 4))
+	for i in picks.size() - 2: # zwei haben noch keins: So ist die Spalte am höchsten
+		_do(func() -> void: GameManager._server_set_team(1, i + 1, picks[i]))
+	var lobby: Control = load("res://lobby/lobby_screen.tscn").instantiate()
+	add_child(lobby)
+	for round_index in 2:
+		for i in 3:
+			await get_tree().process_frame
+		var panel: Rect2 = lobby._team_panel.get_global_rect()
+		var side: Rect2 = lobby._team_switch.get_parent().get_parent().get_global_rect()
+		_inside(panel, "Teams in der Lobby, " + what)
+		_apart(panel, lobby._start_button.get_global_rect(), "Teams und Start, " + what)
+		_apart(panel, lobby._ready_button.get_global_rect(), "Teams und Bereit, " + what)
+		_apart(panel, side, "Teams und Einstellungen, " + what)
+		_apart(side, lobby._ready_button.get_parent().get_global_rect(), "Einstellungen und Leiste unten, " + what)
+		var camera: Camera3D = lobby._background._camera
+		var view := camera.get_viewport().get_visible_rect().size
+		for figure: Character in lobby._background._lineup:
+			if figure.visible:
+				var head := camera.unproject_position(figure.global_position + Vector3.UP * 1.5) / view * lobby.size
+				_check(not panel.has_point(head) and not side.has_point(head), "Lobby, %s: Figur hinter einer Leiste (%s)" % [what, head])
+		for i in range(picks.size() - 2, picks.size()): # zweiter Durchgang: alle verteilt, dafür der Hinweis unten
+			_do(func() -> void: GameManager._server_set_team(1, i + 1, picks[i]))
+	lobby.free()
+
+
+func _layout_victory(what: String) -> void:
+	var screen: Control = VictoryScreen.new()
+	add_child(screen)
+	for i in 3:
+		await get_tree().process_frame
+	var header: Control = screen.get_children().filter(func(n: Node) -> bool: return n is VBoxContainer)[0]
+	var cards: Control = screen.get_children().filter(func(n: Node) -> bool: return n is HFlowContainer)[0]
+	_inside(header.get_global_rect(), "Siegername, " + what)
+	_apart(header.get_global_rect(), cards.get_global_rect(), "Siegername und Karten, " + what)
+	for card: Control in cards.get_children():
+		_inside(card.get_global_rect(), "Team-Karte, " + what)
+		_apart(card.get_global_rect(), screen._wait_label.get_parent().get_global_rect(), "Karte und Knopf, " + what)
+	var camera: Camera3D = screen._camera
+	var view := camera.get_viewport().get_visible_rect().size
+	var heads: Array[Vector2] = [] # ein Kopf ist bei 12 Spielern gut 30 Pixel breit
+	for figure: Character in screen.find_children("*", "Character", true, false):
+		var head := camera.unproject_position(figure.global_position + Vector3.UP * 1.7) / view * screen.size
+		_check(heads.all(func(other: Vector2) -> bool: return other.distance_to(head) > 45.0), "Figuren verdecken sich, %s: %s" % [what, head])
+		heads.append(head)
+		_check(head.x > 0.0 and head.x < screen.size.x and head.y > 0.0 and head.y < screen.size.y, "Figur nicht im Bild, %s: %s" % [what, head])
+		_check(not header.get_global_rect().has_point(head) and not cards.get_children().any(
+				func(c: Control) -> bool: return c.get_global_rect().has_point(head)), "Gesicht verdeckt, %s: %s (Kopf %s)" % [what, head, header.get_global_rect()])
+	screen.free()
+
+
+func _layout_waiting(what: String) -> void:
+	var screen: Control = WaitingScreen.new()
+	add_child(screen)
+	await get_tree().process_frame
+	var tips: Rect2 = screen._tip.get_parent().get_global_rect()
+	for row: Control in screen._table.get_children():
+		_apart(Rect2(screen._table.global_position + row.target_position, row.size), tips, "Wartebildschirm, " + what)
+	screen.free()
+
+
+func _layout_finale(what: String) -> void:
+	var splash: Control = FinaleSplash.new()
+	add_child(splash)
+	await get_tree().process_frame
+	splash._land()
+	_equal(splash._solo.text, "Team gegen Team!", "Finale-Ansage")
+	_inside(splash._leaders.get_rect(), "Teams in der Finale-Ansage, " + what)
+	_apart(splash._leaders.get_rect(), splash._solo.get_rect(), "Finale-Ansage, " + what)
+	splash.free()
+
+
+# --- Ohne Team-Modus ----------------------------------------------------------------------------------
+
+func _test_without() -> void:
+	_lobby(6)
+	_only(["sumo_ring", "malerei"])
+	_equal(GameManager.start_block(), GameManager.StartBlock.NONE, "ohne Team-Modus startbar")
+	GameManager._loaded_round = 1
+	GameManager._server_start_game(1)
+	var seen := {}
+	var aufteilungen := {}
+	for i in 40:
+		GameManager._loaded_round = 1
+		GameManager.round_index = 0
+		GameManager._start_round()
+		_equal(GameManager.phase, GameManager.Phase.TEAM_DRAW, "Auslosung fehlt")
+		_check(GameManager.team_drawn and GameManager.round_slots.is_empty(), "feste Teams ohne Team-Modus")
+		seen[GameManager.teams.size()] = true
+		for team: Array in GameManager.teams:
+			var ids := team.duplicate()
+			ids.sort()
+			aufteilungen[str(ids)] = true
+	_check(seen.has(0) and seen.size() > 1 and aufteilungen.size() > 4, "nicht mehr ausgelost: %s" % [seen])
+	# Punkte je Spieler, im Team bekommt jeder die seines Teams, Finale doppelt und solo
+	GameManager.teams = [[1, 2, 3], [4, 5, 6]]
+	_finish([[4, 5, 6], [1, 2, 3]])
+	_equal(GameManager.round_results.map(func(r: Dictionary) -> Array: return [r["id"], r["place"], r["points"], r["base"]]),
+			[[4, 1, 10, 10], [5, 1, 10, 10], [6, 1, 10, 10], [1, 2, 7, 7], [2, 2, 7, 7], [3, 2, 7, 7]], "Rundenergebnis")
+	GameManager.teams = []
+	GameManager.round_index = GameManager.rounds_total
+	_check(GameManager._wants_solo(), "letzte Runde nicht mehr solo")
+	_finish([[1], [2], [3], [4], [5], [6]])
+	_equal(GameManager.standings.map(func(s: Dictionary) -> Array: return [s["name"], s["total"]]),
+			[["Spieler 1", 27], ["Spieler 2", 21], ["Spieler 3", 17], ["Spieler 4", 16], ["Spieler 5", 14], ["Spieler 6", 12]], "Endstand")
+	_check(GameManager.team_results.is_empty() and GameManager.team_standings.is_empty() \
+			and not GameManager.standings[0].has("team"), "Teamwertung ohne Team-Modus")
+	_check(not GameManager.is_average_round() and GameManager.get_fixed_team(1) == -1, "Durchschnitt ohne Team-Modus")
+	GameManager._server_return_to_lobby()

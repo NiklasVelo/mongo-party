@@ -6,12 +6,16 @@ extends Control
 
 const GlassShader := preload("res://core/shaders/glass.gdshader")
 const RankRow := preload("res://ui/rank_row.gd")
+const TeamRow := preload("res://ui/team_row.gd")
 const FaceThumbs := preload("res://ui/face_thumbs.gd")
 const TimeRing := preload("res://ui/time_ring.gd")
 const PlayerColors := preload("res://core/player_colors.gd")
 const Highscores := preload("res://core/highscores.gd")
 
 const ROW_WIDTH := 640.0
+## Team-Modus: eine Zeile je Team mit seinen Mitgliedern, breiter und höher
+const TEAM_ROW_WIDTH := 780.0
+const MAX_TEAM_ROW := 130.0
 const SIDE_WIDTH := 330.0
 const TOP := 142.0
 const BOTTOM := 34.0
@@ -41,6 +45,7 @@ var _landed := 0
 var _swapped := false
 var _last_tick := -1
 var _left := 0.0
+var _row_width := ROW_WIDTH
 
 
 static func create(standings: bool, still := false) -> Control:
@@ -71,6 +76,8 @@ func _ready() -> void:
 		if GameManager.is_finale():
 			subtitle += tr("  ·  doppelte Punkte!")
 			tint = Color(1.0, 0.5, 0.25)
+		if GameManager.is_average_round():
+			subtitle += tr("  ·  jeder für sich, der Schnitt im Team zählt")
 	_glass.set_shader_parameter(&"color_a", tint)
 	_title = PartyTheme.title("ZWISCHENSTAND" if _standings else "ERGEBNIS", 58, tint.lightened(0.2))
 	_title.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
@@ -88,11 +95,12 @@ func _ready() -> void:
 	ring.urgent = 0.0
 	add_child(ring)
 	var side := null if _standings else _build_side(info)
-	var width := ROW_WIDTH + (SIDE_WIDTH + 34.0 if side else 0.0)
+	_row_width = TEAM_ROW_WIDTH if GameManager.team_match else ROW_WIDTH
+	var width := _row_width + (SIDE_WIDTH + 34.0 if side else 0.0)
 	_left = (size.x - width) / 2.0
 	if side:
 		add_child(side)
-		side.position = Vector2(_left + ROW_WIDTH + 34.0, TOP)
+		side.position = Vector2(_left + _row_width + 34.0, TOP)
 	if _standings:
 		_build_standings()
 	else:
@@ -108,7 +116,7 @@ func _ready() -> void:
 
 func _row_size(count: int) -> Vector2:
 	var room := (size.y - TOP - BOTTOM) / maxi(count, 1) - GAP
-	return Vector2(ROW_WIDTH, minf(MAX_ROW, room))
+	return Vector2(_row_width, minf(MAX_TEAM_ROW if GameManager.team_match else MAX_ROW, room))
 
 
 func _slot(index: int) -> Vector2:
@@ -116,12 +124,18 @@ func _slot(index: int) -> Vector2:
 
 
 func _build_results() -> void:
-	var results := GameManager.round_results
+	var team_match := GameManager.team_match
+	var results := GameManager.team_results if team_match else GameManager.round_results
 	var row_size := _row_size(results.size())
 	for i in results.size():
 		var r: Dictionary = results[i]
-		var row := RankRow.new()
-		row.setup(r["name"], PlayerColors.get_color(r["color"]), row_size, _faces, r["place"] > 0)
+		var row: RankRow = TeamRow.new() if team_match else RankRow.new()
+		if team_match:
+			row.setup_team(r["team"], r["members"], row_size, _faces, GameManager.is_average_round())
+			if r["average"] >= 0.0:
+				row.note_label.text = tr("Schnitt %s") % Loc.decimal("%.1f" % r["average"])
+		else:
+			row.setup(r["name"], PlayerColors.get_color(r["color"]), row_size, _faces, r["place"] > 0)
 		row.place = r["place"]
 		row.value_label.text = "+%d" % r["points"]
 		add_child(row)
@@ -131,25 +145,29 @@ func _build_results() -> void:
 	for i in _rows.size():
 		_rows[i].target_position = _slot(i)
 		if not _still:
-			_rows[i].position = _slot(i) + Vector2(-_left - ROW_WIDTH - 80.0, 0)
+			_rows[i].position = _slot(i) + Vector2(-_left - _row_width - 80.0, 0)
 			_rows[i].target_position = _rows[i].position
 
 
 func _build_standings() -> void:
-	var entries := GameManager.standings
-	var gained := {}
-	for r: Dictionary in GameManager.round_results:
-		gained[String(r["name"]).to_lower()] = int(r["points"])
+	var team_match := GameManager.team_match
+	var entries := GameManager.team_standings if team_match else GameManager.standings
+	var gained := {} # Name bzw. Team -> Punkte dieser Runde
+	for r: Dictionary in GameManager.team_results if team_match else GameManager.round_results:
+		gained[r["team"] if team_match else String(r["name"]).to_lower()] = int(r["points"])
 	var row_size := _row_size(entries.size())
 	for i in entries.size():
 		var s: Dictionary = entries[i]
-		var row := RankRow.new()
-		row.setup(String(s["name"]) + ("" if s["connected"] else tr(" (getrennt)")), PlayerColors.get_color(s["color"]), row_size,
-				_faces, s["connected"])
+		var row: RankRow = TeamRow.new() if team_match else RankRow.new()
+		if team_match:
+			row.setup_team(s["team"], s["members"], row_size, _faces)
+		else:
+			row.setup(String(s["name"]) + ("" if s["connected"] else tr(" (getrennt)")), PlayerColors.get_color(s["color"]), row_size,
+					_faces, s["connected"])
 		add_child(row)
 		_rows.append(row)
 		_to.append(int(s["total"]))
-		_from.append(int(s["total"]) - int(gained.get(String(s["name"]).to_lower(), 0)))
+		_from.append(int(s["total"]) - int(gained.get(s["team"] if team_match else String(s["name"]).to_lower(), 0)))
 		_final_order.append(i)
 		_best = maxf(_best, s["total"])
 	_final_place = _places(_to)

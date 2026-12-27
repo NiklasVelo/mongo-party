@@ -105,6 +105,20 @@ func team_counts_for(player_count: int) -> Array[int]:
 	return counts
 
 
+## Team-Modus der Partie: Geht das Minispiel mit genau diesen festen Teams (Mitgliederzahl je Team)? Reine Solo-Minispiele
+## gehen immer, dort zählt der Durchschnitt. Alle anderen nur als echtes Teamspiel, nach denselben Regeln wie
+## team_counts_for: gleich große Teams, mit uneven_teams höchstens ein Spieler Unterschied.
+func fits_teams(sizes: Array[int]) -> bool:
+	if sizes.size() < 2:
+		return false
+	if not supports_teams:
+		return true
+	var total := 0
+	for size in sizes:
+		total += size
+	return sizes.max() - sizes.min() <= 1 and team_counts_for(total).has(sizes.size())
+
+
 ## Reines Team-Minispiel (nicht solo spielbar), dessen Teams sich mit dieser Spielerzahl nicht
 ## gleichmäßig füllen lassen. Solche Minispiele werden bei der Auswahl übersprungen.
 func is_team_blocked(player_count: int) -> bool:

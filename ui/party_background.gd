@@ -9,6 +9,7 @@ extends NativeViewport
 
 const CharacterScene := preload("res://core/character/character.tscn")
 const PlayerColors := preload("res://core/player_colors.gd")
+const Teams := preload("res://core/teams.gd")
 
 ## Die ersten Figuren stehen immer da, die weiteren nur als Mitspieler in der Lobby.
 const EXTRAS_FROM := 8
@@ -36,6 +37,12 @@ var _world: Node3D
 var _lineup_root := Node3D.new()
 ## Wohin die Aufstellung rückt (Hauptmenü: Figur rechts neben dem Menüfeld).
 var lineup_offset := Vector3.ZERO
+## Auch rechts liegt eine Leiste (Lobby im Team-Modus): Die Kamera geht so weit zurück, dass die Reihe dazwischen passt.
+var lineup_narrow := false
+## So weit (m) steht der Äußerste der vorderen Reihe von der Mitte
+var _reach := 0.0
+## Von der Kamera bis zur vorderen Reihe
+const LINEUP_DISTANCE := 6.4
 
 
 func _init() -> void:
@@ -76,7 +83,10 @@ func _process(delta: float) -> void:
 	_time += delta
 	var t := _time
 	if _lineup_mode: # Kamera fast ruhig vor der Aufstellung
-		_camera.look_at_from_position(Vector3(lineup_offset.x * 0.35 + sin(t * 0.13) * 0.25, 2.5, 9.6),
+		var back := 0.0
+		if lineup_narrow: # in schmalen Bildern noch weiter
+			back = maxf(0.0, (_reach + 0.35) * 1.9 * maxf(16.0 / 9.0 * size.y / maxf(size.x, 1.0), 1.0) - LINEUP_DISTANCE)
+		_camera.look_at_from_position(Vector3(lineup_offset.x * 0.35 + sin(t * 0.13) * 0.25, 2.5, 9.6 + back),
 				Vector3(lineup_offset.x * 0.35, 2.05, 1.2))
 	else:
 		_camera_float(t)
@@ -154,6 +164,10 @@ func show_lineup(ids: Array[int]) -> void:
 		var info := NetworkManager.get_player(id)
 		# Farbe kann sich in der Lobby ändern (Spind); setup_for_player läuft nur bei neuem Spieler
 		c.set_color(NetworkManager.get_player_color(id))
+		var team := GameManager.get_fixed_team(id) # Team-Modus: Stirnband und Name in Teamfarbe
+		if c.get_meta(&"team", -1) != team:
+			c.set_meta(&"team", team)
+			c.set_team_color(Teams.fixed_color(team) if team >= 0 else Color.TRANSPARENT)
 		var ready_now := bool(info.get("ready", false))
 		c.anim = "cheer" if ready_now else "idle"
 		# Krone und Häkchen direkt am Namen: eigene Zeilen darüber überdecken sich bei zwei Reihen
@@ -212,6 +226,7 @@ func _place(count: int) -> void:
 	var back := count / 2 if count > 6 else 0
 	var front := count - back
 	var spacing := 1.75 if count <= 6 else 1.6
+	_reach = (front - 1) / 2.0 * spacing
 	_riser.visible = back > 0
 	_riser.position.x = lineup_offset.x
 	for i in count:

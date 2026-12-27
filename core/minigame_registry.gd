@@ -78,15 +78,18 @@ static func get_info(id: String) -> MinigameInfo:
 ## aufteilen lässt (MinigameInfo.is_team_blocked); bleibt sonst nichts übrig, gilt die Sperre nicht.
 ## Passt dann keines zur Spielerzahl, ist das Ergebnis null (der GameManager fragt vorher any_playable).
 ## solo_only (letzte Runde): nur solo spielbare Minispiele. Passt davon keines, gelten die normalen Regeln.
-static func pick(player_count: int, played: Array[String], include_test: bool, off: Array = [], solo_only := false) -> MinigameInfo:
+## team_sizes (Team-Modus der Partie, auch bei den anderen Funktionen): Mitgliederzahl je festem Team. Dann kommt nur dran,
+## was damit geht (MinigameInfo.fits_teams), ohne Ersatzweg. Leer = keine festen Teams.
+static func pick(player_count: int, played: Array[String], include_test: bool, off: Array = [], solo_only := false,
+		team_sizes: Array[int] = []) -> MinigameInfo:
 	_load_all()
-	var candidates := _fitting(player_count, include_test, off, true, solo_only)
+	var candidates := _fitting(player_count, include_test, off, true, solo_only, team_sizes)
 	if candidates.is_empty() and solo_only:
-		candidates = _fitting(player_count, include_test, off, true)
+		candidates = _fitting(player_count, include_test, off, true, false, team_sizes)
 	if candidates.is_empty():
 		# Nur Team-Minispiele ohne passende Teams übrig: lieber eines davon (wird solo gespielt)
 		# als gar keines.
-		candidates = _fitting(player_count, include_test, off)
+		candidates = _fitting(player_count, include_test, off, false, false, team_sizes)
 	if candidates.is_empty():
 		return null
 	if candidates.size() > 1 and not played.is_empty():
@@ -104,28 +107,30 @@ static func pick(player_count: int, played: Array[String], include_test: bool, o
 ## Mehrere verschiedene Minispiele zur Auswahl (Abstimmung), nach denselben Regeln wie pick. Kann weniger als
 ## count liefern, wenn nicht genug passen. Reine Lückenfüller (Team-Minispiele ohne passende Teams) sind nie dabei,
 ## mit solo_only auch keine reinen Team-Minispiele.
-static func pick_several(count: int, player_count: int, played: Array[String], include_test: bool, off: Array, solo_only := false) -> Array:
+static func pick_several(count: int, player_count: int, played: Array[String], include_test: bool, off: Array, solo_only := false,
+		team_sizes: Array[int] = []) -> Array:
 	_load_all()
 	var taken := off.duplicate()
 	var result: Array = []
 	while result.size() < count:
-		if _fitting(player_count, include_test, taken, true, solo_only).is_empty():
+		if _fitting(player_count, include_test, taken, true, solo_only, team_sizes).is_empty():
 			break
-		var info := pick(player_count, played, include_test, taken, solo_only)
+		var info := pick(player_count, played, include_test, taken, solo_only, team_sizes)
 		result.append(info.id)
 		taken.append(info.id)
 	return result
 
 
-## Passt dieses Minispiel zur Spielerzahl, und ist es eingeschaltet?
-static func fits(info: MinigameInfo, player_count: int, off: Array) -> bool:
+## Passt dieses Minispiel zur Spielerzahl (und zu den festen Teams), und ist es eingeschaltet?
+static func fits(info: MinigameInfo, player_count: int, off: Array, team_sizes: Array[int] = []) -> bool:
 	return player_count >= info.min_players and player_count <= info.max_players and not off.has(info.id) \
-			and not info.is_team_blocked(player_count)
+			and (not info.is_team_blocked(player_count) if team_sizes.is_empty() else info.fits_teams(team_sizes))
 
 
 ## Gibt es ein eingeschaltetes (mit solo_only: solo spielbares) Minispiel für so viele Spieler?
-static func any_playable(player_count: int, include_test: bool, off: Array, solo_only := false) -> bool:
-	return not _fitting(player_count, include_test, off, false, solo_only).is_empty()
+static func any_playable(player_count: int, include_test: bool, off: Array, solo_only := false,
+		team_sizes: Array[int] = []) -> bool:
+	return not _fitting(player_count, include_test, off, false, solo_only, team_sizes).is_empty()
 
 
 ## Alle Minispiele (ohne Test-Minispiele), z. B. für das Menü des Spielleiters.
@@ -150,13 +155,14 @@ static func _paths(include_test: bool) -> Array[String]:
 
 
 static func _fitting(player_count: int, include_test: bool, off: Array, skip_blocked := false,
-		solo_only := false) -> Array[MinigameInfo]:
+		solo_only := false, team_sizes: Array[int] = []) -> Array[MinigameInfo]:
 	var result: Array[MinigameInfo] = []
 	for path in _paths(include_test):
 		var info: MinigameInfo = load(path)
 		if player_count >= info.min_players and player_count <= info.max_players and not off.has(info.id) \
 				and not (skip_blocked and info.is_team_blocked(player_count)) \
-				and (info.supports_solo or not solo_only):
+				and (info.supports_solo or not solo_only) \
+				and (team_sizes.is_empty() or info.fits_teams(team_sizes)):
 			result.append(info)
 	return result
 

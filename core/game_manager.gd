@@ -13,6 +13,8 @@ extends Node
 ## VOTE: Vor jeder zweiten Runde (Zufall) wählen alle zwischen drei Minispielen, danach lost der Server:
 ## jede Stimme ist ein Los (core/vote_draw.gd).
 ## AWARDS verleiht Spezialpreise (core/awards.gd).
+## Im Team-Modus (team_match) bleiben die Teams aus der Lobby die ganze Partie gleich: kein TEAM_DRAW, kein Solo-Finale,
+## und die Punkte zählen fürs Team (core/team_match.gd).
 ##
 ## Bei jeder Änderung schickt der Server den kompletten Zustand an alle
 ## (_rpc_sync_state). Jede Instanz reagiert darauf in _on_state_updated():
@@ -26,6 +28,7 @@ const CmdLine := preload("res://core/cmdline.gd")
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const ModeSettings := preload("res://core/mode_settings.gd")
 const Teams := preload("res://core/teams.gd")
+const TeamMatch := preload("res://core/team_match.gd")
 const Highscores := preload("res://core/highscores.gd")
 const RemoteMotion := preload("res://core/remote_motion.gd")
 const Awards := preload("res://core/awards.gd")
@@ -36,6 +39,8 @@ signal state_changed
 ## Netz-Sync-Einstellung (RemoteMotion.config) hat sich geändert (auf allen Instanzen).
 signal net_sync_changed
 
+## Was den Start aus der Lobby verhindert (start_block), abgesehen von „nicht alle bereit“.
+enum StartBlock { NONE, NO_TEAM, ONE_TEAM, LANGUAGE, NO_MODE }
 enum Phase { LOBBY, FINALE, VOTE, TEAM_DRAW, MUTATION, INTRO, COUNTDOWN, PLAYING, ROUND_RESULTS, STANDINGS, AWARDS,
 		FINAL_RESULTS }
 
@@ -105,8 +110,21 @@ var server_language := _start_server_language()
 var round_seed := 0
 ## Ergebnis der letzten Runde: [{ id, name, color, place, points }], place 0 = nicht gewertet.
 var round_results: Array = []
-## Gesamtwertung: [{ name, color, total, connected, cosmetics }], absteigend sortiert.
+## Gesamtwertung: [{ name, color, total, connected, cosmetics }], absteigend sortiert. Im Team-Modus ist total der
+## Stand des Teams, dazu kommt "team" (wer mit seinem Team gewinnt, hat die Partie gewonnen).
 var standings: Array = []
+## Team-Modus für die ganze Partie an? Stellt der Spielleiter in der Lobby ein, wie auch team_count.
+var team_match := false
+## So viele Teams stehen in der Lobby zur Wahl (2 bis Teams.MAX_TEAMS).
+var team_count := TeamMatch.MIN_TEAMS
+## Team-Modus: Spieler-ID -> festes Team (Index 0 bis 3). Wer fehlt, hat noch keins gewählt.
+var team_picks: Dictionary = {}
+## Team-Modus: festes Team je Eintrag in teams (leer in Solo-Minispielen und ohne Team-Modus).
+var round_slots: Array[int] = []
+## Team-Modus, Wertung der letzten Runde: [{ team, place, points, average, members }], siehe TeamMatch.score_round.
+var team_results: Array = []
+## Team-Modus, Gesamtwertung: [{ team, total, members: [{ name, color, connected, cosmetics }] }], bestes zuerst.
+var team_standings: Array = []
 ## Ewiger Rekord des laufenden Minispiels: { "variant", "value", "name", "date" }, nach einem
 ## neuen Rekord zusätzlich "broken": true und "old" (vorheriger Eintrag oder {}). Ohne "name"
 ## gibt es noch keinen; "variant" ist eine Servernachricht (Loc.msg); {} = dieses Minispiel hat keine Rekorde.
@@ -144,8 +162,12 @@ var _loaded_ids: Dictionary = {}
 # --- Nur Server ---------------------------------------------------------------
 ## Zufall der Auslosung nach der Abstimmung (Tests setzen eine feste Saat)
 var _vote_rng := RandomNumberGenerator.new()
-## Name (klein geschrieben) -> { "name", "total", "color", "cosmetics" }
+## Name (klein geschrieben) -> { "name", "total", "color", "cosmetics" }, im Team-Modus dazu "team"
 var _scores: Dictionary = {}
+## Team-Modus: Punkte je festem Team; nur Teams, die beim Start der Partie besetzt waren.
+var _team_totals: Dictionary = {}
+## Team-Modus: Name (klein geschrieben) -> festes Team, damit jeder nach einem Verbindungsabbruch zurückfindet.
+var _team_by_name: Dictionary = {}
 ## Peer-ID -> Name-Schlüssel der Teilnehmer dieser Runde (auch nach Verbindungsabbruch).
 var _round_names: Dictionary = {}
 ## Peers, die das aktuelle Minispiel geladen haben (Empfänger für Minispiel-RPCs).
@@ -180,6 +202,10 @@ func _ready() -> void:
 	# Standard-Rundenzahl des Servers, z. B. --rounds 5
 	if CmdLine.has_flag("rounds"):
 		rounds_total = clampi(CmdLine.get_value("rounds").to_int(), MIN_ROUNDS, MAX_ROUNDS)
+	# Zum Testen: --team-match 3 = Team-Modus mit drei Teams
+	if CmdLine.has_flag("team-match"):
+		team_match = true
+		team_count = clampi(CmdLine.get_value("team-match").to_int(), TeamMatch.MIN_TEAMS, Teams.MAX_TEAMS)
 	if CmdLine.has_flag("modes"):
 		_apply_modes_argument(CmdLine.get_value("modes"))
 	_apply_net_sync_argument()
@@ -341,10 +367,47 @@ func get_current_mutation() -> MutationInfo:
 	return info.get_mutation(mutation_id) if info else null
 
 
-## Passt mindestens ein eingeschaltetes Minispiel zur Spielerzahl in der Lobby?
+## Passt mindestens ein eingeschaltetes Minispiel zur Spielerzahl (im Team-Modus: zu den Teams)?
 func has_playable_minigame() -> bool:
+	if team_match and get_team_sizes().size() < TeamMatch.MIN_TEAMS:
+		return false
 	return CmdLine.has_flag("minigame") or MinigameRegistry.any_playable(NetworkManager.players.size(),
-			CmdLine.has_flag("test-minigames"), unavailable_modes())
+			CmdLine.has_flag("test-minigames"), unavailable_modes(), false, get_team_sizes())
+
+
+## Team-Modus: festes Team eines Spielers oder -1.
+func get_fixed_team(id: int) -> int:
+	return int(team_picks.get(id, -1)) if team_match else -1
+
+
+## Team-Modus: Mitgliederzahl der besetzten Teams (nur, wer gerade da ist); ohne Team-Modus leer.
+func get_team_sizes() -> Array[int]:
+	var sizes: Array[int] = []
+	if team_match:
+		sizes.assign(TeamMatch.head_counts(team_picks, NetworkManager.players.keys(), Teams.MAX_TEAMS).filter(
+				func(heads: int) -> bool: return heads > 0))
+	return sizes
+
+
+## Team-Modus: Spieler, die noch kein Team haben.
+func get_teamless() -> Array[int]:
+	return NetworkManager.get_sorted_ids().filter(func(id: int) -> bool: return team_match and not team_picks.has(id))
+
+
+## Warum lässt sich die Partie nicht starten? (ohne die Frage, ob alle bereit sind)
+func start_block() -> StartBlock:
+	if team_match and not get_teamless().is_empty():
+		return StartBlock.NO_TEAM
+	if team_match and get_team_sizes().size() < TeamMatch.MIN_TEAMS:
+		return StartBlock.ONE_TEAM
+	if is_blocked_by_language():
+		return StartBlock.LANGUAGE
+	return StartBlock.NONE if has_playable_minigame() else StartBlock.NO_MODE
+
+
+## Zählt in dieser Runde der Durchschnitt der Mitglieder? (Team-Modus in einem reinen Solo-Minispiel)
+func is_average_round() -> bool:
+	return team_match and minigame_id != "" and teams.is_empty()
 
 
 ## Minispiele, die nicht drankommen: ausgeschaltete und die ohne Inhalte in der Serversprache.
@@ -355,7 +418,7 @@ func unavailable_modes(settings := mode_settings) -> Array:
 ## Liegt es nur an der Serversprache, dass kein eingeschaltetes Minispiel passt?
 func is_blocked_by_language() -> bool:
 	return not has_playable_minigame() and MinigameRegistry.any_playable(NetworkManager.players.size(),
-			CmdLine.has_flag("test-minigames"), mode_settings["off"])
+			CmdLine.has_flag("test-minigames"), mode_settings["off"], false, get_team_sizes())
 
 
 ## Nur Server: Clients, die das aktuelle Minispiel geladen haben (ohne den Server selbst).
@@ -382,6 +445,31 @@ func request_set_modes(settings: Dictionary) -> void:
 		_server_set_modes(NetworkManager.local_id(), settings)
 	else:
 		_rpc_set_modes.rpc_id(1, settings)
+
+
+## Spielleiter in der Lobby: Team-Modus an oder aus, und mit wie vielen Teams.
+func request_set_team_match(on: bool, count: int) -> void:
+	if NetworkManager.is_server():
+		_server_set_team_match(NetworkManager.local_id(), on, count)
+	else:
+		_rpc_set_team_match.rpc_id(1, on, count)
+
+
+## Lobby im Team-Modus: Spieler id in ein Team setzen. Sich selbst darf jeder, andere nur der Spielleiter.
+## team -1 = das kleinste (Bots).
+func request_set_team(id: int, team: int) -> void:
+	if NetworkManager.is_server():
+		_server_set_team(NetworkManager.local_id(), id, team)
+	else:
+		_rpc_set_team.rpc_id(1, id, team)
+
+
+## Spielleiter in der Lobby: alle zufällig auf die Teams verteilen.
+func request_shuffle_teams() -> void:
+	if NetworkManager.is_server():
+		_server_shuffle_teams(NetworkManager.local_id())
+	else:
+		_rpc_shuffle_teams.rpc_id(1)
 
 
 ## Spielleiter in der Lobby: Serversprache einstellen.
@@ -458,6 +546,24 @@ func _rpc_set_modes(settings: Dictionary) -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable")
+func _rpc_set_team_match(on: bool, count: int) -> void:
+	if NetworkManager.is_server():
+		_server_set_team_match(multiplayer.get_remote_sender_id(), on, count)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_set_team(id: int, team: int) -> void:
+	if NetworkManager.is_server():
+		_server_set_team(multiplayer.get_remote_sender_id(), id, team)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_shuffle_teams() -> void:
+	if NetworkManager.is_server():
+		_server_shuffle_teams(multiplayer.get_remote_sender_id())
+
+
+@rpc("any_peer", "call_remote", "reliable")
 func _rpc_set_server_language(id: String) -> void:
 	if NetworkManager.is_server():
 		_server_set_server_language(multiplayer.get_remote_sender_id(), id)
@@ -524,6 +630,62 @@ func _server_set_modes(sender: int, settings: Dictionary) -> void:
 		mode_settings = clean
 	# Auch nach einer Ablehnung, damit das Menü wieder den gültigen Stand zeigt
 	_broadcast_state()
+
+
+func _server_set_team_match(sender: int, on: bool, count: int) -> void:
+	if sender != NetworkManager.get_leader_id() or not is_in_lobby():
+		return # ohne Bremse wie die Rundenzahl: Sonst zeigt das Zahlenfeld nach schnellem Drücken etwas anderes
+	if on != team_match:
+		NetworkManager.log_info("Team-Modus %s" % ("an" if on else "aus"))
+		_scores.clear() # Stand der letzten Partie: noch ohne bzw. mit Teams geführt
+	team_match = on
+	team_count = clampi(count, TeamMatch.MIN_TEAMS, Teams.MAX_TEAMS)
+	if not on:
+		_team_by_name.clear()
+	# Aus: niemand hat mehr ein Team. Weniger Teams: Wer in einem weggefallenen war, wählt neu.
+	for id: int in team_picks.keys():
+		if not on or team_picks[id] >= team_count:
+			team_picks.erase(id)
+	_broadcast_state()
+
+
+func _server_set_team(sender: int, id: int, team: int) -> void:
+	if not is_in_lobby() or not team_match or not NetworkManager.players.has(sender) or not NetworkManager.players.has(id) \
+			or (sender != id and sender != NetworkManager.get_leader_id()) or team < -1 or team >= team_count \
+			or (team == -1 and team_picks.has(id)) or not NetworkManager.allow_request(sender, "team", 50):
+		return
+	_put_in_team(id, team if team >= 0 else _smallest_team(range(team_count)))
+	_broadcast_state()
+
+
+func _server_shuffle_teams(sender: int) -> void:
+	if sender != NetworkManager.get_leader_id() or not is_in_lobby() or not team_match \
+			or not NetworkManager.allow_request(sender, "team_shuffle", 200):
+		return
+	var picks := TeamMatch.distribute(NetworkManager.get_sorted_ids(), team_count)
+	for id: int in picks:
+		_put_in_team(id, picks[id])
+	_broadcast_state()
+
+
+func _put_in_team(id: int, team: int) -> void:
+	team_picks[id] = team
+	_team_by_name[NetworkManager.get_player_name(id).to_lower()] = team
+
+
+func _smallest_team(allowed: Array) -> int:
+	return TeamMatch.smallest(TeamMatch.head_counts(team_picks, NetworkManager.players.keys(), Teams.MAX_TEAMS), allowed)
+
+
+## Team-Modus: Wer zurückkommt, ist wieder in seinem Team. Neue kommen in der laufenden Partie ins kleinste Team, in der
+## Lobby wählen sie selbst.
+func _team_on_join(id: int) -> void:
+	var allowed: Array = range(team_count) if is_in_lobby() else _team_totals.keys()
+	var old: int = _team_by_name.get(NetworkManager.get_player_name(id).to_lower(), -1)
+	if allowed.has(old):
+		_put_in_team(id, old)
+	elif not is_in_lobby():
+		_put_in_team(id, _smallest_team(allowed))
 
 
 func _server_set_server_language(sender: int, id: String) -> void:
@@ -636,10 +798,17 @@ func _server_new_lobby(sender: int) -> void:
 func _server_start_game(sender: int) -> void:
 	if sender != NetworkManager.get_leader_id() or not is_in_lobby():
 		return
-	if not NetworkManager.all_ready() or not has_playable_minigame():
+	if not NetworkManager.all_ready() or start_block() != StartBlock.NONE:
 		return
 	NetworkManager.log_info("Partie gestartet mit %d Runden, Serversprache %s" % [rounds_total, server_language])
 	_scores.clear()
+	_team_totals.clear()
+	if team_match:
+		for team in TeamMatch.occupied(team_picks, NetworkManager.players.keys(), team_count):
+			_team_totals[team] = 0
+		NetworkManager.log_info("Team-Modus: " + ", ".join(_team_totals.keys().map(func(team: int) -> String:
+			return "%s (%s)" % [Teams.fixed_name(team), ", ".join(NetworkManager.get_sorted_ids().filter(
+					func(id: int) -> bool: return team_picks[id] == team).map(NetworkManager.get_player_name))])))
 	for id in NetworkManager.get_sorted_ids():
 		_ensure_score_entry(id)
 	round_index = 0
@@ -661,6 +830,8 @@ func _next_round() -> void:
 	mutation_id = ""
 	participants = []
 	teams = []
+	round_slots = []
+	team_results = []
 	team_drawn = false
 	round_results = []
 	record = {}
@@ -691,7 +862,7 @@ func _choose_vote_options() -> Array:
 	if forced != "an" and randf() >= VOTE_CHANCE:
 		return []
 	var options := MinigameRegistry.pick_several(VOTE_OPTIONS, NetworkManager.players.size(), _played_ids,
-			CmdLine.has_flag("test-minigames"), unavailable_modes(), _wants_solo())
+			CmdLine.has_flag("test-minigames"), unavailable_modes(), _wants_solo(), get_team_sizes())
 	return options if options.size() == VOTE_OPTIONS else []
 
 
@@ -809,7 +980,7 @@ func _finish_match() -> void:
 	var table: Array = _build_standings()
 	for s: Dictionary in table:
 		s["key"] = String(s["name"]).to_lower()
-	awards = Awards.build(_history, table, _extras).map(func(a: Dictionary) -> Dictionary:
+	awards = Awards.build(_history, table, _extras, Awards.RANK_AWARDS if team_match else []).map(func(a: Dictionary) -> Dictionary:
 		var entry: Dictionary = _scores[a["key"]]
 		return { "id": a["id"], "title": a["title"], "text": a["text"], "name": entry["name"],
 				"color": entry["color"], "cosmetics": entry.get("cosmetics", {}) })
@@ -843,9 +1014,9 @@ func _start_round(chosen: MinigameInfo = null, counted := false) -> void:
 	vote = {}
 	var info := chosen
 	# Während der Abstimmung können Spieler gegangen oder gekommen sein: Passt die Wahl nicht mehr, entscheidet der Zufall
-	if info == null or not MinigameRegistry.fits(info, ids.size(), unavailable_modes()):
+	if info == null or not MinigameRegistry.fits(info, ids.size(), unavailable_modes(), get_team_sizes()):
 		info = MinigameRegistry.pick(ids.size(), _played_ids, CmdLine.has_flag("test-minigames"),
-				unavailable_modes(), _wants_solo())
+				unavailable_modes(), _wants_solo(), get_team_sizes())
 	# Zum Testen: --minigame ID spielt immer dieses Minispiel
 	var forced := MinigameRegistry.get_info(CmdLine.get_value("minigame", ""))
 	if forced:
@@ -854,12 +1025,19 @@ func _start_round(chosen: MinigameInfo = null, counted := false) -> void:
 	_played_ids.append(info.id)
 	round_seed = randi()
 	participants = ids
-	Teams.set_override(info.team_names, info.team_colors) # gleich für die Log-Ausgabe
-	var team_count := _choose_team_count(info, ids.size())
-	var team_mode := team_count > 0
-	teams = Teams.make_teams(ids, team_count) if team_mode else []
+	if team_match:
+		team_drawn = false
+		round_slots = TeamMatch.occupied(team_picks, ids, Teams.MAX_TEAMS) if info.supports_teams else ([] as Array[int])
+		teams = TeamMatch.groups(team_picks, ids, round_slots)
+	else:
+		var count := _choose_team_count(info, ids.size())
+		round_slots = []
+		teams = Teams.make_teams(ids, count) if count > 0 else []
+	var team_mode := not teams.is_empty()
+	_name_teams(info) # gleich für die Log-Ausgabe
 	mutation_id = _choose_mutation(info, ids.size())
 	round_results = []
+	team_results = []
 	record = {}
 	board = {}
 	_round_aborted = false
@@ -872,8 +1050,19 @@ func _start_round(chosen: MinigameInfo = null, counted := false) -> void:
 	NetworkManager.log_info("Runde %d/%d: %s (%d Spieler, %s%s)" % [round_index, rounds_total, info.title,
 			ids.size(), Teams.versus_text(teams) if team_mode else "Solo",
 			", Mutation: " + get_current_mutation().title if mutation_id != "" else ""])
-	# Auslosung nur zeigen, wenn es um Teams geht
-	_set_phase(Phase.TEAM_DRAW if team_drawn or team_mode else _phase_after_draw())
+	# Auslosung nur zeigen, wenn es um Teams geht und sie nicht schon feststehen
+	_set_phase(Phase.TEAM_DRAW if (team_drawn or team_mode) and not team_match else _phase_after_draw())
+
+
+## Namen und Farben der Teams dieser Runde: die des Minispiels, sonst im Team-Modus die der festen Teams (deren Index
+## kann abweichen, wenn ein Team leer ist), sonst Standard.
+func _name_teams(info: MinigameInfo) -> void:
+	if info == null:
+		Teams.set_override([], [])
+	elif round_slots.is_empty() or not info.team_names.is_empty():
+		Teams.set_override(info.team_names, info.team_colors)
+	else:
+		Teams.set_override(round_slots.map(Teams.fixed_name), round_slots.map(Teams.fixed_color))
 
 
 func _phase_after_draw() -> Phase:
@@ -893,9 +1082,10 @@ func _choose_mutation(info: MinigameInfo, player_count: int) -> String:
 
 
 ## Die letzte Runde wird nie im Team gespielt, damit jeder für sich noch aufholen kann. Nur wenn kein
-## solo spielbares Minispiel passt, geht es normal weiter. Zum Testen hat --mode team Vorrang.
+## solo spielbares Minispiel passt, geht es normal weiter. Zum Testen hat --mode team Vorrang. Mit festen Teams
+## (Team-Modus) gibt es das nicht, dort holt das Team auf.
 func _wants_solo() -> bool:
-	return is_last_round() and CmdLine.get_value("mode", "") != "team"
+	return not team_match and is_last_round() and CmdLine.get_value("mode", "") != "team"
 
 
 ## Solo oder Team, und wie viele Teams? Liefert die Team-Anzahl (0 = solo).
@@ -982,7 +1172,8 @@ func _set_phase(new_phase: Phase) -> void:
 		_phase_time_left = PHASE_DURATIONS.get(phase, 0.0)
 	if phase == Phase.FINAL_RESULTS:
 		_final_started_msec = Time.get_ticks_msec()
-		NetworkManager.log_info("Endstand: " + ", ".join(standings.map(
+		NetworkManager.log_info("Endstand: " + ", ".join(team_standings.map(
+			func(s: Dictionary) -> String: return "%s %d" % [Teams.fixed_name(s["team"]), s["total"]]) if team_match else standings.map(
 			func(s: Dictionary) -> String: return "%s %d" % [s["name"], s["total"]])))
 	_broadcast_state()
 	if phase == Phase.PLAYING and minigame:
@@ -1008,6 +1199,10 @@ func _on_minigame_finished(ranking: Array) -> void:
 		_report_records()
 	NetworkManager.log_info("Rundenergebnis: " + ", ".join(round_results.map(
 		func(r: Dictionary) -> String: return "%s %s +%d" % ["%d." % r["place"] if r["place"] > 0 else "-", r["name"], r["points"]])))
+	if team_match:
+		NetworkManager.log_info("Teamwertung: " + ", ".join(team_results.map(func(t: Dictionary) -> String:
+			return "%d. %s +%d%s" % [t["place"], Teams.fixed_name(t["team"]), t["points"],
+					" (Schnitt %.2f)" % t["average"] if t["average"] >= 0.0 else ""])))
 	_set_phase(Phase.ROUND_RESULTS)
 
 
@@ -1022,6 +1217,8 @@ func _server_return_to_lobby() -> void:
 	mutation_id = ""
 	participants = []
 	teams = []
+	round_slots = []
+	team_results = []
 	team_drawn = false
 	round_results = []
 	record = {}
@@ -1044,6 +1241,8 @@ static func points_for_place(place: int, player_count: int) -> int:
 ## Wer während der Runde die Verbindung verloren hat, wird nicht gewertet (außer erst beim Siegerbild);
 ## die anderen rücken auf. Im Finale zählt alles FINALE_FACTOR-fach; "base" sind die einfachen Punkte
 ## (für Battle Pass und Erfolge, dort gibt es keinen Bonus).
+## Im Team-Modus gehen die Punkte ans Team (_score_teams). "points" je Spieler sind dann nach Team-Runden die seines
+## Teams, nach Solo-Runden seine einfachen Einzelpunkte, aus denen der Durchschnitt entsteht.
 func _score_round(ranking: Array) -> Array:
 	var factor := FINALE_FACTOR if is_finale() else 1
 	var cleaned: Array = []
@@ -1063,7 +1262,8 @@ func _score_round(ranking: Array) -> Array:
 				continue
 			seen[id] = true
 			var entry: Dictionary = _scores[_round_names[id]]
-			entry["total"] += points
+			if not team_match:
+				entry["total"] += points
 			results.append({ "id": id, "name": entry["name"], "color": entry["color"],
 					"place": place_index + 1, "points": points, "base": base })
 	# Teilnehmer ohne Platzierung (z. B. Verbindung verloren) bekommen nichts.
@@ -1071,7 +1271,28 @@ func _score_round(ranking: Array) -> Array:
 		if not seen.has(id) and _round_names.has(id):
 			var entry: Dictionary = _scores[_round_names[id]]
 			results.append({ "id": id, "name": entry["name"], "color": entry["color"], "place": 0, "points": 0, "base": 0 })
+	if team_match:
+		_score_teams(results, factor)
 	return results
+
+
+## Team-Modus: Jede Runde gibt dem Team einmal Platzpunkte (PLACE_POINTS), egal wie viele mitspielen.
+func _score_teams(results: Array, factor: int) -> void:
+	var members := {}
+	for team: int in _team_totals:
+		members[team] = []
+	for r: Dictionary in results:
+		r["points"] = r["base"]
+		members[_scores[_round_names[r["id"]]]["team"]].append(r)
+	for team: int in _team_totals:
+		if members[team].is_empty(): # in dieser Runde war niemand da
+			members.erase(team)
+	team_results = TeamMatch.score_round(members, not teams.is_empty(), PLACE_POINTS, factor)
+	for row: Dictionary in team_results:
+		_team_totals[row["team"]] += row["points"]
+		if not teams.is_empty():
+			for r: Dictionary in row["members"]:
+				r["points"] = row["points"] if r["place"] > 0 else 0
 
 
 ## Legt (falls nötig) den Punkte-Eintrag eines Spielers an und gibt den Schlüssel zurück.
@@ -1082,6 +1303,8 @@ func _ensure_score_entry(id: int) -> String:
 		_scores[key] = { "name": player_name, "total": 0, "color": 0 }
 	_scores[key]["color"] = NetworkManager.get_player(id).get("color", 0)
 	_scores[key]["cosmetics"] = NetworkManager.get_player_cosmetics(id)
+	if team_match:
+		_scores[key]["team"] = team_picks[id]
 	return key
 
 
@@ -1095,8 +1318,28 @@ func _build_standings() -> Array:
 		list.append({ "name": entry["name"], "color": entry["color"],
 				"total": entry["total"], "connected": connected.has(key),
 				"cosmetics": entry.get("cosmetics", {}) })
-	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["total"] > b["total"])
+		if team_match:
+			list[-1]["team"] = entry["team"]
+			list[-1]["total"] = _team_totals[entry["team"]]
+	if team_match: # Teams bleiben zusammen, innerhalb nach Beitritt
+		var order := list.duplicate()
+		list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			if a["total"] != b["total"]:
+				return a["total"] > b["total"]
+			return a["team"] < b["team"] if a["team"] != b["team"] else order.find(a) < order.find(b))
+	else:
+		list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["total"] > b["total"])
 	return list
+
+
+## Gesamtwertung der Teams aus der Liste der Spieler (_build_standings).
+func _build_team_standings(list: Array) -> Array:
+	var rows := {}
+	if team_match:
+		for s: Dictionary in list:
+			var row: Dictionary = rows.get_or_add(s["team"], { "team": s["team"], "total": s["total"], "members": [] })
+			row["members"].append({ "name": s["name"], "color": s["color"], "connected": s["connected"], "cosmetics": s["cosmetics"] })
+	return rows.values()
 
 
 # --- Server: ewige Rekorde (siehe docs/framework.md, „Rekorde“) --------------------------------
@@ -1251,10 +1494,13 @@ func _update_board() -> void:
 # --- Server: Spieler kommen und gehen --------------------------------------------
 
 func _on_player_registered(id: int) -> void:
+	if team_match:
+		_team_on_join(id)
 	if phase != Phase.LOBBY:
 		var key := NetworkManager.get_player_name(id).to_lower()
 		if _scores.has(key):
-			NetworkManager.log_info("%s ist zurück und behält %d Punkte" % [_scores[key]["name"], _scores[key]["total"]])
+			NetworkManager.log_info("%s ist zurück und behält %d Punkte" % [_scores[key]["name"], _scores[key]["total"]] if not team_match
+					else "%s ist zurück in %s" % [_scores[key]["name"], Teams.fixed_name(team_picks[id])])
 			NetworkManager.server_set_color(id, _scores[key]["color"]) # alte Farbe, falls frei
 		_ensure_score_entry(id)
 		# Wer bei Auslosung, Ansage oder Intro dazukommt, lädt das Minispiel noch und schaut zu.
@@ -1265,7 +1511,10 @@ func _on_player_registered(id: int) -> void:
 
 
 func _on_player_left(id: int, _info: Dictionary) -> void:
+	var had_team := team_picks.erase(id) # das Team merkt sich _team_by_name
 	if phase == Phase.LOBBY:
+		if had_team:
+			_broadcast_state()
 		return
 	_viewers.erase(id)
 	if NetworkManager.players.is_empty():
@@ -1292,6 +1541,7 @@ func _broadcast_state() -> void:
 	if not NetworkManager.is_server():
 		return
 	standings = _build_standings()
+	team_standings = _build_team_standings(standings)
 	var state := _get_state()
 	NetworkManager.rpc_all(self, &"_rpc_sync_state", state)
 	_apply_state(state)
@@ -1311,6 +1561,12 @@ func _get_state() -> Dictionary:
 		"participants": participants.duplicate(),
 		"teams": teams.duplicate(true),
 		"team_drawn": team_drawn,
+		"team_match": team_match,
+		"team_count": team_count,
+		"team_picks": team_picks.duplicate(),
+		"round_slots": round_slots.duplicate(),
+		"team_results": team_results.duplicate(true),
+		"team_standings": team_standings.duplicate(true),
 		"round_results": round_results.duplicate(true),
 		"standings": standings.duplicate(true),
 		"record": record.duplicate(true),
@@ -1344,6 +1600,12 @@ func _apply_state(state: Dictionary) -> void:
 	participants.assign(state["participants"])
 	teams = state["teams"]
 	team_drawn = state["team_drawn"]
+	team_match = state["team_match"]
+	team_count = state["team_count"]
+	team_picks = state["team_picks"]
+	round_slots.assign(state["round_slots"])
+	team_results = state["team_results"]
+	team_standings = state["team_standings"]
 	round_results = state["round_results"]
 	standings = state["standings"]
 	record = state["record"]
@@ -1352,11 +1614,7 @@ func _apply_state(state: Dictionary) -> void:
 	awards = state.get("awards", [])
 	if phase != old_phase and phase in [Phase.LOBBY, Phase.PLAYING]:
 		local_rating = 0
-	var info := get_current_info()
-	if info:
-		Teams.set_override(info.team_names, info.team_colors)
-	else:
-		Teams.set_override([], [])
+	_name_teams(get_current_info())
 	_phase_end_msec = Time.get_ticks_msec() + int(state["time_left"] * 1000.0)
 	if phase != old_phase and not NetworkManager.is_server():
 		NetworkManager.log_info("Phase: %s (Runde %d/%d)" % [Phase.keys()[phase], round_index, rounds_total])
@@ -1458,6 +1716,9 @@ func _load_minigame(scene: PackedScene) -> void:
 	elif multiplayer.has_multiplayer_peer() and NetworkManager.mode == NetworkManager.Mode.CLIENT:
 		_rpc_loaded.rpc_id(1, round_index)
 	loading_progress = 1.0
+	if team_match and not teams.is_empty(): # gelesen von tools/team_modus_lauf.sh
+		NetworkManager.log_info("Teams der Runde: " + ", ".join(range(teams.size()).map(func(i: int) -> String:
+			return "%s (%s)" % [Teams.fixed_name(round_slots[i]), ", ".join(minigame.teams[i].map(minigame.get_player_name))])))
 
 
 ## Das HUD des Minispiels (seine CanvasLayer) ausblenden, damit es nicht über dem
@@ -1494,6 +1755,8 @@ func _on_disconnected(_reason: String) -> void:
 	_apply_net_sync(RemoteMotion.defaults())
 	participants = []
 	teams = []
+	round_slots = []
+	team_results = []
 	team_drawn = false
 	round_results = []
 	record = {}
@@ -1506,6 +1769,12 @@ func _on_disconnected(_reason: String) -> void:
 	_ratings.clear()
 	_rated_minigame = ""
 	standings = []
+	team_match = false
+	team_count = TeamMatch.MIN_TEAMS
+	team_picks = {}
+	team_standings = []
+	_team_totals.clear()
+	_team_by_name.clear()
 	_scores.clear()
 	_viewers.clear()
 	_loaded_round = 0

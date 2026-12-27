@@ -25,13 +25,16 @@ const TITLES := { # loc
 	"knapp": "Knapp daneben",
 	"trostpreis": "Dabei sein ist alles",
 }
+## Preise, die vom Rang des Einzelnen im Gesamtstand erzählen.
+const RANK_AWARDS: Array[String] = ["aufholjagd", "sturzflug", "knapp"]
 
 
 ## history: je Runde { "team": bool, "results": [{ "key", "place", "points" }] } (key = Name klein,
 ## place 0 = nicht gewertet). standings: Endstand, bester zuerst, mit "key" und "total".
 ## extras: key -> { "emotes", "wishes", "records" }.
+## skip: Preise, die es nicht gibt (Team-Modus: RANK_AWARDS, dort hat niemand einen eigenen Rang).
 ## Liefert [{ "id", "key", "title", "text" }] (title und text als Servernachricht, Loc.msg) in der Reihenfolge der Verleihung.
-static func build(history: Array, standings: Array, extras: Dictionary) -> Array:
+static func build(history: Array, standings: Array, extras: Dictionary, skip: Array = []) -> Array:
 	if history.size() < MIN_ROUNDS or standings.size() < 2:
 		return []
 	var keys: Array = standings.map(func(s: Dictionary) -> String: return s["key"])
@@ -46,6 +49,8 @@ static func build(history: Array, standings: Array, extras: Dictionary) -> Array
 	for id: String in TITLES:
 		if id == "trostpreis" or result.size() >= MAX_AWARDS:
 			break
+		if skip.has(id):
+			continue
 		# Der letzte Platz in der Liste bleibt für den Letzten frei, falls er noch nichts hat
 		var pool := free
 		if result.size() == MAX_AWARDS - 1 and free.has(last):

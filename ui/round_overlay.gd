@@ -219,7 +219,7 @@ func _animate_count(delta: float) -> void:
 func _show_board(standings: bool) -> void:
 	_panel.visible = false
 	var key := "%s|%d|%s|%s" % [standings, GameManager.round_index, GameManager.standings if standings else GameManager.round_results,
-			GameManager.record]
+			GameManager.record] # im Team-Modus folgt die Teamwertung daraus
 	if _board and key == _board_key:
 		return
 	var again := _board != null and _last_phase == GameManager.phase
@@ -354,6 +354,8 @@ func _show_intro(info: MinigameInfo) -> void:
 	if info == null:
 		return
 	var mode := Teams.versus_text(GameManager.teams) if not GameManager.teams.is_empty() else tr("Jeder gegen jeden")
+	if GameManager.is_average_round():
+		mode = tr("Jeder für sich, der Schnitt im Team zählt")
 	_set_header(info.title, tr("Runde %d von %d · %s") % [GameManager.round_index, GameManager.rounds_total, mode])
 	if GameManager.is_finale():
 		_subtitle.text = tr("FINALE, doppelte Punkte · %s") % mode
@@ -374,7 +376,11 @@ func _show_intro(info: MinigameInfo) -> void:
 	Keybinds.pad_names = shown_names
 	for i in GameManager.teams.size():
 		var names: Array = GameManager.teams[i].map(func(id: int) -> String: return NetworkManager.get_player_name(id))
-		_add_text("%s: %s" % [tr(Teams.team_name(i)), ", ".join(names)], Teams.team_color(i))
+		var team := tr(Teams.team_name(i))
+		# Heißen die Teams hier anders als in der Lobby (z. B. Team Orange), steht das feste Team dabei
+		if i < GameManager.round_slots.size() and Teams.team_name(i) != Teams.fixed_name(GameManager.round_slots[i]):
+			team = "%s (%s)" % [team, tr(Teams.fixed_name(GameManager.round_slots[i]))]
+		_add_text("%s: %s" % [team, ", ".join(names)], Teams.team_color(i))
 	if GameManager.minigame and not GameManager.minigame.is_participant():
 		_add_text("Du schaust in dieser Runde zu.", Color(1, 0.6, 0.6))
 	_add_record(info)

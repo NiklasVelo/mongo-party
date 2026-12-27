@@ -35,11 +35,10 @@ func setup(player_name: String, player_color: Color, row_size: Vector2, faces: F
 	var id := id_of(player_name)
 	own = id != 0 and id == NetworkManager.local_id()
 	_back.bg_color = Color(0.12, 0.07, 0.21, 0.94).lerp(color, 0.1)
-	_back.border_color = Color.WHITE if own else Color(color, 0.75)
+	_back.border_color = Color(color, 0.75)
 	_back.border_width_left = 6
 	if own:
-		_back.set_border_width_all(2)
-		_back.border_width_left = 6
+		mark_own()
 	_back.set_corner_radius_all(int(minf(size.y * 0.3, 14.0)))
 	_back.shadow_color = Color(0, 0, 0, 0.35)
 	_back.shadow_size = 5
@@ -77,6 +76,19 @@ func setup(player_name: String, player_color: Color, row_size: Vector2, faces: F
 	value_label.size = Vector2(118, h)
 	value_label.pivot_offset = Vector2(100, h / 2.0)
 	add_child(value_label)
+
+
+## Weißer Rahmen: Das bin ich (bzw. mein Team).
+func mark_own() -> void:
+	own = true
+	_back.border_color = Color.WHITE
+	_back.set_border_width_all(2)
+	_back.border_width_left = 6
+
+
+## Höhe, nach der sich die Medaille richtet; in hohen Zeilen (Teams) bleibt sie klein.
+func _head() -> float:
+	return minf(size.y, 64.0)
 
 
 static func id_of(player_name: String) -> int:
@@ -121,8 +133,8 @@ func _draw() -> void:
 
 
 func _draw_medal() -> void:
-	var middle := Vector2(size.y * 0.5 + 10.0, size.y * 0.5)
-	var radius := size.y * 0.4
+	var middle := Vector2(_head() * 0.5 + 10.0, size.y * 0.5)
+	var radius := _head() * 0.4
 	var metal: Color = [Color(0.3, 0.22, 0.45), PartyTheme.GOLD, PartyTheme.SILVER, PartyTheme.BRONZE][place if place in [1, 2, 3] else 0]
 	draw_circle(middle, radius, metal.darkened(0.35))
 	draw_circle(middle, radius * 0.84, metal)

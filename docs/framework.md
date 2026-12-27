@@ -13,6 +13,7 @@ Lobby, Rundenablauf, Rekorde, Mutationen, Grafik, Spielfigur, Einstellungen, Net
   ein Modus bleibt an. Mongo Royale ist anfangs aus. Passt keiner zur Spielerzahl, lässt sich
   die Partie nicht starten (gehen erst während der Partie Spieler, endet sie mit der
   Siegerehrung). Die Einstellungen bleiben auf dem Server, bis er neu startet.
+- **Team-Modus** (Spielleiter): feste Teams für die ganze Partie, siehe [Team-Modus](#team-modus).
 - **Serversprache** (Spielleiter, nur zwischen den Partien): Sprache der Wörter, die alle gemeinsam tippen, hören und raten.
   Die Auswahl erscheint erst ab der zweiten fertigen Sprache ([sprachen.md](sprachen.md#eigene-sprache-und-serversprache)).
 - Hauptmenü und Lobby sind ein Bildschirm mit Reiterleiste (`ui/hub_bar.gd`): **Spielen/Lobby · Spind ·
@@ -74,7 +75,7 @@ stehen. Bei Teams erscheinen danach die Namen nacheinander in den Team-Spalten.
 Die Teams heißen „Team Gold“, „Team Türkis“, „Team Violett“ und „Team Limette“
 (`core/teams.gd`). Im Spiel tragen die Figuren ein Stirnband in Teamfarbe, und ihr Name
 ist in der Teamfarbe eingefärbt.
-**Die letzte Runde ist immer solo**, auch in kurzen Partien ohne Finale-Ansage: So kann jeder für sich noch aufholen.
+**Die letzte Runde ist immer solo** (außer im [Team-Modus](#team-modus)), auch in kurzen Partien ohne Finale-Ansage: So kann jeder für sich noch aufholen.
 Zur Wahl und zur Abstimmung stehen dann nur Minispiele mit `supports_solo`, und die Auslosung Solo/Team entfällt. Sind
 für die Spielerzahl nur reine Team-Minispiele eingeschaltet, geht es normal im Team weiter (`GameManager._wants_solo`).
 Zum Testen: `--mode team` und `--minigame ID` haben Vorrang. Prüfen: `tools/letzte_runde_test.tscn`.
@@ -94,6 +95,46 @@ jeder Änderung den kompletten Zustand an alle. Jede Instanz lädt das aktuelle 
 unter `Main/World/Minigame`, also unter demselben Pfad auf allen Rechnern. Dadurch
 funktionieren RPCs innerhalb der Minispiel-Szene. Auch der dedizierte Server lädt das
 Minispiel, ohne Bild, und simuliert es.
+
+### Team-Modus
+
+Schalter „Team-Modus“ in der Lobby (`GameManager.team_match`). An: Die Teams aus der Lobby bleiben die ganze Partie gleich, und die
+Punkte zählen fürs Team. Aus: alles wie oben beschrieben. Regeln ohne Autoloads: `core/team_match.gd`.
+
+**Lobby** (`lobby/team_panel.gd`, rechts): Der Spielleiter wählt 2 bis 4 Teams. Jeder klickt sein Team selbst an, der Spielleiter kann über
+die Namen andere verschieben und „Zufällig verteilen“. Der Server prüft jede Anfrage (`_server_set_team`: nur in der Lobby, sich selbst oder
+als Spielleiter, nur vorhandene Teams). Starten geht erst, wenn jeder ein Team hat, mindestens zwei Teams besetzt sind und ein
+eingeschalteter Modus passt (`GameManager.start_block()`), sonst steht der Grund unten in der Lobby. Bots gehen ins kleinste Team.
+
+**Welche Minispiele kommen dran?** (`MinigameInfo.fits_teams`)
+
+| Minispiel | im Team-Modus |
+|---|---|
+| kann Teams (`supports_teams`) | immer als Teamspiel mit den festen Teams, nie solo. Passt Anzahl oder Größe nicht, wird es übersprungen: verlangt sind gleich große Teams (mit `uneven_teams` höchstens ein Spieler Unterschied) mit mindestens 2 Spielern, dazu `max_teams`, `team_size`, `team_sizes`, `single_teams` |
+| kann keine Teams | immer (wenn die Spielerzahl passt): jeder für sich, das Team zählt im Durchschnitt |
+
+Es gibt keine Auslosung (`TEAM_DRAW` entfällt), und die letzte Runde ist nicht zwingend solo. Leere Teams zählen nicht mit: `teams` enthält nur die
+besetzten, `round_slots` sagt, welches feste Team dahintersteht. Namen und Farben im Minispiel sind die des festen Teams, außer das Minispiel
+hat eigene (`team_names`, z. B. „Team Orange“); dann nennt der Ladescreen beide. Für feste Teams in Anzeigen
+`Teams.fixed_name(i)`/`fixed_color(i)` nehmen, nicht `team_name(i)`. Innerhalb der Teams wechselt die Reihenfolge jede Runde, damit Rollen wechseln.
+
+**Wertung** (`TeamMatch.score_round`): Jede Runde gibt jedem Team einmal 10/7/5/3 Punkte nach Platz, egal wie viele Mitglieder es hat, im Finale
+doppelt. Gleichstand teilt den Platz, der nächste folgt direkt.
+
+- Team-Minispiel: Es zählt der Platz, den das Minispiel dem Team gibt.
+- Solo-Minispiel: Jeder bekommt die gewohnten Einzelpunkte für seinen Platz (ab 9 Spielern die lange Liste). Der **Durchschnitt je Kopf**
+  reiht die Teams. Beispiel: Plätze 1 und 5 (10 + 2, Schnitt 6) schlagen die Plätze 2, 3 und 4 (7 + 5 + 3, Schnitt 5).
+- Wer die Verbindung verloren hat, zählt im Durchschnitt nicht mit. Ist niemand aus einem Team mehr da, bekommt es nichts.
+
+`team_results` und `team_standings` sind Rundenwertung und Gesamtstand der Teams (Zeilen `ui/team_row.gd`; auch Siegerehrung, Finale-Ansage
+und Wartebildschirm zeigen Teams). Rekorde, Münzen, Battle Pass und Erfolge bleiben je Spieler (`base` in `round_results`); eine gewonnene
+Partie zählt für jeden aus dem Siegerteam, weil `total` in `standings` dann der Stand seines Teams ist. Spezialpreise, die vom eigenen Rang
+erzählen (`Awards.RANK_AWARDS`), gibt es nicht.
+
+**Kommen und gehen:** Wer mit demselben Namen zurückkommt, ist wieder in seinem Team. Neue kommen ins kleinste Team, das beim Start besetzt war.
+Ändert sich dadurch die Größe, fallen Minispiele weg oder kommen dazu. Hat nur noch ein Team Spieler, endet die Partie nach der Runde mit der Siegerehrung.
+
+Zum Testen: `--team-match N`. Prüfen: `tools/team_modus_test.tscn`, Bilder: `tools/ui_schau.tscn -- --teams 4 [--ungleich] --spieler 8`.
 
 ### Siegerbild vor der Ergebnistafel
 

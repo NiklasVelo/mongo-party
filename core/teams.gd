@@ -1,5 +1,5 @@
 extends RefCounted
-## Team-Namen, -Farben und Aufteilung. Es gibt immer zwei Teams.
+## Team-Namen, -Farben und Aufteilung (zwei bis vier Teams).
 ## Einbinden per: const Teams := preload("res://core/teams.gd")
 
 ## Höchstens so viele Teams; jedes Team hat mindestens MIN_TEAM_SIZE Spieler.
@@ -37,6 +37,15 @@ static func team_name(index: int) -> String:
 static func team_color(index: int) -> Color:
 	if index >= 0 and index < _colors_override.size():
 		return _colors_override[index]
+	return COLORS[index] if index >= 0 and index < COLORS.size() else Color.WHITE
+
+
+## Feste Teams (Team-Modus): immer die Standardnamen und -farben, egal wie das laufende Minispiel seine Teams nennt.
+static func fixed_name(index: int) -> String:
+	return NAMES[index] if index >= 0 and index < NAMES.size() else "?"
+
+
+static func fixed_color(index: int) -> Color:
 	return COLORS[index] if index >= 0 and index < COLORS.size() else Color.WHITE
 
 
