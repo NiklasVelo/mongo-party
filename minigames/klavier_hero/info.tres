@@ -11,6 +11,7 @@ controls = "D  F  J  K  oder Pfeiltasten (links, runter, hoch, rechts) – Bild 
 scene_path = "res://minigames/klavier_hero/klavier_hero.tscn"
 supports_solo = true
 supports_teams = true
+uneven_team_match = true
 min_players = 1
 max_players = 12
 max_duration = 240.0

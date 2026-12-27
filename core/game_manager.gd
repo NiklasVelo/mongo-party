@@ -405,7 +405,7 @@ func start_block() -> StartBlock:
 	return StartBlock.NONE if has_playable_minigame() else StartBlock.NO_MODE
 
 
-## Zählt in dieser Runde der Durchschnitt der Mitglieder? (Team-Modus in einem reinen Solo-Minispiel)
+## Zählt in dieser Runde der Durchschnitt der Mitglieder? (Team-Modus in einem Solo-Minispiel ohne Team-Variante)
 func is_average_round() -> bool:
 	return team_match and minigame_id != "" and teams.is_empty()
 
@@ -1027,7 +1027,7 @@ func _start_round(chosen: MinigameInfo = null, counted := false) -> void:
 	participants = ids
 	if team_match:
 		team_drawn = false
-		round_slots = TeamMatch.occupied(team_picks, ids, Teams.MAX_TEAMS) if info.supports_teams else ([] as Array[int])
+		round_slots = TeamMatch.occupied(team_picks, ids, Teams.MAX_TEAMS) if info.has_team_match_teams() else ([] as Array[int])
 		teams = TeamMatch.groups(team_picks, ids, round_slots)
 	else:
 		var count := _choose_team_count(info, ids.size())

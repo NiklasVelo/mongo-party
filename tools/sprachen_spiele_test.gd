@@ -65,7 +65,7 @@ func _test_texts(info: MinigameInfo) -> void:
 		if id != Languages.ORIGINAL and CmdLine.has_flag("zu-lang"):
 			_make_too_long(CmdLine.get_value("zu-lang"))
 		seed(1) # beide Sprachen sollen möglichst dasselbe Spiel sehen
-		var teams := info.team_counts_for(MAX)
+		var teams := info.shown_team_counts(MAX)
 		if info.supports_solo:
 			await _play(info, MAX, 0, "", true)
 		if not teams.is_empty():

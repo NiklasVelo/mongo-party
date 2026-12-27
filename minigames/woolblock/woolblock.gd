@@ -6,7 +6,7 @@ extends Minigame
 ## Ist der Countdown am kürzesten, beginnt die Endphase: Jede Runde bleiben weniger Blöcke der
 ## Farbe stehen, zuletzt nur einer; wer diese Runde übersteht, gewinnt gemeinsam.
 ## Der Letzte gewinnt. Fallen in einer Runde alle runter, gewinnen alle, die vor dieser
-## Runde noch dabei waren. Die Regeln (Verteilung, Countdown, Endphase, Sieg) stehen in woolblock_rules.gd.
+## Runde noch dabei waren. Im Team-Modus gewinnt das letzte Team, aus dem noch jemand steht. Die Regeln (Verteilung, Countdown, Endphase, Sieg) stehen in woolblock_rules.gd.
 ##
 ## Server: sagt die Farbe an, löst das Verschwinden aus, erkennt Stürze und beendet das Spiel.
 ## Clients: steuern ihre Figur und bauen dieselbe Plattform aus der Saat des Servers.
@@ -14,6 +14,7 @@ extends Minigame
 ## Probe (minigames/shared/practice.gd), nur wenn jemand Woolblock noch nicht kennt: ein Durchgang mit der Nummer 0,
 ## in dem niemand ausscheidet. Ein Schild zeigt auf die nächste passende Fläche; wer fällt, wird zurückgeholt.
 
+const Teams := preload("res://core/teams.gd")
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const Rules := preload("res://minigames/woolblock/woolblock_rules.gd")
 
@@ -158,8 +159,22 @@ func on_player_left(id: int) -> void:
 	_avatars.remove(id)
 	# Laufen gerade Stürze, entscheidet erst die Zählung am Ende der Runde (_finish_round): Sonst gewänne
 	# niemand, wenn schon alle gestürzt sind, oder nur, wer als Letzter noch fällt.
-	if _phase != Phase.OVER and _phase != Phase.FALLING and players.size() > 1 and _alive.size() <= 1:
+	if _phase != Phase.OVER and _phase != Phase.FALLING and _only_one_left():
 		_end_game(_alive.duplicate())
+
+
+## Steht nur noch einer (im Team-Modus: ein Team)? Wer allein angefangen hat, spielt weiter.
+func _only_one_left() -> bool:
+	if is_team_mode():
+		return Rules.standing_teams(teams, _alive).size() <= 1
+	return players.size() > 1 and _alive.size() <= 1
+
+
+## Rangliste, wenn winners gewonnen haben.
+func _ranking_for(winners: Array) -> Array:
+	if is_team_mode():
+		return make_team_ranking(Rules.team_scores(teams, _out_round, winners))
+	return make_ranking(Rules.scores(players, _out_round, winners))
 
 
 ## Zeitlimit des Frameworks: Wer noch steht, gewinnt gemeinsam.
@@ -168,7 +183,7 @@ func force_finish() -> void:
 	# Ohne die Wartezeit von END_DELAY: Tests und das Framework wollen sofort ein Ergebnis.
 	if not _ending:
 		_ending = true
-		finish(make_ranking(Rules.scores(players, _out_round, _alive)))
+		finish(_ranking_for(_alive))
 
 
 func _physics_process(delta: float) -> void:
@@ -234,13 +249,15 @@ func _begin_practice() -> void:
 
 ## Die Blöcke sind weg und die Stürze gezählt: weiter oder Spielende.
 func _finish_round() -> void:
-	var result := Rules.resolve_round(_alive_before, _alive, Rules.is_final_round(_round))
+	var final := Rules.is_final_round(_round)
+	var result := Rules.resolve_team_round(teams, _alive_before, _alive, final) if is_team_mode() \
+			else Rules.resolve_round(_alive_before, _alive, final)
 	NetworkManager.log_info("Woolblock: Runde %d (%s, %d Blöcke): %d von %d Spielern übrig" % [
 			_round, Rules.COLORS[_target]["name"], Rules.cells_per_color(_layout)[_target], _alive.size(), _alive_before.size()])
 	if result["over"]:
 		_end_game(result["winners"])
 		return
-	if players.size() > 1 and _alive.size() == 1:
+	if not is_team_mode() and players.size() > 1 and _alive.size() == 1:
 		_end_game(_alive.duplicate()) # die anderen sind während der Stürze gegangen
 		return
 	_phase = Phase.BETWEEN
@@ -279,9 +296,9 @@ func _end_game(winners: Array[int]) -> void:
 			present.append(id)
 	_on_game_over(present)
 	rpc_clients(&"_rpc_game_over", present)
-	var score := Rules.scores(players, _out_round, present)
+	var ranking := _ranking_for(present)
 	get_tree().create_timer(END_DELAY).timeout.connect(func() -> void:
-		finish(make_ranking(score)))
+		finish(ranking))
 
 
 # --- Ereignisse (Server ruft sie direkt auf, Clients per RPC) ------------------------
@@ -348,7 +365,7 @@ func _on_round(round_number: int, seed_value: int, color: int, seconds: float) -
 func _on_eliminated(ids: Array[int]) -> void:
 	for id in ids:
 		_alive.erase(id)
-		_add_feed(tr("%s ist raus!") % get_player_name(id))
+		_add_feed(tr("%s ist raus!") % get_player_name(id), Teams.team_color(get_team_of(id)) if is_team_mode() else Color.WHITE)
 		Sfx.play("runter", -18.0 if id == local_id() else -25.0, 0.05, self)
 		var avatar := _avatars.get_avatar(id)
 		if avatar and avatar.is_local:
@@ -366,7 +383,10 @@ func _on_game_over(winners: Array[int]) -> void:
 		if avatar:
 			avatar.forced_anim = "cheer"
 	var names: Array = winners.map(func(id: int) -> String: return get_player_name(id))
-	if names.is_empty():
+	if is_team_mode() and not winners.is_empty():
+		var text := Loc.render(winner_message(winner_labels(winners)))
+		_center_label.text = tr("Alle sind runtergefallen!\n%s") % text if _alive.is_empty() else text
+	elif names.is_empty():
 		_center_label.text = "Alle sind runtergefallen!"
 	elif names.size() == 1:
 		_center_label.text = tr("%s gewinnt!") % names[0]
@@ -428,7 +448,7 @@ func _on_practice_ended(real: bool) -> void:
 	var own := _avatars.local_avatar
 	if own:
 		own.teleport(_home[0], _home[1])
-	if is_server() and players.size() > 1 and _alive.size() <= 1:
+	if is_server() and _only_one_left():
 		_end_game(_alive.duplicate()) # die anderen sind während der Probe gegangen
 
 
@@ -583,6 +603,8 @@ func _update_hud() -> void:
 		_color_label.add_theme_color_override("font_color", Rules.COLORS[_shown_color]["color"])
 	_countdown_label.text = str(ceili(_countdown)) if _phase == Phase.COUNTDOWN else ""
 	_status_label.text = tr("Runde %d   ·   %d von %d übrig") % [maxi(_round, 1), _alive.size(), players.size()]
+	if is_team_mode():
+		_status_label.text = tr("Runde %d") % maxi(_round, 1) + "\n" + _teams_text()
 	if _practice.running:
 		_status_label.text = "Probedurchgang"
 	if Rules.tiles_for(_round) > 0 and _target >= 0 and _phase != Phase.OVER:
@@ -599,6 +621,8 @@ func _update_hud() -> void:
 	elif spectating and not _alive.is_empty():
 		var watched := get_player_name(_alive[posmod(_spectate_index, _alive.size())])
 		var prefix := tr("Du bist raus!") if own else tr("Du schaust zu.")
+		if own and is_team_mode() and Rules.standing_teams(teams, _alive).has(get_team_of(own.player_id)):
+			prefix = tr("Du bist raus, dein Team ist noch dabei!")
 		_hint_label.text = tr("%s Du siehst %s zu  –  %s") % [prefix, watched, Keybinds.fill(tr("{spectate_prev} / {spectate_next}: wechseln"))]
 	elif not _running or _phase == Phase.WAITING or _practice.running:
 		_hint_label.text = "Stell dich auf die angesagte Farbe, bevor der Countdown abläuft!"
@@ -610,8 +634,18 @@ func _update_hud() -> void:
 		_hint_label.text = ""
 
 
-func _add_feed(text: String) -> void:
+## Je Team eine Zeile: wie viele noch stehen, das eigene mit Pfeil.
+func _teams_text() -> String:
+	var own := get_team_of(local_id())
+	var lines: Array = range(teams.size()).map(func(i: int) -> String:
+		var standing := (teams[i] as Array).filter(func(id: int) -> bool: return _alive.has(id)).size()
+		return "%s%s: %d" % ["▸ " if i == own else "", tr(Teams.team_name(i)), standing])
+	return "\n".join(lines)
+
+
+func _add_feed(text: String, color := Color.WHITE) -> void:
 	var label := Label.new()
+	label.modulate = color
 	label.text = text
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	label.add_theme_font_size_override("font_size", 20)

@@ -398,3 +398,31 @@ static func scores(players: Array, out_round: Dictionary, winners: Array) -> Dic
 		else:
 			result[id] = float(out_round.get(id, 0))
 	return result
+
+
+# --- Team-Variante (nur im Team-Modus) ------------------------------------------------
+
+## Wie resolve_round, nur zählen Teams: Weiter geht es, solange aus mindestens zwei Teams noch jemand steht.
+## Gewinner sind immer Spieler (die noch stehen bzw. vor dieser Runde noch standen), es zählt ihr ganzes Team.
+static func resolve_team_round(teams: Array, alive_before: Array, survivors: Array, final := false) -> Dictionary:
+	if survivors.is_empty():
+		return { "over": true, "winners": alive_before.duplicate() }
+	if final or standing_teams(teams, survivors).size() <= 1:
+		return { "over": true, "winners": survivors.duplicate() }
+	return { "over": false, "winners": [] }
+
+
+## Teams (Index), aus denen noch jemand dabei ist.
+static func standing_teams(teams: Array, alive: Array) -> Array[int]:
+	var result: Array[int] = []
+	for i in teams.size():
+		if teams[i].any(func(id: int) -> bool: return alive.has(id)):
+			result.append(i)
+	return result
+
+
+## Wertung je Team: Gewinner oben, sonst zählt, in welcher Runde das letzte Mitglied rausgeflogen ist. Wie viele ein Team
+## hatte und wer früher fiel, spielt keine Rolle.
+static func team_scores(teams: Array, out_round: Dictionary, winners: Array) -> Array:
+	return teams.map(func(team: Array) -> float:
+		return scores(team, out_round, winners).values().max())

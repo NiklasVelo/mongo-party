@@ -11,6 +11,7 @@ controls = "Maus: Antwort anklicken bzw. Regler schieben und einloggen"
 scene_path = "res://minigames/wissensabfrage/wissensabfrage.tscn"
 supports_solo = true
 supports_teams = true
+uneven_team_match = true
 min_players = 1
 max_players = 12
 max_duration = 480.0

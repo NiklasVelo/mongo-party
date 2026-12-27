@@ -800,7 +800,7 @@ func _build_characters() -> void:
 		order.push_front(local_id())
 	if is_team_mode():
 		order.clear()
-		for k in teams[0].size():
+		for k in players.size(): # Teams können ungleich groß sein
 			for team: Array in teams:
 				if k < team.size():
 					order.append(team[k])

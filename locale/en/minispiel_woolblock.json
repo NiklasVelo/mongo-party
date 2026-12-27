@@ -17,5 +17,7 @@
 	"FARBE": "COLOR",
 	"Runtergefallen! Ab gleich bist du damit raus.": "You fell! From now on that means you're out.",
 	"Genau so: rechtzeitig auf die Farbe!": "Just like that: on the color in time!",
-	"Probedurchgang": "Trial round"
+	"Probedurchgang": "Trial round",
+	"Alle sind runtergefallen!\n%s": "Everyone fell off!\n%s",
+	"Du bist raus, dein Team ist noch dabei!": "You're out, but your team is still in!"
 }

@@ -19,6 +19,7 @@ controls = "{move} laufen · {jump} springen · {look}: Kamera · {spectate_prev
 scene_path = "res://minigames/woolblock/woolblock.tscn"
 supports_solo = true
 supports_teams = false
+team_match_variant = true
 min_players = 1
 max_players = 12
 max_duration = 240.0

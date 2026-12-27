@@ -450,7 +450,7 @@ class Project:
         tips = self.root / "assets/ladeclips/tipps.json"
         if tips.exists():
             data = json.loads(tips.read_text(encoding="utf-8"))
-            for text in [*data.get("modi", {}).values(), *data.get("mutationen", {}).values()]:
+            for text in [*data.get("modi", {}).values(), *data.get("teams", {}).values(), *data.get("mutationen", {}).values()]:
                 self.add(Text(text, "", None), "ladetipps", "assets/ladeclips/tipps.json")
         questions = self.root / "assets/fragen/wissensabfrage.json"
         if questions.exists():

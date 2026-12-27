@@ -20,6 +20,7 @@ const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const ModeSettings := preload("res://core/mode_settings.gd")
 const RoundOverlayScene := preload("res://ui/round_overlay.tscn")
 const Teams := preload("res://core/teams.gd")
+const TeamStart := preload("res://tools/team_start.gd")
 
 const MAX := 12
 ## Fenster, wie sie vorkommen, als logische Fläche (canvas_items/expand: nie kleiner als 1280 × 720):
@@ -107,7 +108,7 @@ func _test_minigame(info: MinigameInfo) -> void:
 	var played := {}
 	var fewest := maxi(2, info.min_players)
 	if CmdLine.has_flag("bilder") or CmdLine.has_flag("eine"): # zum Nachsehen reicht die volle Runde, wenn möglich mit einer Mutation (langer Titel)
-		var counts := info.team_counts_for(MAX)
+		var counts := info.shown_team_counts(MAX)
 		var solo := info.supports_solo or not info.mutations.is_empty()
 		await _play(info, MAX, 0 if solo or counts.is_empty() else counts[0], info.mutations[0].id if info.mutations else "")
 		return
@@ -119,7 +120,7 @@ func _test_minigame(info: MinigameInfo) -> void:
 			if count >= mutation.min_players and not played.has(mutation.id):
 				played[mutation.id] = true
 				await _play(info, count, 0, mutation.id, played.size() == 1)
-		for team_count: int in info.team_counts_for(count):
+		for team_count: int in info.shown_team_counts(count):
 			if not played.has(team_count):
 				played[team_count] = true
 				await _play(info, count, team_count, "", played.size() == 1)
@@ -146,8 +147,9 @@ func _play(info: MinigameInfo, count: int, team_count: int, mutation: String, fi
 	for m in info.mutations:
 		chances[ModeSettings.key(info, m)] = 100 if m.id == mutation else 0
 	GameManager.mode_settings = { "off": [], "chances": chances }
-	GameManager._start_round(info)
-	GameManager.teams = Teams.make_teams(_ids, team_count) if team_count > 0 else []
+	TeamStart.start_round(info, _ids, team_count)
+	if not info.team_match_variant:
+		GameManager.teams = Teams.make_teams(_ids, team_count) if team_count > 0 else []
 	while GameManager.phase != GameManager.Phase.INTRO:
 		GameManager._advance()
 	var game: Minigame = GameManager.minigame
