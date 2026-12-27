@@ -3,6 +3,7 @@
 # Team vom Server, vier Runden mit einem Solo- und zwei Team-Minispielen. In der zweiten Runde geht ein Bot und kommt zurück.
 # Danach eine Partie mit zwei Teams und 4 Bots (2/2) in zwei Team-Minispielen: Die Teams im Spiel sind bei Server und Bots
 # die aus der Lobby, und die Punkte landen beim richtigen Team.
+# Testlauf-Zeit: 660
 # Aufruf (im Projektordner): tools/team_modus_lauf.sh AUSGABEORDNER [PORT]
 set -u
 . "$(dirname "${BASH_SOURCE[0]}")/lauf_lib.sh"

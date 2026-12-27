@@ -118,6 +118,7 @@ automatisch ein Release** an alle Spieler.
 | Controller im Minispiel (Knöpfe → Aktionen, Namen in Hinweisen) | `minigames/shared/pad_play.gd` (`docs/framework.md`, „Controller im Minispiel“) |
 | Spielfigur | `core/character/` (`Character`, `PlayerAvatar`, `AvatarSync`, `ThirdPersonCamera`) |
 | Ladescreen: Clip und Kurztext je Modus | `ui/loading_clip.gd`, `assets/ladeclips/` (`tipps.json`, `<id>.ogv`), aufnehmen mit `tools/lade_clips.sh` (`docs/framework.md`, „Lade-Clips“) |
+| Schutz vor Godots Absturz im Ton-Thread | `core/audio_guard.gd` (Autoload `AudioGuard`, `docs/framework.md`, „Sound“) |
 | Grafikstil (Nebel, Tonemap, SSAO, Glow, Wolkenhimmel) | `core/visual_style.gd`, automatisch für jedes `WorldEnvironment` |
 | Shader | `core/shaders/` (Lava, Oberflächen, Himmel), `core/surface_material.gd` |
 | Kosmetik (Hüte, Haare, Masken, Bärte, Kleidung, Schuhe, Autos, Flugzeuge) | `assets/kosmetik/<id>.json`, Code in `core/cosmetics/`, **Anleitung: [`docs/kosmetik.md`](docs/kosmetik.md)** |
