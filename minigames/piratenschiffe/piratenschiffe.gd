@@ -51,6 +51,7 @@ const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const BotLevel := preload("res://core/bot_level.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const RemoteMotion := preload("res://core/remote_motion.gd")
+const SendClock := preload("res://core/send_clock.gd")
 const RemoteMotionDebug := preload("res://core/remote_motion_debug.gd")
 const Explosion := preload("res://core/explosion.gd")
 const CmdLine := preload("res://core/cmdline.gd")
@@ -132,7 +133,7 @@ var final_values: Array = []
 var _timer := 0.0
 var _next_id := 1
 var _state_send := 0.0
-var _sim_time := 0.0
+var _send_clock := SendClock.new()
 var _sunk_count := 0
 var _out_count := 0 # alle Rechner: so viele Mannschaften sind schon raus (Reihenfolge)
 var _hits: Dictionary = {} # Spieler -> Treffer (Rekord)
@@ -423,7 +424,7 @@ func _tick_reload(ship: Dictionary, delta: float) -> void:
 # --- Server: Ablauf ----------------------------------------------------------------
 
 func _server_tick(delta: float) -> void:
-	_sim_time += delta
+	_send_clock.step(delta)
 	var afloat: Array = []
 	var afloat_index: Array = []
 	for i in _ships.size():
@@ -608,7 +609,7 @@ func _broadcast_state() -> void:
 		var person: Dictionary = _people[id]
 		var deck: Vector2 = person["deck"]
 		people[id] = [deck.x, deck.y, person["facing"], person["station"], person["rel"], person["pitch"], _place_of(person)]
-	rpc_clients(&"_rpc_state", _sim_time, ships, people, _timer)
+	rpc_clients(&"_rpc_state", _send_clock.time, ships, people, _timer)
 
 
 ## Schaden an einem Schiff (Kugel oder Rammen). ball_id -1 = Rammen.
@@ -1054,7 +1055,7 @@ func _on_practice_began() -> void:
 
 ## Nur Server: Die Schiffe liegen still, geladen und gelaufen wird wie im Kampf.
 func _server_practice(delta: float) -> void:
-	_sim_time += delta
+	_send_clock.step(delta)
 	for ship: Dictionary in _ships:
 		_tick_reload(ship, delta)
 	for id: int in _sword_cool.keys():

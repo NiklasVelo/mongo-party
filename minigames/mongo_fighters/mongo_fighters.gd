@@ -20,6 +20,7 @@ extends Minigame
 
 const CmdLine := preload("res://core/cmdline.gd")
 const RemoteMotion := preload("res://core/remote_motion.gd")
+const SendClock := preload("res://core/send_clock.gd")
 const RemoteMotionDebug := preload("res://core/remote_motion_debug.gd")
 const FighterHero := preload("res://minigames/mongo_fighters/fighter_hero.gd")
 const FighterMove := preload("res://minigames/mongo_fighters/fighter_move.gd")
@@ -94,7 +95,7 @@ var _bot_tip_at := -1.0
 # Eigener Kämpfer
 var _sim: FighterSim
 var _send_timer := 0.0
-var _clock := 0.0 # Zeitstempel der eigenen Zustände (Summe der Physikschritte)
+var _send_clock := SendClock.new() # Zeitstempel der eigenen Zustände
 var _joy_prev: Dictionary = {}
 var _is_bot := false
 var _bot: FighterBot
@@ -652,7 +653,7 @@ func _local_physics(delta: float) -> void:
 		return
 	if _phase not in [Phase.INTRO, Phase.FIGHT, Phase.RESULT]:
 		return
-	_clock += delta
+	_send_clock.step(delta)
 	var other: Variant = null
 	var opponent := _opponent_of(local_id())
 	if opponent >= 0 and _views.has(opponent):
@@ -672,9 +673,9 @@ func _local_physics(delta: float) -> void:
 		_send_timer = SEND_INTERVAL
 		var move_index := MOVE_KEYS.find(_sim.move_key)
 		if is_server():
-			_store_state(local_id(), _clock, _sim.pos, _sim.vel, _sim.flags(), move_index, _sim.move_serial)
+			_store_state(local_id(), _send_clock.time, _sim.pos, _sim.vel, _sim.flags(), move_index, _sim.move_serial)
 		else:
-			_rpc_state.rpc_id(1, _clock, _sim.pos, _sim.vel, _sim.flags(), move_index, _sim.move_serial)
+			_rpc_state.rpc_id(1, _send_clock.time, _sim.pos, _sim.vel, _sim.flags(), move_index, _sim.move_serial)
 
 
 # --- Übungskampf ----------------------------------------------------------------------
