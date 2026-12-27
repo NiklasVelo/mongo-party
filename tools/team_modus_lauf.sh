@@ -1,6 +1,8 @@
 #!/bin/bash
 # Team-Modus über das echte Netz: 1 Server mit drei festen Teams und 5 Bots (2/2/1), alle ohne Fenster. Jeder Bot bekommt sein
 # Team vom Server, vier Runden mit einem Solo- und zwei Team-Minispielen. In der zweiten Runde geht ein Bot und kommt zurück.
+# Danach eine Partie mit zwei Teams und 4 Bots (2/2) in zwei Team-Minispielen: Die Teams im Spiel sind bei Server und Bots
+# die aus der Lobby, und die Punkte landen beim richtigen Team.
 # Aufruf (im Projektordner): tools/team_modus_lauf.sh AUSGABEORDNER [PORT]
 set -u
 . "$(dirname "${BASH_SOURCE[0]}")/lauf_lib.sh"
@@ -39,4 +41,22 @@ check "unpassende Modi übersprungen (2/2/1 passt nicht)" '! grep -E "Runde [0-9
 check "Endstand nach Teams" 'grep -q "Endstand: Team" "$O/server.log"'
 check "keine Auslosung" '! grep -q "Phase: TEAM_DRAW" "$O"/bot*.log'
 check "keine Skriptfehler" '! grep -q "SCRIPT ERROR" "$O"/*.log'
+lauf_kinder_beenden
+
+echo "--- Teamrunden, 2 gegen 2"
+"${LAUF_GODOT[@]}" --headless --path . -- --server --port "$PORT" --rounds 2 --quick --team-match 2 \
+	--modes sumo_ring,rocket_mongos --mutation aus --autoquit $MAX > "$O/server_team.log" 2>&1 &
+server=$!
+lauf_server_bereit "$O/server_team.log" $!
+for i in 1 2 3 4; do
+	"${LAUF_GODOT[@]}" --headless --path . -- --no-intro --join --port "$PORT" --name "Bot$i" --bot --auto-ready --auto-start 4 \
+		--autoquit $((MAX - 5)) > "$O/teambot$i.log" 2>&1 &
+done
+begin=$(date +%s)
+until grep -q "Endstand:" "$O/server_team.log" || [ $(($(date +%s) - begin)) -ge $MAX ]; do sleep 0.5; done
+sleep 1
+kill "$server" 2>/dev/null
+grep -E "Team-Modus|Runde [0-9]|Teams der Runde|Rundenergebnis|Teamwertung|Endstand" "$O/server_team.log"
+check "Teamrunden: Teams und Punkte stimmen" 'python3 tools/team_modus_pruefen.py "$O/server_team.log" "$O"/teambot?.log'
+check "Teamrunden: keine Skriptfehler" '! grep -q "SCRIPT ERROR" "$O/server_team.log" "$O"/teambot?.log'
 [ $fails = 0 ]

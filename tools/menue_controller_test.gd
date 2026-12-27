@@ -407,11 +407,50 @@ func _test_lobby() -> void:
 		await _press(JOY_BUTTON_B)
 		await _frames(3)
 		_check(not is_instance_valid(modes) and lobby._modes_button.has_focus(), "Modi: B führt nicht zurück auf den Knopf")
+	await _test_team_match(lobby)
 	await _test_wheel(lobby)
 	await _test_other_devices(lobby)
 	await _test_pages(lobby, "Lobby")
 	lobby.queue_free()
 	await _frames(2)
+
+
+## Team-Modus in der Lobby: einschalten, Zahl der Teams, beitreten, jemanden verschieben, mischen und wieder ausschalten.
+func _test_team_match(lobby: Control) -> void:
+	await _to(lobby._team_switch)
+	await _press(JOY_BUTTON_A)
+	await _frames(3)
+	_check(GameManager.team_match and lobby._team_switch.has_focus(), "Team-Modus: A schaltet nicht ein")
+	await _survey("Lobby im Team-Modus, noch ohne Teams", lobby)
+	var spin: LineEdit = lobby._team_count_spin.get_line_edit()
+	await _to(spin)
+	await _press(JOY_BUTTON_DPAD_RIGHT)
+	await _press(JOY_BUTTON_DPAD_RIGHT)
+	_check(GameManager.team_count == 4 and spin.has_focus(), "Team-Modus: Zahl der Teams %d statt 4" % GameManager.team_count)
+	for team: int in [0, 3]: # auch das unterste
+		await _to(lobby._team_panel._heads[team])
+		await _press(JOY_BUTTON_A)
+		await _frames(3)
+		_check(GameManager.get_fixed_team(ME) == team, "Team-Modus: A tritt Team %d nicht bei" % team)
+		_check(_focus() == lobby._team_panel._heads[team], "Team-Modus: Fokus nach dem Beitritt auf %s" % _name(_focus()))
+	# Mitspieler über seinen Namen verschieben
+	await _to(_button(lobby._team_panel, "  S2"))
+	await _press(JOY_BUTTON_A)
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	await _press(JOY_BUTTON_A)
+	await _frames(4)
+	_check(GameManager.team_picks.has(2), "Team-Modus: S2 lässt sich nicht in ein Team setzen")
+	_check(_focus() != null and lobby.is_ancestor_of(_focus()), "Team-Modus: Fokus nach dem Verschieben weg")
+	await _survey("Lobby im Team-Modus", lobby)
+	GameManager.team_picks.clear()
+	await _to(lobby._shuffle_button)
+	await _press(JOY_BUTTON_A)
+	await _frames(3)
+	_check(GameManager.team_picks.size() == 2 and _focus() == lobby._shuffle_button, "Team-Modus: A verteilt nicht")
+	await _to(lobby._team_switch)
+	await _press(JOY_BUTTON_A)
+	await _frames(3)
+	_check(not GameManager.team_match and lobby._team_switch.has_focus(), "Team-Modus: A schaltet nicht aus")
 
 
 func _test_wheel(lobby: Control) -> void:

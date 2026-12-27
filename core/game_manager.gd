@@ -1717,6 +1717,9 @@ func _load_minigame(scene: PackedScene) -> void:
 	elif multiplayer.has_multiplayer_peer() and NetworkManager.mode == NetworkManager.Mode.CLIENT:
 		_rpc_loaded.rpc_id(1, round_index)
 	loading_progress = 1.0
+	if team_match and not teams.is_empty(): # gelesen von tools/team_modus_lauf.sh
+		NetworkManager.log_info("Teams der Runde: " + ", ".join(range(teams.size()).map(func(i: int) -> String:
+			return "%s (%s)" % [Teams.fixed_name(round_slots[i]), ", ".join(minigame.teams[i].map(minigame.get_player_name))])))
 
 
 ## Das HUD des Minispiels (seine CanvasLayer) ausblenden, damit es nicht über dem

@@ -13,6 +13,7 @@ var _lists: Array[VBoxContainer] = []
 var _rest := VBoxContainer.new() # wer noch kein Team hat
 var _rest_box: Control
 var _note: Label
+var _note_box: Control
 var _shown := ""
 
 
@@ -45,10 +46,10 @@ func _ready() -> void:
 	add_child(_rest_box)
 	_note = _label("", 13, PartyTheme.SOFT)
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_note.custom_minimum_size.x = WIDTH
-	_note.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-	_note.add_theme_constant_override("outline_size", 5)
-	add_child(_note)
+	_note.custom_minimum_size.x = WIDTH - 14.0
+	_note_box = _make_box(Color(0.6, 0.6, 0.68)) # sonst steht der Text auf dem unruhigen Himmel
+	_note_box.get_child(0).add_child(_note)
+	add_child(_note_box)
 	for list: VBoxContainer in _lists + [_rest]:
 		list.add_theme_constant_override("separation", 0)
 
@@ -82,8 +83,8 @@ func refresh() -> void:
 ## Wie viele der eingeschalteten Modi gehen mit diesen Teams?
 func _update_note() -> void:
 	var sizes := GameManager.get_team_sizes()
-	_note.visible = sizes.size() >= 2 and not _rest_box.visible
-	if not _note.visible:
+	_note_box.visible = sizes.size() >= 2 and not _rest_box.visible
+	if not _note_box.visible:
 		return
 	var off := GameManager.unavailable_modes()
 	var count := NetworkManager.players.size()

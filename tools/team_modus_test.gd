@@ -567,8 +567,11 @@ func _layout_victory(what: String) -> void:
 		_apart(card.get_global_rect(), screen._wait_label.get_parent().get_global_rect(), "Karte und Knopf, " + what)
 	var camera: Camera3D = screen._camera
 	var view := camera.get_viewport().get_visible_rect().size
+	var heads: Array[Vector2] = []
 	for figure: Character in screen.find_children("*", "Character", true, false):
 		var head := camera.unproject_position(figure.global_position + Vector3.UP * 1.7) / view * screen.size
+		_check(heads.all(func(other: Vector2) -> bool: return other.distance_to(head) > 55.0), "Figuren verdecken sich, %s: %s" % [what, head])
+		heads.append(head)
 		_check(head.x > 0.0 and head.x < screen.size.x and head.y > 0.0 and head.y < screen.size.y, "Figur nicht im Bild, %s: %s" % [what, head])
 		_check(not header.get_global_rect().has_point(head) and not cards.get_children().any(
 				func(c: Control) -> bool: return c.get_global_rect().has_point(head)), "Gesicht verdeckt, %s: %s (Kopf %s)" % [what, head, header.get_global_rect()])

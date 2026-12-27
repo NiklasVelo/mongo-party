@@ -22,6 +22,8 @@ var _started_msec := Time.get_ticks_msec()
 var _camera: Camera3D
 ## Team-Modus: So weit (m) stehen die Äußersten von der Mitte, die Kamera geht entsprechend zurück. 0 = fester Abstand.
 var _outer := 0.0
+## Team-Modus: So weit (m) steht jede weitere Reihe außen und hinten; die Kamera ist weiter weg, enger verdeckten sie sich.
+const TEAM_STEP := Vector2(1.45, 0.5)
 var _lobby_button: Button
 var _wait_label: Label
 
@@ -141,16 +143,19 @@ func _build_stage(winners: Array, others: Array) -> void:
 		var pos := Vector3(-width / 2.0 + i * spacing, 0.5, 0.4)
 		if i >= front:
 			pos = Vector3((i - front - (behind - 1) / 2.0) * spacing, 1.5, 2.5)
+		if team_match:
+			pos.x = -pos.x # die Kamera schaut von vorn: links sitzt, wer oben zuerst steht
 		_add_throne(stage, winners[i], pos)
 	if team_match:
-		_outer = width / 2.0 + (1.0 if others.is_empty() else 2.3 + (others.size() - 1) / 2)
+		_outer = width / 2.0 + (1.0 if others.is_empty() else 2.3 + (others.size() - 1) / 2 * TEAM_STEP.x)
 
 	# Die anderen stehen links und rechts gestaffelt (jede Reihe weiter außen und etwas
 	# weiter hinten), damit sich von der Kamera aus niemand verdeckt.
 	for i in others.size():
 		var side := -1.0 if i % 2 == 0 else 1.0
 		var row := i / 2
-		var pos := Vector3(side * (2.3 + width / 2.0 + row * 1.0), 0, 0.2 + row * 1.0)
+		var step := TEAM_STEP if team_match else Vector2.ONE
+		var pos := Vector3(side * (2.3 + width / 2.0 + row * step.x), 0, 0.2 + row * step.y)
 		var character := _make_character(others[i])
 		character.position = pos
 		character.rotation.y = atan2(pos.x, pos.z + 6.0) # schaut Richtung Kamera
