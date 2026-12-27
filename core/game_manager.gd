@@ -633,9 +633,8 @@ func _server_set_modes(sender: int, settings: Dictionary) -> void:
 
 
 func _server_set_team_match(sender: int, on: bool, count: int) -> void:
-	if sender != NetworkManager.get_leader_id() or not is_in_lobby() \
-			or not NetworkManager.allow_request(sender, "team_match", 50):
-		return
+	if sender != NetworkManager.get_leader_id() or not is_in_lobby():
+		return # ohne Bremse wie die Rundenzahl: Sonst zeigt das Zahlenfeld nach schnellem Drücken etwas anderes
 	if on != team_match:
 		NetworkManager.log_info("Team-Modus %s" % ("an" if on else "aus"))
 		_scores.clear() # Stand der letzten Partie: noch ohne bzw. mit Teams geführt
