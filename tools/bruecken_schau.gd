@@ -5,7 +5,7 @@ extends Node
 ##       [--karten wald,eis] [--spieler N] [--zeiten 1,8,14] [--ansicht -1] [--mutation termiten]
 ## Tragfähige Brücken statt der Bots zeigt PLAENE=tools/bruecken_plaene davor (für die Karten ab der siebten).
 ## Eine bestimmte eigene Brücke: --plan DATEI, z. B. die Sprungbrücke tools/bruecken_plaene/sprung_wald.txt mit --karten wald.
-## Je Karte: KARTE_bau.png (beim Ziehen), KARTE_farben.png (fertig, nach Belastung gefärbt) und KARTE_t.png in der Fahrt.
+## Je Karte: KARTE_bau.png (beim Ziehen), KARTE_farben.png (fertig, nach Belastung gefärbt) und KARTE_tZEIT.png in der Fahrt (z. B. wald_t02.png, wald_t1.75.png).
 
 const CmdLine := preload("res://core/cmdline.gd")
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
@@ -80,7 +80,7 @@ func _show(index: int, count: int) -> void:
 	for text: String in CmdLine.get_value("zeiten", "2,14,21").split(","):
 		while game._drive_time < text.to_float():
 			await get_tree().process_frame
-		await _save("%s_t%02d" % [map["id"], text.to_int()])
+		await _save("%s_t%s" % [map["id"], text if "." in text else "%02d" % text.to_int()])
 	game.queue_free()
 	await _wait(0.2)
 
