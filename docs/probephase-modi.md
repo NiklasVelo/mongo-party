@@ -44,14 +44,14 @@ Doku und Hinweise jedes Modus sowie [konzept-verstaendlichkeit.md](konzept-verst
 | **Sniper vs Runner** | teils | raus im Durchgang | Runner sehen das Ziel nicht, Sniper kennen das Kar98k nicht | **Paket 3:** Wegweiser „ZIEL“, bis man einmal dort war; drei Zielscheiben für Sniper in den 4 s vor dem Durchgang, bis eine getroffen ist |
 | Tasten-Duell | ja | nichts | – | bleibt |
 | Mongo Date | ja | nichts | – | bleibt |
-| Mongo Royale (aus) | teils | raus | Viele Systeme auf einmal | erst, wenn der Modus wieder an ist: Erklärung, wenn etwas zum ersten Mal vorkommt (Kiste, Zone, Inventar) |
+| Mongo Royale | teils | raus | Viele Systeme auf einmal | fehlt noch: Erklärung, wenn etwas zum ersten Mal vorkommt (Kiste, Zone, Inventar) |
 | **Woolblock** | fast | raus | Beim ersten Ansagen weiß man nicht, was mit den anderen Blöcken passiert | **Paket 1:** ein Probedurchgang mit Wegweiser, wer fällt, kommt zurück |
 | Pferderennen | ja | nichts | – | bleibt |
 | **Tung Tung Tung Sahur** | teils | raus | Klar, wovor man wegläuft; Kisten und Fallen findet kaum einer | **Paket 3:** Wegweiser zur nächsten Kiste, dann die Taste für die Falle, bis man die erste benutzt hat |
 | **Kaiju-Alarm** | teils | kommt wieder | Fahrzeuge übersieht man | **Paket 3:** ein Wegweiser zum nächsten freien Fahrzeug, bis man das erste Mal eingestiegen ist |
 | Mongo-Panzer | fast | raus im Durchgang | Abpraller und Minen; die Ziellinie zeigt sie schon | bleibt: drei Durchgänge |
 | Ritterturnier | ja | – | – | Vorbild, bleibt unverändert |
-| Liga der Mongos (aus) | nein | kommt wieder | Laufen mit Rechtsklick, vier Fähigkeiten, eigenes Team unklar | erst, wenn der Modus wieder an ist: Übungsplatz in der eigenen Basis während der Champion-Wahl, erster Schritt: „hierhin laufen“ |
+| Liga der Mongos | nein | kommt wieder | Laufen mit Rechtsklick, vier Fähigkeiten, eigenes Team unklar | fehlt noch: Übungsplatz in der eigenen Basis während der Champion-Wahl, erster Schritt: „hierhin laufen“ |
 | **Mongo Fighters** | nein | Turnier vorbei | Vier Angriffs- und Blocktasten, der Hinweis zeigt nur zwei | **Paket 1:** Übungskampf am Sandsack mit vier Schritten |
 | **Kissenschlacht** | fast | raus im Durchgang | Der Farbring unter den Figuren („Zerzaust“) | **Paket 4:** Beim ersten gelben Ring pulsiert der eigene, dazu ein Satz, was die Farbe heißt |
 | **Rocket Mongos** | fast | nichts | Welches Tor ist meins? | **Paket 4:** Wegweiser „HIER REIN“ auf dem gegnerischen Tor, bis man den Ball einmal dorthin gestoßen hat |
@@ -159,4 +159,4 @@ nicht gemerkt hat (außer im U-Boot). Die Probe kommt also einmal und dann nie w
 
 ## Was noch fehlt
 
-Mongo Royale und Liga der Mongos sind ausgeschaltet. Ihre Führung kommt erst, wenn die Modi wieder an sind (Vorschläge in der Tabelle).
+Mongo Royale und Liga der Mongos sind seit dem 28.12.2026 ab Werk an, haben aber noch keine Führung für Neulinge (Vorschläge in der Tabelle).

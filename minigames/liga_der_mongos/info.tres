@@ -16,5 +16,4 @@ team_names = PackedStringArray("Team Sonne", "Team Mond")
 team_colors = PackedColorArray(1, 0.76, 0.15, 1, 0.2, 0.82, 0.86, 1)
 min_players = 4
 max_players = 12
-off_by_default = true
 max_duration = 240.0

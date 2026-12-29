@@ -2058,8 +2058,7 @@ eines Teams bekommen deshalb dieselben Punkte.
 
 ## Mongo Royale
 
-Battle Royale, Kennung `battle_royale`. Anfangs ausgeschaltet (`off_by_default`): Es kommt erst in die Auslosung, wenn der Spielleiter es
-unter „Modi & Mutationen“ einschaltet. Zum Testen `--minigame battle_royale` am Server.
+Battle Royale, Kennung `battle_royale`. Von Anfang an in der Auslosung (seit 28.12.2026, vorher ab Werk aus). Zum Testen `--minigame battle_royale` am Server.
 2 bis 12 Spieler, solo oder in Teams zu 2 (bei 4, 6, 8 Spielern) oder 3 (bei 6, 9, 12), sonst solo. Kein
 Rekord. Mutation „Turbo“ (20 %): doppeltes Lauftempo am Boden (`TURBO_FACTOR`, auch in der
 Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
@@ -2561,8 +2560,8 @@ wird je Mannschaft, nicht je Schiff.**
 
 Kleines MOBA für **zwei Teams** (Kennung `liga_der_mongos`, `minigames/liga_der_mongos/`). **Etappe 3:**
 fünf Champions (Brocken, Säbel, Zunder, Schleuder, Pflaster) mit allen Fähigkeiten; davor Bahn mit Turm und
-Kern je Team, Vasallenwellen, Heilpakete, Stufen und Bewegungsprüfung (Plan: `docs/plan-liga-der-mongos.md`). Anfangs ausgeschaltet
-(`off_by_default`): Es kommt nur dran, wenn der Spielleiter es im Menü „Modi & Mutationen“ einschaltet.
+Kern je Team, Vasallenwellen, Heilpakete, Stufen und Bewegungsprüfung (Plan: `docs/plan-liga-der-mongos.md`). Von Anfang
+an in der Auslosung (seit 28.12.2026, vorher ab Werk aus), aber nur bei 4, 6, 8, 10 oder 12 Spielern und nie in der letzten Runde (die ist ohne Team-Modus solo).
 
 - **Spieler:** mindestens 4, höchstens 12, nur Teams (`supports_solo = false`, `max_teams = 2`,
   „Team Sonne“ gegen „Team Mond“). Bei gerader Zahl lost das Framework die Teams aus. **Ungerade Zahl**
