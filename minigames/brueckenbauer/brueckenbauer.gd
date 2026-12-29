@@ -6,10 +6,14 @@ extends Minigame
 ## Fahrzeugen (Rules.CONVOY). Es gewinnt, wer die meisten hinüberbringt; bei Gleichstand, wer weniger ausgegeben hat.
 ## Die Spieler bauen unabhängig, niemand kann einem anderen etwas kaputt machen.
 ##
+## Team-Modus der Partie (team_match_variant): Jedes Team baut gemeinsam eine einzige Brücke, mit einem gemeinsamen Budget, das für
+## jedes Team gleich ist. Eine Spur gehört also einem Spieler oder einem Team (lanes, lane_of).
+##
 ## Regeln und Karten: bruecken_rules.gd, Rechnung: bruecken_statik.gd, Landschaft: bruecken_land.gd, _deko.gd, _biome.gd, _anker.gd,
 ## Fahrt einer Spur: bruecken_spur.gd, Bauen mit der Maus: bruecken_bau.gd, Anzeigen: bruecken_hud.gd.
 ##
-## Netz: Clients schicken ihren ganzen Bauplan (höchstens zweimal je Sekunde), der Server prüft Regeln und Geld. Nach der
+## Netz: Clients schicken ihren ganzen Bauplan (höchstens zweimal je Sekunde), der Server prüft Regeln und Geld.
+## Im Team schickt jeder nur seine Änderungen (Rules.edited), der Server führt den Bauplan und schickt ihn dem ganzen Team. Nach der
 ## Bauzeit schickt er alle Baupläne an alle; die Fahrt rechnet jeder selbst, gewertet wird die Rechnung des Servers.
 
 const Rules := preload("res://minigames/brueckenbauer/bruecken_rules.gd")
@@ -19,6 +23,7 @@ const Spur := preload("res://minigames/brueckenbauer/bruecken_spur.gd")
 const Bau := preload("res://minigames/brueckenbauer/bruecken_bau.gd")
 const Hud := preload("res://minigames/brueckenbauer/bruecken_hud.gd")
 const GameHelp := preload("res://minigames/shared/game_help.gd")
+const Teams := preload("res://core/teams.gd")
 const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const CmdLine := preload("res://core/cmdline.gd")
@@ -31,7 +36,8 @@ const END_DELAY := 3.5
 const FOV := 40.0
 
 var map: Dictionary
-var spuren: Dictionary = {} # Spieler -> Spur
+var lanes: Array[int] = [] # wem die Spuren gehören, von hinten nach vorn: Spieler, im Team-Modus Index des Teams
+var spuren: Dictionary = {} # Spieler bzw. Team -> Spur
 var phase := Phase.WAITING
 var time_left := Rules.BUILD_TIME
 var help: CanvasLayer
@@ -45,7 +51,7 @@ var _drive_time := 0.0
 var _view := 0 # gezeigte Spur, -1 = Überblick
 var _view_chosen := false
 var _to_solve: Array[int] = []
-var _gone: Dictionary = {}
+var _gone: Dictionary = {} # Spieler, die gegangen sind
 var _time := 0.0
 var _own_done := -1.0
 # Server
@@ -55,6 +61,7 @@ var _drive_end := 0.0
 var _ending := false
 var _title: Label
 var _view_label: Label
+var _winner_label: Label # nur im Team-Modus
 var _board: Hud.Board
 var _convoy: Hud.Convoy
 
@@ -65,21 +72,18 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	# Eigenes Environment: Das der Szene teilen sich alle späteren Runden
 	var world_env: WorldEnvironment = $WorldEnvironment
 	world_env.environment = world_env.environment.duplicate(true)
-	_land.build($World, map, p_players.size())
+	lanes.assign(range(teams.size()) if is_team_mode() else p_players)
+	_land.build($World, map, lanes.size())
 	_land.light(world_env.environment, $Sun)
-	for i in p_players.size():
-		var id := p_players[i]
+	for i in lanes.size():
+		var id := lanes[i]
 		var spur := Spur.new()
 		spur.id = id
-		var color := NetworkManager.get_player_color(id)
-		spur.setup(map, _land.build_lane($World, Rules.lane_z(i, p_players.size()), color, i), color, _land.fluid_y)
+		var color := lane_color(id)
+		spur.setup(map, _land.build_lane($World, Rules.lane_z(i, lanes.size()), color, i), color, _land.fluid_y)
 		spur.money = map["budget"]
-		var character: Character = CharacterScene.instantiate()
-		spur.node.add_child(character)
-		character.setup_for_player(id)
-		character.position = Vector3(-1.5, 0.0, -1.95)
-		character.rotation.y = -PI * 0.72
-		spur.character = character
+		for player: int in members(id):
+			spur.add_character(player, CharacterScene.instantiate(), spur.characters.size())
 		spur.started.connect(_on_started.bind(id))
 		spur.broke.connect(_on_broke.bind(id))
 		spur.crashed.connect(_on_crashed.bind(id))
@@ -87,9 +91,11 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		spur.passed.connect(_on_passed.bind(id))
 		spur.jumped.connect(_on_jumped.bind(id))
 		spur.landed.connect(_on_landed.bind(id))
+		if members(id).size() > 1:
+			spur.stagger_names()
 		spuren[id] = spur
 		_plans[id] = PackedInt32Array()
-	_view = maxi(players.find(local_id()), 0)
+	_view = maxi(lanes.find(lane_of(local_id())), 0)
 	PadPlay.make(self)
 	help = GameHelp.make(self, "brueckenbauer")
 	if NetworkManager.is_dedicated_server():
@@ -102,7 +108,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_build_hud()
 	if is_participant():
 		_bau = Bau.new()
-		_bau.setup(self, spuren[local_id()], $HUD)
+		_bau.setup(self, spuren[lane_of(local_id())], $HUD)
 		add_child(_bau)
 
 
@@ -111,6 +117,9 @@ func start() -> void:
 	time_left = CmdLine.get_value("bauzeit", str(Rules.BUILD_TIME)).to_float() # kürzer nur zum Testen
 	if not NetworkManager.is_dedicated_server():
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if is_team_mode():
+		_team_intro()
+		return
 	help.intro("Bau eine Brücke, die die ganze Kolonne trägt!", "", Color.WHITE, [ # loc
 		"Unten einen Baustoff wählen (Mausrad oder {spectate_prev} / {spectate_next}), dann mit {primary} von Punkt zu Punkt ziehen. {aim} reißt ab.",
 		"Eine Straße allein bricht: Stütz sie mit Dreiecken aus Holz oder Stahl. Grün hält, Rot bricht. Mutige springen über eine Rampe.",
@@ -118,12 +127,47 @@ func start() -> void:
 	] if is_participant() else [])
 
 
+func _team_intro() -> void:
+	var own := lane_of(local_id())
+	help.intro("Baut zusammen eine Brücke, die die ganze Kolonne trägt!", tr(Teams.team_name(own)) if own >= 0 else "", # loc
+			lane_color(own) if own >= 0 else Color.WHITE, [ # loc
+		"Unten einen Baustoff wählen (Mausrad oder {spectate_prev} / {spectate_next}), dann mit {primary} von Punkt zu Punkt ziehen. {aim} reißt ab.",
+		"Eine Straße allein bricht: Stütz sie mit Dreiecken aus Holz oder Stahl. Grün hält, Rot bricht. Mutige springen über eine Rampe.",
+		"Ihr baut alle an derselben Brücke und teilt euch das Geld. Am Ende zählt, wie viele Fahrzeuge es schaffen, dann das gesparte Geld.",
+	] if own >= 0 else [])
+
+
 func record_variant() -> String:
 	return Loc.german(record_label())
 
 
 func record_label() -> Dictionary:
-	return Rules.record_label(map)
+	return Loc.msg("%s, im Team", [Rules.record_label(map)]) if is_team_mode() else Rules.record_label(map)
+
+
+# --- Spuren -------------------------------------------------------------------------------
+
+## Spur eines Spielers: seine eigene, im Team-Modus die seines Teams (-1 = er spielt nicht mit).
+func lane_of(id: int) -> int:
+	return get_team_of(id) if is_team_mode() else id
+
+
+## Wer an dieser Brücke baut.
+func members(lane: int) -> Array:
+	return teams[lane] if is_team_mode() else [lane]
+
+
+func lane_color(lane: int) -> Color:
+	return Teams.team_color(lane) if is_team_mode() else NetworkManager.get_player_color(lane)
+
+
+func lane_name(lane: int) -> String:
+	return tr(Teams.team_name(lane)) if is_team_mode() else get_player_name(lane)
+
+
+## Sind alle gegangen, die an dieser Brücke gebaut haben?
+func _is_empty(lane: int) -> bool:
+	return members(lane).all(func(id: int) -> bool: return _gone.has(id))
 
 
 func termites() -> bool:
@@ -138,45 +182,83 @@ func _rpc_plan(plan: PackedInt32Array) -> void:
 
 
 func server_plan(id: int, plan: PackedInt32Array) -> void:
-	if not is_server() or phase != Phase.BUILD or _ending or not _plans.has(id) or _gone.has(id):
+	if not is_server() or is_team_mode() or phase != Phase.BUILD or _ending or not _plans.has(id) or _gone.has(id):
 		return
 	if plan.size() > Rules.MAX_PARTS * Rules.FIELDS or plan.size() % Rules.FIELDS != 0:
 		return
 	_plans[id] = Rules.clean(map, plan, termites())
 
 
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_edit(number: int, edit: PackedInt32Array) -> void:
+	server_edit(get_sender_id(), number, edit)
+
+
+## Team-Modus: Änderung eines Mitglieds am gemeinsamen Bauplan. Auch eine abgelehnte wird beantwortet, denn der Absender zeigt sie schon.
+func server_edit(id: int, number: int, edit: PackedInt32Array) -> void:
+	var team := get_team_of(id)
+	if not is_server() or team < 0 or phase != Phase.BUILD or _ending or _gone.has(id):
+		return
+	_plans[team] = Rules.edited(map, _plans[team], edit, termites())
+	_to_team(team, -1, &"_rpc_team_plan", _plans[team], id, number)
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _rpc_pointer(at: Vector2, from: Vector2i, kind: int) -> void:
+	var id := get_sender_id()
+	if is_server() and get_team_of(id) >= 0 and phase == Phase.BUILD and at.is_finite() and Rules.KINDS.has(kind):
+		_to_team(get_team_of(id), id, &"_rpc_mate_pointer", id, at, from, kind)
+
+
+## Nur Server: method bei allen aus dem Team aufrufen (auch beim Host selbst), außer bei except.
+func _to_team(team: int, except: int, method: StringName, ...args: Array) -> void:
+	for id: int in teams[team]:
+		if id == except or _gone.has(id):
+			continue
+		if id == local_id():
+			callv(method, args)
+		elif NetworkManager.is_peer_connected(id):
+			callv("rpc_id", [id, method] + args)
+
+
 func _server_end_build() -> void:
-	var ids: Array = players.duplicate()
+	var ids: Array = lanes.duplicate()
 	var plans: Array = ids.map(func(id: int) -> PackedInt32Array: return _plans[id])
 	_scores = _evaluate()
 	_on_drive(ids, plans)
 	rpc_clients(&"_rpc_drive", ids, plans)
 	_drive_end = 0.0
-	for id in players:
+	for id in lanes:
 		var spur: Spur = spuren[id]
 		_drive_end = maxf(_drive_end, spur.duration())
-		if spur.result["crossed"] == Rules.CONVOY.size() and not _gone.has(id):
-			report_record([id], float(map["budget"] - spur.result["cost"]))
+		if spur.result["crossed"] == Rules.CONVOY.size() and not _is_empty(id):
+			report_record(members(id).filter(func(player: int) -> bool: return not _gone.has(player)), float(map["budget"] - spur.result["cost"]))
 	_log_end()
 
 
-## Fahrzeuge drüben/Geld übrig/Teile je Spieler; muss auf allen Rechnern gleich sein (tools/brueckenbauer_lauf.sh).
+## Fahrzeuge drüben/Geld übrig/Teile je Spieler bzw. Team; muss auf allen Rechnern gleich sein (tools/brueckenbauer_lauf.sh).
 func _log_end() -> void:
 	var parts: Array[String] = []
-	for id in players:
+	for id in lanes:
 		var spur: Spur = spuren[id]
-		parts.append("%s=%d/%d/%d" % [get_player_name(id), spur.result["crossed"], map["budget"] - spur.result["cost"], Rules.count(spur.plan)])
+		parts.append("%s=%d/%d/%d" % [Teams.team_name(id) if is_team_mode() else get_player_name(id), spur.result["crossed"], map["budget"] - spur.result["cost"], Rules.count(spur.plan)])
 	NetworkManager.log_info("Brücken-Ende: %s" % ", ".join(parts))
 
 
 ## Alle Baupläne durchrechnen und werten. Die Ergebnisse behält die Spur für die Fahrt.
 func _evaluate() -> Dictionary:
+	for id in lanes:
+		spuren[id].result = Statik.new().run(map, _plans[id], termites())
+	return _score_lanes(_plans)
+
+
+## Punktzahl je Spur aus den fertigen Rechnungen; wo niemand mehr da ist, -1.
+func _score_lanes(plans: Dictionary) -> Dictionary:
 	var scores := {}
-	for id in players:
-		var result: Dictionary = Statik.new().run(map, _plans[id], termites())
-		spuren[id].result = result
-		scores[id] = -1 if _gone.has(id) else Rules.score(result["crossed"], result["progress"], map["budget"] - result["cost"],
-				Rules.count(_plans[id]) > 0)
+	for id in lanes:
+		var result: Dictionary = spuren[id].result
+		scores[id] = -1 if _is_empty(id) else Rules.score(result["crossed"], result["progress"], map["budget"] - result["cost"],
+				Rules.count(plans[id]) > 0)
 	return scores
 
 
@@ -186,13 +268,25 @@ func _make_final_ranking(scores: Dictionary) -> Array:
 	var worse := {}
 	for id: int in scores:
 		worse[id] = scores.values().filter(func(other: int) -> bool: return other < scores[id]).size()
+	if is_team_mode():
+		return make_team_ranking(lanes.map(func(team: int) -> int: return worse[team]))
 	return make_ranking(worse)
+
+
+## Im Team-Modus nach der Kolonne, auf jedem Rechner gleich: Wer hat gewonnen?
+func _winner_text(scores: Dictionary) -> String:
+	var best: int = scores.values().max()
+	var winners := lanes.filter(func(team: int) -> bool: return scores[team] == best)
+	if best <= 0 or winners.size() == lanes.size():
+		return tr("Unentschieden!")
+	return Loc.render(winner_message(winners.map(group_label)))
 
 
 func on_player_left(id: int) -> void:
 	_on_player_left(id)
-	if _scores.has(id):
-		_scores[id] = -1
+	var lane := lane_of(id)
+	if _scores.has(lane) and _is_empty(lane):
+		_scores[lane] = -1
 	rpc_clients(&"_rpc_player_left", id)
 	if players.all(func(p: int) -> bool: return _gone.has(p)):
 		force_finish()
@@ -214,14 +308,33 @@ func _rpc_drive(ids: Array, plans: Array) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
+func _rpc_team_plan(plan: PackedInt32Array, by: int, number: int) -> void:
+	if _bau:
+		_bau.receive(plan, by, number)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _rpc_mate_pointer(id: int, at: Vector2, from: Vector2i, kind: int) -> void:
+	if _bau:
+		_bau.show_mate(id, at, from, kind)
+
+
+@rpc("authority", "call_remote", "reliable")
 func _rpc_player_left(id: int) -> void:
 	_on_player_left(id)
 
 
 func _on_player_left(id: int) -> void:
 	_gone[id] = true
-	if spuren.has(id):
-		spuren[id].node.visible = false
+	var lane := lane_of(id)
+	if not spuren.has(lane):
+		return
+	if _is_empty(lane):
+		spuren[lane].node.visible = false
+	else:
+		spuren[lane].characters[id].visible = false
+	if _bau:
+		_bau.forget_mate(id)
 
 
 func _on_drive(ids: Array, plans: Array) -> void:
@@ -265,7 +378,7 @@ func _tick_drive(delta: float) -> void:
 		_drive_time += delta
 	if not NetworkManager.is_dedicated_server():
 		for id: int in spuren:
-			if not _gone.has(id):
+			if not _is_empty(id):
 				spuren[id].animate(_drive_time)
 		_follow(delta)
 	if is_server() and not _ending and _drive_time >= _drive_end + END_DELAY:
@@ -275,7 +388,7 @@ func _tick_drive(delta: float) -> void:
 
 ## Ist die eigene Brücke hin, geht der Blick nach kurzer Zeit zur besten, die noch steht.
 func _follow(delta: float) -> void:
-	var own: Spur = spuren.get(local_id())
+	var own: Spur = spuren.get(lane_of(local_id()))
 	if own == null or _view_chosen or not own.down:
 		return
 	_own_done = maxf(_own_done, 0.0) + delta
@@ -283,9 +396,9 @@ func _follow(delta: float) -> void:
 		return
 	_view_chosen = true
 	var best := -1
-	for i in players.size():
-		var spur: Spur = spuren[players[i]]
-		if not spur.down and not _gone.has(players[i]) and (best < 0 or spur.result["crossed"] > spuren[players[best]].result["crossed"]):
+	for i in lanes.size():
+		var spur: Spur = spuren[lanes[i]]
+		if not spur.down and not _is_empty(lanes[i]) and (best < 0 or spur.result["crossed"] > spuren[lanes[best]].result["crossed"]):
 			best = i
 	if best >= 0:
 		_view = best
@@ -300,7 +413,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var step := int(event.is_action_pressed("spectate_next")) - int(event.is_action_pressed("spectate_prev"))
 	if step != 0:
-		_view = posmod(_view + 1 + step, players.size() + 1) - 1
+		_view = posmod(_view + 1 + step, lanes.size() + 1) - 1
 		_view_chosen = true
 
 
@@ -328,7 +441,7 @@ func _place_camera(weight: float) -> void:
 	var pos: Vector3
 	var look: Vector3
 	if _view >= 0:
-		var z := Rules.lane_z(_view, players.size())
+		var z := Rules.lane_z(_view, lanes.size())
 		var room := 0.62 if phase <= Phase.BUILD else 0.8 # Anteil der Höhe zwischen den Anzeigen
 		var dist := maxf((span + 4.6) / (2.0 * half * screen.x / screen.y), (high - low + 3.2) / (2.0 * half * room))
 		var middle := Vector3(span / 2.0, (high + low) / 2.0 + 0.1, z)
@@ -338,8 +451,8 @@ func _place_camera(weight: float) -> void:
 			look.x += span * 0.12
 			pos = middle + Vector3(span * 0.06, dist * 0.13, dist * 1.12 + Rules.ROAD_WIDTH / 2.0)
 	else:
-		var depth := players.size() * Rules.LANE_GAP
-		pos = Vector3(span / 2.0 - 9.0, high + 7.0 + depth * 0.22, Rules.lane_z(players.size() - 1, players.size()) + 13.0 + depth * 0.1)
+		var depth := lanes.size() * Rules.LANE_GAP
+		pos = Vector3(span / 2.0 - 9.0, high + 7.0 + depth * 0.22, Rules.lane_z(lanes.size() - 1, lanes.size()) + 13.0 + depth * 0.1)
 		look = Vector3(span / 2.0, low * 0.6, -depth * 0.12)
 	_cam_pos = _cam_pos.lerp(pos, weight)
 	_cam_look = _cam_look.lerp(look, weight)
@@ -347,9 +460,11 @@ func _place_camera(weight: float) -> void:
 	_camera.position = _cam_pos + jolt
 	_camera.look_at(_cam_look + jolt * 0.5)
 	# Spuren vor der gezeigten würden sie verdecken
-	for i in players.size():
-		if not _gone.has(players[i]):
-			spuren[players[i]].node.visible = _view < 0 or i <= _view
+	for i in lanes.size():
+		if not _is_empty(lanes[i]):
+			spuren[lanes[i]].node.visible = _view < 0 or i <= _view
+			if is_team_mode(): # beim Bauen und im Überblick lägen sie hinter den Anzeigen; dort helfen Zeiger und Teamfarben
+				spuren[lanes[i]].show_names(phase > Phase.BUILD and _view == i)
 
 
 func camera() -> Camera3D:
@@ -357,7 +472,7 @@ func camera() -> Camera3D:
 
 
 func _in_view(id: int) -> bool:
-	return _view < 0 or players[_view] == id
+	return _view < 0 or lanes[_view] == id
 
 
 func _on_started(index: int, id: int) -> void:
@@ -373,9 +488,9 @@ func _on_broke(at: Vector3, id: int) -> void:
 
 
 func _on_crashed(at: Vector3, id: int) -> void:
-	var own := id == local_id()
+	var own := id == lane_of(local_id())
 	if phase != Phase.BUILD:
-		spuren[id].character.anim = "crouch"
+		spuren[id].react("crouch")
 	if _in_view(id):
 		Sfx.play("eis_bricht", -5.0 if own else -11.0, 0.1, self)
 		_dust(at, Color(0.8, 0.7, 0.55), 34)
@@ -394,8 +509,8 @@ func _on_passed(index: int, id: int) -> void:
 		Sfx.play("richtig", -12.0, 0.0, self, 1.0 + index * 0.08)
 		return
 	if index == Rules.CONVOY.size() - 1:
-		spuren[id].character.anim = "cheer"
-		if id == local_id():
+		spuren[id].react("cheer")
+		if id == lane_of(local_id()):
 			Sfx.play("jubel", -5.0, 0.0, self)
 	elif _in_view(id):
 		Sfx.play("ziel", -12.0, 0.0, self, 1.0 + index * 0.08)
@@ -455,10 +570,20 @@ func _build_hud() -> void:
 	_view_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	_view_label.offset_top = -56
 	$HUD.add_child(_view_label)
+	if is_team_mode():
+		_winner_label = PartyTheme.title("", 46)
+		_winner_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+		_winner_label.offset_top = 112
+		_winner_label.offset_left = 24
+		_winner_label.offset_right = -352 # rechts steht die Tabelle
+		_winner_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_winner_label.visible = false
+		$HUD.add_child(_winner_label)
 	_convoy = Hud.Convoy.new()
 	$HUD.add_child(_convoy)
 	_board = Hud.Board.new()
 	_board.visible = false
+	_board.teams = is_team_mode()
 	$HUD.add_child(_board)
 
 
@@ -473,26 +598,34 @@ func _update_hud() -> void:
 	_board.position = Vector2(screen.x - _board.size.x - 16.0, 104.0)
 	var current := int(maxf(_drive_time, 0.0) / Spur.leg(map))
 	_convoy.active = current if current < Rules.CONVOY.size() else -1
-	var shown: Spur = spuren[players[_view]] if _view >= 0 else null
+	var shown: Spur = spuren[lanes[_view]] if _view >= 0 else null
 	for i in Rules.CONVOY.size():
 		_convoy.states[i] = 0 if shown == null else (1 if i < shown.crossed else (2 if shown.down and i == shown.crossed else 0))
 	_title.text = "Die Kolonne kommt!" if _drive_time < 0.0 else map["name"]
 	if _drive_time < 0.0 and shown and shown.result.get("jump", false):
 		_title.text = "Sprungbrücke: keine Garantie!"
-	_view_label.text = (tr("Brücke von %s") % get_player_name(players[_view]) if shown else tr("Überblick")) \
+	_view_label.text = (tr("Brücke von %s") % lane_name(lanes[_view]) if shown else tr("Überblick")) \
 			+ "   " + Keybinds.fill(tr("{spectate_prev} / {spectate_next}: wechseln"))
 	var rows: Array = []
-	for id in players:
-		if _gone.has(id):
+	for id in lanes:
+		if _is_empty(id):
 			continue
 		var spur: Spur = spuren[id]
-		rows.append({ "name": get_player_name(id), "color": NetworkManager.get_player_color(id), "crossed": spur.crossed,
-				"state": 2 if spur.down else 0, "own": id == local_id(), "money": spur.money })
+		rows.append({ "lane": id, "name": lane_name(id), "color": lane_color(id), "crossed": spur.crossed,
+				"state": 2 if spur.down else 0, "own": id == lane_of(local_id()), "money": spur.money })
 	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if a["crossed"] != b["crossed"]:
 			return a["crossed"] > b["crossed"]
 		return a["state"] < b["state"] if a["state"] != b["state"] else a["money"] > b["money"])
 	_board.rows = rows
+	if _winner_label and _to_solve.is_empty() and _drive_time >= lanes.map(func(team: int) -> float: return spuren[team].duration()).max():
+		var plans := {}
+		for team in lanes:
+			plans[team] = spuren[team].plan
+		var scores := _score_lanes(plans)
+		rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return scores[a["lane"]] > scores[b["lane"]]) # wie gleich im Ergebnis
+		_winner_label.visible = true
+		_winner_label.text = _winner_text(scores)
 
 
 func convoy_bar() -> Hud.Convoy:

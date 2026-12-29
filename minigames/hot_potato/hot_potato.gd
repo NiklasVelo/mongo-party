@@ -1011,7 +1011,7 @@ func _teams_text() -> String:
 	for i in teams.size():
 		var left := (teams[i] as Array).filter(func(id: int) -> bool: return _alive.has(id)).size()
 		if left > 0:
-			parts.append("%s %d" % [tr(Teams.team_name(i)), left])
+			parts.append(("%s %d" % [tr(Teams.team_name(i)), left]).replace(" ", "\u00a0")) # bricht nur zwischen den Teams um
 	return "  ·  ".join(parts)
 
 
@@ -1104,12 +1104,19 @@ func _build_hud() -> void:
 	_status_label.custom_minimum_size = Vector2(740, 0)
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	PartyTheme.make_title(_status_label, 26, Color.WHITE)
+	if is_team_mode(): # vier Teams in einer Zeile
+		_status_label.position.x = -460
+		_status_label.custom_minimum_size.x = 920
 	_hud.add_child(_status_label)
 	_center_label = _label(52, Color(1, 0.85, 0.4))
 	_center_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_center_label.position = Vector2(-500, -170)
 	_center_label.custom_minimum_size = Vector2(1000, 0)
 	PartyTheme.make_title(_center_label, 56)
+	if is_team_mode(): # „…, dein Team ist noch dabei“ ist breiter als das Bild, rechts stehen die Meldungen
+		_center_label.position.x = -430
+		_center_label.custom_minimum_size.x = 860
+		_center_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hud.add_child(_center_label)
 	_warn_label = _label(34, Color(1, 0.35, 0.2))
 	_warn_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)

@@ -3,7 +3,7 @@ extends RefCounted
 ##   Money: das restliche Geld als Zahl und Balken, beim Ziehen mit Vorschau der Kosten.
 ##   Tools: die vier Baustoffe als Karten (Bild, Preis, Zweck), Klick wählt.
 ##   Convoy: die Fahrzeuge der Kolonne; grün = käme drüber, rot = hier bricht sie. Während des Baus live.
-##   Board: in der Fahrt alle Spieler mit ihren geschafften Fahrzeugen.
+##   Board: in der Fahrt alle Spieler (im Team-Modus: Teams) mit ihren geschafften Fahrzeugen.
 
 const Rules := preload("res://minigames/brueckenbauer/bruecken_rules.gd")
 const Look := preload("res://minigames/brueckenbauer/bruecken_look.gd")
@@ -83,6 +83,7 @@ class Money extends Control:
 	var total := 1000
 	var left := 1000
 	var preview := 0
+	var label := "Geld"
 	## Zeile darunter: was die Statik sagt
 	var verdict := ""
 	var verdict_color := Color.WHITE
@@ -101,7 +102,7 @@ class Money extends Control:
 	func _draw() -> void:
 		var poor := preview > left
 		draw_style_box(Draw.panel(RED if poor else Color(PartyTheme.GOLD, 0.55)), Rect2(Vector2.ZERO, size))
-		draw_string(ThemeDB.fallback_font, Vector2(16, 24), Loc.t("Geld"), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, PartyTheme.SOFT)
+		draw_string(ThemeDB.fallback_font, Vector2(16, 24), Loc.t(label), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, PartyTheme.SOFT)
 		Draw.title(self, Vector2(16, 56), Draw.euro(roundi(_shown / 10.0) * 10), 30, RED if poor else PartyTheme.GOLD)
 		if preview > 0:
 			Draw.title(self, Vector2(size.x - 126, 52), "−" + Draw.euro(preview), 19, RED if poor else Color.WHITE, 112, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -222,7 +223,15 @@ class Convoy extends Control:
 class Board extends Control:
 	## [{ "name", "color", "crossed", "state" (0 fährt, 1 fertig, 2 eingestürzt), "own", "money" }], schon sortiert
 	var rows: Array = []
+	var teams := false # Teamnamen stehen immer ganz da, notfalls kleiner
 	const ROW := 34.0
+	const NAME_WIDTH := 112.0
+
+	static func name_size(text: String) -> int:
+		var letters := 15
+		while letters > 10 and ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, letters).x > NAME_WIDTH:
+			letters -= 1
+		return letters
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -239,7 +248,7 @@ class Board extends Control:
 			if r["own"]:
 				draw_style_box(PartyTheme.box(Color(1, 1, 1, 0.1), Color(1, 1, 1, 0.6), 1, 7), Rect2(5, y + 1, size.x - 10, ROW - 2))
 			draw_rect(Rect2(12, y + 9, 14, 14), r["color"])
-			draw_string(ThemeDB.fallback_font, Vector2(34, y + 22), r["name"], HORIZONTAL_ALIGNMENT_LEFT, 112, 15, Color.WHITE)
+			draw_string(ThemeDB.fallback_font, Vector2(34, y + 22), r["name"], HORIZONTAL_ALIGNMENT_LEFT, NAME_WIDTH, name_size(r["name"]) if teams else 15, Color.WHITE)
 			for v in Rules.CONVOY.size():
 				var tint := Color(1, 1, 1, 0.18)
 				if v < r["crossed"]:

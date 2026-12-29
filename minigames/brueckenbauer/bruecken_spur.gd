@@ -1,5 +1,5 @@
 extends RefCounted
-## Die Spur eines Spielers in „Brückenbauer“: Brücke, Kolonne und Figur, dazu das Abspielen einer Fahrt aus dem
+## Die Spur eines Spielers (im Team-Modus: eines Teams) in „Brückenbauer“: Brücke, Kolonne und Figur, dazu das Abspielen einer Fahrt aus dem
 ## Ergebnis der Statik (bruecken_statik.gd). Alles folgt allein aus der Zeit t, die Probefahrt beim Bauen und die
 ## Schlussfahrt laufen deshalb gleich, und jeder Rechner zeigt dasselbe.
 
@@ -13,6 +13,10 @@ const LEAD := 5.0 # Anlauf vor der Kante (m)
 const SPEED := 5.2
 const FALL := 11.0
 const ROAD_TOP := 0.1
+## Plätze der Figuren: Abstand von der Kante und z; die erste steht, wo solo der Erbauer steht
+const STANDS: Array[Vector2] = [Vector2(1.5, -1.95), Vector2(0.6, -2.7), Vector2(2.4, -2.7), Vector2(1.5, -3.4), Vector2(0.6, -4.1), Vector2(2.4, -4.1)]
+const NAME_SIZE := 34 # Schrift der Namen, wenn mehrere an einer Brücke stehen
+const NAME_LINE := 44.0 # und so hoch liegen sie dann übereinander
 const AFTER_FALL := 2.2 # so lange dauert ein Absturz, bis die Spur fertig ist
 
 signal started(index: int) # Fahrzeug rollt auf die Brücke zu
@@ -23,11 +27,11 @@ signal passed(index: int) # Fahrzeug ist drüben
 signal jumped(at: Vector3) # Fahrzeug hebt von einer Rampe ab
 signal landed(at: Vector3, index: int) # und kommt wieder auf
 
-var id := 0
+var id := 0 # Spieler, im Team-Modus Index des Teams
 var map: Dictionary
 var node: Node3D
 var bridge := Look.new()
-var character: Character
+var characters: Dictionary = {} # Spieler -> Figur, die daneben steht
 var vehicles: Array[Node3D] = []
 var plan := PackedInt32Array()
 var result: Dictionary = {}
@@ -52,6 +56,41 @@ func setup(p_map: Dictionary, p_node: Node3D, color: Color, floor_y: float) -> v
 		vehicle.visible = false
 		node.add_child(vehicle)
 		vehicles.append(vehicle)
+
+
+## Figur eines Erbauers neben die Spur stellen, number zählt ab 0: abwechselnd vor und hinter der Schlucht.
+func add_character(player: int, character: Character, number: int) -> void:
+	node.add_child(character)
+	character.setup_for_player(player)
+	var spot := STANDS[number / 2 % STANDS.size()]
+	if number % 2 == 0:
+		character.position = Vector3(-spot.x, 0.0, spot.y)
+		character.rotation.y = -PI * 0.72
+	else:
+		character.position = Vector3(Rules.span(map) + spot.x, map["goal"] * Rules.STEP_Y, spot.y)
+		character.rotation.y = PI * 0.72
+	characters[player] = character
+
+
+## Mehrere Namen dicht beieinander: kleiner und gestaffelt, damit sie nicht übereinander liegen.
+func stagger_names() -> void:
+	var number := 0
+	for character: Character in characters.values():
+		var tag: Label3D = character.get_node("Model/NameTag")
+		tag.font_size = NAME_SIZE
+		tag.offset.y = NAME_LINE * (number / 2)
+		number += 1
+
+
+func show_names(on: bool) -> void:
+	for character: Character in characters.values():
+		character.set_name_visible(on)
+
+
+## Alle, die an dieser Brücke gebaut haben, jubeln oder ducken sich.
+func react(anim: String) -> void:
+	for character: Character in characters.values():
+		character.anim = anim
 
 
 static func leg(p_map: Dictionary) -> float:

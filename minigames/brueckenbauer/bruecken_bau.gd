@@ -3,6 +3,8 @@ extends Node
 ## Hilfslinien über dem Bild und die Anzeigen der Bauzeit. Nach jeder Änderung rechnet die Statik im Hintergrund,
 ## danach sind die Teile nach Belastung gefärbt und die Fahrzeuge oben rechts abgehakt.
 ## Den fertigen Bauplan prüft der Server (brueckenbauer.gd, server_plan).
+## Im Team-Modus bauen mehrere an einem Plan: Jede eigene Änderung ist sofort zu sehen und geht an den Server. Was er zurückschickt,
+## gilt (_agreed); die eigenen, noch unbeantworteten Änderungen liegen darüber (_waiting). Dazu sieht man, wo die anderen gerade sind.
 
 const Rules := preload("res://minigames/brueckenbauer/bruecken_rules.gd")
 const Statik := preload("res://minigames/brueckenbauer/bruecken_statik.gd")
@@ -17,6 +19,8 @@ const SNAP := 0.8 # so nah (m) muss die Maus an einem Punkt sein
 const SEND_EVERY := 0.5
 const TEST_SPEED := 1.5
 const PAD_SPEED := 900.0 # voll ausgelenkter Stick: Bildpunkte je Sekunde
+const POINT_EVERY := 0.12 # so oft (s) geht der eigene Zeiger ans Team
+const MATE_TIME := 4.0 # so lange (s) bleibt der Zeiger eines anderen ohne Nachricht stehen
 const NONE := Vector2i(-999, -999)
 
 var _game # brueckenbauer.gd
@@ -39,6 +43,12 @@ var _test_time := -1.0 # >= 0: Probefahrt läuft
 var _dirty := false
 var _send_in := 0.0
 var _closed := false
+var _team := false # mehrere Spieler oder ein Einzelner im Team-Modus
+var _agreed := PackedInt32Array() # Bauplan des Servers
+var _waiting: Array = [] # eigene Änderungen ohne Antwort: [[Nummer, Änderung], …]
+var _edit_number := 0
+var _mates: Dictionary = {} # Mitspieler -> { "at", "shown", "from", "kind", "seen" }
+var _point_in := 0.0
 var _time := 0.0
 var _message := ""
 var _message_until := 0.0
@@ -52,6 +62,7 @@ var _cursor: Label
 var _hint: Label
 var _bot_parts: Array = []
 var _bot_in := 1.5
+var _bot_at := Vector2.INF # sein Zeiger fürs Team
 var _rng := RandomNumberGenerator.new()
 
 
@@ -59,6 +70,7 @@ func setup(game: Node, spur, hud: CanvasLayer) -> void:
 	_game = game
 	_spur = spur
 	_map = game.map
+	_team = game.is_team_mode()
 	_rng.randomize()
 	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -68,6 +80,8 @@ func setup(game: Node, spur, hud: CanvasLayer) -> void:
 	_money.total = _map["budget"]
 	_money.left = _map["budget"]
 	_money.position = Vector2(16, 52)
+	if _team:
+		_money.label = "Geld eures Teams" if game.members(spur.id).size() > 1 else "Geld deines Teams" # loc
 	hud.add_child(_money)
 	_clock = PartyTheme.title("", 54, Color.WHITE)
 	_clock.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
@@ -92,7 +106,7 @@ func setup(game: Node, spur, hud: CanvasLayer) -> void:
 	_cursor = PartyTheme.text("", 17, Color.WHITE)
 	hud.add_child(_cursor)
 	if CmdLine.has_flag("bot"):
-		var plan := Rules.bot_plan(_map, _rng.randi_range(0, 2), game.termites())
+		var plan := Rules.bot_plan(_map, _bot_level(), game.termites())
 		for i in Rules.count(plan):
 			_bot_parts.append(Rules.part(plan, i))
 
@@ -178,6 +192,8 @@ func _stop_test() -> void:
 	if _test_time < 0.0:
 		return
 	_test_time = -1.0
+	if _spur.plan != _plan: # während der Probefahrt hat jemand weitergebaut
+		_spur.set_plan(_plan, true)
 	_spur.reset()
 	_show_stress()
 
@@ -210,21 +226,116 @@ func _place() -> void:
 		Sfx.play("falsch", -14.0, 0.0, self)
 		return
 	var next := _plan
+	var edit := PackedInt32Array([Rules.ADD])
 	for piece: Array in pieces:
 		next = Rules.with(next, _kind, piece[0], piece[1])
+		edit.append_array(PackedInt32Array([_kind, piece[0].x, piece[0].y, piece[1].x, piece[1].y]))
 	if Rules.count(next) > Rules.MAX_PARTS:
 		_say(tr("Mehr Teile gehen nicht"))
 		return
-	_change(next)
+	_change(next, edit)
 	Sfx.play("landung", -9.0, 0.12, self)
 
 
-func _change(next: PackedInt32Array) -> void:
+## Eigene Änderung: next ist der neue Bauplan, edit im Team-Modus dasselbe als Änderung (Rules.edited).
+func _change(next: PackedInt32Array, edit := PackedInt32Array()) -> void:
+	_show_plan(next, _game.local_id())
+	if _team:
+		_edit_number += 1
+		_waiting.append([_edit_number, edit])
+		_game.rpc_server(&"_rpc_edit", _edit_number, edit)
+	else:
+		_dirty = true
+
+
+## by baut: seine Figur schlägt zu. Während der eigenen Probefahrt bleibt die Brücke stehen, wie sie ist (siehe _stop_test).
+func _show_plan(next: PackedInt32Array, by: int) -> void:
 	_plan = next
-	_spur.set_plan(_plan, true)
-	_spur.character.strike()
 	_checked = {}
-	_dirty = true
+	if _spur.characters.has(by):
+		_spur.characters[by].strike()
+	if not _team or _test_time < 0.0:
+		_spur.set_plan(_plan, true)
+
+
+# --- Team ---------------------------------------------------------------------------------------
+
+## Der Server hat eine Änderung von by verarbeitet (number zählt dessen Änderungen) und schickt den ganzen Bauplan.
+func receive(plan: PackedInt32Array, by: int, number: int) -> void:
+	if _closed:
+		return
+	_agreed = plan
+	if by == _game.local_id():
+		while not _waiting.is_empty() and _waiting[0][0] <= number:
+			var edit: PackedInt32Array = _waiting.pop_front()[1]
+			if edit[0] == Rules.ADD and not _has_parts(plan, edit.slice(1)):
+				_reject()
+	var next := plan
+	for entry: Array in _waiting:
+		next = Rules.edited(_map, next, entry[1], _game.termites())
+	if next == _plan:
+		return
+	_show_plan(next, by)
+	if by != _game.local_id():
+		Sfx.play("landung", -17.0, 0.12, self)
+	if _from != NONE and not Rules.joints(_map, _plan).has(_from): # das Stück, an dem man zieht, hat jemand abgerissen
+		_from = NONE
+		_pieces = []
+
+
+static func _has_parts(plan: PackedInt32Array, parts: PackedInt32Array) -> bool:
+	return range(Rules.count(parts)).all(func(i: int) -> bool:
+		var p := Rules.part(parts, i)
+		var at := Rules.find(plan, p[1], p[2])
+		return at >= 0 and Rules.part(plan, at)[0] == p[0])
+
+
+## Der Server hat ein eigenes Teil nicht genommen: Jemand anderes war mit dem Geld schneller.
+func _reject() -> void:
+	_say(tr("Zu wenig Geld"))
+	Sfx.play("falsch", -14.0, 0.0, self)
+
+
+func show_mate(id: int, at: Vector2, from: Vector2i, kind: int) -> void:
+	if _closed:
+		return
+	if not _mates.has(id) or _time - _mates[id]["seen"] > MATE_TIME:
+		_mates[id] = { "shown": at }
+	_mates[id].merge({ "at": at, "from": from, "kind": kind, "seen": _time }, true)
+
+
+func forget_mate(id: int) -> void:
+	_mates.erase(id)
+
+
+func _share_pointer(delta: float) -> void:
+	if not _team or _game.members(_spur.id).size() < 2:
+		return
+	for mate: Dictionary in _mates.values():
+		mate["shown"] = mate["shown"].lerp(mate["at"], 1.0 - exp(-14.0 * delta))
+	_point_in -= delta
+	if _point_in <= 0.0:
+		_point_in = POINT_EVERY
+		_game.rpc_server(&"_rpc_pointer", _mouse if _bot_at == Vector2.INF else _bot_at, _from, _kind)
+
+
+## Zeiger der anderen: Punkt in Spielerfarbe mit Namen, beim Ziehen dazu die Linie.
+func _draw_mates() -> void:
+	for id: int in _mates:
+		var mate: Dictionary = _mates[id]
+		var fade := clampf(MATE_TIME - (_time - float(mate["seen"])), 0.0, 1.0)
+		if fade <= 0.0:
+			continue
+		var at := _screen(mate["shown"])
+		var color := Color(NetworkManager.get_player_color(id).lightened(0.15), fade)
+		if mate["from"] != NONE:
+			_overlay.draw_line(_screen(Rules.world(mate["from"])), at, Color(PartyTheme.INK, 0.5 * fade), 9.0, true)
+			_overlay.draw_line(_screen(Rules.world(mate["from"])), at, Color(Look.COLORS[mate["kind"]].lightened(0.35), 0.8 * fade), 5.0, true)
+		_overlay.draw_circle(at, 7.5, Color(PartyTheme.INK, fade))
+		_overlay.draw_circle(at, 5.5, color)
+		var label: String = _game.get_player_name(id)
+		_overlay.draw_string_outline(ThemeDB.fallback_font, at + Vector2(12, 5), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 5, Color(PartyTheme.INK, fade))
+		_overlay.draw_string(ThemeDB.fallback_font, at + Vector2(12, 5), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, color.lightened(0.3))
 
 
 func _left() -> int:
@@ -277,7 +388,9 @@ func _erase() -> void:
 			nearest = close.distance_to(_mouse)
 			best = i
 	if best >= 0:
-		_change(Rules.without(_plan, best))
+		var gone := PackedInt32Array([Rules.REMOVE])
+		gone.append_array(_plan.slice(best * Rules.FIELDS, (best + 1) * Rules.FIELDS))
+		_change(Rules.without(_plan, best), gone)
 		Sfx.play("schieben", -13.0, 0.1, self)
 
 
@@ -294,6 +407,7 @@ func _process(delta: float) -> void:
 			_erase()
 		_plan_pieces()
 		_bot(delta)
+		_share_pointer(delta)
 	else:
 		_from = NONE
 		_pieces = []
@@ -438,6 +552,7 @@ func _draw_overlay() -> void:
 		_overlay.draw_line(a, b, Color(PartyTheme.INK, 0.7), 15.0, true)
 		_overlay.draw_line(a, b, Color(tint, 0.9), 9.0 if _kind != Rules.Kind.ROPE else 4.0, true)
 		_overlay.draw_circle(b, 6.0, Color.WHITE)
+	_draw_mates()
 	var pulse := 0.5 + 0.5 * sin(_time * 4.0)
 	var fixed := Rules.anchors(_map)
 	for p in Rules.joints(_map, _plan):
@@ -505,6 +620,11 @@ func _draw_blocked() -> void:
 
 # --- Testbot ----------------------------------------------------------------------------------------
 
+## Im Team bauen alle Bots dieselbe Brücke, sonst passten ihre Teile nicht zusammen.
+func _bot_level() -> int:
+	return posmod(GameManager.round_seed + _spur.id, 3) if _team else _rng.randi_range(0, 2)
+
+
 func _bot(delta: float) -> void:
 	if _bot_parts.is_empty():
 		return
@@ -512,15 +632,25 @@ func _bot(delta: float) -> void:
 	if _bot_in > 0.0:
 		return
 	_bot_in = BotLevel.reaction(_rng.randf_range(0.5, 1.4))
-	var p: Array = _bot_parts.pop_front()
-	_change(Rules.with(_plan, p[0], p[1], p[2]))
+	if _team: # was schon steht, hat ein anderer gebaut; jeder nimmt ein anderes der nächsten Teile
+		_bot_parts = _bot_parts.filter(func(part: Array) -> bool: return Rules.find(_plan, part[1], part[2]) < 0)
+		if _bot_parts.is_empty():
+			return
+	var p: Array = _bot_parts.pop_at(_game.members(_spur.id).find(_game.local_id()) % _bot_parts.size() if _team else 0)
+	var edit := PackedInt32Array([Rules.ADD, p[0], p[1].x, p[1].y, p[2].x, p[2].y])
+	if not _team:
+		_change(Rules.with(_plan, p[0], p[1], p[2]))
+	elif Rules.edited(_map, _plan, edit, _game.termites()) != _plan:
+		_stop_test()
+		_bot_at = Rules.world(p[2])
+		_change(Rules.edited(_map, _plan, edit, _game.termites()), edit)
 	if _bot_parts.is_empty():
 		toggle_test()
 
 
 ## Für Tests: Bauplan setzen, als hätte man ihn gezogen.
 func use_plan(plan: PackedInt32Array) -> void:
-	_change(plan)
+	_change(plan, PackedInt32Array([Rules.ADD]) + plan)
 
 
 func current_plan() -> PackedInt32Array:

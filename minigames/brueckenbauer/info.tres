@@ -19,6 +19,7 @@ controls = "{primary} ziehen: bauen · {aim}: abreißen · Mausrad oder {spectat
 scene_path = "res://minigames/brueckenbauer/brueckenbauer.tscn"
 supports_solo = true
 supports_teams = false
+team_match_variant = true
 min_players = 2
 max_players = 12
 max_duration = 150.0
