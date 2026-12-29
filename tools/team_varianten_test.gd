@@ -39,7 +39,7 @@ func _ready() -> void:
 	for id in VARIANTS + UNEVEN:
 		load(MinigameRegistry.get_info(id).scene_path)
 	var tests: Array[Callable] = [_test_infos, _test_round_setup, _test_woolblock_rules, _test_woolblock, _test_woolblock_ties,
-			_test_woolblock_leave, _test_woolblock_solo, _test_potato_pass, _test_potato_end, _test_potato_leave, _test_potato_double,
+			_test_woolblock_leave, _test_woolblock_solo, _test_potato_pass, _test_potato_end, _test_potato_layout, _test_potato_leave, _test_potato_double,
 			_test_potato_practice, _test_potato_solo, _test_jump_average, _test_jump_leave, _test_jump_solo,
 			_test_bridge_edits, _test_bridge_together, _test_bridge_race, _test_bridge_mates, _test_bridge_score, _test_bridge_end, _test_bridge_leave, _test_bridge_bots,
 			_test_bridge_solo, _test_uneven]
@@ -353,7 +353,8 @@ func _test_potato_pass() -> void:
 	_game._update_hud(0.1)
 	_check(_game._warn_label.text.contains("Gegner"), "Kartoffel: Warnung „%s“" % _game._warn_label.text)
 	_check(_game._hint_label.text.contains("einen Gegner berühren"), "Kartoffel: Hinweis „%s“" % _game._hint_label.text)
-	_check(_game._status_label.text.contains("Team Gold 3") and _game._status_label.text.contains("Team Türkis 2"),
+	var shown: String = _game._status_label.text.replace("\u00a0", " ")
+	_check(shown.contains("Team Gold 3") and shown.contains("Team Türkis 2"),
 			"Kartoffel: Anzeige „%s“" % _game._status_label.text)
 	# Bots: der Träger läuft zum Gegner statt zum näheren Mitspieler, niemand flieht vor dem eigenen Team
 	_spread()
@@ -398,6 +399,24 @@ func _test_potato_end() -> void:
 	_game.force_finish()
 	_equal(_places(), [[1, 2, 3, 4], [5]], "Kartoffel: Zeitlimit")
 	await _end()
+	_done += 1
+
+
+## Vier Teams und die langen Texte passen auf 1280 Bildpunkte, ohne einen Teamnamen zu zerreißen.
+func _test_potato_layout() -> void:
+	for language: String in ["de", "en"]:
+		Languages.apply(language)
+		await _begin("hot_potato", [0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3])
+		_spread()
+		_explode(1)
+		_game._update_hud(0.01)
+		await _frames(2)
+		var status: Label = _game._status_label
+		_equal(status.get_line_count(), 2, "Kartoffel %s: Zeilen der Teams und der Kartoffel „%s“" % [language, status.text])
+		var center: Label = _game._center_label
+		_check(center.size.x <= 860.0 and center.get_line_count() == 2, "Kartoffel %s: Text in der Mitte %.0f breit, %d Zeilen" % [language, center.size.x, center.get_line_count()])
+		await _end()
+	Languages.apply("de")
 	_done += 1
 
 
