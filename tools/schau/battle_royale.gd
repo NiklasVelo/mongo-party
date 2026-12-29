@@ -12,6 +12,7 @@ extends RefCounted
 ## Aus Sicht des Spielers, mit Anzeigen:
 ##   gefecht         Gefecht aller Spieler auf dem Marktplatz (--spieler 12)
 ##   zone            vor dem Zonenrand               karte         am Schirm, die große Karte
+##   menue, menue_turbo  Vorlagen der Menübilder (mit --ohne-text)
 ##   schluss         Runde entschieden, danach das Schlussbild (--zeiten 1,4)
 
 
@@ -37,6 +38,9 @@ const VIEWS := {
 static func lage(game: Minigame, name: String) -> void:
 	if VIEWS.has(name):
 		await _view(game, name)
+		return
+	if name.begins_with("menue"):
+		await _menu_picture(game, name == "menue_turbo")
 		return
 	if name in ["gefecht", "zone", "karte", "schluss"]:
 		await _player_view(game, name)
@@ -209,6 +213,52 @@ static func _player_view(game: Minigame, name: String) -> void:
 		game._flush_deaths()
 
 
+## Menübild: Marktplatz mit Kampf, Fallschirmen und Flugzeug; Turbo: alle rennen vor der Zone durch die Westernstraße davon.
+static func _menu_picture(game: Minigame, turbo: bool) -> void:
+	for layer: CanvasLayer in game.find_children("*", "CanvasLayer", true, false):
+		layer.hide()
+	game._guide = null
+	game._loot._drop_times.clear()
+	var stage := Stage.new()
+	stage.game = game
+	var from := Vector3(-2.2, 1.5, 15.4)
+	var to := Vector3(1.6, 3.5, -4.0)
+	if turbo:
+		game._zone.centers.assign([Vector2(-38, 74), Vector2(-38, 74), Vector2(-38, 74), Vector2(-38, 74), Vector2(-38, 74)])
+		game._clock = 215.0 # Radius 35
+		var spots := [Vector2(-66.5, 74.6), Vector2(-69, 72.0), Vector2(-68.6, 77.4), Vector2(-71.6, 75.4), Vector2(-72.0, 70.6), Vector2(-74.4, 77.8), Vector2(-75.4, 73.4)]
+		for i in game.players.size():
+			put(game, game.players[i], spots[i] if i < spots.size() else Vector2(118 - i, -118), spots[i % spots.size()] + Vector2(10, 0.5 * (i % 3) - 0.5), "run")
+			game._avatars.get_avatar(game.players[i]).character.anim = "run"
+		from = Vector3(-59.6, 1.5, 76.4)
+		to = Vector3(-71.0, 1.9, 73.8)
+	else:
+		game._clock = 9.6
+		game._zone.centers.assign([Vector2.ZERO, Vector2.ZERO])
+		var spots := [Vector2(0.4, 10.2), Vector2(-3.9, 7.0), Vector2(5.0, 5.4), Vector2(3.2, -8.0), Vector2(-4.4, -7.0), Vector2(8.4, -2.0), Vector2(-8.6, 0.5)]
+		var kinds := ["rifle", "shotgun", "smg", "rifle", "pistol", "rocket", "smg"]
+		for i in game.players.size():
+			if i < spots.size():
+				put(game, game.players[i], spots[i], spots[[3, 5, 4, 0, 2, 1, 5][i]], "aim")
+				give(game, game.players[i], kinds[i], [4, 3, 2, 3, 1, 4, 3][i])
+			else: # am Fallschirm
+				put(game, game.players[i], Vector2(-9.0 + (i - 7) * 5.2, -6.0 - (i % 3) * 5.0), Vector2(0, 10), "jump", 8.5 + (i * 7 % 4) * 2.2)
+				game._phase[game.players[i]] = game.Phase.CHUTE
+				game._air_time[game.players[i]] = 5.0
+		game._plane.set_process(false)
+		stage.fighting = true
+		stage.everyone = true
+	game.add_child(stage)
+	var view := Camera3D.new()
+	game.add_child(view)
+	view.fov = 58.0
+	view.far = 900.0
+	var y: float = game._map.ground_y(from.x, from.z)
+	view.look_at_from_position(from + Vector3.UP * y, to + Vector3.UP * y)
+	view.make_current()
+	await _wait(game, 1.0)
+
+
 ## Zeichenaufrufe und Dreiecke dieses Bildes (Bild und Schatten).
 static func _measure(game: Minigame, name: String) -> void:
 	var port := game.get_viewport().get_viewport_rid()
@@ -228,6 +278,7 @@ static func _measure(game: Minigame, name: String) -> void:
 class Stage extends Node:
 	var game: Minigame
 	var fighting := false
+	var everyone := false # auch die eigene Figur schießt (Menübild)
 	var _next := 0
 	var _wait := 0.0
 
@@ -245,5 +296,10 @@ class Stage extends Node:
 		_next = (_next + 1) % game.players.size()
 		var id: int = game.players[_next]
 		var goal: int = game.players[(_next + 4) % game.players.size()]
+		if everyone:
+			if _next < 7:
+				goal = game.players[[3, 5, 4, 0, 2, 1, 5][_next]]
+				game._combat.server_primary(id, game._avatars.position_of(goal) + Vector3.UP * 1.2 + Vector3(randf_range(-0.8, 0.8), 0, randf_range(-0.8, 0.8)), true)
+			return
 		if goal != 1 and _next != 0 and _next != 6 and _next != 4 and game._combat.fighters[id].item().get("kind") != "sniper" and game._combat.fighters[id].item().get("kind") != "rocket":
 			game._combat.server_primary(id, game._avatars.position_of(goal) + Vector3.UP * 1.1 + Vector3(randf_range(-0.6, 0.6), 0, randf_range(-0.6, 0.6)), true)

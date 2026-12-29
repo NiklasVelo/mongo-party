@@ -16,6 +16,8 @@ var game: Minigame
 var miss := 0.045
 ## Tests und Filme: läuft gerade von selbst weiter?
 var running := true
+## Für Filme: Diese Spieler fallen nicht um.
+var protected: Array = []
 var _bodies: Dictionary = {}
 var _rng := RandomNumberGenerator.new()
 
@@ -70,6 +72,10 @@ func _physics_process(delta: float) -> void:
 
 func _step(delta: float) -> void:
 	game._own_air = false # auch die eigene Figur fliegt hier wie die anderen
+	for id: int in protected:
+		if game._alive.has(id):
+			game._health[id] = maxf(game._health[id], 45.0)
+			game._shield[id] = maxf(game._shield[id], 90.0)
 	for body: Body in _bodies.values():
 		if game._alive.has(body.id) and is_instance_valid(body.avatar):
 			body.step(delta)

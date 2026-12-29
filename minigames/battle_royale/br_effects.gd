@@ -120,7 +120,7 @@ func _impact(at: Vector3, way: Vector3, eye: Vector3, t: float, kind: Impact, tu
 	var look := (eye - at).normalized()
 	var x := look.cross(Vector3.UP).normalized()
 	var y := x.cross(look)
-	var far := clampf(eye.distance_to(at) / 22.0, 1.0, 2.2) # auch weit weg noch zu sehen
+	var far := clampf(eye.distance_to(at) / 26.0, 0.8, 2.0) # auch weit weg noch zu sehen
 	if kind == Impact.GROUND:
 		var spot := at - way * 0.08 + Vector3.UP * t * 0.35
 		var size := (0.1 + 0.26 * sqrt(t)) * far
@@ -131,7 +131,7 @@ func _impact(at: Vector3, way: Vector3, eye: Vector3, t: float, kind: Impact, tu
 			_tri(spot, spot + (x * cos(a) + y * sin(a)) * size, spot + (x * cos(b) + y * sin(b)) * size, tone, Color(tone, 0.0), Color(tone, 0.0))
 	var tone := { Impact.GROUND: Color(2.2, 1.5, 0.7), Impact.PLAYER: Color(2.4, 2.1, 1.9), Impact.SHIELD: Color(0.7, 1.5, 2.6) }[kind] as Color
 	var count := 4 if kind == Impact.GROUND else 8
-	var reach := (0.4 if kind == Impact.GROUND else 0.62) * far
+	var reach := (0.4 if kind == Impact.GROUND else 0.5) * far
 	for i in count:
 		var a := turn * 1.7 + TAU * i / count + sin(turn * 3.0 + i * 2.0) * 0.4
 		var dir := (x * cos(a) + y * sin(a) - way * 0.4).normalized()
@@ -141,11 +141,11 @@ func _impact(at: Vector3, way: Vector3, eye: Vector3, t: float, kind: Impact, tu
 		for i in 14: # Ring, der aufspringt
 			var a := TAU * i / 14.0
 			var b := TAU * (i + 1) / 14.0
-			var r := (0.12 + 0.34 * sqrt(t)) * far
-			var inner := r * 0.8
+			var r := (0.06 + 0.2 * sqrt(t)) * far
+			var inner := r * 0.72
 			var da := x * cos(a) + y * sin(a)
 			var db := x * cos(b) + y * sin(b)
-			var c := Color(tone, 0.85 * (1.0 - t))
+			var c := Color(tone, 0.6 * (1.0 - t))
 			_tri(at + da * inner, at + da * r, at + db * r, c, c, c)
 			_tri(at + da * inner, at + db * r, at + db * inner, c, c, c)
 

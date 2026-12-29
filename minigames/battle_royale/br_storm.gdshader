@@ -25,9 +25,11 @@ void fragment() {
 	float rows = smoothstep(0.93, 1.0, abs(fract(wpos.y * 0.25 + 0.5) * 2.0 - 1.0));
 	float dist = length(VERTEX);
 	float close = smoothstep(0.6, 4.5, dist);
-	float alpha = 0.1 + 0.2 * tongue + 0.42 * low * tongue + 0.3 * exp(-up * 1.6) + rows * 0.1 * exp(-up * 0.05);
-	alpha *= mix(0.3, 1.0, close) * smoothstep(110.0, 20.0, up);
-	vec3 col = mix(vec3(1.0, 0.13, 0.07), vec3(1.0, 0.46, 0.12), clamp(low + tongue * 0.35, 0.0, 1.0));
+	// Bis gut Haushöhe deutlich, darüber kaum mehr: Sonst läge ein roter Schleier über dem ganzen Himmel
+	float high = exp(-up * 0.075);
+	float alpha = (0.07 + 0.24 * tongue + rows * 0.08) * high + 0.4 * low * tongue + 0.32 * exp(-up * 1.6);
+	alpha *= mix(0.3, 1.0, close) * smoothstep(60.0, 30.0, up);
+	vec3 col = mix(vec3(1.0, 0.1, 0.05), vec3(1.0, 0.33, 0.08), clamp(low + tongue * 0.3, 0.0, 1.0));
 	ALBEDO = col * (1.0 + 0.9 * low * tongue);
 	ALPHA = clamp(alpha, 0.0, 0.72);
 }

@@ -157,8 +157,8 @@ func _shade_outside(center: Vector2, radius: float) -> void:
 		var way := Vector2.from_angle(TAU * i / PARTS)
 		points.append(center + way * radius)
 		points.append(center + way * far)
-		colors.append(Color(0.42, 0.05, 0.03, 0.42))
-		colors.append(Color(0.3, 0.02, 0.02, 0.6))
+		colors.append(Color(0.5, 0.06, 0.03, 0.38))
+		colors.append(Color(0.38, 0.03, 0.02, 0.5))
 		if i < PARTS:
 			indices.append_array([i * 2, i * 2 + 1, i * 2 + 3, i * 2, i * 2 + 3, i * 2 + 2])
 	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), indices, points, colors)

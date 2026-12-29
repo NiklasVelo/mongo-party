@@ -208,11 +208,11 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_combat.setup_view(_hud, _camera)
 	_build_hud()
 	_fx = Fx.of(self)
-	_help.step_bottom = 150.0 # über der Leiste mit den Waffen
-	_help.intro_center = 0.24
-	_help.goal_width = 640.0 # rechts steht die große Karte
+	_help.step_bottom = 184.0 # über der Leiste mit den Waffen
+	_help.intro_center = 0.22
+	_help.goal_width = 380.0 # rechts steht die große Karte
 	_help.note_width = 640.0
-	_help.note_top = 0.3
+	_help.note_top = 0.14 # unter der Statuszeile, über den großen Meldungen
 	if own and not CmdLine.has_flag("bot"):
 		_guide = BrGuide.new(self, _help)
 	_place_passengers()
@@ -1251,8 +1251,8 @@ func _photo_map() -> Texture2D:
 	camera.transform = Transform3D(Basis(Vector3.RIGHT, -PI / 2.0), Vector3(0, 60, 0))
 	var env := Environment.new()
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.75, 0.78, 0.85)
-	env.ambient_light_energy = 0.9
+	env.ambient_light_color = Color(0.85, 0.87, 0.92)
+	env.ambient_light_energy = 1.25
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_white = 5.0
 	env.adjustment_enabled = true
@@ -1318,8 +1318,10 @@ func _add_feed(text: String, own := false) -> void:
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	row.add_child(label)
 	_feed.add_child(row)
-	if _feed.get_child_count() > 7:
-		_feed.get_child(0).queue_free()
+	if _feed.get_child_count() > 7: # die älteste weicht
+		var oldest := _feed.get_child(0)
+		_feed.remove_child(oldest)
+		oldest.queue_free()
 	var tween := row.create_tween()
 	tween.tween_interval(4.5)
 	tween.tween_property(row, "modulate:a", 0.0, 0.8)

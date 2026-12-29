@@ -49,7 +49,7 @@ void fragment() {
 	float yard = smoothstep(0.35, 0.65, COLOR.a + edge * 0.7);
 
 	// Wiese: zwei Töne in Flecken, dazu feine Halme
-	vec3 col = mix(vec3(0.105, 0.235, 0.05), vec3(0.2, 0.31, 0.065), smoothstep(0.38, 0.62, n1 + (n3 - 0.5) * 0.25));
+	vec3 col = mix(vec3(0.1, 0.27, 0.045), vec3(0.23, 0.37, 0.065), smoothstep(0.38, 0.62, n1 + (n3 - 0.5) * 0.25));
 	col *= 0.86 + 0.3 * mix(0.5, n4, near) + 0.12 * (n2 - 0.5);
 	// Waldboden: dunkel, Laub und Nadeln, Moosinseln
 	vec3 wood = mix(vec3(0.075, 0.1, 0.035), vec3(0.15, 0.1, 0.045), smoothstep(0.42, 0.6, n3 * 0.6 + n1 * 0.4));
@@ -63,13 +63,13 @@ void fragment() {
 	col = mix(col, mix(white, stone * vec3(0.95, 1.0, 1.12), rock), snow);
 	// Wüste: Windrippeln
 	float ripple = sin(p.x * 1.5 + p.y * 2.3 + n2 * 16.0) * 0.5 + 0.5;
-	vec3 sand = mix(vec3(0.62, 0.4, 0.175), vec3(0.74, 0.52, 0.27), smoothstep(0.35, 0.65, n1));
+	vec3 sand = mix(vec3(0.76, 0.47, 0.19), vec3(0.88, 0.62, 0.3), smoothstep(0.35, 0.65, n1));
 	col = mix(col, sand * (0.88 + 0.13 * ripple * mix(0.4, 1.0, near) + 0.12 * (n4 - 0.5) * near), desert);
 	// Steile Hänge sonst: Erde und Fels
 	float bare = smoothstep(0.075, 0.13, slope + (n2 - 0.5) * 0.07) * (1.0 - snow);
 	col = mix(col, mix(vec3(0.2, 0.135, 0.075), vec3(0.4, 0.2, 0.095), desert) * (0.7 + 0.6 * n3), bare * 0.85);
 	// Hof um ein Haus: festgetretene Erde
-	col = mix(col, mix(vec3(0.25, 0.17, 0.095), vec3(0.5, 0.42, 0.36), snow) * (0.8 + 0.4 * n3), yard * 0.75);
+	col = mix(col, mix(mix(vec3(0.29, 0.21, 0.11), vec3(0.62, 0.41, 0.2), desert), vec3(0.6, 0.6, 0.62), snow) * (0.8 + 0.4 * n3), yard * 0.6);
 	float rough = 0.95;
 
 	// Hauptwege nach Norden, Süden, Westen, Osten; in der Stadt gepflastert, sonst Erde mit Fahrspuren

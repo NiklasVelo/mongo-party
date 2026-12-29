@@ -336,7 +336,8 @@ static func _halo(color: Color, tall: float) -> ArrayMesh:
 		return _meshes[key]
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var bright := Color(color.r * 1.5, color.g * 1.5, color.b * 1.5)
+	var strong := Color.from_hsv(color.h, minf(1.0, color.s * 1.25), minf(1.0, color.v * 1.05)) if color.s > 0.2 else color
+	var bright := strong.srgb_to_linear() # satt statt hell: Die Stufe muss man auch auf Schnee und Eis erkennen
 	var sides := 20
 	var ribbon := func(a0: Vector3, a1: Vector3, b0: Vector3, b1: Vector3, low: float, high: float) -> void:
 		for point: Array in [[a0, low], [a1, low], [b1, high], [a0, low], [b1, high], [b0, high]]:
@@ -346,13 +347,13 @@ static func _halo(color: Color, tall: float) -> ArrayMesh:
 		var d0 := Vector3(cos(TAU * i / sides), 0, sin(TAU * i / sides))
 		var d1 := Vector3(cos(TAU * (i + 1) / sides), 0, sin(TAU * (i + 1) / sides))
 		var y := Vector3(0, 0.04, 0)
-		ribbon.call(d0 * 0.4 + y, d1 * 0.4 + y, d0 * 0.52 + y, d1 * 0.52 + y, 1.0, 1.0)
-		ribbon.call(d0 * 0.4 + y, d1 * 0.4 + y, y, y, 0.32, 0.12)
-		ribbon.call(d0 * 0.52 + y, d1 * 0.52 + y, d0 * 0.95 + y, d1 * 0.95 + y, 0.35, 0.0)
+		ribbon.call(d0 * 0.4 + y, d1 * 0.4 + y, d0 * 0.54 + y, d1 * 0.54 + y, 1.0, 1.0)
+		ribbon.call(d0 * 0.4 + y, d1 * 0.4 + y, y, y, 0.62, 0.3)
+		ribbon.call(d0 * 0.54 + y, d1 * 0.54 + y, d0 * 0.85 + y, d1 * 0.85 + y, 0.5, 0.0)
 		if tall > 0.0 and i % 2 == 0:
 			var d2 := Vector3(cos(TAU * (i + 2) / sides), 0, sin(TAU * (i + 2) / sides))
 			var up := Vector3(0, tall, 0)
-			ribbon.call(d0 * 0.2 + y, d2 * 0.2 + y, d0 * 0.13 + up, d2 * 0.13 + up, 0.5, 0.0)
+			ribbon.call(d0 * 0.2 + y, d2 * 0.2 + y, d0 * 0.13 + up, d2 * 0.13 + up, 0.72, 0.0)
 	_meshes[key] = tool.commit()
 	return _meshes[key]
 
@@ -384,7 +385,7 @@ static func _tall_beam() -> ArrayMesh:
 			var d0 := Vector3(cos(TAU * i / 10.0), 0, sin(TAU * i / 10.0)) * 0.45
 			var d1 := Vector3(cos(TAU * (i + 1) / 10.0), 0, sin(TAU * (i + 1) / 10.0)) * 0.45
 			for point: Array in [[d0, 0.5], [d1, 0.5], [d1 + Vector3(0, 70, 0), 0.0], [d0, 0.5], [d1 + Vector3(0, 70, 0), 0.0], [d0 + Vector3(0, 70, 0), 0.0]]:
-				tool.set_color(Color(GOLD.r * 1.5, GOLD.g * 1.5, GOLD.b * 1.5, point[1]))
+				tool.set_color(Color(GOLD.srgb_to_linear(), point[1]))
 				tool.add_vertex(point[0])
 		_meshes["tall"] = tool.commit()
 	return _meshes["tall"]

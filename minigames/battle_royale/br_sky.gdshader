@@ -32,9 +32,9 @@ void sky() {
 			vec3 cloud = mix(vec3(0.56, 0.58, 0.72), vec3(1.0, 0.9, 0.76), lit);
 			col = mix(col, mix(cloud, low, smoothstep(0.1, 0.0, up) * 0.6), tower * 0.92);
 			// Schleier weiter oben
-			vec2 uv = d.xz / (d.y + 0.15) * 0.12;
-			float veil = smoothstep(0.55, 0.68, puff(uv)) * smoothstep(0.18, 0.4, up);
-			col = mix(col, vec3(0.98, 0.95, 0.92), veil * 0.55);
+			vec2 uv = d.xz / (d.y + 0.3) * vec2(0.055, 0.1);
+			float veil = smoothstep(0.52, 0.78, texture(noise_tex, uv).r * 0.75 + texture(noise_tex, uv * 3.1).r * 0.25) * smoothstep(0.2, 0.5, up);
+			col = mix(col, vec3(0.96, 0.95, 0.95), veil * 0.45);
 		}
 	}
 	COLOR = col;

@@ -33,7 +33,7 @@ ambient_light_color = Color(0.56, 0.62, 0.82, 1)
 ambient_light_energy = 0.85
 fog_enabled = true
 fog_light_color = Color(0.72, 0.74, 0.82, 1)
-fog_density = 0.0045
+fog_density = 0.003
 fog_aerial_perspective = 0.35
 
 [node name="BattleRoyale" type="Node3D"]
@@ -45,7 +45,7 @@ environment = SubResource("Env")
 [node name="Sun" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.819, -0.352, 0.453, 0, 0.79, 0.613, -0.574, -0.502, 0.647, 0, 30, 0)
 light_color = Color(1, 0.9, 0.74, 1)
-light_energy = 1.25
+light_energy = 1.45
 shadow_enabled = true
 directional_shadow_mode = 1
 directional_shadow_split_1 = 0.22

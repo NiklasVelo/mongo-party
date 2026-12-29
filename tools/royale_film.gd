@@ -62,7 +62,7 @@ func _run(_stage: String) -> void:
 	_partie = Partie.new()
 	game.add_child(_partie)
 	_partie.setup(game, partie_seed)
-	_partie.miss = 0.2 # sonst ist die Runde vorbei, bevor die Zone kommt
+	_partie.protected = game.players.duplicate() # sonst ist die Runde vorbei, bevor die Zone kommt
 	_partie.body_of(1).jump_at = 7.0
 	_yaw = game._route_yaw() + 0.6
 	for cut: Array in cuts:
@@ -82,8 +82,6 @@ func _run(_stage: String) -> void:
 func _process(delta: float) -> void:
 	if _game == null or _partie == null:
 		return
-	if _game._alive.has(1) and _game._state == _game.State.RUNNING: # die Hauptfigur überlebt bis zum Schluss
-		_game._health[1] = maxf(_game._health[1], 38.0)
 	_look(1.0 - exp(-3.2 * delta))
 
 
@@ -110,6 +108,8 @@ func _look(share: float) -> void:
 
 func _goto(game: Minigame, where: String) -> void:
 	var body := _partie.body_of(1)
+	if where == "zone": # ab hier fallen die ersten
+		_partie.protected = [1, 2, 3, 4, 5]
 	match where:
 		"absprung":
 			_partie.skip(5.6)
@@ -117,16 +117,26 @@ func _goto(game: Minigame, where: String) -> void:
 			_partie.skip_until(func() -> bool: return game._phase[1] == game.Phase.CHUTE)
 			_partie.skip(1.0)
 		"kiste": # kurz bevor die eigene Figur eine Kiste öffnet
-			_partie.skip_until(func() -> bool: return not body._loot.is_empty() and body._loot["chest"] and body._loot_spot().is_finite()
-					and body._loot_spot().distance_to(body.avatar.global_position) < 6.5, 60.0)
+			_partie.skip_until(func() -> bool: return _chest_gap() < 6.5, 60.0)
 		"kampf":
-			_partie.skip_until(func() -> bool: return game._clock > 45.0 and body._foe != 0 and Rules.is_weapon(game._combat.fighters[1].item())
-					and _near(18.0) >= 1 and _near(45.0) >= 2, 120.0)
+			_partie.skip_until(func() -> bool: return game._clock > 45.0 and body._foe != 0 and _armed() and _near(18.0) >= 1 and _near(45.0) >= 2, 120.0)
 		"zone":
 			_partie.skip_until(func() -> bool: return game._zone.is_shrinking(game._clock) and _edge_gap(game) < 12.0, 150.0)
 		"sieg":
-			_partie.miss = 0.05
+			_partie.protected = [1]
 			_partie.skip_until(func() -> bool: return game._alive_units().size() <= 2 and body._foe != 0, 250.0)
+
+
+## Entfernung zur Kiste, auf die die eigene Figur gerade zuläuft.
+func _chest_gap() -> float:
+	var body := _partie.body_of(1)
+	if body._loot.is_empty() or not body._loot["chest"]:
+		return INF
+	return body._loot_spot().distance_to(body.avatar.global_position)
+
+
+func _armed() -> bool:
+	return Rules.is_weapon(_game._combat.fighters[1].item())
 
 
 func _near(reach: float) -> int:
