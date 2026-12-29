@@ -1,0 +1,9 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tools/liga_film.gd" id="1"]
+
+[node name="LigaFilm" type="Node"]
+script = ExtResource("1")
+still = true
+zoom = 0.82
+cuts = [["kampf", 8.0], ["turm", 5.0]]

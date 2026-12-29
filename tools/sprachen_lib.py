@@ -307,7 +307,7 @@ class Project:
                 spots = self._positions(script, t.value)
                 if spots:
                     args = script.arguments(i + 1)
-                    for spot in spots:
+                    for spot in tuple(spots): # die Suche ergänzt spots gerade noch
                         if spot < len(args):
                             yield args[spot]
             # Kette wie find(…).text = …: der Name beginnt erst hinter dem Punkt

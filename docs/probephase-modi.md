@@ -141,6 +141,22 @@ Anders als zuerst vorgeschlagen:
 - **Mongo-Mechs:** Das Vorführen allein reicht nicht, weil man im Kampf die Tasten wieder vergessen hat. Deshalb stehen sie dort, bis jede benutzt ist.
 - **Kissenschlacht:** Wer gleich nach der Erklärung herunterfällt, sieht sie im nächsten Durchgang noch einmal.
 
+## Paket 5: Liga der Mongos (umgesetzt)
+
+Führung in der echten Runde wie in Paket 3 (`minigames/liga_der_mongos/liga_fuehrung.gd`). Immer nur der nächste Schritt, an der Stelle, um die es geht.
+
+| Schritt | Was man sieht | Weg, sobald |
+|---|---|---|
+| laufen | Kreis auf der Bahn, Punktelinie von der Figur dorthin: „Rechtsklick: hierhin laufen“ | man 4 m gelaufen ist |
+| angreifen | Pfeil auf den nächsten Gegner; ist keiner da: „Lauf mit deinen Vasallen die Bahn entlang“ | man zweimal getroffen hat |
+| Fähigkeit | Pfeil auf eine bereite Karte: „Q halten: zielen · loslassen: wirken“ | man zweimal gezaubert hat |
+| Turm | „ERST DER TURM“ über dem gegnerischen Turm, danach „JETZT DER KERN“ | man Turm oder Kern getroffen hat |
+
+Dazu für alle die Startmeldung mit Ziel und eigenem Team und Erklärungen im Moment: Der Turm schießt auf einen, wenig Leben (einmal), WASD gedrückt.
+
+Anders als zuerst vorgeschlagen: kein Übungsplatz während der Champion-Wahl. Die 15 s braucht ein Neuling zum Aussuchen, und wer stirbt, kommt nach
+5 s wieder; ein früher Fehler kostet also fast nichts. Mit dem Controller lässt sich die Liga weiter nicht spielen (Zielen mit der Maus).
+
 ## Mit dem Controller
 
 Bis Paket 2 ließ sich im Spiel nur Mongo Fighters mit dem Controller steuern; in den anderen Modi mit Probe kam vom Controller gar

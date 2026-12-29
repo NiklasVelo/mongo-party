@@ -2579,9 +2579,27 @@ an in der Auslosung (seit 28.12.2026, vorher ab Werk aus), aber nur bei 4, 6, 8,
 - **Karte** (`liga_map.gd`, 56 × 26 m, spiegelsymmetrisch): eine Bahn von links (Team Sonne) nach rechts.
   Je Team von hinten nach vorn: **Kern** (x = ±25), Startplätze/Basis (±21), **Turm** (±13). Zwei
   Steinwände begrenzen die Bahn, in der Mitte liegen zwei neutrale **Heilpakete** (z = ±11,4).
+- **Aussehen „Sonne gegen Mond“** (nur Optik, Maße und Kollision stehen in `liga_map.gd`): `liga_kulisse.gd` baut eine schwebende
+  Insel über einem Wolkenmeer, links Sonnentempel (Sandstein, Sonnenblumen, Feuerschalen), rechts Mondgarten (blauer Stein,
+  Leuchtpilze, Kristalle), hinten je eine Tribüne mit Anhängern. Der Boden ist ein einziger Shader (`liga_boden.gdshader`): Wiese,
+  gepflasterte Bahn, runde Plätze um die Kerne (genau so weit heilt die Basis) und ein Mosaik in der Mitte. Licht und Mosaik kippen leicht zum
+  führenden Team, die Tribünen jubeln bei Besiegten. Die Ruinen füllen genau ihr Hindernis und sind nur 1,5 m hoch, damit sie
+  niemanden verdecken. `liga_bauten.gd`: Turm mit Rissen ab 66 %, Flammen und Rauch ab 33 %, danach Trümmerhaufen; der Kern steht unter einer
+  Kuppel, solange der Turm steht, und zerbricht am Ende. Strahlenkrone und Sichel unterscheiden die Seiten auch ohne Farbe.
+- **Zauber** (`moba_fx.gd`): Jede Fähigkeit hat eine eigene Form (Schlüssel Champion + Taste, z. B. `zunder3` = Meteor, der so lange fällt, wie
+  gewarnt wird). **Gefahr liest man am Boden:** Flächen, die einen selbst treffen, sind rot mit Warnstreifen und füllen sich bis zum Einschlag;
+  die eigenen und die der Mitspieler sind ruhig in ihrer Farbe. Geschosse zeigen am Boden ihre volle Breite. Zustände sieht man an der Figur
+  (`moba_aura.gd`): Schutzhülle, Steinplatten, Sterne (betäubt), Ranken (festgehalten), Eisring (langsamer), laufende Winkel (Tempo, Dauerfeuer), Tropfen
+  (Blutdurst). Beim gegnerischen Turm erscheint seine Reichweite, rot, sobald er auf einen selbst zielt. Alle Muster am Boden teilen sich einen Shader,
+  der Rest nutzt Varianten aus `core/shader_warmup.gd`; mehr als `MAX_LIVE` Effekte gibt es nie zugleich.
+- **Anzeigen** im Stil von PartyTheme: `moba_hud.gd` zeichnet über der Welt (Schild je Champion mit Wappen, Stufe, Name, Leben in Kästchen zu 100;
+  Schilder weichen einander aus), `moba_panels.gd` die festen Tafeln: oben Spielstand mit „DEIN TEAM“, unten Fähigkeiten mit Bild, rechts Verlauf und
+  kleine Karte, links zu Beginn das Blatt des eigenen Champions. Bilder dazu: `moba_symbols.gd`. Der Name der Figur ist dafür aus.
+- **Führung für Neulinge** (`liga_fuehrung.gd`): laufen, angreifen, Fähigkeit, Turm, jeder Schritt nur, bis man ihn getan hat
+  ([probephase-modi.md](probephase-modi.md)).
 - **Champion-Wahl** (`moba_pick.gd`): Vor der Runde hat jeder 15 s, um im Auswahlfenster einen Champion
-  zu wählen (Karte je Champion mit Rolle, Nah-/Fernkampf, Beschreibung und den vier Fähigkeiten; Umentscheiden
-  geht). Was ein Mitspieler schon hat, ist gesperrt (mit 6 je Team darf jeder Champion zweimal vorkommen),
+  zu wählen (die eigene Figur in der Ausrüstung jedes Champions, darunter Rolle, Nah-/Fernkampf, Stärken und die vier
+  Fähigkeiten als Bild; unter der Maus steht, was sie tun. Ein Klick auf die Karte genügt, Umentscheiden geht). Was ein Mitspieler schon hat, ist gesperrt (mit 6 je Team darf jeder Champion zweimal vorkommen),
   die Gegner dürfen dasselbe wählen. Wer nicht wählt, bekommt zufällig einen, den im Team noch niemand
   hat. Haben alle gewählt, geht es nach 2 s los. Die Spielzeit läuft erst danach. Bots (`--bot`) wählen
   nach 0,5 bis 2,5 s selbst; mit `--moba-champion ID` gibt es keine Wahl. Der Server prüft jede Wahl.
@@ -2590,12 +2608,13 @@ an in der Auslosung (seit 28.12.2026, vorher ab Werk aus), aber nur bei 4, 6, 8,
 - **Angriffe sichtbar:** Jeder normale Angriff eines Champions holt mit dem rechten Arm aus (`Character.strike()`).
   Nahkämpfer ziehen eine Hiebspur vor sich, Fernkämpfer und Türme schießen eine leuchtende Kugel mit Schweif,
   die dem Ziel folgt (24 m/s); am Ziel blitzt ein Stern auf, dazu ein Ton (lauter, wenn man selbst beteiligt
-  ist). Das eigene Angriffsziel hat einen pulsierenden roten Ring, der Gegner unter der Maus einen dünnen
+  ist). Jeder Fernkämpfer hat sein eigenes Geschoss (Glut, Kiesel, Note), der Turm einen Stern. Das eigene Angriffsziel hat einen pulsierenden roten Ring, der Gegner unter der Maus einen dünnen
   (dann ist auch die eigene Angriffsreichweite zu sehen). Hiebspur, Schweif und Ringe zeichnet das HUD.
 - **Regeln:** Wer stirbt, kommt nach 5 s in der eigenen Basis wieder. Gewonnen hat das Team, das den **gegnerischen
   Kern zerstört**. Der Kern ist erst angreifbar, wenn der eigene Turm davor gefallen ist (HUD: „geschützt“).
   Nach 180 s zählt: mehr **Kern-Leben** (Anteil), dann mehr **Turm-Leben**, dann mehr **Besiegte**;
   ganz gleich = alle teilen Platz 1. Geht ein ganzes Team, gewinnt das andere sofort.
+  Am Ende fährt die Kamera zum zerbrechenden Kern (2,2 s), dann folgt das Schlussbild mit den Siegern (`finale.gd`, 4 s).
   Besiegte zählen nur für Champions (Vasallen nicht).
 - **Vasallen** (`moba_lane.gd`, nur Server): ab 4 s, dann alle 14 s je Team 3 Nahkämpfer (170 Leben,
   15 Schaden, 3,4 m/s), jede Welle 5 % stärker (bis ×1,8). Sie folgen der Bahn und greifen das
@@ -2607,7 +2626,7 @@ an in der Auslosung (seit 28.12.2026, vorher ab Werk aus), aber nur bei 4, 6, 8,
   35 % und kommt nach 25 s wieder; bei vollem Leben bleibt es liegen.
 - **Stufen** (`moba_levels.gd`): Erfahrung für besiegte Vasallen (14), Champions (45) in 13 m Nähe und
   Türme (80, ganzes Team). Stufe 1 bis 6 (40, 60, 80 … Erfahrung): je Stufe +8 % Leben (die Differenz wird
-  geheilt) und +7 % Schaden. Anzeige: Stufe neben dem Lebensbalken.
+  geheilt) und +7 % Schaden. Anzeige: Stufe am Wappen neben dem Lebensbalken.
 - **Champions** (gewählt, siehe oben; Namen und Aussehen sind eigene Erfindungen, das Ausrüstungsteil baut `moba_gear.gd`). Werte
   sind Startwerte zum Ausbalancieren. Schaden = Wert × 100 / (100 + Rüstung), mal Stufenbonus. Alle
   Fähigkeiten treffen auch Vasallen und Bauwerke (Kontrolleffekte nur Champions). Die große Fähigkeit (R)
@@ -2621,7 +2640,8 @@ an in der Auslosung (seit 28.12.2026, vorher ab Werk aus), aber nur bei 4, 6, 8,
   | **Schleuder** | Schütze, Fernkampf; 480, 10, 55 Schaden, 9 m, Angriff alle 0,75 s | Durchschlag: Geschoss durch alle in der Linie, 80 Schaden (7 s) | Dauerfeuer: 60 % schnellere Angriffe, 4 s (13 s) | Hechtrolle: Sprung bis 4 m (9 s) | Riesenkiesel: Geschoss 30 m, 140 Schaden, 1 s betäubt (40 s) |
   | **Pflaster** | Unterstützer, Fernkampf; 520, 15, 30 Schaden, 7,5 m | Heilwelle: Verbündeter nahe der Maus (oder man selbst) bis 7 m, +130 Leben (8 s) | Schutzkuppel: Boden, 3,5 m, Schild 110 für alle Verbündeten, 4 s (14 s) | Fessel: Geschoss, 20 Schaden, 1,25 s festgehalten (12 s) | Hymne: Verbündete in 8 m ×1,3 Tempo und +30 Leben je Sekunde, 4 s (45 s) |
 
-  Beim Rundenstart steht 7 s lang „Du bist …“ mit den vier Fähigkeiten im Bild.
+  Beim Rundenstart steht 9 s lang links das Blatt „Du bist …“ mit den vier Fähigkeiten. Dazu trägt jeder die Waffe und Schulterstücke seines
+  Champions und einen Umhang in Teamfarbe (`moba_gear.gd`; Piratenschiffe und Mongo-Taktik hängen nur die Waffe an).
 - **Zielarten und Wirkungen** (`ability_def.gd`): `DIRECTION` (Geschoss, auch `pierce`), `GROUND` (Fläche mit
   Verzögerung), `BLINK` (Teleport), `DASH` (Sprung mit Wirkung am Landeplatz), `SELF` (sofort um sich
   herum und auf sich selbst), `UNIT` (die Einheit nahe der Maus; mit `target_allies` Verbündete). Wirkungen
@@ -2649,10 +2669,11 @@ an in der Auslosung (seit 28.12.2026, vorher ab Werk aus), aber nur bei 4, 6, 8,
   `moba_unit.gd` (Champion, Vasall, Turm, Kern; negative IDs für alles außer Champions),
   `moba_lane.gd` (Server: Wellen, Turm, Heilung), `moba_lane_view.gd` (Vasallen und Pakete zeigen),
   `moba_levels.gd`, `moba_avatar_sync.gd`, `moba_pathing.gd`, `moba_mover.gd`, `moba_camera.gd`,
-  `moba_hud.gd`, `moba_bot.gd`, `moba_actions.gd`, `ability_def.gd`, `champion_def.gd`.
+  `moba_hud.gd`, `moba_panels.gd`, `moba_symbols.gd`, `moba_fx.gd`, `moba_aura.gd`, `moba_bot.gd`, `moba_actions.gd`, `ability_def.gd`, `champion_def.gd`.
 - **Neuen Champion anlegen:** `moba/champions/brocken.gd` (Nahkampf) oder `schleuder.gd` kopieren, Werte
   und vier Fähigkeiten (`AbilityDef.build(Name, Text, Zielart, { Werte })`, Felder siehe `ability_def.gd`)
-  ändern, in `moba/champions.gd` eintragen und in `moba_gear.gd` ein Ausrüstungsteil ergänzen.
+  ändern, in `moba/champions.gd` eintragen und in `moba_gear.gd` ein Ausrüstungsteil ergänzen. Dazu Wappen und vier Bilder in `moba_symbols.gd`,
+  vier Effekte in `moba_fx.gd` und Töne in `CAST_SOUNDS` (`moba_arena.gd`); ohne sie gibt es allgemeine, der Test verlangt eigene.
   `problems()` meldet unvollständige Champions beim Test; die Bots spielen jeden Champion nach seiner
   Beschreibung (Zielart und Wirkung bestimmen, wann sie zaubern).
 - **Bots:** bleiben hinter dem vordersten eigenen Vasallen, kämpfen gegen Champions und Vasallen in 9 m
@@ -2667,13 +2688,14 @@ an in der Auslosung (seit 28.12.2026, vorher ab Werk aus), aber nur bei 4, 6, 8,
 - **Zum Testen** (Kommandozeile): `--moba-struct F` (Faktor auf Leben von Turm und Kern, z. B. 0.25),
   `--moba-time S` (Spielzeit in Sekunden), `--moba-champion ID` (alle spielen diesen Champion).
 - **Noch nicht** (spätere Etappen): „Plötzlicher Tod“ und Wiederbelebungszeit nach Spielzeit, Fernkampf-Vasallen, Tastenbelegung im
-  Fenster, eigene Sounds (bisher klingen Treffer, Fähigkeiten und Türme mit vorhandenen Dateien), `shader_warmup.gd`-Einträge.
-- **Menübild:** `assets/modi/liga_der_mongos.webp` (echtes Spielbild: 6 Spieler, aufgenommen mit
-  `EXTRA="--moba-struct 0.25 --moba-time 90" tools/modus_bild.sh … liga_der_mongos 5 200`, Software-Grafik).
+  Fenster, eigene Sounds (bisher klingen Treffer, Fähigkeiten und Türme mit vorhandenen Dateien).
+- **Prüfbilder:** `tools/schau/liga_der_mongos.gd` (Wahl, Karte, Basis, Teamkampf mit 12, Turm, Schluss, alle Zauber je Champion, Führung),
+  auch Vorlage für Menübild (`assets/modi/liga_der_mongos.webp`), Lade-Clip und Vorschauvideo.
 - **Tests:** `godot --headless --path . res://tools/liga_der_mongos_test.tscn` (Eintrag, Champions, Karte
   und Wegsuche, Teilung, Fähigkeiten, Angriff, Tod, Bauwerke, Wellen, Turmziele, Pakete, Basisheilung, Stufen,
   Bewegungsprüfung, Sieg, Zeitlimit, Weggang, ungerade Zahlen, die vier weiteren Champions mit allen
-  Fähigkeiten und Statuseffekten, Verteilung, Bot-Entscheidungen) und über das Netz
+  Fähigkeiten und Statuseffekten, Verteilung, Bot-Entscheidungen), `tools/liga_optik_test.tscn` (Bild und Effekt je Fähigkeit, Gefahrenflächen,
+  Zustände, Bauwerke, Tafeln, Führung) und über das Netz
   `tools/liga_der_mongos_lauf.sh AUSGABEORDNER [PORT [BOTS [SEKUNDEN]]]` (alle sehen dieselben Niederlagen
   wie der Server, Runde endet mit Ergebnis).
 
