@@ -1184,7 +1184,7 @@ einen Crash-Knopf; Niklas wollte es intuitiver (Inbox #3692), daher die radikale
 ## Brückenbauer
 
 - Jeder baut seine eigene Brücke (Kennung `brueckenbauer`, `minigames/brueckenbauer/`), 90 s Bauzeit, festes Budget.
-  Niemand kann einem anderen etwas kaputt machen. Nur solo, 2 bis 12 Spieler.
+  Niemand kann einem anderen etwas kaputt machen. Solo, im Team-Modus in Teams, 2 bis 12 Spieler.
 - **Bauen** (`bruecken_bau.gd`): Baustoff wählen (Mausrad oder Karte), dann mit `primary` von Punkt zu Punkt ziehen. Jeder
   Zug beginnt an einem Anker (gold) oder einem vorhandenen Punkt; lange Linien werden von selbst geteilt. `aim` reißt ab
   (halten und wischen), das Geld kommt voll zurück. `reload`: Probefahrt auf der eigenen Brücke, beliebig oft.
@@ -1253,10 +1253,18 @@ einen Crash-Knopf; Niklas wollte es intuitiver (Inbox #3692), daher die radikale
 - **Netzwerk:** Der Client schickt seinen ganzen Bauplan (höchstens zweimal je Sekunde), der Server übernimmt nur Erlaubtes und
   Bezahltes (`Rules.clean`). Nach der Bauzeit bekommen alle alle Baupläne und rechnen die Fahrt selbst; gewertet wird die
   Rechnung des Servers.
-- Bots bauen ein Fachwerk (`Rules.bot_plan`, drei Stufen).
+- **Im Team-Modus** (`team_match_variant`) baut jedes Team gemeinsam **eine** Brücke in Teamfarbe, mit einem Budget, das für jedes Team
+  gleich hoch ist, egal wie viele daran bauen. Alles gilt für die Brücke des Teams: Wertung, Rekord (eigener Name „…, im Team“), Tafel, Siegtext.
+  - Alle bauen gleichzeitig, jeder darf auch Teile der anderen abreißen. Die Zeiger der Mitspieler sind mit Namen und Farbe zu sehen, Gegner sehen nichts.
+    Die Probefahrt läuft nur bei dem, der sie startet; was die anderen inzwischen bauen, erscheint danach.
+  - Netz: Jeder schickt seine Änderungen (`_rpc_edit`, `Rules.edited`: ganz oder gar nicht), der Server antwortet dem ganzen Team mit dem
+    Bauplan. Eigenes ist sofort zu sehen und verschwindet wieder, wenn das Geld schon weg war.
+  - Geht jemand, bleiben seine Teile stehen, und der Rest baut weiter. Erst ein Team ohne Spieler wird nicht gewertet.
+  - Ein Team aus einem Spieler baut wie solo. Mehr Hände bauen schneller, haben aber nicht mehr Geld.
+- Bots bauen ein Fachwerk (`Rules.bot_plan`, drei Stufen), im Team alle am selben.
 - Prüfbilder: `tools/bruecken_schau.tscn`. Kürzer testen: `--bauzeit 20`. Test: `godot --headless --path .
-  res://tools/brueckenbauer_test.tscn`, über das Netz `tools/brueckenbauer_lauf.sh AUSGABEORDNER [PORT [BOTS [MUTATION]]]`
-  (alle Rechner kommen auf dasselbe Ergebnis). Sprungbrücke ansehen: `--karten wald --plan tools/bruecken_plaene/sprung_wald.txt`.
+  res://tools/brueckenbauer_test.tscn`, über das Netz `tools/brueckenbauer_lauf.sh AUSGABEORDNER [PORT [BOTS [MUTATION [TEAMS]]]]`
+  (alle Rechner kommen auf dasselbe Ergebnis), Team-Modus: `tools/team_varianten_test.tscn`. Sprungbrücke ansehen: `--karten wald --plan tools/bruecken_plaene/sprung_wald.txt`.
 
 ## Pointen-Battle
 

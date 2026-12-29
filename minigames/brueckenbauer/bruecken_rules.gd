@@ -314,6 +314,31 @@ static func clean(map: Dictionary, plan: PackedInt32Array, termites := false) ->
 	return result
 
 
+## Team-Modus: eine Änderung am gemeinsamen Bauplan, [ADD oder REMOVE, danach je Teil FIELDS Zahlen]. Ganz oder gar nicht: Ist etwas
+## verboten, zu teuer oder zu viel, bleibt der Plan, wie er ist. Client (sofort zu sehen) und Server rechnen dasselbe.
+const ADD := 1
+const REMOVE := 0
+
+
+static func edited(map: Dictionary, plan: PackedInt32Array, edit: PackedInt32Array, termites := false) -> PackedInt32Array:
+	if edit.size() <= FIELDS or edit.size() % FIELDS != 1 or edit.size() > MAX_PARTS * FIELDS + 1 or not edit[0] in [ADD, REMOVE]:
+		return plan
+	var parts := edit.slice(1)
+	var result := plan
+	for i in count(parts):
+		var p := part(parts, i)
+		if edit[0] == REMOVE:
+			var at := find(result, p[1], p[2])
+			result = without(result, at) if at >= 0 else result
+		elif not KINDS.has(p[0]) or problem(map, p[0], p[1], p[2]) != "":
+			return plan
+		else:
+			result = with(result, p[0], p[1], p[2])
+	if edit[0] == ADD and (count(result) > MAX_PARTS or cost(result, termites) > map["budget"]):
+		return plan
+	return result
+
+
 # --- Fahrweg und Wertung ---------------------------------------------------------------------
 
 ## Straße vom Start (oder von from) aus: [Index des Bauteils, …] von links nach rechts. Führt keine bis zum Ziel, dann

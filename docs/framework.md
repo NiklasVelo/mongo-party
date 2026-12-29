@@ -111,7 +111,7 @@ eingeschalteter Modus passt (`GameManager.start_block()`), sonst steht der Grund
 | Minispiel | im Team-Modus |
 |---|---|
 | kann Teams (`supports_teams`) | immer als Teamspiel mit den festen Teams, nie solo. Passt Anzahl oder Größe nicht, wird es übersprungen: verlangt sind gleich große Teams (mit `uneven_teams` höchstens ein Spieler Unterschied) mit mindestens 2 Spielern, dazu `max_teams`, `team_size`, `team_sizes`, `single_teams` |
-| Solo mit Team-Variante (`team_match_variant`: Woolblock, Jump and Run, Heiße Kartoffel) | immer als Teamspiel mit den festen Teams, egal wie groß, auch ein Team mit nur einem Spieler. Ohne Team-Modus bleibt es ein reines Solo-Minispiel |
+| Solo mit Team-Variante (`team_match_variant`: Woolblock, Jump and Run, Heiße Kartoffel, Brückenbauer) | immer als Teamspiel mit den festen Teams, egal wie groß, auch ein Team mit nur einem Spieler. Ohne Team-Modus bleibt es ein reines Solo-Minispiel |
 | kann keine Teams | immer (wenn die Spielerzahl passt): jeder für sich, das Team zählt im Durchschnitt |
 
 **Ungleich große Teams:** `uneven_teams` gilt in jeder Partie und verlangt, dass das Minispiel selbst ausgleicht. `uneven_team_match`

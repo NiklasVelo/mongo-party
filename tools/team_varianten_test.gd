@@ -1,8 +1,8 @@
 extends Node
-## Test: Team-Varianten, die es nur im Team-Modus der Partie gibt (MinigameInfo.team_match_variant): Woolblock, Jump and Run und
-## Heiße Kartoffel. Dazu die Minispiele, die im Team-Modus ungleiche Teams bekommen (uneven_team_match).
+## Test: Team-Varianten, die es nur im Team-Modus der Partie gibt (MinigameInfo.team_match_variant): Woolblock, Jump and Run,
+## Heiße Kartoffel und Brückenbauer. Dazu die Minispiele, die im Team-Modus ungleiche Teams bekommen (uneven_team_match).
 ##   godot --headless --path . res://tools/team_varianten_test.tscn
-## Letztes Team gewinnt, Durchschnitt der Plätze, nur Gegner nehmen die Kartoffel, Verlassen mitten in der Runde, ein Team mit nur
+## Letztes Team gewinnt, Durchschnitt der Plätze, nur Gegner nehmen die Kartoffel, eine gemeinsame Brücke, Verlassen mitten in der Runde, ein Team mit nur
 ## einem Spieler, Anzeigen, und dass solo alles beim Alten ist. Die Runden laufen durch den echten GameManager (Host ohne
 ## Netzwerk), den Takt des Servers gibt der Test vor. Endet mit 0 (alles gut) oder 1.
 
@@ -10,9 +10,11 @@ const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const Teams := preload("res://core/teams.gd")
 const ModeSettings := preload("res://core/mode_settings.gd")
 const Rules := preload("res://minigames/woolblock/woolblock_rules.gd")
+const Bridge := preload("res://minigames/brueckenbauer/bruecken_rules.gd")
+const Bau := preload("res://minigames/brueckenbauer/bruecken_bau.gd")
 const LoadingClip := preload("res://ui/loading_clip.gd")
 
-const VARIANTS: Array[String] = ["hot_potato", "jump_and_run", "woolblock"]
+const VARIANTS: Array[String] = ["brueckenbauer", "hot_potato", "jump_and_run", "woolblock"]
 const UNEVEN: Array[String] = ["klavier_hero", "wissensabfrage"]
 
 var _failed := 0
@@ -38,7 +40,9 @@ func _ready() -> void:
 		load(MinigameRegistry.get_info(id).scene_path)
 	var tests: Array[Callable] = [_test_infos, _test_round_setup, _test_woolblock_rules, _test_woolblock, _test_woolblock_ties,
 			_test_woolblock_leave, _test_woolblock_solo, _test_potato_pass, _test_potato_end, _test_potato_leave, _test_potato_double,
-			_test_potato_practice, _test_potato_solo, _test_jump_average, _test_jump_leave, _test_jump_solo, _test_uneven]
+			_test_potato_practice, _test_potato_solo, _test_jump_average, _test_jump_leave, _test_jump_solo,
+			_test_bridge_edits, _test_bridge_together, _test_bridge_race, _test_bridge_mates, _test_bridge_score, _test_bridge_end, _test_bridge_leave, _test_bridge_bots,
+			_test_bridge_solo, _test_uneven]
 	for test in tests:
 		await test.call()
 	# Ein Skriptfehler bricht nur die eine Funktion ab, das darf nicht als bestanden gelten
@@ -106,6 +110,11 @@ func _end() -> void:
 	await _frames(2)
 
 
+## Figur eines Spielers; im Brückenbauer steht sie neben ihrer Brücke.
+func _character(id: int) -> Character:
+	return _game.spuren[_game.lane_of(id)].characters[id] if GameManager.minigame_id == "brueckenbauer" else _game._avatars.get_avatar(id).character
+
+
 func _leave(id: int) -> void:
 	var player: Dictionary = NetworkManager.players[id]
 	NetworkManager.players.erase(id)
@@ -165,8 +174,7 @@ func _test_round_setup() -> void:
 		_check(_game.is_team_mode() and not GameManager.is_average_round(), id + ": zählt noch im Durchschnitt")
 		_equal(Teams.team_name(1), "Team Violett", id + ": Name des zweiten Teams")
 		for player in range(1, 7):
-			var avatar: PlayerAvatar = _game._avatars.get_avatar(player)
-			var band: MeshInstance3D = avatar.character.get_node_or_null("Model/Head/Headband")
+			var band: MeshInstance3D = _character(player).get_node_or_null("Model/Head/Headband")
 			_check(band != null and band.visible and (band.material_override as StandardMaterial3D).albedo_color.is_equal_approx(
 					Color(Teams.team_color(_game.get_team_of(player)), (band.material_override as StandardMaterial3D).albedo_color.a)),
 					"%s: Spieler %d ohne Stirnband in Teamfarbe" % [id, player])
@@ -176,7 +184,7 @@ func _test_round_setup() -> void:
 		# Ohne Team-Modus: solo, wie immer
 		await _begin(id, [], 6)
 		_check(GameManager.teams.is_empty() and not _game.is_team_mode() and not GameManager.team_drawn, id + ": Teams ohne Team-Modus")
-		_check(_game._avatars.get_avatar(2).character.get_node_or_null("Model/Head/Headband") == null, id + ": Stirnband ohne Teams")
+		_check(_character(2).get_node_or_null("Model/Head/Headband") == null, id + ": Stirnband ohne Teams")
 		await _end()
 	_done += 1
 
@@ -577,6 +585,303 @@ func _test_jump_solo() -> void:
 	_check(_game._board._teams.is_empty(), "Jump and Run solo: Teams auf der Tafel")
 	_run_out()
 	_equal(_places(), [[2], [4], [1], [3]], "Jump and Run solo: Rangliste")
+	await _end()
+	_done += 1
+
+
+# --- Brückenbauer ------------------------------------------------------------------------------------------
+
+func _add(kind: int, a: Vector2i, b: Vector2i) -> PackedInt32Array:
+	return PackedInt32Array([Bridge.ADD, kind, a.x, a.y, b.x, b.y])
+
+
+func _all_of(plan: PackedInt32Array) -> PackedInt32Array:
+	return PackedInt32Array([Bridge.ADD]) + plan
+
+
+## Runde auf der Waldschlucht, der Takt steht.
+func _bridge(picks: Array, count := 0) -> void:
+	await _begin("brueckenbauer", picks, count)
+	if _game.map["id"] != "wald": # die Saat würfelt der GameManager selbst; hier zählt nur, dass jeder Lauf gleich ist
+		_game.map = Bridge.MAPS[0]
+		for spur in _game.spuren.values():
+			spur.map = _game.map
+		if _game._bau:
+			_game._bau._map = _game.map
+
+
+## Bauzeit vorbei und die Kolonne ganz durch.
+func _drive_through() -> void:
+	_game._server_end_build()
+	_run_convoy()
+
+
+func _run_convoy() -> void:
+	for spur in _game.spuren.values():
+		for i in ceili(_game._drive_end / 0.2) + 1:
+			spur.animate(i * 0.2)
+	_game._update_hud()
+	_check(not _game._winner_label or not _game._winner_label.visible, "Brücke: Siegtext vor dem Ende der Kolonne")
+	_game._drive_time = _game._drive_end
+	_game._update_hud()
+
+
+## Alle Brücken zeigen (sonst sind die vor der eigenen ausgeblendet).
+func _look_at_all() -> void:
+	_game._view = -1
+	_game._place_camera(1.0)
+
+
+func _bridge_over() -> void:
+	_game._drive_time = _game._drive_end + _game.END_DELAY
+	_game._tick_drive(0.01)
+
+
+## Eine Änderung am gemeinsamen Plan geht ganz oder gar nicht.
+func _test_bridge_edits() -> void:
+	var map: Dictionary = Bridge.MAPS[0]
+	var empty := PackedInt32Array()
+	var road := _add(Bridge.Kind.ROAD, Vector2i(0, 0), Vector2i(1, 0))
+	var one := Bridge.edited(map, empty, road)
+	_equal(Bridge.count(one), 1, "Brücke: ein Teil")
+	_equal(Bridge.edited(map, one, _add(Bridge.Kind.WOOD, Vector2i(1, 0), Vector2i(0, 0))), PackedInt32Array([Bridge.Kind.WOOD, 0, 0, 1, 0]), "Brücke: ersetzen")
+	_equal(Bridge.edited(map, one, PackedInt32Array([Bridge.REMOVE, 0, 1, 0, 0, 0])), empty, "Brücke: abreißen")
+	_equal(Bridge.edited(map, one, PackedInt32Array([Bridge.REMOVE, 0, 1, 0, 2, 0])), one, "Brücke: abreißen, was schon weg ist")
+	for bad: PackedInt32Array in [PackedInt32Array(), PackedInt32Array([1]), PackedInt32Array([1, 0, 0]), PackedInt32Array([7, 0, 1, 0, 2, 0]),
+			_add(9, Vector2i(1, 0), Vector2i(2, 0)), _add(Bridge.Kind.ROAD, Vector2i(1, 0), Vector2i(900, 0)),
+			road + PackedInt32Array([Bridge.Kind.WOOD, 1, 0, 1, 0])]:
+		_equal(Bridge.edited(map, one, bad), one, "Brücke: Unsinn %s" % [bad])
+	# Zu teuer: gar nichts davon
+	var poor := map.duplicate()
+	poor["budget"] = Bridge.cost(one) + 100
+	_equal(Bridge.edited(poor, one, _all_of(Bridge.bot_plan(map, 1))), one, "Brücke: über dem Budget")
+	_done += 1
+
+
+## Ein Team, eine Brücke, ein Budget; das andere Team merkt nichts davon.
+func _test_bridge_together() -> void:
+	await _bridge([0, 0, 0, 2])
+	_equal(_game.lanes, [0, 1] as Array[int], "Brücke: Spuren")
+	_equal(_game.spuren[0].characters.keys().size(), 3, "Brücke: Figuren neben der Brücke")
+	_equal(_game.lane_name(1), "Team Violett", "Brücke: Name der zweiten Spur")
+	_equal(_game.lane_color(1), Teams.fixed_color(2), "Brücke: Farbe der zweiten Spur")
+	var plan := Bridge.bot_plan(_game.map, 1)
+	var half := plan.size() / Bridge.FIELDS / 2 * Bridge.FIELDS
+	_game.server_edit(2, 1, _all_of(plan.slice(0, half)))
+	_equal(_game._bau.current_plan(), plan.slice(0, half), "Brücke: Teile des Mitspielers beim Host")
+	_equal(_game.spuren[0].plan, plan.slice(0, half), "Brücke: Teile des Mitspielers im Bild")
+	_game._bau._change(plan, _all_of(plan.slice(half)))
+	_equal(_game._plans[0], plan, "Brücke: beide Hälften beim Server")
+	_check(_game._bau._waiting.is_empty(), "Brücke: eigene Änderung ohne Antwort")
+	_equal(_game._bau._left(), _game.map["budget"] - Bridge.cost(plan), "Brücke: gemeinsames Geld")
+	_equal(_game._plans[1], PackedInt32Array(), "Brücke: Plan des Gegners")
+	_game.server_edit(4, 1, _add(Bridge.Kind.ROAD, Vector2i(0, 0), Vector2i(1, 0)))
+	_equal(_game._bau.current_plan(), plan, "Brücke: Gegner baut mit")
+	_game.server_plan(1, PackedInt32Array())
+	_equal(_game._plans[0], plan, "Brücke: ganzer Plan eines Einzelnen überschreibt das Team")
+	_game.server_edit(99, 1, _add(Bridge.Kind.ROAD, Vector2i(0, 0), Vector2i(1, 0)))
+	_equal(_game._plans.size(), 2, "Brücke: Fremder baut mit")
+	# Abreißen, was ein anderer gebaut hat
+	_game.server_edit(3, 1, PackedInt32Array([Bridge.REMOVE]) + plan.slice(0, Bridge.FIELDS))
+	_equal(_game._bau.current_plan(), plan.slice(Bridge.FIELDS), "Brücke: Mitspieler reißt ab")
+	await _end()
+	_done += 1
+
+
+## Zwei bauen gleichzeitig: Eigene Änderungen sind sofort da und bleiben, bis der Server geantwortet hat; gilt eine nicht, verschwindet sie.
+func _test_bridge_race() -> void:
+	await _bridge([0, 0, 1])
+	var bau: Bau = _game._bau
+	var mine := _add(Bridge.Kind.ROAD, Vector2i(0, 0), Vector2i(1, 0))
+	var other := _add(Bridge.Kind.WOOD, Vector2i(0, 0), Vector2i(1, 1))
+	# Wie auf einem Client: gebaut, aber noch keine Antwort
+	bau._edit_number = 5
+	bau._waiting = [[5, mine]]
+	bau._show_plan(mine.slice(1), 1)
+	bau.receive(other.slice(1), 2, 40)
+	_equal(bau.current_plan(), other.slice(1) + mine.slice(1), "Brücke: eigenes Teil vor der Antwort weg")
+	bau.receive(other.slice(1) + mine.slice(1), 1, 5)
+	_check(bau._waiting.is_empty() and Bridge.count(bau.current_plan()) == 2 and bau._message == "", "Brücke: Antwort nicht übernommen")
+	# Der Server hat es abgelehnt
+	bau._waiting = [[6, _add(Bridge.Kind.WOOD, Vector2i(1, 0), Vector2i(2, 0))]]
+	bau.receive(other.slice(1), 1, 6)
+	_equal(bau.current_plan(), other.slice(1), "Brücke: abgelehntes Teil bleibt stehen")
+	_equal(bau._message, "Zu wenig Geld", "Brücke: Meldung")
+	# Die eigene Probefahrt läuft weiter, wenn jemand baut, danach ist alles da
+	bau.toggle_test()
+	_check(bau._test_time >= 0.0, "Brücke: keine Probefahrt")
+	bau.receive(other.slice(1) + mine.slice(1), 2, 41)
+	_check(bau._test_time >= 0.0 and _game.spuren[0].plan == other.slice(1), "Brücke: Probefahrt abgebrochen oder verändert")
+	bau._stop_test()
+	_equal(_game.spuren[0].plan, other.slice(1) + mine.slice(1), "Brücke: nach der Probefahrt")
+	# Wer an einem Stück zieht, das ein anderer abreißt, zieht nicht ins Leere
+	bau._from = Vector2i(1, 1)
+	bau.receive(mine.slice(1), 2, 42)
+	_equal(bau._from, Bau.NONE, "Brücke: Zug an einem abgerissenen Stück")
+	await _end()
+	_done += 1
+
+
+func _test_bridge_mates() -> void:
+	await _bridge([0, 0, 1])
+	_equal(_game._bau._money.label, "Geld eures Teams", "Brücke: Anzeige des Gelds")
+	_game._rpc_pointer(Vector2(INF, 0), Vector2i.ZERO, 0)
+	_game._rpc_pointer(Vector2.ONE, Vector2i.ZERO, 99)
+	_check(_game._bau._mates.is_empty(), "Brücke: Zeiger mit Unsinn")
+	_game._to_team(0, 2, &"_rpc_mate_pointer", 2, Vector2(3, 1), Bau.NONE, 1)
+	_check(_game._bau._mates.has(2), "Brücke: Zeiger des Mitspielers fehlt")
+	_game._to_team(1, -1, &"_rpc_mate_pointer", 3, Vector2(3, 1), Bau.NONE, 1)
+	_check(not _game._bau._mates.has(3), "Brücke: Zeiger des Gegners verrät seine Brücke")
+	_leave(2)
+	_check(_game._bau._mates.is_empty(), "Brücke: Zeiger eines Weggegangenen")
+	await _end()
+	# Allein im Team
+	await _bridge([0, 1, 1])
+	_equal(_game._bau._money.label, "Geld deines Teams", "Brücke allein: Anzeige des Gelds")
+	await _end()
+	_done += 1
+
+
+## Es zählt die Brücke des Teams, nicht wie viele daran gebaut haben.
+func _test_bridge_score() -> void:
+	await _bridge([0, 0, 0, 1, 2, 2])
+	var good := Bridge.bot_plan(_game.map, 1)
+	_game.server_edit(1, 1, _add(Bridge.Kind.ROAD, Vector2i(0, 0), Vector2i(1, 0)))
+	_game.server_edit(4, 1, _all_of(good))
+	_drive_through()
+	_check(_game.spuren[1].result["crossed"] > _game.spuren[0].result["crossed"], "Brücke: Vergleich taugt nichts")
+	_check(_game._winner_label.visible, "Brücke: kein Siegtext")
+	_equal(_game._winner_label.text, "Team Türkis gewinnt!", "Brücke: Siegtext")
+	_equal(_game._board.rows.map(func(r: Dictionary) -> String: return r["name"]), ["Team Türkis", "Team Gold", "Team Violett"], "Brücke: Tafel")
+	_equal(_game._board.rows.map(func(r: Dictionary) -> bool: return r["own"]), [false, true, false], "Brücke: eigene Zeile")
+	_bridge_over()
+	_equal(_places(), [[4], [1, 2, 3], [5, 6]], "Brücke: Rangliste")
+	_equal(_team_places(), { 0: 2, 1: 1, 2: 3 }, "Brücke: Teamwertung")
+	await _end()
+	# Englisch
+	Languages.apply("en")
+	await _bridge([0, 1])
+	for team in 4:
+		var label := tr(Teams.fixed_name(team))
+		_check(ThemeDB.fallback_font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, _game._board.name_size(label)).x <= _game._board.NAME_WIDTH,
+				"Brücke: „%s“ passt nicht in die Tafel" % label)
+	_check(_game._board.name_size("Team Turquoise") < 15, "Brücke: Prüfung der Namen misst nichts")
+	_game.server_edit(1, 1, _all_of(good))
+	_drive_through()
+	_equal(_game._winner_label.text, "Team Gold wins!", "Brücke: Siegtext englisch")
+	await _end()
+	Languages.apply("de")
+	_done += 1
+
+
+func _test_bridge_end() -> void:
+	# Gleiche Brücken: geteilter Platz, egal wie groß die Teams sind
+	await _bridge([0, 0, 0, 1, 2])
+	var good := Bridge.bot_plan(_game.map, 1)
+	_game.server_edit(1, 1, _all_of(good))
+	_game.server_edit(4, 1, _all_of(good))
+	_drive_through()
+	_equal(_game._winner_label.text, "Team Gold & Team Türkis gewinnen!", "Brücke: zwei Sieger")
+	_bridge_over()
+	_equal(_places(), [[1, 2, 3, 4], [5]], "Brücke: Gleichstand")
+	await _end()
+	# Niemand hat gebaut
+	await _bridge([0, 0, 1])
+	_drive_through()
+	_equal(_game._winner_label.text, "Unentschieden!", "Brücke: nichts gebaut")
+	await _end()
+	# Rekord nur fürs Team und getrennt von dem der Einzelnen
+	await _bridge([0, 0, 1])
+	_check(_game.record_variant().ends_with(", im Team"), "Brücke: Rekord heißt wie der eines Einzelnen: %s" % _game.record_variant())
+	_game.server_edit(1, 1, _all_of(good))
+	_leave(2)
+	_game._server_end_build()
+	_check(_game._record_entries.all(func(e: Dictionary) -> bool: return e["ids"] == [1]), "Brücke: Rekord von einem, der weg ist")
+	_equal(_game._record_entries.size(), int(_game.spuren[0].result["crossed"] == Bridge.CONVOY.size()), "Brücke: Rekorde")
+	await _end()
+	_done += 1
+
+
+func _test_bridge_leave() -> void:
+	# Einer geht mitten im Bau: Seine Teile bleiben, das Team baut weiter
+	await _bridge([0, 0, 1, 1])
+	var good := Bridge.bot_plan(_game.map, 1)
+	_game.server_edit(3, 1, _all_of(good))
+	var tags: Array = _game.spuren[0].characters.values().map(func(c: Character) -> Label3D: return c.get_node("Model/NameTag"))
+	_check(not tags[0].visible, "Brücke: Namen beim Bauen hinter der Geldanzeige")
+	_look_at_all()
+	_leave(3)
+	_check(_game.spuren[1].node.visible and not _game.spuren[1].characters[3].visible and _game.spuren[1].characters[4].visible, "Brücke: Figuren nach Weggang")
+	_equal(_game._plans[1], good, "Brücke: Teile des Weggegangenen")
+	_game.server_edit(3, 2, PackedInt32Array([Bridge.REMOVE]) + good.slice(0, Bridge.FIELDS))
+	_equal(_game._plans[1], good, "Brücke: Weggegangener baut noch")
+	_drive_through()
+	_bridge_over()
+	_game._view = 0
+	_game._place_camera(1.0)
+	_check(tags[0].visible and tags[1].visible, "Brücke: Namen in der Fahrt")
+	_equal(_team_places(), { 0: 2, 1: 1 }, "Brücke: Teamwertung nach Weggang")
+	await _end()
+	# Ein ganzes Team geht während der Fahrt, obwohl seine Brücke die beste ist
+	await _bridge([0, 0, 1, 2])
+	_game.server_edit(3, 1, _all_of(good))
+	_game.server_edit(1, 1, _add(Bridge.Kind.ROAD, Vector2i(0, 0), Vector2i(1, 0)))
+	_game._server_end_build()
+	_look_at_all()
+	_leave(3)
+	_game._place_camera(1.0)
+	_check(not _game.spuren[1].node.visible, "Brücke: Spur ohne Team noch da")
+	_run_convoy()
+	_equal(_game._board.rows.size(), 2, "Brücke: Tafel ohne das Team")
+	_equal(_game._winner_label.text, "Team Gold gewinnt!", "Brücke: Siegtext ohne das Team")
+	_bridge_over()
+	_equal(_team_places(), { 0: 1, 2: 2, 1: 0 }, "Brücke: Teamwertung ohne das Team")
+	await _end()
+	# Nur noch ein Team da: Das Framework beendet die Runde, gewertet wird, was steht
+	await _bridge([0, 0, 1])
+	_game.server_edit(1, 1, _all_of(good))
+	_leave(3)
+	_check(GameManager._alone_left > 0.0, "Brücke: läuft mit einem Team endlos weiter")
+	GameManager._abort_round([])
+	_equal(_team_places(), { 0: 1, 1: 0 }, "Brücke: Abbruch mit einem Team")
+	await _end()
+	_done += 1
+
+
+## Bots eines Teams bauen gemeinsam genau eine Brücke.
+func _test_bridge_bots() -> void:
+	await _bridge([0, 0, 0, 1])
+	var bau: Bau = _game._bau
+	var level := bau._bot_level()
+	var plan := Bridge.bot_plan(_game.map, level)
+	for i in Bridge.count(plan):
+		bau._bot_parts.append(Bridge.part(plan, i))
+	# Ein Mitspieler hat das erste Teil schon gebaut
+	_game.server_edit(2, 1, _all_of(plan.slice(0, Bridge.FIELDS)))
+	for i in Bridge.count(plan) + 5:
+		bau._bot(10.0)
+	_equal(Bridge.count(_game._plans[0]), Bridge.count(plan), "Brücke: Teile der Bots")
+	_equal(Bridge.cost(_game._plans[0]), Bridge.cost(plan), "Brücke: Kosten der Bots")
+	await _end()
+	_done += 1
+
+
+func _test_bridge_solo() -> void:
+	await _bridge([], 4)
+	_equal(_game.lanes, [1, 2, 3, 4] as Array[int], "Brücke solo: Spuren")
+	var good := Bridge.bot_plan(_game.map, 1)
+	_game.server_edit(2, 1, _all_of(good))
+	_equal(_game._plans[2], PackedInt32Array(), "Brücke solo: Änderung wie im Team")
+	_game.server_plan(2, good)
+	_equal(_game._plans[2], good, "Brücke solo: Bauplan")
+	_equal(_game.spuren[2].characters[2].position, Vector3(-1.5, 0.0, -1.95), "Brücke solo: Platz der Figur")
+	_equal(_game._bau._money.label, "Geld", "Brücke solo: Anzeige des Gelds")
+	_check(not "Team" in _game.record_variant(), "Brücke solo: Rekordname")
+	_drive_through()
+	_check(_game._winner_label == null, "Brücke solo: Siegtext")
+	_equal(_game._board.rows[0]["name"], "Spieler 2", "Brücke solo: Tafel")
+	_bridge_over()
+	_equal(_places(), [[2], [1, 3, 4]], "Brücke solo: Rangliste")
 	await _end()
 	_done += 1
 
