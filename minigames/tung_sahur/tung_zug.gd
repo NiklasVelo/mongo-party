@@ -4,6 +4,8 @@ extends Node3D
 ## Server (tung_sahur.gd); start() ruft jeder Rechner beim Ereignis auf, den Rest rechnet diese Datei aus der Zeit.
 
 const Map := preload("res://minigames/tung_sahur/tung_map.gd")
+const Modell := preload("res://minigames/tung_sahur/zug_modell.gd")
+const LowPoly := preload("res://minigames/shared/low_poly.gd")
 
 ## Alle so viele Sekunden ist der Zug da (der erste bei 25 s); die Warnung kommt WARN Sekunden vorher.
 const INTERVAL := 25.0
@@ -109,50 +111,42 @@ func _show() -> void:
 		wagon.visible = absf(front() + dir * wagon.position.x) < Map.WALL_X + 4.0
 
 
-## Wie der stehende Zug auf Gleis 1: Lok vorn (bei +x), dahinter Wagen; der Ursprung ist die Zugspitze.
+## Der Nachtexpress: dasselbe Modell wie auf Gleis 1 (zug_modell.gd), aber feuerrot, die Lok vorn bei +x mit Scheinwerfer;
+## der Ursprung ist die Zugspitze.
 func _build_train() -> void:
 	_train = Node3D.new()
 	add_child(_train)
-	var white := SurfaceMaterial.make(Color(0.9, 0.9, 0.92), SurfaceMaterial.Kind.PLASTER)
-	var red := SurfaceMaterial.make(Color(0.8, 0.15, 0.12), SurfaceMaterial.Kind.PLASTER)
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = Color(0.1, 0.12, 0.16)
-	dark.roughness = 0.9
-	var lamp := _glow(Color(3.0, 2.85, 2.1))
+	var windows := Modell.window_material()
+	windows.set_shader_parameter(&"scare", 0.5)
 	for i in WAGONS:
-		var wagon := Node3D.new()
+		var wagon := Modell.wagon(Color(0.86, 0.17, 0.1) if i == 0 else Color(0.74, 0.15, 0.12), Color(1.0, 0.8, 0.4), i == 0, windows, 20 + i)
 		wagon.position.x = -4.5 - i * WAGON_STEP
 		_train.add_child(wagon)
 		_wagons.append(wagon)
-		_box(wagon, Vector3(0, (Map.GROUND_Y + ROOF) / 2.0, 0), Vector3(9.0, ROOF - Map.GROUND_Y, HALF_WIDTH * 2.0), red if i == 0 else white)
-		for side: float in [-1.0, 1.0]:
-			_box(wagon, Vector3(0, 0.4, side * (HALF_WIDTH + 0.02)), Vector3(9.0, 0.35, 0.05), white if i == 0 else red)
-			for k in 3:
-				_box(wagon, Vector3(-2.6 + k * 2.2, 1.9, side * (HALF_WIDTH + 0.02)), Vector3(1.4, 1.0, 0.05), dark)
-	_box(_wagons[0], Vector3(4.52, 1.9, 0), Vector3(0.06, 1.2, 2.0), dark)
-	for z: float in [-0.9, 0.9]:
-		_box(_wagons[0], Vector3(4.54, 0.6, z), Vector3(0.08, 0.3, 0.3), lamp)
+	var beam := SpotLight3D.new()
+	beam.position = Vector3(0.4, 1.2, 0)
+	beam.rotation.y = -PI / 2.0
+	beam.light_color = Color(1.0, 0.92, 0.7)
+	beam.light_energy = 9.0
+	beam.spot_range = 34.0
+	beam.spot_angle = 34.0
+	_train.add_child(beam)
 	_train.visible = false
 
 
-## Rote Streifen an der Bahnsteigkante und hinter dem Gleis: zwischen ihnen ist es gefährlich.
+## Rote Streifen an der Bahnsteigkante und hinter dem Gleis, zwischen ihnen ist es gefährlich; dazu Pfeile im Gleisbett,
+## die sagen: weg da.
 func _build_edges() -> void:
 	_edges = Node3D.new()
 	add_child(_edges)
-	var red := _glow(Color(2.4, 0.25, 0.15))
-	_box(_edges, Vector3(0, 0.05, Map.HALF_Z - 0.12), Vector3(Map.HALF_X * 2.0, 0.06, 0.24), red)
-	_box(_edges, Vector3(0, Map.GROUND_Y + 0.13, Map.TRACK_Z + HIT_Z + 0.2), Vector3(Map.WALL_X * 2.0 - 1.0, 0.06, 0.24), red)
+	var poly := LowPoly.new()
+	poly.block(Vector3(Map.HALF_X * 2.0, 0.06, 0.24), Vector3(0, 0.05, Map.HALF_Z - 0.12), Color.WHITE)
+	poly.block(Vector3(Map.WALL_X * 2.0 - 1.0, 0.06, 0.24), Vector3(0, Map.GROUND_Y + 0.13, Map.TRACK_Z + HIT_Z + 0.2), Color.WHITE)
+	for i in 15:
+		for side: float in [-1.0, 1.0]:
+			poly.block(Vector3(0.12, 0.04, 0.75), Vector3(-31.5 + i * 4.5 + side * 0.24, Map.GROUND_Y + 0.36, Map.TRACK_Z), Color.WHITE, Vector3(0, side * 0.7, 0))
+	poly.commit(_edges, false).material_override = _glow(Color(2.4, 0.25, 0.15))
 	_edges.visible = false
-
-
-func _box(parent: Node3D, center: Vector3, size: Vector3, material: Material) -> void:
-	var box := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	box.mesh = mesh
-	box.material_override = material
-	box.position = center
-	parent.add_child(box)
 
 
 func _glow(color: Color) -> StandardMaterial3D:

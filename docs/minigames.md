@@ -2209,8 +2209,13 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   hinter einer Säule steckt, glüht der Bildrand rot und das Herz klopft, bis 4 m immer kräftiger und
   schneller (1,05 bis 0,42 s). Der Ton entsteht im Code.
 - **Anzeige** (`tung_hud.gd`): Fähigkeiten als Ringe (`HudKit.Ring`) mit Taste und Restzeit, beim Jäger Schlagen,
-  Trommeln und Werfen, bei Gejagten Boost und getragene Falle. Grau heißt: geht gerade nicht (Schonzeit,
-  festgesetzt, Schläger unterwegs, keine Falle).
+  Trommeln und Werfen, bei Gejagten Boost und getragene Falle, bei Ausgeschiedenen die Durchsage. Grau heißt: geht gerade nicht (Schonzeit,
+  festgesetzt, Schläger unterwegs, keine Falle). Oben `HudKit.Clock` mit der Zahl der Gejagten und `HudKit.Heads` (erst der
+  Jäger, dann alle anderen, wer raus ist, durchgestrichen); Hinweise und Meldungen sind Tafeln (`TungHud.Plate`).
+- **Durchsagen:** Wer raus ist, löst mit der Sprungtaste eine Bahnhofsdurchsage aus (Dreiklang, einer von acht Texten in
+  `SAYINGS`, auf der Abfahrtstafel und rechts in den Meldungen). Der Server würfelt den Text, er ist für alle derselbe und sagt nicht,
+  von wem er kommt und wo jemand steckt. Eine Sperre für alle zusammen (`SAY_COOLDOWN` 12 s), die erste 4 s nach dem
+  Ausscheiden, keine während Zugwarnung und Durchfahrt und keine in den letzten 10 Sekunden.
 - **Führung für Neulinge:** Wer noch nie eine Falle benutzt hat, sieht als Gejagter einen Pfeil zur nächsten vollen Kiste (eine beim Jäger
   oder im Gleisbett kommt zuletzt) und mit der Falle in der Hand, wie man sie einsetzt. Nach der ersten kommt sie nie wieder.
 - **Schlussbild:** 4 s mit `minigames/shared/finale.gd`, erst danach kommt die Ergebnistafel. Die Wertung steht vorher
@@ -2247,14 +2252,25 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   rechnet Aufnehmen, Netzflug, Zuschnappen und Betäubung und meldet jedes Ereignis per RPC. Das Netz
   fliegt auf den Clients nur als Optik von Startpunkt und Richtung aus; Treffer und Ende kommen vom
   Server. Der Jäger bekommt `controls_enabled = false` und kann die Fähigkeiten auch lokal nicht auslösen.
-- **Karte** (`tung_map.gd`): Bahnsteig 64 × 12 m mit zwei Gleisen (Sprung hinunter und
+- **Karte** (`tung_map.gd`, nur Maße, Plätze und Kollision, ohne Zufall): Bahnsteig 64 × 12 m mit zwei Gleisen (Sprung hinunter und
   wieder hinauf, rund 1 m), einem stehenden Zug auf dem einen Gleis (Lücken zwischen den Wagen
-  zum Durchschlüpfen; das andere hat an beiden Enden eine Tunnelöffnung für den durchfahrenden Zug), 14 Säulen in zwei Reihen, Dachstücken, Bänken, Automaten, Mülleimern,
-  Gepäckwagen, Kiosk und Aufzugschächten. Alles aus Quadern, ohne Zufall. Hinter den Mauern liegt
-  Boden, damit die Weggeschlagenen landen können. Spielerzahl-unabhängige Startplätze in einer
-  Reihe über den Bahnsteig.
+  zum Durchschlüpfen; das andere führt an beiden Enden in einen Tunnel, dort fährt der Zug durch), 14 Säulen in zwei Reihen, Bänken,
+  Automaten, Mülleimern, Gepäckwagen, Kiosk und Aufzugschächten. Hinter den Mauern liegt Boden, damit die Weggeschlagenen
+  landen können. Spielerzahl-unabhängige Startplätze in einer Reihe über den Bahnsteig.
+- **Aussehen:** Nachtbahnhof um 3:33 Uhr (`bahnhof.gd`, auf dem dedizierten Server ohne Wirkung). Gekachelte Halle mit Stahlbögen und Glasdach;
+  Himmel, Mond, Wolken, Regen und die Dächer der Stadt rechnet `hallenglas.gdshader` aus der Blickrichtung, dahinter ist kein Raum.
+  Blickfang ist die Uhr an der Stirnwand (eine kleinere hängt gegenüber über der Abfahrtstafel): Ihr langer Zeiger ist die Restzeit, eine
+  Umdrehung je Minute, der rote Bogen vor der Zwölf sind die letzten zehn Sekunden. Boden und Wände: `fliesen.gdshader`. Säulen,
+  Kiosk, Automaten und Möbel (`bahnhof_moebel.gd`) füllen genau die Kästen aus `tung_map.gd`; was darüber hinausragt, liegt über den Köpfen.
+  Beide Züge sind dasselbe Modell (`zug_modell.gd`), in den Fenstern sitzen Reisende als Schattenriss (`zugfenster.gdshader`), auf den
+  Galerien wartet das Publikum (`shared/crowd.gd`). Alles zusammen sind wenige große Meshes mit Eckfarben; echtes Licht kommt von
+  den sechs Pendellampen und einem Licht am Zug, dazu kurz der Scheinwerfer und zwei rote Lichter bei der Durchfahrt.
+  Die Halle spielt mit: Trommel (Licht bricht ein, Wetterleuchten, Tauben fliegen auf), Zugwarnung (Signale und Gleisschilder blinken, Tafel klappt um),
+  Durchfahrt (Lampen pendeln, Zeitungen wirbeln), Treffer (die Reisenden schrecken hoch, der Weggeschlagene fliegt durchs Glas), letzte
+  zehn Sekunden (Strom flackert, Mond und Uhren werden rot). Das Umgebungslicht bleibt dabei immer gleich, damit auch dunkle Ecken lesbar sind.
 - **Verwandlung:** Der Jäger wird für alle sichtbar zu Tung Tung Tung Sahur (`tung_look.gd`): Holzklotz
-  mit Rindenstreifen als Rumpf, dünne Stockarme und -beine, das Holzgesicht der Kosmetik „Triple-T“
+  mit Rinde, Jahresringen, Astloch und Zweig als Rumpf, dünne Stockarme und -beine mit Zweigfingern und Wurzelfüßen (`sway` lässt ihn beim
+  Laufen wanken, das ruft nur dieser Modus auf; in der Mongo-Küche steht derselbe Sahur ohne), das Holzgesicht der Kosmetik „Triple-T“
   (`assets/kosmetik/triple_t.json`) statt Kopf und Hut. Jeder Rechner baut es selbst aus der
   Jäger-Angabe, die schon über `_rpc_begin` kommt; ein dedizierter Server zeigt nichts. Beim
   Verlassen der Szene wird zurückverwandelt (`TungLook.revert`).
@@ -2269,11 +2285,11 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   Kommt der Zug, treten alle Bots vom Gleis zur Seite und laufen nicht wieder hinein (`_bot_mind_train`), ein Gejagter auf
   die Seite, auf der der Jäger nicht ist.
 - Töne: `tung_trommel`, `tung_schlag`, `tung_wurf` (mit `tools/sounds_erzeugen.py` erzeugt).
-  Das Menübild ist ein gezeichneter Platzhalter.
+  Den Dreiklang der Durchsage und den Herzschlag rechnet der Code. Vorschauvideo, Lade-Clip und Menübild: `tools/tung_film.tscn`.
 - Tests: `godot --headless --path . res://tools/tung_sahur_test.tscn` (Regeln mit 12 Spielern:
   Schlag, Kegel, Abklingzeiten, Flug, Trommel, Wurf, Ende, Zeit, Weggehen, Verwandlung, Treffer-Zähler, Kisten,
   Fangnetz, Bärenfalle, Betäubung und Schonzeit, Boost), `res://tools/tung_sahur_spannung_test.tscn` (Schlag und Wände,
-  Falle im Sprung, Bildblitz, Nähe, Ringe, Schlussbild samt Weggang und Zeitlimit),
+  Falle im Sprung, Bildblitz, Nähe, Ringe, Durchsagen, Kulisse, Schlussbild samt Weggang und Zeitlimit),
   `res://tools/tung_sahur_zug_test.tscn` (Zug: Zeitplan, wen er trifft, Wurf, Schutz, Betäubung; Endspurt; Bots) und über das Netz
   `tools/tung_sahur_lauf.sh AUSGABEORDNER [PORT [BOTS]]` (Server und Bots: derselbe Jäger,
   dieselben Flüge, Trommeln und Würfe sowie gleich viele Kisten, Netze, Fallen, Festsetzungen, Boosts, Züge und Zugtreffer auf jedem Rechner, dasselbe Ende).
