@@ -1173,7 +1173,7 @@ func _test_inventory() -> void:
 
 func _test_team_sizes() -> void:
 	var info := MinigameRegistry.get_info("battle_royale")
-	_check(info.resource_path in MinigameRegistry.MINIGAMES and info.off_by_default, "Battle Royale ist im Menü nicht anfangs aus")
+	_check(info.resource_path in MinigameRegistry.MINIGAMES and not info.off_by_default, "Battle Royale ist im Menü nicht anfangs an")
 	_check(info.title == "Mongo Royale", "heißt " + info.title)
 	_check(info.record == MinigameInfo.Record.NONE, "Battle Royale hat einen Rekord")
 	_check(info.mutations.size() == 1 and info.get_mutation("turbo") != null, "Mutation Turbo fehlt")

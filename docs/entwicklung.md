@@ -189,7 +189,7 @@ Das Framework selbst musst du nicht anfassen. Vorlage: `minigames/tasten_duell/`
    Spielerzahl gleichmäßig auf ihre Teams aufteilen lässt (`MinigameInfo.is_team_blocked`); bleibt sonst nichts übrig, gilt die Sperre nicht.
    Im Team-Modus der Partie entscheiden dieselben Felder, ob es zu den festen Teams passt (`docs/framework.md`, „Team-Modus“).
    `emotes_while_playing` (siehe „Emotes“) und `off_by_default` (anfangs ausgeschaltet, kommt
-   erst dran, wenn der Spielleiter es im Menü „Modi & Mutationen“ einschaltet).
+   erst dran, wenn der Spielleiter es im Menü „Modi & Mutationen“ einschaltet; zurzeit nutzt es kein Modus).
    Tippen, hören oder raten alle gemeinsam Wörter, gehört `content_languages` dazu ([sprachen.md](sprachen.md#minispiele-mit-sprachinhalt)).
    In der Regel gilt `max_players = 12` (so viele lässt der Server zu); mit 2 bis 12 Spielern prüft es
    `godot --headless --path . res://tools/zwoelf_test.tscn`, über das echte Netz `tools/zwoelf_lauf.sh`.

@@ -10,7 +10,7 @@ Lobby, Rundenablauf, Rekorde, Mutationen, Grafik, Spielfigur, Einstellungen, Net
 - Unter **„Modi & Mutationen“** schaltet der Spielleiter einzelne Minispiele und Mutationen an
   und aus und stellt ein, wie oft eine Mutation kommt (oben „Alle Chancen“ setzt alle Mutationen
   auf einmal auf einen Wert, „–“ = unterschiedlich); die anderen können zusehen. Mindestens
-  ein Modus bleibt an. Mongo Royale ist anfangs aus. Passt keiner zur Spielerzahl, lässt sich
+  ein Modus bleibt an. Anfangs sind alle an (außer mit `off_by_default`, das nutzt zurzeit keiner). Passt keiner zur Spielerzahl, lässt sich
   die Partie nicht starten (gehen erst während der Partie Spieler, endet sie mit der
   Siegerehrung). Die Einstellungen bleiben auf dem Server, bis er neu startet.
 - **Team-Modus** (Spielleiter): feste Teams für die ganze Partie, siehe [Team-Modus](#team-modus).

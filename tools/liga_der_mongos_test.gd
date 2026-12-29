@@ -125,17 +125,30 @@ func _test_info() -> void:
 	_check(info != null and info.title == "Liga der Mongos", "nicht angemeldet")
 	if info == null:
 		return
-	_check(info.off_by_default and ModeSettings.defaults()["off"].has(ID), "nicht anfangs ausgeschaltet")
+	var off: Array = ModeSettings.defaults()["off"]
+	_check(not info.off_by_default and not off.has(ID), "nicht anfangs eingeschaltet")
 	_check(not info.supports_solo and info.supports_teams and info.max_teams == 2, "nur zwei Teams")
 	_check(info.min_players == 4 and info.max_players == 12, "Spielerzahl")
 	_check(info.team_names.size() == 2 and info.team_colors.size() == 2, "Teamnamen und -farben")
 	_check(info.record == MinigameInfo.Record.NONE, "Rekord ohne Wertung")
+	# Auslosung mit den Standard-Einstellungen: nur, wenn zwei gleich große Teams aufgehen. Alle anderen Modi waren schon
+	# dran, die Liga käme also sicher, wenn sie dürfte.
+	var others: Array[String] = []
+	others.assign(MinigameRegistry.all_infos().map(func(i: MinigameInfo) -> String: return i.id).filter(
+			func(id: String) -> bool: return id != ID))
 	for count in range(1, 13):
-		var fits := MinigameRegistry._fitting(count, false, ModeSettings.defaults()["off"]).any(
-				func(i: MinigameInfo) -> bool: return i.id == ID)
-		_check(not fits, "kommt mit %d Spielern ungefragt dran" % count)
-		fits = MinigameRegistry._fitting(count, false, []).any(func(i: MinigameInfo) -> bool: return i.id == ID)
-		_check(fits == (count >= 4), "%d Spieler: Auswahl nach Einschalten falsch" % count)
+		var even := count >= 4 and count % 2 == 0
+		_check((MinigameRegistry.pick(count, others, false, off).id == ID) == even, "%d Spieler: Auslosung falsch" % count)
+		_check(MinigameRegistry.fits(info, count, off) == even, "%d Spieler: Abstimmung falsch" % count)
+		_check(MinigameRegistry.pick_several(100, count, others, false, off).has(ID) == even, "%d Spieler: Vorschläge falsch" % count)
+		_check(MinigameRegistry.pick(count, others, false, off, true).id != ID, "%d Spieler: kommt in der Solo-Runde" % count)
+	# Feste Teams (Team-Modus): nur zwei gleich große
+	var fixed: Array[Array] = [[2, 2], [6, 6], [3, 2], [1, 1], [3, 1], [2, 2, 2]]
+	for i in fixed.size():
+		var sizes: Array[int] = []
+		sizes.assign(fixed[i])
+		var total: int = sizes.reduce(func(sum: int, size: int) -> int: return sum + size)
+		_check((MinigameRegistry.pick(total, others, false, off, false, sizes).id == ID) == (i < 2), "feste Teams %s: Auslosung falsch" % [sizes])
 
 
 func _test_champions() -> void:

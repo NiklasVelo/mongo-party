@@ -22,7 +22,6 @@ supports_teams = true
 team_sizes = PackedInt32Array(2, 3)
 min_players = 2
 max_players = 12
-off_by_default = true
 max_duration = 390.0
 emotes_while_playing = true
 mutations = Array[ExtResource("2_mutation")]([SubResource("Turbo")])

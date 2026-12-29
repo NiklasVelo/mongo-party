@@ -3,6 +3,8 @@
 Stand: 11.12.2026, Ticket #2088 (nur Plan, noch kein Code). Grundlage ist `upstream/dev`
 (978e118). Niedrige Priorität: kommt, wenn Zeit ist.
 
+**Stand 28.12.2026 (Ticket #3462):** ab Werk an, `off_by_default` ist raus. Die Stellen dazu weiter unten sind der alte Plan.
+
 **Umsetzung Etappe 3 (Ticket #2088, 12.12.2026):** die vier weiteren Champions (Brocken, Säbel, Schleuder,
 Pflaster) mit allen Fähigkeiten, Statuseffekte (Betäubung, Festhalten, Schild, Tempo, Heilung über Zeit, Rückstoß),
 neue Zielarten (`SELF`, `DASH`, `UNIT`), Zufallsverteilung wie im ARAM, Ausrüstungsteile, Bots für alle Zielarten.
