@@ -147,11 +147,10 @@ func _slot_at(pos: Vector2) -> int:
 
 func _draw() -> void:
 	var panel := _panel()
-	draw_rect(panel, Color(0.03, 0.04, 0.07, 0.8))
-	draw_rect(panel, Color(1, 1, 1, 0.25), false, 2.0)
+	draw_style_box(BrHud.Draw.panel(), panel)
 	var x := panel.position.x + EDGE
 	var wide := panel.size.x - EDGE * 2.0
-	BrHud.text(self, Vector2(x, panel.position.y + 24), Loc.t("Inventar"), 20, Color(1.0, 0.9, 0.4))
+	BrHud.Draw.title(self, Vector2(x, panel.position.y + 25), Loc.t("Inventar"), 20, PartyTheme.GOLD)
 	BrHud.text(self, Vector2(x, panel.position.y + 24), Loc.t("Tab: zurück ins Spiel"), 15, Color(1, 1, 1, 0.8), wide, HORIZONTAL_ALIGNMENT_RIGHT)
 	BrHud.text(self, Vector2(x, panel.end.y - 9), Loc.t("Ziehen: umsortieren   ·   Klick: in die Hand   ·   1–5 über einem Gegenstand: auf diesen Platz"),
 			14, Color(1, 1, 1, 0.8), wide, HORIZONTAL_ALIGNMENT_CENTER)
@@ -161,8 +160,8 @@ func _draw() -> void:
 		var rect := slot_rect(i)
 		BrHud.draw_slot(self, rect, i, _item(i) if not (dragging and i == _pressed) else {}, i == selected)
 		if i == over:
-			draw_rect(rect, Color(1, 1, 1, 0.14))
+			draw_style_box(BrHud.Draw.flat(Color(1, 1, 1, 0.14), 9), rect)
 			if dragging:
-				draw_rect(rect.grow(3.0), Color(1.0, 0.9, 0.4), false, 4.0)
+				draw_style_box(BrHud.Draw.flat(Color.TRANSPARENT, 11, PartyTheme.GOLD, 4), rect.grow(3.0))
 	if dragging:
 		BrHud.draw_slot(self, Rect2(_mouse - SLOT / 2.0, SLOT), _pressed, _item(_pressed), false)

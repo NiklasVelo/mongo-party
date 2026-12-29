@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://minigames/battle_royale/battle_royale.gd" id="1_main"]
 [ext_resource type="Script" path="res://minigames/battle_royale/br_avatar_sync.gd" id="2_sync"]
@@ -6,22 +6,35 @@
 [ext_resource type="Script" path="res://minigames/battle_royale/br_combat.gd" id="4_combat"]
 [ext_resource type="Script" path="res://minigames/battle_royale/br_revive.gd" id="5_revive"]
 
-[sub_resource type="ProceduralSkyMaterial" id="SkyMat"]
-sky_top_color = Color(0.3, 0.52, 0.85, 1)
-sky_horizon_color = Color(0.74, 0.82, 0.9, 1)
-ground_horizon_color = Color(0.74, 0.82, 0.9, 1)
+[ext_resource type="Shader" path="res://minigames/battle_royale/br_sky.gdshader" id="6_sky"]
+
+[sub_resource type="FastNoiseLite" id="Noise"]
+seed = 11
+frequency = 0.02
+fractal_octaves = 4
+
+[sub_resource type="NoiseTexture2D" id="Clouds"]
+seamless = true
+noise = SubResource("Noise")
+
+[sub_resource type="ShaderMaterial" id="SkyMat"]
+shader = ExtResource("6_sky")
+shader_parameter/noise_tex = SubResource("Clouds")
 
 [sub_resource type="Sky" id="Sky"]
 sky_material = SubResource("SkyMat")
+radiance_size = 1
 
 [sub_resource type="Environment" id="Env"]
 background_mode = 2
 sky = SubResource("Sky")
 ambient_light_source = 2
-ambient_light_color = Color(0.62, 0.64, 0.72, 1)
+ambient_light_color = Color(0.56, 0.62, 0.82, 1)
+ambient_light_energy = 0.85
 fog_enabled = true
-fog_light_color = Color(0.74, 0.82, 0.9, 1)
-fog_density = 0.004
+fog_light_color = Color(0.72, 0.74, 0.82, 1)
+fog_density = 0.0045
+fog_aerial_perspective = 0.35
 
 [node name="BattleRoyale" type="Node3D"]
 script = ExtResource("1_main")
@@ -30,9 +43,13 @@ script = ExtResource("1_main")
 environment = SubResource("Env")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
-transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 0, 30, 0)
+transform = Transform3D(0.819, -0.352, 0.453, 0, 0.79, 0.613, -0.574, -0.502, 0.647, 0, 30, 0)
+light_color = Color(1, 0.9, 0.74, 1)
+light_energy = 1.25
 shadow_enabled = true
-directional_shadow_max_distance = 110.0
+directional_shadow_mode = 1
+directional_shadow_split_1 = 0.22
+directional_shadow_max_distance = 100.0
 
 [node name="Map" type="Node3D" parent="."]
 

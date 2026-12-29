@@ -1740,6 +1740,8 @@ func _test_team_end() -> void:
 	_check(_game._end_left > 2.0, "kein Ende mit einem Team")
 	_tick(3.0)
 	_check(_game._state == _game.State.DONE, "Runde endet nicht")
+	_check(_game._finale.is_running() and GameManager.round_results.is_empty(), "Schlussbild kommt nicht vor der Ergebnistafel")
+	_game.force_finish() # Schlussbild überspringen
 	var points := {}
 	var places := {}
 	for r: Dictionary in GameManager.round_results:
