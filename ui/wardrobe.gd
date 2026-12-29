@@ -39,6 +39,7 @@ const TAB_MIN_PADDING := 4.0
 signal closed
 
 const MenuPad := preload("res://ui/menu_pad.gd")
+const PadGlyph := preload("res://ui/pad_glyph.gd")
 const PlayerColors := preload("res://core/player_colors.gd")
 
 ## In der Reiterleiste (Spind) statt als Fenster: kein Abdunkeln, kein „Fertig“, große Figur,
@@ -75,6 +76,8 @@ var _wheel_box: VBoxContainer
 var _wheel_buttons: Array[Button] = []
 var _wheel_slot := 0
 var _shown_emote: Emote = null
+var _hints: HBoxContainer
+var _explaining := false # siehe _explain
 
 
 func _ready() -> void:
@@ -168,6 +171,8 @@ func _ready() -> void:
 	bottom.add_theme_constant_override("separation", 16)
 	box.add_child(bottom)
 	_build_uid(bottom)
+	_build_hints(bottom)
+	MenuPad.switcher(self, _turn_slot, true)
 	if embedded:
 		_build_colors(right)
 		style.bg_color.a = 0.6
@@ -217,6 +222,78 @@ func _build_uid(row: HBoxContainer) -> void:
 		return
 	row.add_child(_label("Gespeichert in deinem Konto"
 			if Account.is_logged_in() else "Nicht angemeldet: nichts wird gespeichert", 13, GRAY))
+
+
+## Knöpfe des Controllers, unten rechts und nur, solange er benutzt wird.
+func _build_hints(row: HBoxContainer) -> void:
+	_hints = HBoxContainer.new()
+	_hints.alignment = BoxContainer.ALIGNMENT_END
+	_hints.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hints.add_theme_constant_override("separation", 18)
+	row.add_child(_hints)
+	var parts := PadGlyph.hint(&"rt", "Bereich wechseln")
+	parts.add_child(PadGlyph.new(&"lt"))
+	parts.move_child(parts.get_child(-1), 0)
+	_hints.add_child(parts)
+	_hints.add_child(PadGlyph.hint(&"a", "Auswählen"))
+	_hints.add_child(PadGlyph.hint(&"b", "Zurück"))
+	_hints.add_child(PadGlyph.hint(&"rs", "Drehen"))
+	add_to_group(MenuPad.DEVICE)
+	pad_changed()
+
+
+func pad_changed() -> void:
+	_hints.visible = MenuPad.using
+	_pin_edges()
+	_explain()
+
+
+## Erklärung unter der Liste, solange dort nichts zu einem Stück steht.
+func _explain() -> void:
+	if not _explaining:
+		return
+	if _slot == EMOTE_TAB:
+		_hint_label.text = "Wähle oben einen Platz und dann ein Emote, um es dorthin zu legen. Gesperrte Emotes kannst du dir vorführen lassen." \
+				if MenuPad.using else "Wähle oben einen Platz und klick dann auf ein Emote, um es dorthin zu legen. " \
+				+ "Gesperrte Emotes kannst du dir vorführen lassen."
+	else:
+		_hint_label.text = "Gesperrte Stücke kannst du anprobieren." if MenuPad.using \
+				else "Klick auf ein Stück, um es anzuziehen. Gesperrte Stücke kannst du anprobieren."
+
+
+## Am Ende einer Reihe bleibt der Fokus mit dem Controller stehen. Godot suchte sonst weiter und sprang aus der Liste in die
+## Reiterleiste („Lobby“ links, „Verlassen“ rechts), mit gehaltenem Stick unweigerlich.
+func _pin_edges() -> void:
+	var rows: Array = [_tabs.values(), _color_buttons]
+	for start in range(0, _wheel_buttons.size(), WHEEL_PER_ROW):
+		rows.append(_wheel_buttons.slice(start, start + WHEEL_PER_ROW))
+	for grid in _list.get_children():
+		if grid is GridContainer:
+			for start in range(0, grid.get_child_count(), grid.columns):
+				rows.append(grid.get_children().slice(start, start + grid.columns))
+	for row: Array in rows:
+		if not row.is_empty():
+			(row[0] as Control).focus_neighbor_left = NodePath(".") if MenuPad.using else NodePath()
+			(row[-1] as Control).focus_neighbor_right = NodePath(".") if MenuPad.using else NodePath()
+
+
+## LT/RT: vorheriger oder nächster Bereich, im Kreis. Der Fokus geht in dessen Liste.
+func _turn_slot(step: int) -> void:
+	var slots := _tabs.keys()
+	var slot: String = slots[wrapi(slots.find(_slot) + step, 0, slots.size())]
+	for other: String in _tabs:
+		_tabs[other].set_pressed_no_signal(other == slot)
+	_show_slot(slot)
+	first_focus().grab_focus()
+
+
+## Karte, auf der man beim Öffnen und nach dem Blättern landet: was man trägt, sonst die erste.
+func first_focus() -> Control:
+	var worn: String = CosmeticProgress.get_equipped().get(_slot, "")
+	for card in _cards:
+		if card.get_meta(&"cosmetic_id") == worn:
+			return card
+	return _cards[0]
 
 
 ## Abdunkeln (gezeichnet statt als Kind, damit es jeder Fenstergröße folgt).
@@ -348,6 +425,10 @@ func _build_preview() -> Control:
 
 
 func _process(delta: float) -> void:
+	var turn := MenuPad.turn()
+	if turn != 0.0:
+		_turned = true
+		_turntable.rotation.y += turn * delta
 	if not _turned:
 		_time += delta
 		_turntable.rotation.y = sin(_time * 0.8) * 0.7
@@ -382,6 +463,7 @@ func _show_slot(slot: String) -> void:
 
 
 func _refresh() -> void:
+	_explaining = false
 	var equipped := CosmeticProgress.get_equipped()
 	var owned: Array[Cosmetic] = []
 	var locked: Array[Cosmetic] = []
@@ -425,7 +507,8 @@ func _refresh() -> void:
 	elif current != "":
 		_hint_label.text = CosmeticRegistry.get_cosmetic(current).description
 	else:
-		_hint_label.text = "Klick auf ein Stück, um es anzuziehen. Gesperrte Stücke kannst du anprobieren."
+		_explaining = true
+		_explain()
 	_character.set_cosmetics(shown)
 	_kart.set_cosmetics(shown)
 	_kart.character.set_cosmetics(shown)
@@ -488,6 +571,7 @@ func _show_cards(have: Array[Button], missing: Array[Button]) -> void:
 		if get_id.call(card) == focus_id:
 			card.grab_focus(not focus_visible)
 		card.focus_entered.connect(_follow_focus.bind(card))
+	_pin_edges()
 	_scroll.scroll_vertical = scroll
 
 
@@ -759,8 +843,8 @@ func _refresh_emotes(equipped: Dictionary) -> void:
 	elif _shown_emote:
 		_hint_label.text = "%s: %s" % [tr(_shown_emote.title), tr(_shown_emote.description)]
 	else:
-		_hint_label.text = "Wähle oben einen Platz und klick dann auf ein Emote, um es dorthin zu legen. " \
-				+ "Gesperrte Emotes kannst du dir vorführen lassen."
+		_explaining = true
+		_explain()
 	_character.set_cosmetics(equipped)
 	if worn and _wheel_slot == 0 and (_shown_emote == null or _shown_emote == worn):
 		_hint_label.text = tr("%s gehört zu deiner Kosmetik und liegt auf Platz 1, solange du sie trägst. Danach ist dein eigenes Emote wieder da.") % tr(worn.title)

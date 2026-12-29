@@ -509,7 +509,7 @@ Anmeldung bei der Plattform (`player_name()`, `can_login()`, `await login_proof(
 ### Menüs mit dem Controller
 
 `ui/menu_pad.gd` (Knoten in `core/main.gd`) macht alle Menüs mit dem Controller bedienbar: A bestätigt, B geht
-zurück, Steuerkreuz und linker Stick bewegen den Fokus (gehalten wiederholt es sich), Start wirkt wie Esc
+zurück, Steuerkreuz und linker Stick bewegen den Fokus (gehalten wiederholt es sich), LB/RB wechseln den Reiter, Start wirkt wie Esc
 (Pausenmenü, Einstellungen in der Lobby). Godot belegt `ui_accept`/`ui_cancel` am Controller nicht selbst; der Knoten
 trägt A und B nur ein, solange ein Menü bedient werden kann. Im Minispiel haben sie allein ihre Spielfunktion.
 
@@ -519,7 +519,15 @@ trägt A und B nur ein, solange ein Menü bedient werden kann. Im Minispiel habe
 - `MenuPad.first(knopf)`: Hier liegt der Fokus beim Öffnen (ohne: das erste Element, oder was das Fenster selbst wählt).
 - Statt `focus_mode = FOCUS_NONE`: `MenuPad.reach(knopf)`. Maus und Tastatur geben ihm weiter keinen Fokus, der
   Controller schon. Eigene Karten ohne `Button` reagieren in `_gui_input` zusätzlich auf `ui_accept`.
-- Liegt ein Knopf in einem anderen (Shop) oder weit weg, braucht er `focus_neighbor_…`, sonst findet ihn das Steuerkreuz nicht.
+- Liegt ein Knopf in einem anderen oder weit weg, braucht er `focus_neighbor_…`, sonst findet ihn das Steuerkreuz nicht. Ebenso Karten
+  verschiedener Größe: Godot nimmt das nächstgelegene Element, oft das falsche. Der Shop setzt mit dem Controller alle vier Wege selbst
+  (`_link_cards`), am Rand auf die Karte selbst, dann bleibt der Fokus dort stehen.
+- Blättern: `MenuPad.switcher(seite, wechsel)` ruft `wechsel.call(-1 | 1)` bei LB/RB (Reiter der Leiste, `hub_bar.gd`), mit `true` als drittem Wert
+  bei LT/RT (Bereiche im Spind). Unter einem offenen Fenster wirkt es nicht. Eine Seite mit `first_focus()` bekommt den Fokus gleich beim Öffnen.
+- Hinweise auf Knöpfe: `PadGlyph.hint(&"a", "Kaufen")` (`ui/pad_glyph.gd`), nur mit dem Controller zu sehen, am PlayStation-Controller
+  (`MenuPad.sony`) mit Kreuz, Kreis, L1 … Wer sonst etwas umstellen muss, kommt in die Gruppe `MenuPad.DEVICE` und bekommt `pad_changed()`.
+- Im Shop ist mit dem Controller jede Karte ein einziger Halt: Hinsteuern probiert an, A kauft nach einer Rückfrage oder zieht an, der rechte Stick
+  dreht die Figur. Maus und Tastatur: Klick probiert an, der Knopf in der Karte kauft.
 - Minispiele fragen Controller-Knöpfe über `MenuPad.is_down(MenuPad.pad(), JOY_BUTTON_A)` ab, nicht über `Input`: Was
   noch vom Bedienen eines Menüs gedrückt ist, zählt dort erst nach dem Loslassen.
 - Welches Gerät gilt, entscheidet allein `MenuPad` (Einstellung „Steuerung“): `MenuPad.pad()` ist -1, solange der

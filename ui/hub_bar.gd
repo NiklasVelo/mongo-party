@@ -13,6 +13,7 @@ const ShopPanel := preload("res://ui/shop_panel.gd")
 const BattlePassPanel := preload("res://ui/battle_pass_panel.gd")
 const CoinDisplay := preload("res://ui/coin_display.gd")
 const MenuPad := preload("res://ui/menu_pad.gd")
+const PadGlyph := preload("res://ui/pad_glyph.gd")
 const TitleFont := preload("res://assets/fonts/title_font.tres")
 
 const HEIGHT := 58.0
@@ -65,6 +66,7 @@ func _ready() -> void:
 	logo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	logo.size_flags_vertical = Control.SIZE_FILL
 	row.add_child(logo)
+	row.add_child(PadGlyph.new(&"lb"))
 	var group := ButtonGroup.new()
 	var entries: Array = [["home", _home_title], ["spind", "Spind"]] # loc
 	if Account.enabled():
@@ -77,6 +79,8 @@ func _ready() -> void:
 		row.add_child(tab)
 		_tabs[entry[0]] = tab
 	_pass_tab = _tabs["pass"]
+	row.add_child(PadGlyph.new(&"rb"))
+	MenuPad.switcher(self, _turn)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(spacer)
@@ -149,10 +153,14 @@ func select(id: String) -> void:
 	if _page:
 		_page.set("embedded", true)
 		_area.mouse_filter = Control.MOUSE_FILTER_STOP
+		if _page is ShopPanel: # Karten kommen erst mit der Antwort des Dienstes
+			_page.above = _tabs[id]
+			_page.filled.connect(_on_filled)
 		_area.add_child(_page)
 	else:
 		_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_link_below()
+	_enter_page()
 	tab_changed.emit(id)
 
 
@@ -166,9 +174,47 @@ func go_back() -> void:
 		_exit.grab_focus()
 
 
+## LB/RB: vorheriger oder nächster Reiter, im Kreis. Der Fokus geht in die Seite.
+func _turn(step: int) -> void:
+	var ids := _tabs.keys()
+	var id: String = ids[wrapi(ids.find(current) + step, 0, ids.size())]
+	_tabs[id].grab_focus()
+	select(id)
+	if id == "home":
+		for control: Control in get_tree().get_nodes_in_group(MenuPad.FIRST):
+			if get_parent().is_ancestor_of(control) and control.is_visible_in_tree():
+				control.grab_focus()
+				return
+
+
+## Mit dem Controller gleich in die Seite hinein, aber nur vom eigenen Reiter aus (sonst ist der Spieler schon weiter).
+func _enter_page() -> void:
+	if not MenuPad.using or not is_instance_valid(_page) or not _page.has_method("first_focus") or not _tabs[current].has_focus():
+		return
+	var target: Control = _page.first_focus()
+	if target:
+		target.grab_focus()
+
+
+func _on_filled() -> void:
+	_link_below()
+	_enter_page()
+
+
+## Wege des Steuerkreuzes in der Leiste. Von selbst nähme es das Element, das am nächsten liegt, und das ist oft eine Karte darunter.
 func _link_below() -> void:
-	for button in [_settings, _exit]:
-		button.focus_neighbor_bottom = button.get_path_to(home_below) if home_below and current == "home" else NodePath()
+	var row: Array = _tabs.values() + [_settings, _exit]
+	for i in row.size():
+		var button: Button = row[i]
+		button.focus_neighbor_left = button.get_path_to(row[maxi(i - 1, 0)])
+		button.focus_neighbor_right = button.get_path_to(row[mini(i + 1, row.size() - 1)])
+		button.focus_neighbor_top = button.get_path_to(button)
+		var below: Control = null
+		if current == "home":
+			below = home_below if i >= _tabs.size() else null
+		elif _page is ShopPanel:
+			below = _page.first_focus(i >= _tabs.size())
+		button.focus_neighbor_bottom = button.get_path_to(below) if below else NodePath()
 
 
 func page() -> Control:

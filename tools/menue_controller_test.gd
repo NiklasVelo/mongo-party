@@ -5,6 +5,7 @@ extends Node
 ## jeder Knopf, Regler und jedes Feld ist mit dem Steuerkreuz zu erreichen und von dort auch wieder der Anfang
 ## (keine Sackgasse), was den Fokus hat, ist zu sehen (Listen rollen mit, der Leuchtrahmen liegt darum), nichts
 ## hinter einem Fenster bekommt ihn, A drückt, B geht zurück, und danach liegt er wieder, wo er war.
+## Shop: jede Richtung führt zur Nachbarkarte, Kauf mit Rückfrage, LB/RB und LT/RT blättern.
 ## Dazu: Stick, gehaltene Richtung, Zahlenfeld, Auswahlfeld, Emote-Rad, Start, Umschalten auf Maus und Tastatur.
 ## Endet mit 0 (alles gut) oder 1.
 
@@ -272,16 +273,18 @@ func _test_pages(screen: Control, where: String) -> void:
 		if id == "shop":
 			page._show_offer(_offer())
 			await _frames(4)
+			_check(_focus() == page._featured.get_child(0), "Shop: Fokus nach dem Laden nicht auf der ersten Karte, sondern %s" % _name(_focus()))
 		if id == "pass":
 			await _until(func() -> bool: return not page._playing)
 		await _survey("%s, %s" % [where, id], screen)
 		if id == "spind":
 			await _test_wardrobe(screen, page)
 		if id == "shop":
-			await _test_shop(page)
+			await _test_shop(screen, page)
 		await _press(JOY_BUTTON_B)
 		await _frames(3)
 		_check(screen._bar.current == "home" and _focus() == screen._bar._tabs["home"], "%s: B verlässt „%s“ nicht" % [where, id])
+	await _test_shoulders(screen, where)
 
 
 func _test_wardrobe(screen: Control, page: Control) -> void:
@@ -294,6 +297,15 @@ func _test_wardrobe(screen: Control, page: Control) -> void:
 	await _frames(2)
 	await _press(JOY_BUTTON_A)
 	_check(page._wheel_slot == 3 and page._wheel_buttons[3].has_focus(), "Spind: Platz im Rad nicht wählbar")
+	# Am Ende jeder Reihe bleibt der Fokus stehen, statt in die Reiterleiste zu springen
+	var grid: GridContainer = page._cards[-1].get_parent()
+	for edge: Array in [[grid.get_child(0), JOY_BUTTON_DPAD_LEFT], [grid.get_child(2), JOY_BUTTON_DPAD_RIGHT], [page._wheel_buttons[8], JOY_BUTTON_DPAD_LEFT],
+			[page._wheel_buttons[7], JOY_BUTTON_DPAD_RIGHT], [page._tabs["emote"], JOY_BUTTON_DPAD_RIGHT], [page._color_buttons[-1], JOY_BUTTON_DPAD_RIGHT]]:
+		edge[0].grab_focus()
+		await _frames(3)
+		await _press(edge[1])
+		_check(_focus() == edge[0], "Spind: vom Ende der Reihe (%s) auf %s" % [_name(edge[0]), _name(_focus())])
+	_check(not page._hint_label.text.contains("klick"), "Spind: Hinweis für die Maus trotz Controller")
 	var card: Button = page._cards[1]
 	await _to(card)
 	await _press(JOY_BUTTON_A)
@@ -302,21 +314,191 @@ func _test_wardrobe(screen: Control, page: Control) -> void:
 	_check(_focus() == card, "Spind: Fokus springt nach dem Vorführen")
 
 
-func _test_shop(page: Control) -> void:
-	var card: Button = page._grid.get_child(1)
-	var at := card.get_global_rect().get_center()
-	await _to(card)
+func _test_shop(screen: Control, page: Control) -> void:
+	var top: Array = page._featured.get_children()
+	var low: Array = page._grid.get_children()
+	_check(top.size() == 2 and low.size() == 4, "Shop: %d große und %d kleine Karten" % [top.size(), low.size()])
+	var tab: Button = screen._bar._tabs["shop"]
+	# Von jeder Karte in jede Richtung (links, hoch, rechts, runter); am Rand bleibt der Fokus stehen
+	var wanted := { top[0]: [top[0], tab, top[1], low[0]], top[1]: [top[0], tab, top[1], low[2]],
+			low[0]: [low[0], top[0], low[1], low[0]], low[1]: [low[0], top[0], low[2], low[1]],
+			low[2]: [low[1], top[1], low[3], low[2]], low[3]: [low[2], top[1], low[3], low[3]],
+			tab: [screen._bar._tabs["spind"], tab, screen._bar._tabs["pass"], top[0]],
+			screen._bar._tabs["pass"]: [tab, screen._bar._tabs["pass"], screen._bar._settings, top[0]],
+			screen._bar._exit: [screen._bar._settings, screen._bar._exit, screen._bar._exit, top[1]] }
+	var sticks := [Vector2.LEFT, Vector2.UP, Vector2.RIGHT, Vector2.DOWN]
+	for from: Control in wanted:
+		for side: int in DPAD:
+			for by_stick: bool in [false, true]:
+				from.grab_focus()
+				await _frames(2)
+				if by_stick:
+					await _stick(sticks[side])
+				else:
+					await _press(DPAD[side])
+				_check(_focus() == wanted[from][side] and _ring_visible(), "Shop: von %s nach %s auf %s statt %s" % [_place(page, from),
+						["links", "oben", "rechts", "unten"][side], _place(page, _focus()), _place(page, wanted[from][side])])
+	# Gehalten läuft er bis ans Ende der Reihe und bleibt dort, Zittern an der Schwelle und schräg ist ein Schritt
+	low[0].grab_focus()
+	await _frames(2)
+	await _hold(JOY_BUTTON_DPAD_RIGHT, 1.2)
+	_check(_focus() == low[3], "Shop: gehalten endet auf %s" % _place(page, _focus()))
+	for shaky: Array in [[Vector2(0.55, 0), Vector2(0.45, 0), Vector2(0.55, 0), Vector2(0.4, 0), Vector2(0.6, 0)],
+			[Vector2(0.7, 0.66), Vector2(0.66, 0.7), Vector2(0.7, 0.66), Vector2(0.66, 0.7)]]:
+		low[0].grab_focus()
+		await _frames(2)
+		for to: Vector2 in shaky:
+			_tilt(to)
+			await _frames(1)
+		_check(_focus() == low[1], "Shop: zitternder Stick endet auf %s" % _place(page, _focus()))
+		_tilt(Vector2.ZERO)
+		await _frames(2)
+	# Ein Ruckler zählt nicht als langes Halten
+	low[0].grab_focus()
+	await _frames(2)
+	_button_event(JOY_BUTTON_DPAD_RIGHT, true)
+	await _frames(1)
+	_pad._process(3.0)
+	_check(_focus() == low[1], "Shop: nach einem Ruckler auf %s" % _place(page, _focus()))
+	_button_event(JOY_BUTTON_DPAD_RIGHT, false)
+	await _frames(2)
+	# Hinsteuern probiert an, A tut, was auf der Karte steht, neben dem Knopfzeichen steht dasselbe
+	await get_tree().create_timer(0.3).timeout
+	_check(page._try_on != null and page._try_on.id == low[1].get_meta(&"cosmetic_id"), "Shop: Hinsteuern probiert nicht an")
+	_check(_hint(page) == "Kaufen", "Shop: Hinweis „%s“ statt „Kaufen“" % _hint(page))
+	var id: String = low[1].get_meta(&"cosmetic_id")
+	# Rückfrage: B und „Abbrechen“ führen genau auf die Karte zurück, kein Kauf
+	for button: JoyButton in [JOY_BUTTON_B, JOY_BUTTON_A]:
+		await _press(JOY_BUTTON_A)
+		await _frames(3)
+		var question: Control = page._question
+		_check(question != null and question.is_ancestor_of(_focus()) and _ring_visible(), "Shop: A fragt vor dem Kauf nicht nach")
+		if question == null:
+			return
+		await _survey("Shop, Rückfrage", question)
+		await _press(JOY_BUTTON_RIGHT_SHOULDER)
+		_check(screen._bar.current == "shop", "Shop: RB blättert hinter der Rückfrage")
+		await _press(JOY_BUTTON_DPAD_RIGHT)
+		_check(_focus() != null and _focus().get(&"text") == "Abbrechen", "Shop: Rückfrage, rechts auf %s" % _name(_focus()))
+		await _press(button)
+		await _frames(3)
+		_check(not is_instance_valid(question) and screen._bar.current == "shop" and _focus() == low[1] and not page._busy,
+				"Shop: Rückfrage führt nicht auf die Karte zurück, sondern auf %s" % _place(page, _focus()))
+	# Kaufen: Der Dienst antwortet hier nicht, das Stück bleibt stehen, der Fokus auch
 	await _press(JOY_BUTTON_A)
-	_check(page._try_on != null and page._try_on.id == card.get_meta(&"cosmetic_id"), "Shop: A probiert nicht an")
-	page._show_offer(_offer()) # wie nach einem Kauf: alle Karten neu
-	await _frames(4)
-	_check(_focus() != null and _focus().get_global_rect().get_center().distance_to(at) < 150.0,
-			"Shop: Fokus nach dem Neuaufbau nicht an derselben Stelle: %s" % _name(_focus()))
+	await _frames(3)
+	await _press(JOY_BUTTON_A)
+	await _until(func() -> bool: return not page._busy and page._status.modulate == page.ERROR_COLOR)
+	_check(_focus() == low[1], "Shop: nach einem gescheiterten Kauf auf %s" % _place(page, _focus()))
+	# Gekauft: alle Karten neu, der Fokus liegt ohne Lücke auf demselben Stück, A zieht es jetzt an
+	var item: Variant = low[1].get_meta(&"item")
+	var bought := _offer()
+	bought["items"][3]["owned"] = true
+	page._show_offer(bought)
+	for i in 5:
+		_check(_focus() != null and _focus().get_meta(&"cosmetic_id", "") == id, "Shop: Fokus im Bild %d nach dem Kauf auf %s" % [i, _place(page, _focus())])
+		await _frames(1)
+	_check(_ring_visible() and _hint(page) == ("Aufs Emote-Rad" if item.is_emote() else "Anziehen"), "Shop: Hinweis nach dem Kauf „%s“" % _hint(page))
+	CosmeticProgress._data["unlocked"].append(id)
+	await _press(JOY_BUTTON_A)
+	await _frames(3)
+	_check(CosmeticProgress.get_emote_wheel().has(id) if item.is_emote() else CosmeticProgress.get_equipped().get(item.slot, "") == id,
+			"Shop: A zieht das gekaufte Stück nicht an")
+	_check(_focus() != null and _focus().get_meta(&"cosmetic_id", "") == id, "Shop: Fokus nach dem Anziehen auf %s" % _place(page, _focus()))
+	CosmeticProgress._data["unlocked"].erase(id)
+	# Zu wenig Münzen: Meldung statt Rückfrage
+	var poor := _offer()
+	poor["coins"] = 10
+	page._show_offer(poor)
+	await _press(JOY_BUTTON_A)
+	_check(page._question == null and page._status.modulate == page.ERROR_COLOR, "Shop: Rückfrage trotz zu wenig Münzen")
+	# Neues Angebot um Mitternacht: erste Karte
+	var other := _offer()
+	other["items"].reverse()
+	for i in 6:
+		other["items"][i]["featured"] = i < 2
+	other["items"] = other["items"].filter(func(entry: Dictionary) -> bool: return entry["id"] != id)
+	page._show_offer(other)
+	await _frames(2)
+	_check(_focus() == page._featured.get_child(0), "Shop: nach dem Wechsel des Angebots auf %s" % _place(page, _focus()))
+	page._show_offer(_offer())
+	await _frames(2)
+	# Knopfzeichen: PlayStation oder nicht; mit der Maus verschwinden sie, und der Knopf in der Karte ist wieder da
+	var glyph: Control = page._act_hint.get_child(0)
+	_check(glyph.visible and glyph.caption() == "A", "Shop: Knopfzeichen „%s“ statt „A“" % glyph.caption())
+	_pad.sony = true
+	_check(glyph.caption() == "", "Shop: kein Zeichen für PlayStation")
+	_pad.sony = false
+	var card: Button = page._featured.get_child(0)
+	var action: Button = card.get_meta(&"action")
+	var motion := InputEventMouseMotion.new()
+	motion.relative = Vector2(20, 0)
+	Input.parse_input_event(motion)
+	await _frames(2)
+	_check(not page._hints.is_visible_in_tree() and action.focus_mode == Control.FOCUS_ALL and not page._status.text.ends_with("Battle Pass."),
+			"Shop: Hinweise für den Controller bleiben mit der Maus stehen")
+	card.grab_focus()
+	await _key(KEY_DOWN)
+	_check(_focus() == action, "Shop: Pfeiltaste runter führt nicht mehr auf den Knopf der Karte")
+	await _key(KEY_UP)
+	_check(_focus() == card, "Shop: Pfeiltaste hoch führt nicht mehr auf die Karte")
+	page._try_on = null
+	await _key(KEY_ENTER)
+	_check(page._question == null and page._try_on != null, "Shop: Enter auf der Karte probiert nicht mehr nur an")
+	action.grab_focus()
+	await _press(JOY_BUTTON_DPAD_RIGHT)
+	_check(_focus() == page._featured.get_child(1), "Shop: vom Knopf der Karte aus mit dem Controller auf %s" % _place(page, _focus()))
 
 
+## LB/RB wechseln den Reiter und nehmen den Fokus mit, LT/RT den Bereich im Spind.
+func _test_shoulders(screen: Control, where: String) -> void:
+	var bar: Control = screen._bar
+	var order: Array = bar._tabs.keys()
+	for step: int in [1, -1]:
+		for i in order.size():
+			var wanted: String = order[wrapi(order.find(bar.current) + step, 0, order.size())]
+			await _press(JOY_BUTTON_RIGHT_SHOULDER if step > 0 else JOY_BUTTON_LEFT_SHOULDER)
+			await _frames(4)
+			_check(bar.current == wanted and bar._tabs[wanted].button_pressed, "%s: Schultertaste führt auf „%s“ statt „%s“" % [where, bar.current, wanted])
+			if wanted == "pass":
+				await _until(func() -> bool: return not bar.page()._playing)
+			_check(_focus() != null and _ring_visible(), "%s: kein Fokus nach dem Blättern auf „%s“" % [where, wanted])
+			if wanted == "spind":
+				_check(bar.page()._cards.has(_focus()), "%s: Fokus nicht in der Liste des Spinds, sondern %s" % [where, _name(_focus())])
+				await _test_triggers(bar.page())
+			elif wanted == "home":
+				_check(not bar.is_ancestor_of(_focus()), "%s: Fokus bleibt in der Reiterleiste" % where)
+	bar._tabs["home"].grab_focus()
+	await _frames(2)
+
+
+func _test_triggers(page: Control) -> void:
+	var slots: Array = page._tabs.keys()
+	for axis: JoyAxis in [JOY_AXIS_TRIGGER_RIGHT, JOY_AXIS_TRIGGER_LEFT]:
+		for i in slots.size():
+			var wanted: String = slots[wrapi(slots.find(page._slot) + (1 if axis == JOY_AXIS_TRIGGER_RIGHT else -1), 0, slots.size())]
+			for value: float in [0.3, 0.6, 0.45, 0.9, 0.0]: # durchgezogen zählt einmal
+				_axis(axis, value)
+				await _frames(1)
+			await _frames(3)
+			_check(page._slot == wanted and page._tabs[wanted].button_pressed, "Spind: Trigger führt auf „%s“ statt „%s“" % [page._slot, wanted])
+			_check(page._cards.has(_focus()) and _seen_whole(_focus()), "Spind: Fokus nach dem Blättern auf %s" % _name(_focus()))
+
+
+func _hint(page: Control) -> String:
+	return page._act_hint.get_child(1).text
+
+
+func _place(page: Control, control: Control) -> String:
+	if control and control.get_parent() in [page._featured, page._grid]:
+		return "%s Karte %d" % ["große" if control.get_parent() == page._featured else "kleine", control.get_index() + 1]
+	return _name(control)
+
+
+## Zwei Top-Angebote und vier kleine wie im echten Shop.
 func _offer() -> Dictionary:
 	var items: Array = []
-	for item in CosmeticStats.all_items().filter(func(c: Variant) -> bool: return not CosmeticProgress.is_unlocked(c)).slice(0, 5):
+	for item in CosmeticStats.all_items().filter(func(c: Variant) -> bool: return c.source == "shop").slice(0, 6):
 		items.append({ "id": item.id, "price": 100, "featured": items.size() < 2, "owned": false })
 	return { "coins": 500, "items": items }
 
@@ -624,7 +806,8 @@ func _survey(where: String, scope: Control) -> void:
 	var wanted: Array[Control] = []
 	for type: String in ["BaseButton", "Slider", "LineEdit"]:
 		for control: Control in scope.find_children("*", type, true, false):
-			if control.is_visible_in_tree() and not control.is_queued_for_deletion() and not (control is LineEdit and control.get_parent() is SpinBox):
+			if control.is_visible_in_tree() and not control.is_queued_for_deletion() and not (control is LineEdit and control.get_parent() is SpinBox) \
+					and not _in_card(control):
 				wanted.append(control)
 	for spin: SpinBox in scope.find_children("*", "SpinBox", true, false):
 		if spin.is_visible_in_tree():
@@ -664,6 +847,16 @@ func _survey(where: String, scope: Control) -> void:
 	start.grab_focus()
 	await _frames(4)
 	print("%s: %d Elemente" % [where, seen.size()])
+
+
+## Knopf in einer Shop-Karte: Den drückt A auf der Karte.
+func _in_card(control: Control) -> bool:
+	var parent := control.get_parent()
+	while parent:
+		if parent.has_meta(&"action") and parent.get_meta(&"action") == control:
+			return control.focus_mode == Control.FOCUS_NONE
+		parent = parent.get_parent()
+	return false
 
 
 func _seen_whole(control: Control) -> bool:
@@ -753,22 +946,34 @@ func _press(button: JoyButton) -> void:
 
 func _hold(button: JoyButton, seconds: float) -> void:
 	for down: bool in [true, false]:
-		var event := InputEventJoypadButton.new()
-		event.button_index = button
-		event.pressed = down
-		Input.parse_input_event(event)
+		_button_event(button, down)
 		await _frames(2)
 		if down and seconds > 0.0:
 			await get_tree().create_timer(seconds).timeout
 
 
+func _button_event(button: JoyButton, down: bool) -> void:
+	var event := InputEventJoypadButton.new()
+	event.button_index = button
+	event.pressed = down
+	Input.parse_input_event(event)
+
+
+func _axis(axis: JoyAxis, value: float) -> void:
+	var event := InputEventJoypadMotion.new()
+	event.axis = axis
+	event.axis_value = value
+	Input.parse_input_event(event)
+
+
+func _tilt(to: Vector2) -> void:
+	_axis(JOY_AXIS_LEFT_X, to.x)
+	_axis(JOY_AXIS_LEFT_Y, to.y)
+
+
 func _stick(to: Vector2) -> void:
 	for value: Vector2 in [to, Vector2.ZERO]:
-		for axis: JoyAxis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y]:
-			var event := InputEventJoypadMotion.new()
-			event.axis = axis
-			event.axis_value = value.x if axis == JOY_AXIS_LEFT_X else value.y
-			Input.parse_input_event(event)
+		_tilt(value)
 		await _frames(2)
 
 
