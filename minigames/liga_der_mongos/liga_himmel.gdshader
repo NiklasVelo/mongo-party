@@ -15,7 +15,7 @@ void sky() {
 	vec3 low = mix(vec3(1.0, 0.68, 0.42), vec3(0.36, 0.4, 0.72), moon);
 	vec3 high = mix(vec3(0.42, 0.3, 0.55), vec3(0.06, 0.07, 0.24), moon);
 	vec3 col = mix(low, high, pow(up, 0.55));
-	col = mix(col, mix(vec3(0.8, 0.5, 0.42), vec3(0.2, 0.23, 0.48), moon), step(d.y, 0.0));
+	col = mix(col, mix(vec3(0.8, 0.5, 0.42), vec3(0.2, 0.23, 0.48), moon), smoothstep(0.0, -0.3, d.y)); // Dunst unter dem Horizont
 	vec3 sun_at = normalize(vec3(-0.62, 0.2, -0.75));
 	vec3 moon_at = normalize(vec3(0.62, 0.26, -0.75));
 	float sun = distance(d, sun_at);

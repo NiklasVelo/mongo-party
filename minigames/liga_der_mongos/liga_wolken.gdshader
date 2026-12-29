@@ -32,5 +32,7 @@ void fragment() {
 	// Drei Stufen mit fester Kante, wie die übrigen Low-Poly-Flächen
 	vec3 col = mix(deep, body, smoothstep(0.38, 0.44, n));
 	col = mix(col, crest, smoothstep(0.58, 0.63, n));
-	ALBEDO = pow(col, vec3(2.1));
+	// In der Ferne in den Dunst des Himmels (liga_himmel.gdshader) auslaufen lassen
+	vec3 haze = mix(vec3(1.0, 0.68, 0.42), vec3(0.36, 0.4, 0.72), smoothstep(-60.0, 60.0, at.x));
+	ALBEDO = pow(mix(col, haze, smoothstep(50.0, 120.0, length(at))), vec3(2.1));
 }
