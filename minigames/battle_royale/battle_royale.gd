@@ -186,6 +186,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	add_child(_plane)
 	_plane.build()
 	_plane.rotation.y = _route_yaw()
+	_warm_up()
 	for id in p_players:
 		_chutes[id] = _make_chute(id)
 	var own := _avatars.local_avatar
@@ -332,6 +333,24 @@ func _place_passengers() -> void:
 ## Emotes nur auf dem Flugzeug (vor dem Absprung): Danach brauchen Inventar und Kampf die Tasten 1–5.
 func emotes_allowed_now(id: int) -> bool:
 	return _state == State.RUNNING and _phase.get(id) == Phase.PLANE
+
+
+## Was man erst nach der Landung sieht (Bewuchs, Lichtringe), winzig klein am Flugzeug zeigen: So übersetzt die Grafikkarte die
+## Shader beim Laden statt mitten im Spiel.
+func _warm_up() -> void:
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.mesh = BrModels.mesh("grenade")
+	multi.instance_count = 1
+	multi.set_instance_transform(0, Transform3D.IDENTITY)
+	var plants := MultiMeshInstance3D.new()
+	plants.multimesh = multi
+	plants.material_override = BrModels.material()
+	var pickup := BrModels.make_pickup(BrCombat.Rules.make_item("rifle", BrCombat.Rules.Rarity.GOLD))
+	for node: Node3D in [plants, pickup]:
+		node.scale = Vector3.ONE * 0.002
+		node.position = Vector3(0, 1.0, 0)
+		_plane.add_child(node)
 
 
 ## Client -> Server: abspringen.
