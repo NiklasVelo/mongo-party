@@ -18,7 +18,7 @@ Doku und Hinweise jedes Modus sowie [konzept-verstaendlichkeit.md](konzept-verst
 
 ## Alle Modi
 
-„Fehler“: Was kostet ein Anfängerfehler? Paket 1 bis 4 sind umgesetzt (fett).
+„Fehler“: Was kostet ein Anfängerfehler? Paket 1 bis 5 sind umgesetzt (fett).
 
 | Modus | Sofort klar? | Fehler | Woran es hakt | Lösung |
 |---|---|---|---|---|
@@ -51,7 +51,7 @@ Doku und Hinweise jedes Modus sowie [konzept-verstaendlichkeit.md](konzept-verst
 | **Kaiju-Alarm** | teils | kommt wieder | Fahrzeuge übersieht man | **Paket 3:** ein Wegweiser zum nächsten freien Fahrzeug, bis man das erste Mal eingestiegen ist |
 | Mongo-Panzer | fast | raus im Durchgang | Abpraller und Minen; die Ziellinie zeigt sie schon | bleibt: drei Durchgänge |
 | Ritterturnier | ja | – | – | Vorbild, bleibt unverändert |
-| Liga der Mongos | nein | kommt wieder | Laufen mit Rechtsklick, vier Fähigkeiten, eigenes Team unklar | fehlt noch: Übungsplatz in der eigenen Basis während der Champion-Wahl, erster Schritt: „hierhin laufen“ |
+| **Liga der Mongos** | nein | kommt wieder | Laufen mit Rechtsklick, vier Fähigkeiten, eigenes Team unklar | **Paket 5:** immer nur der nächste Schritt: hierhin laufen, diesen Gegner angreifen, diese Taste halten, erst der Turm |
 | **Mongo Fighters** | nein | Turnier vorbei | Vier Angriffs- und Blocktasten, der Hinweis zeigt nur zwei | **Paket 1:** Übungskampf am Sandsack mit vier Schritten |
 | **Kissenschlacht** | fast | raus im Durchgang | Der Farbring unter den Figuren („Zerzaust“) | **Paket 4:** Beim ersten gelben Ring pulsiert der eigene, dazu ein Satz, was die Farbe heißt |
 | **Rocket Mongos** | fast | nichts | Welches Tor ist meins? | **Paket 4:** Wegweiser „HIER REIN“ auf dem gegnerischen Tor, bis man den Ball einmal dorthin gestoßen hat |
@@ -175,4 +175,4 @@ nicht gemerkt hat (außer im U-Boot). Die Probe kommt also einmal und dann nie w
 
 ## Was noch fehlt
 
-Mongo Royale und Liga der Mongos sind seit dem 28.12.2026 ab Werk an, haben aber noch keine Führung für Neulinge (Vorschläge in der Tabelle).
+Mongo Royale ist seit dem 28.12.2026 ab Werk an, hat aber noch keine Führung für Neulinge (Vorschlag in der Tabelle).
