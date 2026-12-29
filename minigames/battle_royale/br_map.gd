@@ -519,8 +519,10 @@ func _box(bottom: Vector3, size: Vector3, look: Callable, rot_y := 0.0, tilt := 
 	var shape := BoxShape3D.new()
 	shape.size = size
 	_solid(shape, at)
-	if _visual and look.is_valid():
-		look.call(at, size)
+	if _visual:
+		if look.is_valid():
+			look.call(at, size)
+		_scenery.cast(at, size)
 
 
 ## Massives Satteldach; der First läuft entlang der längeren Seite.
@@ -920,7 +922,7 @@ func _blocked(x: float, z: float, margin: float) -> bool:
 
 
 func _trunk(x: float, y: float, z: float, height: float, width: float) -> void:
-	_box(Vector3(x, y - 0.4, z), Vector3(width, height + 0.4, width), Callable()) # das Bild macht der ganze Baum
+	_box(Vector3(x, y - 0.4, z), Vector3(width, height + 0.4, width), func(at: Transform3D, size: Vector3) -> void: _scenery.round_trunk(at, size))
 	_footprints.append(Rect2(x - 0.6, z - 0.6, 1.2, 1.2))
 
 
@@ -937,7 +939,7 @@ func _tree(x: float, y: float, z: float, s: float) -> void:
 
 
 func _cactus(x: float, y: float, z: float, s: float, turn: float) -> void:
-	_box(Vector3(x, y - 0.3, z), Vector3(0.6, 3.0, 0.6) * s, Callable(), turn)
+	_box(Vector3(x, y - 0.3, z), Vector3(0.6, 3.0, 0.6) * s, func(at: Transform3D, size: Vector3) -> void: _scenery.round_trunk(at, size), turn)
 	_footprints.append(Rect2(x - 0.6, z - 0.6, 1.2, 1.2))
 	if _visual:
 		_scenery.cactus(x, y, z, s, turn)

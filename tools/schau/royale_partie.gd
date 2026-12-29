@@ -102,6 +102,9 @@ class Body:
 	var _strafe := 1.0
 	var _aim_time := 0.0
 
+	func armed() -> bool:
+		return game._combat.fighters[id].slots.any(func(item: Dictionary) -> bool: return Rules.is_weapon(item))
+
 	func _pos() -> Vector3:
 		return avatar.global_position
 

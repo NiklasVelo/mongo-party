@@ -15,6 +15,7 @@ const Rules := preload("res://minigames/battle_royale/br_rules.gd")
 var _partie: Partie
 var _game: Minigame
 var _yaw := 0.0
+var _back := false # Kamera vor der Figur, Blick zurück
 var _pitch := -0.2
 
 
@@ -91,12 +92,14 @@ func _look(share: float) -> void:
 	var phase: int = _game._phase.get(1)
 	var goal: float = body.facing
 	var tilt := -0.2
+	if _back:
+		goal += PI
 	if phase == _game.Phase.PLANE:
 		goal = _game._route_yaw() + 0.6
 		tilt = -0.3
 	elif phase != _game.Phase.GROUND:
 		tilt = -0.55
-	elif body._foe != 0:
+	elif body._foe != 0 and not _back:
 		var to: Vector3 = _game._avatars.position_of(body._foe) - body.avatar.global_position
 		goal = atan2(-to.x, -to.z) + 0.12
 		tilt = -0.12
@@ -118,13 +121,24 @@ func _goto(game: Minigame, where: String) -> void:
 			_partie.skip(1.0)
 		"kiste": # kurz bevor die eigene Figur eine Kiste öffnet
 			_partie.skip_until(func() -> bool: return _chest_gap() < 6.5, 60.0)
-		"kampf":
-			_partie.skip_until(func() -> bool: return game._clock > 45.0 and body._foe != 0 and _armed() and _near(18.0) >= 1 and _near(45.0) >= 2, 120.0)
-		"zone":
-			_partie.skip_until(func() -> bool: return game._zone.is_shrinking(game._clock) and _edge_gap(game) < 12.0, 150.0)
+		"kampf": # alle treffen sich auf dem Marktplatz
+			_partie.skip_until(func() -> bool: return game._clock > 48.0, 60.0)
+			_gather([Vector2(-1.5, 10.6), Vector2(-3.6, -5.6), Vector2(4.6, -6.4), Vector2(9.0, 2.2), Vector2(-9.2, 2.6), Vector2(1.6, -10.5), Vector2(6.2, 9.6), Vector2(-6.4, 12.4), Vector2(12, -8)])
+			_partie.skip(0.6)
+		"zone": # auf der Flucht, die Kamera schaut zurück auf den Rand
+			_partie.skip_until(func() -> bool: return game._zone.is_shrinking(game._clock) and game._zone.time_to_change(game._clock) < 26.0, 200.0)
+			var circle: Array = game._zone.circle(game._clock)
+			var way := Vector2(-1.0, 0.04)
+			_gather([circle[0] + way * (float(circle[1]) - 3.0), circle[0] + way * (float(circle[1]) - 6.5) + Vector2(0, 3.0), circle[0] + way * (float(circle[1]) - 0.5) + Vector2(0, -3.4)])
+			_back = true
 		"sieg":
 			_partie.protected = [1]
-			_partie.skip_until(func() -> bool: return game._alive_units().size() <= 2 and body._foe != 0, 250.0)
+			_back = false
+			for id: int in game._alive.duplicate():
+				if id > 3:
+					game._died[id] = [game.Cause.PLAYER, 1 + id % 3]
+			_gather([Vector2(-1.5, 10.6), Vector2(-3.0, -4.0), Vector2(5.5, -1.0)])
+			_partie.skip(0.4)
 
 
 ## Entfernung zur Kiste, auf die die eigene Figur gerade zuläuft.
@@ -135,16 +149,20 @@ func _chest_gap() -> float:
 	return body._loot_spot().distance_to(body.avatar.global_position)
 
 
-func _armed() -> bool:
-	return Rules.is_weapon(_game._combat.fighters[1].item())
-
-
-func _near(reach: float) -> int:
-	var me: Vector3 = _game._avatars.position_of(1)
-	return _game.targets().filter(func(id: int) -> bool: return id != 1 and _game._avatars.position_of(id).distance_to(me) < reach).size()
-
-
-func _edge_gap(game: Minigame) -> float:
-	var circle: Array = game._zone.circle(game._clock)
-	var me: Vector3 = game._avatars.position_of(1)
-	return absf(float(circle[1]) - Vector2(me.x, me.z).distance_to(circle[0]))
+## Die Ersten der Reihe nach an diese Stellen, jeder mit einer Waffe; alle anderen bleiben, wo sie sind.
+func _gather(spots: Array) -> void:
+	const KINDS := ["rifle", "smg", "shotgun", "rifle", "pistol", "rifle", "smg", "sniper", "rifle"]
+	const RARITIES := [4, 3, 2, 1, 2, 3, 4, 3, 0]
+	for i in spots.size():
+		var body := _partie.body_of(i + 1)
+		if not _game._alive.has(i + 1) or body == null:
+			continue
+		_game._phase[i + 1] = _game.Phase.GROUND
+		body.avatar.global_position = Vector3(spots[i].x, _game._map.ground_y(spots[i].x, spots[i].y) + 0.05, spots[i].y)
+		body.avatar.character.rotation.x = 0.0
+		body._way.clear()
+		body._loot = {}
+		body._goal = Vector3.INF
+		body._foe = 0
+		if not body.armed():
+			_game._combat.fighters[i + 1].take_in(Rules.make_item(KINDS[i], RARITIES[i]))

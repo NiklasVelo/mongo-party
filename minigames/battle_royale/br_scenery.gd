@@ -8,7 +8,8 @@ extends RefCounted
 ##     Stangen, die niemanden verdecken.
 ##
 ## Leistung: je 64-m-Kachel ein Netz für alles Feste, je 32-m-Kachel eins für Zierde und Einrichtung und eins für den Bewuchs;
-## die beiden letzten verschwinden mit der Entfernung und werfen keinen Schatten.
+## die beiden letzten verschwinden mit der Entfernung. Schatten werfen nicht die sichtbaren Flächen, sondern je Kachel ein eigenes
+## grobes Netz (cast): Quader statt Felsen, Kegel statt Tannen. Das spart vier Fünftel der Dreiecke im Schattenbild.
 
 const Mesher := preload("res://minigames/battle_royale/br_mesher.gd")
 const BrPlaces := preload("res://minigames/battle_royale/br_places.gd")
@@ -16,13 +17,14 @@ const Kind := Mesher.Kind
 
 const TILE := 64.0
 const FINE_TILE := 32.0
-const FINE_RANGE := 72.0
+const FINE_RANGE := 60.0
 const PLANT_RANGE := 58.0
 ## Bewuchs höher als das darf nirgends stehen (geduckte Spieler sind 1,5 m hoch, liegende 1,1 m).
 const PLANT_HEIGHT := 0.45
 ## So viele Pflanzen je 32-m-Kachel bei hoher, mittlerer und niedriger Grafikqualität
 const PLANTS: Array[int] = [90, 190, 300]
 
+const CAST_INSET := 0.03
 const BEAM := Color(0.3, 0.2, 0.13)
 const TRIM := Color(0.93, 0.89, 0.8)
 const IRON := Color(0.17, 0.18, 0.21)
@@ -43,6 +45,9 @@ var _map: RefCounted # br_map.gd (ohne Typ, sonst lüden sich die Skripte gegens
 var _parent: Node3D
 var _solid: Dictionary = {} # Vector2i -> Part
 var _fine: Dictionary = {}
+var _casters: Dictionary = {}
+## So weit bleibt der Schattenwerfer des nächsten festen Kastens innerhalb seines Bildes (sonst läge es im eigenen Schatten).
+var _inset := CAST_INSET
 var _trees: Dictionary = {} # Art -> Part (Vorlage)
 var _lights: Array = [] # [Lage, Reichweite]
 var _signs: Array = [] # [Text, Transform3D, Farbe, Schriftgröße in m, Sichtweite]
@@ -60,6 +65,22 @@ func solid(pos: Vector3) -> Mesher.Part:
 
 func fine(pos: Vector3) -> Mesher.Part:
 	return _part(_fine, Vector2i(floori(pos.x / FINE_TILE), floori(pos.z / FINE_TILE)))
+
+
+## Runder Stamm in einem eckigen Kasten: nur den Schatten passend machen, das Bild malt der ganze Baum.
+func round_trunk(_at: Transform3D, size: Vector3) -> void:
+	_inset = size.x * 0.17
+
+
+## Schattenwerfer für einen festen Kasten; ruft br_map.gd für jeden auf, gleich nach seinem Bild.
+func cast(at: Transform3D, size: Vector3) -> void:
+	var small := (size - Vector3.ONE * _inset * 2.0).max(Vector3.ONE * 0.04)
+	_inset = CAST_INSET
+	_caster(at.origin).box(at, small, Color.WHITE, Kind.PLAIN, 0.0)
+
+
+func _caster(pos: Vector3) -> Mesher.Part:
+	return _part(_casters, Vector2i(floori(pos.x / TILE), floori(pos.z / TILE)))
 
 
 static func _part(parts: Dictionary, key: Vector2i) -> Mesher.Part:
@@ -84,7 +105,12 @@ func _biome(x: float, z: float) -> int:
 func commit() -> void:
 	_backdrop()
 	for part: Mesher.Part in _solid.values():
-		_parent.add_child(part.node())
+		_parent.add_child(part.node(false))
+		_count(part)
+	for part: Mesher.Part in _casters.values():
+		var node := part.node()
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		_parent.add_child(node)
 		_count(part)
 	for part: Mesher.Part in _fine.values():
 		var node := part.node(false)
@@ -121,7 +147,8 @@ func box(at: Transform3D, size: Vector3, color: Color, kind: int, skip := 0) -> 
 
 
 ## Fels genau in einem Kasten: Flächen zerteilt und leicht eingedrückt, Kanten gebrochen. leaf: dasselbe als Hecke.
-func rock_box(at: Transform3D, size: Vector3, color: Color, kind: int, cell := 1.35) -> void:
+func rock_box(at: Transform3D, size: Vector3, color: Color, kind: int, cell := 1.7) -> void:
+	_inset = 0.3
 	var part := solid(at.origin)
 	var n := Vector3i(maxi(2, roundi(size.x / cell)), maxi(2, roundi(size.y / cell)), maxi(2, roundi(size.z / cell)))
 	var salt := rng.randi() % 10000
@@ -172,11 +199,11 @@ func rock_box(at: Transform3D, size: Vector3, color: Color, kind: int, cell := 1
 func rock(at: Transform3D, size: Vector3, color: Color, biome: int) -> void:
 	var cap := color
 	cap.a = Mesher.CAP_SNOW if biome == SNOW else (Mesher.CAP_MOSS if biome in [FOREST, TOWN] else 1.0)
-	rock_box(at, size, cap, Kind.ROCK, 1.35 if size.y > 3.0 else 1.0)
+	rock_box(at, size, cap, Kind.ROCK, 1.7 if size.y > 3.0 else 1.25)
 
 
 func hedge(at: Transform3D, size: Vector3, color: Color) -> void:
-	rock_box(at, size, color, Kind.LEAF, 0.95)
+	rock_box(at, size, color, Kind.LEAF, 1.3)
 	# Blüten auf der Hecke
 	var part := fine(at.origin)
 	var tones := [Color(0.98, 0.55, 0.65), Color(1.0, 0.92, 0.6), Color(0.95, 0.95, 1.0)]
@@ -227,6 +254,12 @@ func _stamp_tree(kind: String, x: float, y: float, z: float, s: float, turn := I
 	var at := Vector3(x, y, z)
 	var angle := rng.randf() * TAU if turn == INF else turn
 	solid(at).stamp(_trees[kind], Transform3D(Basis(Vector3.UP, angle).scaled(Vector3.ONE * s), at))
+	if kind.begins_with("laub"):
+		_caster(at).cone(1.1 * s, 1.5 * s, 1.0 * s, at + Vector3(0, 2.3 * s, 0), Color.WHITE, Kind.PLAIN, 7)
+		_caster(at).cone(1.5 * s, 0.6 * s, 1.0 * s, at + Vector3(0, 3.3 * s, 0), Color.WHITE, Kind.PLAIN, 7)
+	elif kind != "kaktus":
+		_caster(at).cone(1.45 * s, 0.7 * s, 1.5 * s, at + Vector3(0, 1.45 * s, 0), Color.WHITE, Kind.PLAIN, 7)
+		_caster(at).cone(1.0 * s, 0.0, 2.1 * s, at + Vector3(0, 2.8 * s, 0), Color.WHITE, Kind.PLAIN, 7)
 
 
 func _make_pine(snowy: bool, variant: int) -> Mesher.Part:
@@ -240,7 +273,7 @@ func _make_pine(snowy: bool, variant: int) -> Mesher.Part:
 		var tip := Vector3(0, low + float(tiers[t][2]), 0)
 		var tone := green.lightened(0.05 * t)
 		tone.a = Mesher.CAP_SNOW if snowy else 1.0
-		var sides := 12
+		var sides := 10
 		for i in sides:
 			var a := TAU * i / sides + t * 0.7 + variant
 			var b := TAU * (i + 1) / sides + t * 0.7 + variant
@@ -261,10 +294,10 @@ func _make_tree(variant: int) -> Mesher.Part:
 	own.seed = 77 + variant
 	part.cone(0.28, 0.18, 2.6, Vector3(0, -0.4, 0), Color(0.42, 0.3, 0.2), Kind.BARK, 7, Vector3.ZERO, 0.0)
 	var green: Color = [Color(0.33, 0.55, 0.22), Color(0.45, 0.58, 0.2), Color(0.25, 0.49, 0.24)][variant]
-	part.rock(Vector3(1.3, 1.05, 1.3), Vector3(0, 3.55, 0), green.lightened(0.05), Kind.LEAF, own, 0.12, 8, 4, 0.0)
+	part.rock(Vector3(1.3, 1.05, 1.3), Vector3(0, 3.55, 0), green.lightened(0.05), Kind.LEAF, own, 0.12, 7, 4, 0.0)
 	for i in 3:
 		var side := Vector3.RIGHT.rotated(Vector3.UP, TAU * i / 3.0 + variant) * 0.95
-		part.rock(Vector3(0.95, 0.75, 0.95), side + Vector3(0, 2.75 + 0.22 * i, 0), green.darkened(0.04 * i), Kind.LEAF, own, 0.13, 7, 4, 0.0)
+		part.rock(Vector3(0.95, 0.75, 0.95), side + Vector3(0, 2.75 + 0.22 * i, 0), green.darkened(0.04 * i), Kind.LEAF, own, 0.13, 6, 3, 0.0)
 	return part
 
 
@@ -443,6 +476,7 @@ func ceiling(at: Transform3D, size: Vector3, color: Color, is_roof: bool) -> voi
 
 ## Treppe auf einer Rampe: Stufen, deren Kanten auf der Lauffläche liegen (höchstens 10 cm darüber oder darunter).
 func stairs(at: Transform3D, size: Vector3) -> void:
+	_inset = 0.12
 	var part := solid(at.origin)
 	part.box(at, size, Color(0.4, 0.28, 0.19), Kind.WOOD, at.origin.y - 2.0, 1)
 	var top := at * Vector3(0, size.y / 2.0, -size.z / 2.0)
@@ -490,6 +524,13 @@ func gable(center: Vector3, width: float, depth: float, height: float, roof: Col
 		if not wood: # Fachwerk im Giebel
 			for bar: Array in [[0.0, 0.0, height * 0.86], [0.42, 0.0, height * 0.5], [-0.42, 0.0, height * 0.5]]:
 				part.box(frame * Transform3D(Basis.IDENTITY, Vector3(s * (l + 0.02), bar[2] / 2.0, bar[0] * a)), Vector3(0.07, bar[2], 0.14), BEAM, Kind.PLAIN, center.y - 1.0)
+	# Schatten: derselbe Körper, etwas kleiner
+	var shade := _caster(center)
+	for s: float in [-1.0, 1.0]:
+		var q := [frame * Vector3(-l, height - 0.06, 0), frame * Vector3(l, height - 0.06, 0), frame * Vector3(l, 0.02, s * a * 0.97), frame * Vector3(-l, 0.02, s * a * 0.97)]
+		for corners: Array in [[0, 1, 2], [0, 2, 3]]:
+			shade.tri_out(q[corners[0]], q[corners[1]], q[corners[2]], center + Vector3.UP * 0.1, Color.WHITE, Kind.PLAIN)
+		shade.tri_out(frame * Vector3(s * l, height - 0.06, 0), frame * Vector3(s * l, 0.02, a), frame * Vector3(s * l, 0.02, -a), center, Color.WHITE, Kind.PLAIN)
 	# Unterseite
 	part.quad(frame * Vector3(-l, 0, a), frame * Vector3(l, 0, a), frame * Vector3(l, 0, -a), frame * Vector3(-l, 0, -a), Color(0.5, 0.37, 0.25), Kind.WOOD,
 			Vector2(length, across), center.y - 1.0)
@@ -647,6 +688,7 @@ func facade(at: Transform3D, size: Vector3, color: Color, front: float, text: St
 # --- Stadt -------------------------------------------------------------------------------------------------------
 
 func fountain(x: float, z: float, y: float) -> void:
+	_inset = 0.12
 	var part := solid(Vector3(x, y, z))
 	var stone := Color(0.7, 0.66, 0.6)
 	part.block(Vector3(4, 1.4, 4), Vector3(x, y + 0.4, z), stone, Kind.BRICK, Vector3.ZERO, y, 1)
@@ -710,6 +752,7 @@ func church_tower(x: float, z: float, y: float) -> void:
 		_on(part, frame, Vector2(0.0, 7.72), Vector3(0.09, 0.7, 0.15), IRON, Kind.PLAIN)
 		_on(part, frame, Vector2(0.24, 7.3), Vector3(0.09, 0.55, 0.15), IRON, Kind.PLAIN, 1.95)
 	part.cone(3.45, 0.0, 6.4, Vector3(x, y + 13.0, z), Color(0.36, 0.46, 0.44), Kind.ROOF, 4, Vector3(0, PI / 4.0, 0), y)
+	_caster(Vector3(x, y, z)).cone(3.35, 0.0, 6.2, Vector3(x, y + 13.05, z), Color.WHITE, Kind.PLAIN, 4, Vector3(0, PI / 4.0, 0))
 	part.block(Vector3(0.1, 1.4, 0.1), Vector3(x, y + 19.7, z), IRON, Kind.PLAIN)
 	part.rock(Vector3(0.45, 0.32, 0.12), Vector3(x, y + 20.4, z), GOLD, Kind.METAL, rng, 0.1)
 	part.cone(0.22, 0.0, 0.5, Vector3(x + 0.35, y + 20.5, z), GOLD, Kind.METAL, 4, Vector3(0, 0, -0.5))
@@ -769,6 +812,7 @@ func pennants(from: Vector3, to: Vector3) -> void:
 
 ## Stamm in einem liegenden Kasten (entlang x).
 func log_in(at: Transform3D, size: Vector3, moss: bool) -> void:
+	_inset = 0.14
 	var part := solid(at.origin)
 	var r := maxf(size.y, size.z) * 0.5
 	var bark := _shade(Color(0.42, 0.29, 0.19, Mesher.CAP_MOSS if moss else 1.0))
@@ -914,6 +958,7 @@ func landmark(id: String, foot: Vector3, tall: float, turn: float) -> void:
 		part.box(frame * Transform3D(Basis.IDENTITY, Vector3(s * 3.4, tall / 2.0, 0)), Vector3(0.14, tall, 0.14), IRON, Kind.METAL)
 	var board := frame * Transform3D(Basis.IDENTITY, Vector3(0, tall + 0.9, 0))
 	part.box(board, Vector3(wide, 1.8, 0.24), tone, Kind.PLAIN)
+	_caster(foot).box(board, Vector3(wide - 0.1, 1.7, 0.16), Color.WHITE, Kind.PLAIN)
 	for s: float in [-1.0, 1.0]:
 		part.box(board * Transform3D(Basis.IDENTITY, Vector3(0, s * 0.94, 0)), Vector3(wide + 0.2, 0.12, 0.32), GOLD, Kind.METAL, foot.y - 5.0)
 		part.box(board * Transform3D(Basis.IDENTITY, Vector3(s * (wide / 2.0 + 0.04), 0, 0)), Vector3(0.12, 1.9, 0.32), GOLD, Kind.METAL, foot.y - 5.0)

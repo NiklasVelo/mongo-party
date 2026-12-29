@@ -55,7 +55,7 @@ func _test_map() -> void:
 	add_child(root)
 	map.build(root, true)
 	_check(Kollision.describe(root) == lines and map.checksum() == bare.checksum(), "Mit Bild steht etwas anderes fest als ohne")
-	_check(map.stats["meshes"] <= 330 and map.stats["triangles"] <= 230000, "Insel zu teuer: %s" % map.stats)
+	_check(map.stats["meshes"] <= 330 and map.stats["triangles"] <= 200000, "Insel zu teuer: %s" % map.stats)
 	for i in 3:
 		await get_tree().physics_frame
 	_test_decoration(map, root)
@@ -81,7 +81,7 @@ func _test_decoration(map: BrMap, root: Node3D) -> void:
 			var tall: float = node.multimesh.mesh.get_aabb().end.y * 1.3
 			_check(tall <= BrScenery.PLANT_HEIGHT, "Bewuchs %.2f m hoch" % tall)
 			continue
-		if not node is MeshInstance3D or node.material_override != Mesher.material():
+		if not node is MeshInstance3D or node.material_override != Mesher.material() or node.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
 			continue
 		var arrays: Array = node.mesh.surface_get_arrays(0)
 		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
