@@ -201,6 +201,7 @@ func _on_death_shown(unit: MobaUnit, _killer_id: int) -> void:
 			_map.scenery.cheer(winner, 1.6)
 		MobaUnit.Kind.TOWER:
 			_map.scenery.cheer(winner, 4.0)
+			_arena.hud.sheet.close()
 			_map.structure_nodes[LigaMap.CORE_IDS[unit.team]].unlock()
 			_arena.hud.announce(tr("Der Kern von %s ist offen!") % tr(TEAM_NAMES[unit.team]), 3.5, TEAM_COLORS[winner])
 			Sfx.play("gong", -9.0)
@@ -293,8 +294,21 @@ func _on_over(winner: int) -> void:
 			_guide.clear()
 		_help.clear()
 		_arena.hud.sheet.close()
+		if winner >= 0:
+			create_tween().tween_callback(_melt.bind(1 - winner)).set_delay(OVER_TIME * 0.5)
 		_arena.hud.announce(tr("%s gewinnt!") % tr(TEAM_NAMES[winner]) if winner >= 0 else tr("Unentschieden!"), 6.0,
 				TEAM_COLORS[winner] if winner >= 0 else PartyTheme.GOLD)
+
+
+## Die Verlierer lösen sich mit ihrem Kern auf. So stehen fürs Schlussbild nur die Sieger da, und die Kamera findet sie von vorn.
+func _melt(team: int) -> void:
+	for unit: MobaUnit in _arena.champions():
+		var avatar := _avatars.get_avatar(unit.id)
+		if unit.team == team and unit.alive and avatar and not avatar.hide_model:
+			_arena.fx.died(avatar.global_position, TEAM_COLORS[team])
+			_arena.auras[unit.id].hide()
+			_arena.auras[unit.id].set_process(false)
+			avatar.hide_model = true
 
 
 ## Zwei Teams: die des Frameworks, sonst abwechselnd nach Spieler-ID (auf allen Rechnern gleich).

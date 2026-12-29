@@ -56,6 +56,7 @@ func _physics_process(delta: float) -> void:
 			body.local_avatar.facing = lerp_angle(body.local_avatar.facing, PI, 1.0 - exp(-5.0 * delta))
 			body.local_avatar.character.rotation.y = body.local_avatar.facing
 			body.local_avatar.character.anim = "idle"
+			body.local_avatar.character.visible = not body.local_avatar.hide_model
 
 
 func _step(delta: float) -> void:

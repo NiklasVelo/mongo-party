@@ -242,6 +242,8 @@ func _test_structures() -> void:
 	_check(core.fallen and not core._whole.visible, "Kern zerbricht nicht")
 	_check(arena.camera._spot.is_finite(), "Kamera fährt nicht zum Kern")
 	_check(arena.hud.big_text == "Team Sonne gewinnt!" and _rankings.is_empty(), "Siegmeldung fehlt oder Ergebnis zu früh")
+	game._melt(1)
+	_check(game._avatars.get_avatar(3).hide_model and not game._avatars.get_avatar(1).hide_model, "Verlierer stehen im Schlussbild")
 	game._physics_process(game.OVER_TIME + 0.1)
 	_check(_rankings == [[[1, 2], [3, 4]]], "Ergebnis nach dem Schlussbild: %s" % [_rankings])
 	await _end(game)
