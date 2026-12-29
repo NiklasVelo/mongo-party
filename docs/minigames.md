@@ -2102,8 +2102,9 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
     Würfel, Baustellenschild, darunter der Ortsname. Dazu eigene Häuser: Fachwerk in der Stadt, Blockhütten im Wald und Schnee,
     Scheinfassaden in der Wüste, Beton und Container am Hafen.
   - Ein Material für alles Feste (`br_mesher.gd`, `br_surface.gdshader`): Die Art der Fläche (Putz, Ziegel, Fels …) steht in den Ecken,
-    deshalb kostet eine 64-m-Kachel einen Zeichenaufruf. Einrichtung und Kleinteile je 32-m-Kachel bis 72 m, Bewuchs als MultiMesh bis 58 m
-    (weniger bei niedriger Grafikqualität). Der Boden (`br_ground.gdshader`) malt Wege, Pflaster und Hafen selbst, dazu den Rand der
+    deshalb kostet eine 64-m-Kachel einen Zeichenaufruf. Einrichtung und Kleinteile je 32-m-Kachel bis 60 m, Bewuchs als MultiMesh bis 58 m
+    (weniger bei niedriger Grafikqualität). Schatten wirft ein eigenes, grobes
+    Netz (`cast`: Quader statt Fels, Kegel statt Tanne). Der Boden (`br_ground.gdshader`) malt Wege, Pflaster und Hafen selbst, dazu den Rand der
     Zone, alles draußen rötlich und kurz vorher den nächsten Kreis.
   - Zone `br_storm.gdshader`, Meer `br_sea.gdshader`, Himmel `br_sky.gdshader`, Schüsse, Einschläge und Bänder der Fallschirme in einem Netz
     (`br_effects.gd`). Die Karte ist ein Foto der Insel von oben, beim Laden aufgenommen (`_photo_map`).
@@ -2164,7 +2165,8 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   `[TEAM=2] tools/battle_royale_lauf.sh AUSGABEORDNER PORT BOTS`; das Inventar mit Server und zwei
   Clients: `tools/royale_inventar_lauf.sh AUSGABEORDNER`. Optik und Führung: `tools/royale_optik_test.tscn`. Ganze Runden mit Bots in
   einem Prozess: `tools/royale_messreihe.tscn` (solo und mit Teams). Prüfbilder (Orte, Häuser, Gefecht, Zone, Karte …, mit Zeichenaufrufen):
-  Lagen in `tools/schau/battle_royale.gd`; Film: `tools/royale_film.tscn`.
+  Lagen in `tools/schau/battle_royale.gd`; Film: `tools/royale_film.tscn`, ohne Schrift
+  für Lade-Clip und Vorschauvideo `tools/royale_still_film.tscn` (je Film höchstens rund 10 s aufnehmen).
 
 ## Tung Tung Tung Sahur
 

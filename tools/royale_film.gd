@@ -15,6 +15,7 @@ const Rules := preload("res://minigames/battle_royale/br_rules.gd")
 var _partie: Partie
 var _game: Minigame
 var _yaw := 0.0
+var _view: Camera3D
 var _back := false # Kamera vor der Figur, Blick zurück
 var _pitch := -0.2
 
@@ -105,6 +106,8 @@ func _look(share: float) -> void:
 		tilt = -0.12
 	_yaw = lerp_angle(_yaw, goal, share)
 	_pitch = lerpf(_pitch, tilt, share)
+	if _view: # fährt langsam heran
+		_view.position.z -= get_process_delta_time() * 0.7
 	_game._camera.yaw = _yaw
 	_game._camera.pitch = _pitch
 
@@ -124,7 +127,15 @@ func _goto(game: Minigame, where: String) -> void:
 		"kampf": # alle treffen sich auf dem Marktplatz
 			_partie.skip_until(func() -> bool: return game._clock > 48.0, 60.0)
 			_gather([Vector2(-1.5, 10.6), Vector2(-3.6, -5.6), Vector2(4.6, -6.4), Vector2(9.0, 2.2), Vector2(-9.2, 2.6), Vector2(1.6, -10.5), Vector2(6.2, 9.6), Vector2(-6.4, 12.4), Vector2(12, -8)])
+			_partie.reaction = 0.15
 			_partie.skip(0.6)
+			if still: # ohne Anzeigen lieber der ganze Platz als der eigene Rücken
+				_view = Camera3D.new()
+				game.add_child(_view)
+				_view.fov = 56.0
+				var y: float = game._map.ground_y(0, 0)
+				_view.look_at_from_position(Vector3(0.8, y + 2.3, 17.0), Vector3(0.6, y + 2.0, 0.0))
+				_view.make_current()
 		"zone": # auf der Flucht, die Kamera schaut zurück auf den Rand
 			_partie.skip_until(func() -> bool: return game._zone.is_shrinking(game._clock) and game._zone.time_to_change(game._clock) < 26.0, 200.0)
 			var circle: Array = game._zone.circle(game._clock)

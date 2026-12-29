@@ -18,6 +18,8 @@ var miss := 0.045
 var running := true
 ## Für Filme: Diese Spieler fallen nicht um.
 var protected: Array = []
+## So lange zielen sie auf einen neuen Gegner, bevor sie schießen (s).
+var reaction := 0.55
 var _bodies: Dictionary = {}
 var _rng := RandomNumberGenerator.new()
 
@@ -339,7 +341,7 @@ class Body:
 				best = other
 				gap = far
 		if best != _foe:
-			_aim_time = 0.55
+			_aim_time = partie.reaction
 		return best
 
 	## Beste Waffe in die Hand, in Ruhe heilen und trinken.

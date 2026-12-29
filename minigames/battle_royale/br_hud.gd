@@ -77,7 +77,7 @@ func _draw() -> void:
 	var c := size / 2.0
 	var low := active and health < 30.0 and health > 0.0
 	if _hurt > 0.0 or low:
-		_edges(Color(0.95, 0.06, 0.04, maxf(0.62 * _hurt, 0.2 + 0.12 * sin(_time * 5.0) if low else 0.0)))
+		_edges(Color(0.95, 0.06, 0.04, maxf(0.46 * _hurt, 0.18 + 0.12 * sin(_time * 5.0) if low else 0.0)))
 	_draw_team()
 	if down_part >= 0.0:
 		_progress(c + Vector2(0, 98), 320.0, down_part, down_color, down_text, 24)

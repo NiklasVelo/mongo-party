@@ -106,11 +106,13 @@ static func put(game: Minigame, id: int, at: Vector2, to: Vector2, anim := "idle
 		game._own_air = false
 		avatar.set_physics_process(false)
 		avatar.character.rotation.y = facing
+		avatar.character.anim = anim
 	else:
 		avatar.remote_motion = null
 		avatar._snapshots.clear()
 		avatar.apply_remote(pos, facing, anim)
 	avatar.character.rotation.x = 0.0
+	avatar.character.anim = anim
 
 
 static func give(game: Minigame, id: int, kind: String, rarity: int) -> void:
@@ -224,7 +226,7 @@ static func _menu_picture(game: Minigame, turbo: bool) -> void:
 	var from := Vector3(0.6, 1.25, 14.6)
 	var to := Vector3(0.9, 2.75, 0.0)
 	if turbo:
-		game._zone.centers.assign([Vector2(-102, 75), Vector2(-102, 75), Vector2(-102, 75), Vector2(-102, 75), Vector2(-102, 75)])
+		game._zone.centers.assign([Vector2(-106.5, 75), Vector2(-106.5, 75), Vector2(-106.5, 75), Vector2(-106.5, 75), Vector2(-106.5, 75)])
 		game._clock = 215.0 # Radius 35: Der Rand steht gleich hinter ihnen
 		var spots := [Vector2(-80.6, 74.4), Vector2(-79.0, 76.4), Vector2(-77.2, 73.0), Vector2(-75.6, 75.4), Vector2(-74.4, 72.0), Vector2(-72.6, 77.2), Vector2(-71.0, 74.2)]
 		for i in game.players.size():
@@ -284,6 +286,14 @@ class Stage extends Node:
 	var _wait := 0.0
 
 	func _physics_process(delta: float) -> void:
+		if not goals.is_empty(): # Standbild: ständig Feuer, reihum
+			_next = (_next + 1) % goals.size()
+			for i: int in [_next, (_next + 3) % goals.size()]:
+				var who: int = game.players[i]
+				var muzzle: Vector3 = game._combat._muzzle_view(who)
+				var at := Vector3(goals[i].x, muzzle.y + 0.15, goals[i].y)
+				game._combat.effects.add_shot(muzzle, at, game._combat.fighters[who].item()["kind"], true)
+			return
 		if not fighting:
 			return
 		for id: int in game._alive:
@@ -297,10 +307,5 @@ class Stage extends Node:
 		_next = (_next + 1) % game.players.size()
 		var id: int = game.players[_next]
 		var goal: int = game.players[(_next + 4) % game.players.size()]
-		if not goals.is_empty():
-			if _next < goals.size():
-				var at: Vector2 = goals[_next]
-				game._combat.server_primary(id, Vector3(at.x, game._avatars.position_of(id).y + 1.5, at.y), true)
-			return
 		if goal != 1 and _next != 0 and _next != 6 and _next != 4 and game._combat.fighters[id].item().get("kind") != "sniper" and game._combat.fighters[id].item().get("kind") != "rocket":
 			game._combat.server_primary(id, game._avatars.position_of(goal) + Vector3.UP * 1.1 + Vector3(randf_range(-0.6, 0.6), 0, randf_range(-0.6, 0.6)), true)
