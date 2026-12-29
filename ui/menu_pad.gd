@@ -1,8 +1,8 @@
 extends CanvasLayer
 ## Alle Menüs mit dem Controller (docs/framework.md, „Menüs mit dem Controller“). main.gd hängt den Knoten ein.
 ## A bestätigt (ui_accept), B geht zurück (ui_cancel), Steuerkreuz und linker Stick bewegen den Fokus, Start
-## wirkt wie Esc. A und B gehören nur dann zu diesen Aktionen, wenn gerade ein Menü bedient werden kann: Im
-## Minispiel haben sie allein ihre Spielfunktion.
+## wirkt wie Esc. LB und RB wechseln den Reiter der Seite, LT und RT den Bereich darin (switcher()). A und B gehören
+## nur dann zu diesen Aktionen, wenn gerade ein Menü bedient werden kann: Im Minispiel haben sie allein ihre Spielfunktion.
 ##
 ## Bildschirme melden sich mit page(), Fenster darüber mit window(); offen ist das oberste sichtbare. Dort (und
 ## nur dort) liegt der Fokus: beim Öffnen auf dem Knopf aus first(), nach dem Schließen wieder, wo er war.
@@ -20,22 +20,35 @@ const FIRST := &"menu_first"
 const QUIET := &"menu_quiet"
 const REACH := &"menu_reach"
 const BACK := &"menu_back"
+## Wer hier drin ist, bekommt pad_changed() gerufen, sobald der Controller übernommen oder weggelegt wird
+const DEVICE := &"menu_device"
+## Reiter (LB/RB) und Bereiche darin (LT/RT)
+const TABS := &"menu_tabs"
+const PARTS := &"menu_parts"
 
 ## Gerät der Mausbewegungen, die ein Minispiel aus dem rechten Stick macht (minigames/shared/pad_play.gd): keine echte Maus.
 const STICK_MOUSE := -7
 
 const DIRECTIONS: Array[StringName] = [&"ui_up", &"ui_down", &"ui_left", &"ui_right"]
 const DEADZONE := 0.5
+## Eine gehaltene Richtung gilt, bis der Stick so weit zurück ist, und wechselt die Achse erst, wenn die andere klar überwiegt:
+## Sonst löst ein Daumen, der an der Schwelle oder schräg zittert, lauter einzelne Schritte aus.
+const RELEASE := 0.35
+const TURN := 1.5
 ## So nah an der Mitte gilt der Stick als losgelassen
 const REST := 0.3
 ## Gehaltene Richtung wiederholt sich nach REPEAT_DELAY alle REPEAT_TIME Sekunden
 const REPEAT_DELAY := 0.42
-const REPEAT_TIME := 0.09
+const REPEAT_TIME := 0.12
+## Mehr zählt ein einzelnes Bild nicht: Ruckelt es (neue Vorschau), springt der Fokus nicht gleich weiter
+const REPEAT_STEP := 0.05
 ## Kleinere Mausbewegungen (Tisch wackelt) schalten nicht um
 const MOUSE_MOVE := 3.0
 
 ## Wird gerade der Controller benutzt?
 static var using := false
+## Ist er von PlayStation? Dann heißen die Knöpfe in den Hinweisen anders (ui/pad_glyph.gd).
+static var sony := false
 static var _device := -1
 static var _node: Node = null
 ## Controller (Gerät) -> true: Sein linker Stick war schon in der Mitte, ein Ausschlag ist also gewollt.
@@ -57,6 +70,7 @@ var _paused: LineEdit = null # Textfeld, das ohne den Controller schon beim Tipp
 var _settle := 0 # so viele Bilder lang die Liste noch nachrollen (neue Karten bekommen erst dann ihren Platz)
 var _direction := &""
 var _repeat := 0.0
+var _pulled: Dictionary = {} # gedrückte Trigger (Achse -> true)
 var _events: Dictionary = {}
 var _ring := Ring.new()
 
@@ -93,6 +107,20 @@ static func reach(control: Control, quiet := false) -> void:
 	if quiet:
 		control.add_to_group(QUIET)
 	control.focus_mode = Control.FOCUS_ALL if using else Control.FOCUS_NONE
+
+
+## Blättern: change(step) mit -1 oder 1, bei LB/RB für die Reiter der Seite, mit parts bei LT/RT für die Bereiche darin.
+## Gilt, solange control im offenen Menü zu sehen ist; wohin der Fokus geht, entscheidet change.
+static func switcher(control: Control, change: Callable, parts := false) -> void:
+	var group := PARTS if parts else TABS
+	control.add_to_group(group)
+	control.set_meta(group, change)
+
+
+## Rechter Stick zum Drehen einer Figur in der Vorschau, in Bogenmaß je Sekunde (0 = steht).
+static func turn() -> float:
+	var x := Input.get_joy_axis(_device, JOY_AXIS_RIGHT_X) if pad() >= 0 else 0.0
+	return signf(x) * inverse_lerp(REST, 1.0, absf(x)) * 4.0 if absf(x) > REST else 0.0
 
 
 # --- Für die Minispiele -----------------------------------------------------------------------------
@@ -162,6 +190,7 @@ func _on_connection_changed(id: int, connected: bool) -> void:
 	if not connected and id == _device:
 		_device = -1
 		_spent.clear()
+		_pulled.clear()
 		_set_using(false)
 	_apply_choice()
 
@@ -174,7 +203,7 @@ func _apply_choice() -> void:
 		Settings.INPUT_CONTROLLER:
 			var pads := Input.get_connected_joypads()
 			if _device < 0 and not pads.is_empty():
-				_device = pads[0]
+				_use_device(pads[0])
 			_set_using(_device >= 0)
 
 
@@ -184,7 +213,7 @@ func _process(delta: float) -> void:
 		_sync()
 	_note_held(was_active or _active)
 	if _active and _direction != &"":
-		_repeat -= delta
+		_repeat -= minf(delta, REPEAT_STEP)
 		if _held_direction() != _direction:
 			_direction = &""
 		elif _repeat <= 0.0:
@@ -215,12 +244,13 @@ func _input(event: InputEvent) -> void:
 	if ignored() or (motion and not _is_meant(motion)):
 		get_viewport().set_input_as_handled() # sonst bewegt Godots eigene Belegung (ui_up …) den Fokus
 		return
-	_device = event.device
+	_use_device(event.device)
+	var pull := _pull(motion) if motion else 0
 	var direction := _held_direction()
 	var steers := direction != &"" and direction != _direction
 	if direction == &"":
 		_direction = &""
-	if not steers and not (button and button.pressed):
+	if not steers and pull == 0 and not (button and button.pressed):
 		if motion and _active and motion.axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y]:
 			get_viewport().set_input_as_handled()
 		return
@@ -236,12 +266,23 @@ func _input(event: InputEvent) -> void:
 	if not _active:
 		return
 	_note_held(true)
+	# Blättern wirkt auch als erster Druck nach der Maus: Was es tut, sieht man auch ohne Rahmen
+	var turned := false
+	if pull != 0:
+		turned = _switch(PARTS, pull)
+	elif button and button.button_index in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER]:
+		turned = _switch(TABS, 1 if button.button_index == JOY_BUTTON_RIGHT_SHOULDER else -1)
+	if turned:
+		get_viewport().set_input_as_handled()
+		return
 	if steers:
 		_direction = direction
 		_repeat = REPEAT_DELAY
 		if not woke:
 			_go(direction)
 		get_viewport().set_input_as_handled() # erst jetzt: _go schickt selbst ein Ereignis durch
+		return
+	if button == null: # Trigger, und hier gibt es nichts zu blättern
 		return
 	if woke:
 		get_viewport().set_input_as_handled()
@@ -277,6 +318,47 @@ func _is_meant(motion: InputEventJoypadMotion) -> bool:
 	return true
 
 
+## Trigger gerade durchgedrückt? -1 = LT, 1 = RT, 0 = nein (oder er war es schon).
+func _pull(motion: InputEventJoypadMotion) -> int:
+	if not motion.axis in [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT]:
+		return 0
+	if motion.axis_value < RELEASE:
+		_pulled.erase(motion.axis)
+	if motion.axis_value < DEADZONE or _pulled.has(motion.axis):
+		return 0
+	_pulled[motion.axis] = true
+	return 1 if motion.axis == JOY_AXIS_TRIGGER_RIGHT else -1
+
+
+## Ergebnis: Gab es hier etwas zu blättern?
+func _switch(group: StringName, step: int) -> bool:
+	if _popup_open():
+		return false
+	for control: Control in get_tree().get_nodes_in_group(group):
+		if control.is_visible_in_tree() and not _is_gone(control) and (control == _scope or _scope.is_ancestor_of(control)):
+			(control.get_meta(group) as Callable).call(step)
+			return true
+	return false
+
+
+func _use_device(id: int) -> void:
+	if id == _device:
+		return
+	_device = id
+	var known := Input.get_connected_joypads().has(id) # nachgestellte Eingaben haben keinen Controller
+	var guid := Input.get_joy_guid(id).to_lower() if known else "" # SDL: Bytes 4 und 5 sind der Hersteller, 054c = Sony
+	var title := Input.get_joy_name(id).to_lower() if known else ""
+	sony = guid.substr(8, 4) == "4c05" or ["playstation", "dualsense", "dualshock", "sony", "ps3", "ps4", "ps5"].any(
+			func(word: String) -> bool: return title.contains(word))
+	if using:
+		_tell()
+
+
+func _tell() -> void:
+	if is_inside_tree():
+		get_tree().call_group(DEVICE, &"pad_changed")
+
+
 func _set_using(on: bool) -> void:
 	if on == using:
 		return
@@ -302,6 +384,7 @@ func _set_using(on: bool) -> void:
 		_direction = &""
 		_scope = null
 		_set_active(false)
+	_tell()
 
 
 ## A und B zu „Bestätigen“ und „Abbrechen“ machen oder wieder wegnehmen.
@@ -338,9 +421,14 @@ func _held_direction() -> StringName:
 			return DIRECTIONS[i]
 	var x := Input.get_joy_axis(_device, JOY_AXIS_LEFT_X)
 	var y := Input.get_joy_axis(_device, JOY_AXIS_LEFT_Y)
-	if maxf(absf(x), absf(y)) < DEADZONE:
+	if maxf(absf(x), absf(y)) < (DEADZONE if _direction == &"" else RELEASE):
 		return &""
-	if absf(x) > absf(y):
+	var sideways := absf(x) > absf(y)
+	if _direction in [&"ui_left", &"ui_right"]:
+		sideways = absf(x) * TURN > absf(y)
+	elif _direction != &"":
+		sideways = absf(x) > absf(y) * TURN
+	if sideways:
 		return &"ui_left" if x < 0.0 else &"ui_right"
 	return &"ui_up" if y < 0.0 else &"ui_down"
 

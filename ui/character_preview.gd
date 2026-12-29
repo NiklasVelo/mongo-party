@@ -9,6 +9,7 @@ const Kart := preload("res://minigames/kartrennen/kart.gd")
 const Biplane := preload("res://minigames/flieger/biplane.gd")
 const PlayerColors := preload("res://core/player_colors.gd")
 const PreviewFraming := preload("res://ui/preview_framing.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 const PLANE_SCALE := 0.42
 
 var character: Character
@@ -118,6 +119,10 @@ func _frame_camera() -> void:
 func _process(delta: float) -> void:
 	if _turntable == null:
 		return
+	var turn := MenuPad.turn()
+	if turn != 0.0:
+		_turned = true
+		_turntable.rotation.y += turn * delta
 	if not _turned:
 		_time += delta
 		_turntable.rotation.y = sin(_time * 0.7) * 0.6
