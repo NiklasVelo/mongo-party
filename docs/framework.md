@@ -118,7 +118,13 @@ eingeschalteter Modus passt (`GameManager.start_block()`), sonst steht der Grund
 erlaubt einen Spieler Unterschied nur im Team-Modus (mindestens 2 je Team), ohne Team-Modus bleibt es bei 5, 7 und 11 Spielern beim
 Solo. Das haben nur Klavier-Hero und Wissensabfrage: Beide werten den Durchschnitt je Kopf, und niemand kann andere behindern. Nicht
 freischalten, wo Punkte addiert werden, wo das letzte Team gewinnt oder wo man gegeneinander kämpft: Dort hilft jeder Kopf mehr (beim
-Minigolf schadet er, weil die wenigsten Schläge gewinnen).
+Minigolf schadet er, weil die wenigsten Schläge gewinnen). Rocket Mongos und Liga der Mongos stärken das kleinere Team zwar, aber nicht
+gleichmäßig genug und bleiben deshalb gesperrt. Gemessen am 29.12.2026 mit Bots, die Seiten im Wechsel, freigeschaltet würde bei 40 bis 60 %:
+
+| Siege des kleineren Teams | 3 gegen 2 | 4 gegen 3 | Messreihe |
+|---|---|---|---|
+| Rocket Mongos | 19 von 60 (32 %) | 44 von 60 (73 %) | `tools/rocket_messreihe.tscn` |
+| Liga der Mongos | 0 von 32 | 2 von 32 | `tools/liga_messreihe.tscn` |
 
 **Eigene Team-Variante:** `team_match_variant = true` in der `info.tres`, Kurztext für den Ladescreen in `assets/ladeclips/tipps.json`
 unter „teams“. Im Minispiel gilt dann `is_team_mode()`; die Wertung muss mit jeder Teamgröße zurechtkommen (`make_team_ranking`).

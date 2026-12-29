@@ -2,6 +2,7 @@ extends Node
 ## Ganze Partien der Liga der Mongos mit Bots in einem Prozess, ohne Netz und schneller als Echtzeit, samt Anzeige, Schlussbild und
 ## Ergebnis (tools/schau/liga_partie.gd):
 ##   godot --headless --fixed-fps 60 --path . res://tools/liga_messreihe.tscn -- --bot --spieler 12 --partien 3 --saat 1
+## Ungerade Spielerzahl: ein Team hat einen mehr, die Seite wechselt mit der Saat; am Ende steht, wie oft das kleinere gewinnt.
 ## Schreibt je Partie Sieger, Dauer, Besiegte, Zauber und die höchste Zahl gleichzeitiger Effekte. Endet mit 1, wenn eine nicht zu Ende geht.
 
 const CmdLine := preload("res://core/cmdline.gd")
@@ -20,22 +21,27 @@ func _ready() -> void:
 		NetworkManager.players[id] = { "name": "Bot%d" % id, "color": id - 1, "ready": true, "order": id, "cosmetics": {} }
 	await get_tree().process_frame
 	var wins := [0, 0]
+	var small_wins := 0
 	for i in maxi(1, CmdLine.get_value("partien", "1").to_int()):
-		var winner := await _play(count, CmdLine.get_value("saat", "1").to_int() + i)
+		var saat := CmdLine.get_value("saat", "1").to_int() + i
+		var winner := await _play(count, saat)
 		if winner >= 0:
 			wins[winner] += 1
+			small_wins += int(count % 2 == 1 and winner != saat % 2)
 	print("LIGA-REIHE %d Spieler: Sonne %d, Mond %d, nicht zu Ende %d" % [count, wins[0], wins[1], _bad])
+	if count % 2 == 1:
+		print("LIGA-REIHE %d gegen %d: das kleinere Team gewinnt %d von %d" % [count / 2 + 1, count / 2, small_wins, wins[0] + wins[1]])
 	get_tree().quit(1 if _bad > 0 else 0)
 
 
+## Bei ungerader Zahl hat Team saat % 2 einen Spieler mehr. Liefert den Sieger oder -1.
 func _play(count: int, saat: int) -> int:
 	seed(saat)
 	var info := MinigameRegistry.get_info("liga_der_mongos")
 	var ids: Array[int] = []
 	ids.assign(range(1, count + 1))
-	var teams: Array = []
-	if count % 2 == 0:
-		teams = [ids.filter(func(id: int) -> bool: return id % 2 == 1), ids.filter(func(id: int) -> bool: return id % 2 == 0)]
+	var first := 1 if count % 2 == 0 else 1 - saat % 2 # wer mit ungerader Nummer, bei ungerader Zahl also das größere Team
+	var teams: Array = [ids.filter(func(id: int) -> bool: return id % 2 == first), ids.filter(func(id: int) -> bool: return id % 2 != first)]
 	GameManager.participants = ids
 	GameManager.teams = teams.duplicate(true)
 	GameManager.minigame_id = info.id
@@ -67,7 +73,7 @@ func _play(count: int, saat: int) -> int:
 		await get_tree().process_frame
 	var winner := -1
 	if done.size() == 1 and done[0].size() == 2:
-		winner = 0 if done[0][0].has(1) else 1
+		winner = 0 if done[0][0].has(teams[0][0]) else 1
 	if done.size() != 1:
 		_bad += 1
 	print("PARTIE Saat %d: Sieger %s nach %d s, Besiegte %d : %d, Zauber %d, Effekte zugleich %d" % [saat, ["niemand", "Sonne", "Mond"][winner + 1],
