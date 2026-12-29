@@ -243,7 +243,7 @@
 	"%d / %d EP bis zur nächsten Bonusstufe (+%d Münzen)": "%d / %d XP to the next bonus tier (+%d coins)",
 	"%d / %d EP bis Stufe %d: %s": "%d / %d XP to tier %d: %s",
 	"Stufe %d freigeschaltet!": "Tier %d unlocked!",
-	"Stufe %d": "Tier %d",
+	"Stufe %d": { "text": "Tier %d", "contexts": { "Champion": "Level %d" } },
 	" +%d Münzen": {
 		"plural": " +%d Münzen",
 		"forms": [

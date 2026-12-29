@@ -145,7 +145,7 @@ func _tower(me: MobaUnit) -> void:
 		_help.remove_marker(_marked)
 	_marked = node
 	if node:
-		_help.add_marker(node, "ERST DER TURM" if goal == tower else "JETZT DER KERN", GameHelp.GOLD, 7.6 if goal == tower else 6.6)
+		_help.add_marker(node, "ERST DER TURM" if goal == tower else "JETZT DER KERN", GameHelp.GOLD, 7.2 if goal == tower else 6.2, true, 0.55)
 
 
 func _on_cast(_slot: int) -> void:

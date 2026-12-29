@@ -64,7 +64,7 @@ void fragment() {
 	} else if (style == 4) { // Welle nach außen
 		float front = out_ * (1.0 - pow(1.0 - progress, 2.4));
 		float tail = smoothstep(front - 0.35 * meters, front, r) * step(r, front);
-		a = max(tail * 0.5, band(r - front + 0.08, 0.16)) * (1.0 - smoothstep(0.55, 1.0, progress)) * step(r, out_ + 0.1);
+		a = max(tail * 0.36, band(r - front + 0.08, 0.16)) * (1.0 - smoothstep(0.55, 1.0, progress)) * step(r, out_ + 0.1);
 		col = mix(tint, second, smoothstep(front - 0.3, front, r));
 	} else if (style == 5) { // Kreis aus laufenden Winkeln (Verstärkung)
 		float k = fract(turn / TAU * 8.0 - TIME * 0.9 + abs(r - out_ * 0.82) * 0.9);

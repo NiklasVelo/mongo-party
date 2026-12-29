@@ -1624,7 +1624,7 @@ func _rpc_level(id: int, level: int, max_hp: float, hp: float) -> void:
 	if fx:
 		fx.level_up(at)
 	if id == NetworkManager.local_id() and hud:
-		floaters.append({ "text": tr("Stufe %d") % level, "pos": at + Vector3(0.0, 3.2, 0.0), "age": 0.0, "color": Color(1.0, 0.9, 0.3), "size": 24 })
+		floaters.append({ "text": Loc.t("Stufe %d", "Champion") % level, "pos": at + Vector3(0.0, 3.2, 0.0), "age": 0.0, "color": Color(1.0, 0.9, 0.3), "size": 24 })
 		Sfx.play("gong", -14.0)
 
 

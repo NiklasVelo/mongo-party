@@ -2581,7 +2581,7 @@ an in der Auslosung (seit 28.12.2026, vorher ab Werk aus), aber nur bei 4, 6, 8,
   Steinwände begrenzen die Bahn, in der Mitte liegen zwei neutrale **Heilpakete** (z = ±11,4).
 - **Aussehen „Sonne gegen Mond“** (nur Optik, Maße und Kollision stehen in `liga_map.gd`): `liga_kulisse.gd` baut eine schwebende
   Insel über einem Wolkenmeer, links Sonnentempel (Sandstein, Sonnenblumen, Feuerschalen), rechts Mondgarten (blauer Stein,
-  Leuchtpilze, Kristalle), hinten je eine Tribüne mit Anhängern. Der Boden ist ein einziger Shader (`liga_boden.gdshader`): Wiese,
+  Leuchtpilze, Kristalle), hinten je eine Tribüne mit Anhängern. Der Boden ist ein einziges Muster (`liga_boden.gdshaderinc`), das beim Laden einmal in ein Bild gemalt wird: Wiese,
   gepflasterte Bahn, runde Plätze um die Kerne (genau so weit heilt die Basis) und ein Mosaik in der Mitte. Licht und Mosaik kippen leicht zum
   führenden Team, die Tribünen jubeln bei Besiegten. Die Ruinen füllen genau ihr Hindernis und sind nur 1,5 m hoch, damit sie
   niemanden verdecken. `liga_bauten.gd`: Turm mit Rissen ab 66 %, Flammen und Rauch ab 33 %, danach Trümmerhaufen; der Kern steht unter einer

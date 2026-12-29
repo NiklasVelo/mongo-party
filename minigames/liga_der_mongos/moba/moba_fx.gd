@@ -147,6 +147,8 @@ func ground_quad(style: Ground, tint: Color, radius: float, second := Color.WHIT
 
 ## Muster am Boden, das von selbst abläuft.
 func decal(style: Ground, at: Vector3, radius: float, tint: Color, life: float, second := Color.WHITE, delay := 0.0) -> Node3D:
+	if style == Ground.WAVE and second == Color.WHITE:
+		second = tint.lightened(0.45)
 	var node := ground_quad(style, tint, radius, second, 0.05 + 0.002 * (_live.size() % 12))
 	node.position += Vector3(at.x, 0.0, at.z)
 	var mat: ShaderMaterial = node.material_override
@@ -260,7 +262,7 @@ func cast(key: String, ability: AbilityDef, origin: Vector3, aim: Vector3) -> vo
 			shake(goal, 1.0)
 		"saebel0": # Wirbel: zwei Klingenbögen drehen sich einmal herum
 			for i in 2:
-				var blade := piece(&"arc", bright(ability.color if i == 0 else STEEL, 1.7))
+				var blade := piece(&"arc", bright(BLOOD if i == 0 else STEEL, 1.4))
 				blade.position = feet + Vector3.UP * (0.75 + 0.25 * i)
 				play(blade, 0.42, func(t: float) -> void:
 					blade.rotation.y = PI * i - TAU * 1.6 * (1.0 - pow(1.0 - t, 1.6))
@@ -610,8 +612,8 @@ func _build_meshes() -> void:
 		for i in 12:
 			var a := PI * 0.95 * i / 12.0
 			var b := PI * 0.95 * (i + 1) / 12.0
-			var wide_a := 0.03 + 0.3 * i / 12.0
-			var wide_b := 0.03 + 0.3 * (i + 1) / 12.0
+			var wide_a := 0.02 + 0.2 * i / 12.0
+			var wide_b := 0.02 + 0.2 * (i + 1) / 12.0
 			var out_a := Vector3(cos(a), 0, sin(a))
 			var out_b := Vector3(cos(b), 0, sin(b))
 			p.quad(out_a * (1.0 - wide_a), out_a, out_b, out_b * (1.0 - wide_b), Color.WHITE)

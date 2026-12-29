@@ -94,7 +94,7 @@ func setup(p_players: Array[int], p_teams: Array) -> void:
 	_arena.death_shown.connect(_on_death_shown)
 	_help = GameHelp.make(self, "liga_der_mongos")
 	_help.step_bottom = 190.0
-	_help.note_top = 0.36
+	_help.note_top = 0.62 # unter der eigenen Figur, über den Fähigkeiten
 	_help.intro_center = 0.32
 	_help.goal_width = 560.0 # links steht das Blatt mit den Fähigkeiten
 	_help.note_width = 560.0
@@ -282,6 +282,12 @@ func _rpc_over(winner: int) -> void:
 func _on_over(winner: int) -> void:
 	_playing = false
 	_arena.running = false
+	# Fürs Schlussbild zur Kamera drehen; jeder dreht seine Figur, die anderen sehen es über die Bewegungsmeldungen
+	if _avatars.local_avatar:
+		var from := _avatars.local_avatar.facing
+		create_tween().tween_method(func(t: float) -> void:
+			if _avatars.local_avatar:
+				_avatars.local_avatar.facing = lerp_angle(from, PI, t), 0.0, 1.0, 0.8).set_delay(0.4)
 	if _arena.hud:
 		if _guide:
 			_guide.clear()

@@ -105,8 +105,8 @@ static func _cape(poly: LowPoly, color: Color) -> void:
 			var tone := color.lightened(0.18 if k % 2 == 0 else 0.02)
 			var p := [Vector3(a[0] * left, a[1], a[2] + fold_l), Vector3(a[0] * right, a[1], a[2] + fold_r),
 					Vector3(b[0] * right, b[1], b[2] + low_r), Vector3(b[0] * left, b[1], b[2] + low_l)]
-			poly.quad(p[1], p[0], p[3], p[2], tone, i == 2) # außen (hinten), unten leuchtet der Saum in Teamfarbe
-			poly.quad(p[0], p[1], p[2], p[3], tone.darkened(0.3))
+			poly.quad(p[0], p[1], p[2], p[3], tone if i < 2 else tone.lightened(0.25)) # außen (hinten), unten ein heller Saum
+			poly.quad(p[1], p[0], p[3], p[2], tone.darkened(0.3))
 	poly.block(Vector3(0.6, 0.12, 0.12), Vector3(0, 0.36, 0.19), Color.WHITE.lerp(color, 0.25))
 
 

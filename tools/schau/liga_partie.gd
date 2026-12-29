@@ -51,6 +51,11 @@ func skip_until(done: Callable, limit := 170.0) -> bool:
 func _physics_process(delta: float) -> void:
 	if game and game._arena.running:
 		_step(delta)
+	elif game and game._over_left > 0.0: # wie im Spiel: alle drehen sich fürs Schlussbild zur Kamera
+		for body in _bodies:
+			body.local_avatar.facing = lerp_angle(body.local_avatar.facing, PI, 1.0 - exp(-5.0 * delta))
+			body.local_avatar.character.rotation.y = body.local_avatar.facing
+			body.local_avatar.character.anim = "idle"
 
 
 func _step(delta: float) -> void:

@@ -52,7 +52,7 @@ static func lage(game: Minigame, name: String) -> void:
 				put(game, 2 + i * 2, Vector3(8.0 + (i % 3), 0, -7.0 + i * 2.6), Vector3(20, 0, 0))
 			await wait(game, 0.6)
 			arena.server_damage(arena.cores[1].id, 99999.0, 1)
-			await wait(game, 0.35 if name == "schluss" else 2.4)
+			await wait(game, 0.35 if name == "schluss" else 4.0)
 		_:
 			if name.begins_with("zauber_"):
 				await spells(game, name.trim_prefix("zauber_"))

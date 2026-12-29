@@ -48,6 +48,11 @@ func _run(_stage: String) -> void:
 	GameManager.phase = GameManager.Phase.PLAYING
 	GameManager._phase_end_msec = Time.get_ticks_msec() + 3600000
 	game.start()
+	if game._guide:
+		game._guide.clear()
+		game._guide = null
+	for unit in game._arena.champions(): # damit der Film mit einem Sieg des eigenen Teams endet
+		unit.hp_scale = 1.2 if unit.team == 0 else 1.0
 	Stage.deal(game)
 	seed(partie_seed)
 	_partie = Partie.new()
@@ -61,7 +66,8 @@ func _run(_stage: String) -> void:
 		while left > 0.0:
 			await get_tree().process_frame
 			left -= get_process_delta_time()
-	get_tree().quit()
+	while true: # --quit-after beendet den Film
+		await get_tree().process_frame
 
 
 func _goto(game: Minigame, where: String) -> void:

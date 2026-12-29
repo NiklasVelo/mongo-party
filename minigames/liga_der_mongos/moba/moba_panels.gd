@@ -141,7 +141,7 @@ class Abilities extends Tafel:
 		draw_circle(face - Vector2(0, 3), 32.0, me.def.color.darkened(0.3))
 		Symbols.draw(self, me.def.id, face - Vector2(0, 4), 21.0, Color.WHITE if me.alive else Color(1, 1, 1, 0.4))
 		draw_style_box(Draw.flat(PartyTheme.INK, 9), Rect2(face.x - 34.0, face.y + 25.0, 68.0, 21.0))
-		Draw.title(self, Vector2(face.x - 34.0, face.y + 41.0), Loc.t("Stufe %d") % me.level, 14, PartyTheme.GOLD, 68.0, HORIZONTAL_ALIGNMENT_CENTER)
+		Draw.title(self, Vector2(face.x - 34.0, face.y + 41.0), Loc.t("Stufe %d", "Champion") % me.level, 14, PartyTheme.GOLD, 68.0, HORIZONTAL_ALIGNMENT_CENTER)
 		_explain(me)
 
 	func _card(slot: int, me, place: Rect2) -> void:

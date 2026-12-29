@@ -9,6 +9,8 @@ extends Node3D
 const LowPoly := preload("res://minigames/shared/low_poly.gd")
 const Crowd := preload("res://minigames/shared/crowd.gd")
 const GroundShader := preload("res://minigames/liga_der_mongos/liga_boden.gdshader")
+const BakeShader := preload("res://minigames/liga_der_mongos/liga_boden_backen.gdshader")
+const BakedShader := preload("res://minigames/liga_der_mongos/liga_boden_fertig.gdshader")
 const CloudShader := preload("res://minigames/liga_der_mongos/liga_wolken.gdshader")
 
 const SUN_STONE := Color(0.86, 0.72, 0.5)
@@ -38,7 +40,7 @@ var _time := 0.0
 ## map: LigaMap (Maße und Blöcke).
 func build(map: RefCounted, team_colors: Array[Color]) -> void:
 	var half := Vector2(map.HALF_X, map.HALF_Z)
-	_floor(map, half)
+	_floor(half)
 	var near := LowPoly.new(3463)
 	for rect: Rect2 in map.blocks():
 		_ruin(near, rect)
@@ -115,18 +117,18 @@ func _shade(poly: LowPoly, color: Color, by := 0.09) -> Color:
 
 # --- Boden und Rand -------------------------------------------------------------------------------
 
-func _floor(map: RefCounted, half: Vector2) -> void:
+func _floor(half: Vector2) -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(half.x * 2.0 + 2.4, half.y * 2.0 + 2.4)
 	_ground = ShaderMaterial.new()
 	_ground.shader = GroundShader
-	_ground.set_shader_parameter(&"core_x", absf(map.CORE_X))
 	plane.material = _ground
 	var node := MeshInstance3D.new()
 	node.name = "Boden"
 	node.mesh = plane
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
+	_bake(plane)
 	var sea := PlaneMesh.new()
 	sea.size = Vector2(320.0, 260.0)
 	var clouds := ShaderMaterial.new()
@@ -138,6 +140,41 @@ func _floor(map: RefCounted, half: Vector2) -> void:
 	below.position = Vector3(0.0, -15.0, -30.0)
 	below.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(below)
+
+
+## Malt den Boden einmal in ein Bild und nimmt danach das: Er füllt fast den ganzen Bildschirm, das Muster in jedem Bild neu
+## zu rechnen kostete ein Drittel der Bildzeit. Passiert in den ersten Bildern hinter dem Ladescreen.
+func _bake(plane: PlaneMesh) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var wide := 4096 if Settings.quality > 0 else 2048
+	var view := SubViewport.new()
+	view.size = Vector2i(wide, roundi(wide * plane.size.y / plane.size.x))
+	view.disable_3d = true
+	view.transparent_bg = true
+	view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var canvas := ColorRect.new()
+	canvas.size = view.size
+	var brush := ShaderMaterial.new()
+	brush.shader = BakeShader
+	brush.set_shader_parameter(&"meters", plane.size)
+	canvas.material = brush
+	view.add_child(canvas)
+	add_child(view)
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	if not is_inside_tree():
+		return
+	var image := view.get_texture().get_image()
+	view.queue_free()
+	if image == null or image.is_empty():
+		return # dann bleibt der gerechnete Boden
+	image.generate_mipmaps()
+	_ground = ShaderMaterial.new()
+	_ground.shader = BakedShader
+	_ground.set_shader_parameter(&"picture", ImageTexture.create_from_image(image))
+	_ground.set_shader_parameter(&"lead", _lead)
+	plane.material = _ground
 
 
 ## Niedrige Brüstung rundum, alle 7 m ein Pfosten mit Leuchtstein.
