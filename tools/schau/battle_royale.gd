@@ -235,8 +235,8 @@ class Stage extends Node:
 		if not fighting:
 			return
 		for id: int in game._alive:
-			game._health[id] = 9000.0 if id != 1 else 64.0
-			game._shield[id] = 50.0
+			game._health[id] = 64.0 if id == 1 else 100.0
+			game._shield[id] = 100.0 if id != 1 else 50.0
 			game._combat.fighters[id].item()["ammo"] = 5
 		_wait -= delta
 		if _wait > 0.0:
@@ -245,5 +245,5 @@ class Stage extends Node:
 		_next = (_next + 1) % game.players.size()
 		var id: int = game.players[_next]
 		var goal: int = game.players[(_next + 4) % game.players.size()]
-		if goal != 1 and _next != 0 and _next != 6 and game._combat.fighters[id].item().get("kind") != "rocket":
+		if goal != 1 and _next != 0 and _next != 6 and _next != 4 and game._combat.fighters[id].item().get("kind") != "sniper" and game._combat.fighters[id].item().get("kind") != "rocket":
 			game._combat.server_primary(id, game._avatars.position_of(goal) + Vector3.UP * 1.1 + Vector3(randf_range(-0.6, 0.6), 0, randf_range(-0.6, 0.6)), true)

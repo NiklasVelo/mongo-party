@@ -526,7 +526,7 @@ func house(c: Vector3, w: float, d: float, door: String, wall_color: Color, styl
 				_door(part, frame, at.x, hole[1], hole[3], biome, index)
 			else:
 				_window(part, frame, Vector2(at.x, y0 + (hole[2] + hole[3]) / 2.0), Vector2(hole[1], hole[3] - hole[2]), shutter, biome)
-	_inside(c, w, d, door, floors, biome, index)
+	_inside(c, w, d, door, floors, biome, index, openings)
 
 
 func _window(part: Mesher.Part, frame: Transform3D, at: Vector2, size: Vector2, shutter: Color, biome: int) -> void:
@@ -574,7 +574,7 @@ const TOWN_SIGNS: Array[String] = ["ZU VERMIETEN", "KAUTION x3", "NUR MIT SCHUFA
 
 
 ## Einrichtung ohne Kollision: Teppich, Bilder, Lampe. Schrank und Theke (fest) zeichnet furniture().
-func _inside(c: Vector3, w: float, d: float, door: String, floors: int, biome: int, index: int) -> void:
+func _inside(c: Vector3, w: float, d: float, door: String, floors: int, biome: int, index: int, openings: Dictionary) -> void:
 	var part := fine(c)
 	var cloth: Color = [Color(0.62, 0.2, 0.2), Color(0.3, 0.42, 0.24), Color(0.24, 0.38, 0.6), Color(0.75, 0.5, 0.2), Color(0.3, 0.34, 0.4)][biome]
 	for level in floors:
@@ -596,6 +596,10 @@ func _inside(c: Vector3, w: float, d: float, door: String, floors: int, biome: i
 			frame.basis = frame.basis * Basis(Vector3.UP, PI)
 			for s: float in [-1.0, 1.0]:
 				var x := s * (w if side in ["n", "s"] else d) * 0.27
+				var spot := frame * Vector3(x, 0, 0) - c
+				var along := spot.x if side in ["n", "s"] else spot.z
+				if openings.get(side, []).any(func(hole: Array) -> bool: return hole[4] == level and absf(hole[0] - along) < hole[1] / 2.0 + 0.6):
+					continue # dort ist ein Fenster
 				_on(part, frame, Vector2(x, 1.75), Vector3(0.75, 0.6, 0.05), BEAM, Kind.PLAIN)
 				_on(part, frame, Vector2(x, 1.75), Vector3(0.62, 0.47, 0.06), [Color(0.4, 0.62, 0.75), Color(0.85, 0.6, 0.35), Color(0.55, 0.7, 0.4), Color(0.8, 0.45, 0.5)][(index + k + int(s)) % 4], Kind.PLAIN)
 				_on(part, frame, Vector2(x + 0.1, 1.66), Vector3(0.3, 0.2, 0.07), Color(0.95, 0.9, 0.75), Kind.PLAIN)
@@ -654,8 +658,8 @@ func fountain(x: float, z: float, y: float) -> void:
 	for i in 4: # Wasserstrahlen aus dem Pfeiler
 		var way := Vector3.RIGHT.rotated(Vector3.UP, i * PI / 2.0)
 		part.block(Vector3(0.09, 0.6, 0.09), Vector3(x, y + 1.35, z) + way * 0.8, Color(0.75, 0.92, 1.0), Kind.PLAIN, Basis(Vector3.UP, -i * PI / 2.0).get_euler() + Vector3(0, 0, 0.45))
-	# Goldene Münze: Hier regiert der Mietwucher
-	_coin(part, Vector3(x, y + 3.35, z), 0.62)
+	for s: float in [-1.0, 1.0]: # Goldene Münzen am Pfeiler: Hier regiert der Mietwucher
+		_coin(part, Vector3(x, y + 2.05, z + s * 0.58), 0.46)
 
 
 func _coin(part: Mesher.Part, at: Vector3, r: float) -> void:

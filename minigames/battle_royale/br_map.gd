@@ -454,8 +454,8 @@ func _place_signs() -> void:
 		var y := ground_y(at.x, at.y)
 		_scenery.landmark(spot[0], Vector3(at.x, y + float(spot[2]), at.y), spot[3], spot[4])
 	var y := ground_y(0, 0)
-	for chain: Array in [[Vector3(-10.1, 5.5, -15), Vector3(10, 6.9, -11)], [Vector3(-10.1, 5.5, 14), Vector3(15, 5.5, 10.1)],
-			[Vector3(-10.1, 5.5, -15), Vector3(-10.1, 5.5, 14)], [Vector3(10, 6.9, -10.6), Vector3(15, 5.5, 10.1)]]:
+	for chain: Array in [[Vector3(-9.7, 5.5, -15), Vector3(9.6, 6.9, -11)], [Vector3(9.6, 6.9, -10.8), Vector3(-9.7, 5.7, 14)],
+			[Vector3(-9.7, 5.5, -15), Vector3(-9.7, 5.5, 14)], [Vector3(9.6, 6.9, -10.6), Vector3(15, 5.5, 9.6)]]:
 		_scenery.pennants(chain[0] + Vector3.UP * y, chain[1] + Vector3.UP * y)
 
 

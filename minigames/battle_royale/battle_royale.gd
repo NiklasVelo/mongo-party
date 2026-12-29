@@ -227,8 +227,8 @@ func start() -> void:
 		_loot.request_snapshot()
 		if is_participant():
 			var team := get_team_of(local_id()) if is_team_mode() else -1
-			_help.show_goal("Das letzte Team, das steht, gewinnt!" if team >= 0 else "Wer als Letzter steht, gewinnt!",
-					group_label(team) if team >= 0 else "", Teams.team_color(team) if team >= 0 else Color.WHITE, 3.5)
+			_help.show_goal("Das letzte Team, das steht, gewinnt!" if team >= 0 else "Wer als Letzter steht, gewinnt!", # loc
+					Loc.render(group_label(team)) if team >= 0 else "", Teams.team_color(team) if team >= 0 else Color.WHITE, 3.5)
 	if not is_server():
 		return
 	for id in _alive.duplicate():
@@ -1084,7 +1084,7 @@ func _update_zone(own_alive: bool, delta: float) -> void:
 		_hint_label.text = Keybinds.fill(tr("Du bist raus – du schaust zu ({spectate_prev} / {spectate_next}: wechseln)") if is_participant() else tr("Du schaust zu ({spectate_prev} / {spectate_next}: wechseln)"))
 	else:
 		_hint_label.text = ""
-	if _guide and _guide.step != "": # nicht zweimal dasselbe
+	if _guide and _guide.current != "": # nicht zweimal dasselbe
 		_hint_label.text = ""
 
 

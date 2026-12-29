@@ -18,7 +18,7 @@ Doku und Hinweise jedes Modus sowie [konzept-verstaendlichkeit.md](konzept-verst
 
 ## Alle Modi
 
-„Fehler“: Was kostet ein Anfängerfehler? Paket 1 bis 5 sind umgesetzt (fett).
+„Fehler“: Was kostet ein Anfängerfehler? Paket 1 bis 6 sind umgesetzt (fett).
 
 | Modus | Sofort klar? | Fehler | Woran es hakt | Lösung |
 |---|---|---|---|---|
@@ -44,7 +44,7 @@ Doku und Hinweise jedes Modus sowie [konzept-verstaendlichkeit.md](konzept-verst
 | **Sniper vs Runner** | teils | raus im Durchgang | Runner sehen das Ziel nicht, Sniper kennen das Kar98k nicht | **Paket 3:** Wegweiser „ZIEL“, bis man einmal dort war; drei Zielscheiben für Sniper in den 4 s vor dem Durchgang, bis eine getroffen ist |
 | Tasten-Duell | ja | nichts | – | bleibt |
 | Mongo Date | ja | nichts | – | bleibt |
-| Mongo Royale | teils | raus | Viele Systeme auf einmal | fehlt noch: Erklärung, wenn etwas zum ersten Mal vorkommt (Kiste, Zone, Inventar) |
+| **Mongo Royale** | teils | raus | Viele Systeme auf einmal: abspringen, plündern, Zone, heilen | **Paket 6:** immer nur der nächste Schritt, in dem Moment, in dem er dran ist |
 | **Woolblock** | fast | raus | Beim ersten Ansagen weiß man nicht, was mit den anderen Blöcken passiert | **Paket 1:** ein Probedurchgang mit Wegweiser, wer fällt, kommt zurück |
 | Pferderennen | ja | nichts | – | bleibt |
 | **Tung Tung Tung Sahur** | teils | raus | Klar, wovor man wegläuft; Kisten und Fallen findet kaum einer | **Paket 3:** Wegweiser zur nächsten Kiste, dann die Taste für die Falle, bis man die erste benutzt hat |
@@ -157,6 +157,24 @@ Dazu für alle die Startmeldung mit Ziel und eigenem Team und Erklärungen im Mo
 Anders als zuerst vorgeschlagen: kein Übungsplatz während der Champion-Wahl. Die 15 s braucht ein Neuling zum Aussuchen, und wer stirbt, kommt nach
 5 s wieder; ein früher Fehler kostet also fast nichts. Mit dem Controller lässt sich die Liga weiter nicht spielen (Zielen mit der Maus).
 
+## Paket 6: Mongo Royale (umgesetzt)
+
+Führung in der echten Runde wie in Paket 3 (`minigames/battle_royale/br_guide.gd`). Eine Probe vorab passt hier nicht: Der Flug ist schon die Ruhe
+zum Umsehen, und bis zur Landung ist jeder geschützt.
+
+| Schritt | Was man sieht | Weg, sobald |
+|---|---|---|
+| abspringen | Pfeil auf die eigene Figur mit der Taste, dazu: such dir auf der Karte einen Ort aus | man gesprungen ist |
+| landen | „HAUS“ über dem nächsten Haus, dazu: hinlenken, drinnen steht eine Kiste | man gelandet ist |
+| Waffe | „KISTE“ oder „WAFFE“ über der nächsten, auch durch Wände; davor die Taste | man eine Schusswaffe hat |
+| schießen | die Tasten zum Zielen und Schießen, sobald ein Gegner zu sehen ist | man dreimal geschossen hat |
+| Zone | „HIERHIN“ im weißen Kreis, ab 25 s vor dem Schrumpfen; geht allem anderen vor | man einmal rechtzeitig drin war |
+| heilen | verletzt und gerade kein Gegner da: Platz wählen, dann benutzen | man das erste Mal heilt oder trinkt |
+
+Dazu je einmal auf jedem Rechner, wenn es zum ersten Mal vorkommt: was die Farben der Waffen bedeuten und was unter der Rauchsäule liegt.
+Aufhelfen im Team erklärt sich weiter selbst (Meldung und Taste stehen über dem Mitspieler). Das Inventarfenster bleibt außen vor: Man kommt
+ohne es aus.
+
 ## Mit dem Controller
 
 Bis Paket 2 ließ sich im Spiel nur Mongo Fighters mit dem Controller steuern; in den anderen Modi mit Probe kam vom Controller gar
@@ -175,4 +193,4 @@ nicht gemerkt hat (außer im U-Boot). Die Probe kommt also einmal und dann nie w
 
 ## Was noch fehlt
 
-Mongo Royale ist seit dem 28.12.2026 ab Werk an, hat aber noch keine Führung für Neulinge (Vorschlag in der Tabelle).
+Nichts: Alle Modi, die beim ersten Mal nicht sofort klar sind, haben eine Probe oder eine Führung.

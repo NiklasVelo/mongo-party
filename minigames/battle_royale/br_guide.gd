@@ -45,7 +45,7 @@ func _init(game: Node, help: GameHelp) -> void:
 
 
 ## Welcher Schritt gerade gezeigt wird ("" = keiner).
-var step := ""
+var current := ""
 
 
 ## Jedes Bild, solange die eigene Figur lebt und das Spiel läuft.
@@ -56,22 +56,22 @@ func update(delta: float) -> void:
 		return
 	_explain()
 	var next := _next_step(own)
-	if next != step:
+	if next != current:
 		clear()
-		step = next
-	match step:
+		current = next
+	match current:
 		JUMP:
 			_point(own.global_position + Vector3.UP * 2.3, "{jump}: abspringen!")
-			_help.step("Such dir auf der Karte rechts einen Ort aus und spring darüber ab.")
+			_help.step("Such dir auf der Karte rechts einen Ort aus und spring darüber ab.") # loc
 		LAND:
 			if not _house.is_finite():
 				_house = _nearest_house(own.global_position)
 			_mark(_house + Vector3.UP * 4.5, "HAUS")
-			_help.step("{move}: zu einem Haus lenken. Drinnen steht eine Kiste mit einer Waffe.")
+			_help.step("{move}: zu einem Haus lenken. Drinnen steht eine Kiste mit einer Waffe.") # loc
 		WEAPON:
 			_show_weapon(own)
 		SHOOT:
-			_help.step("{aim} halten: zielen · {primary}: schießen")
+			_help.step("{aim} halten: zielen · {primary}: schießen") # loc
 		ZONE:
 			_show_zone(own)
 		HEAL:
@@ -79,7 +79,7 @@ func update(delta: float) -> void:
 
 
 func clear() -> void:
-	step = ""
+	current = ""
 	_help.point_off()
 	_help.step("")
 	_unmark()
@@ -139,9 +139,9 @@ func _show_weapon(own: PlayerAvatar) -> void:
 	_mark(_goal["pos"] + Vector3.UP * 1.5, "KISTE" if _goal["chest"] else "WAFFE")
 	var close: bool = not _game._combat._target.is_empty()
 	if close:
-		_help.step("{interact}: Kiste öffnen" if _game._combat._target["chest"] else "{interact}: aufheben")
+		_help.step("{interact}: Kiste öffnen" if _game._combat._target["chest"] else "{interact}: aufheben") # loc
 	else:
-		_help.step("Ohne Waffe hast du nur ein Messer. Lauf zur Kiste!" if _goal["chest"] else "Ohne Waffe hast du nur ein Messer. Hol dir die Waffe!")
+		_help.step("Ohne Waffe hast du nur ein Messer. Lauf zur Kiste!" if _goal["chest"] else "Ohne Waffe hast du nur ein Messer. Hol dir die Waffe!") # loc
 
 
 ## Nächste geschlossene Kiste oder herumliegende Waffe; andere Stockwerke zählen als weiter weg.
@@ -200,7 +200,7 @@ func _show_zone(own: PlayerAvatar) -> void:
 	var here := Vector2(own.global_position.x, own.global_position.z)
 	var spot: Vector2 = goal[0] + (here - goal[0]).normalized() * maxf(0.0, float(goal[1]) - 5.0)
 	_mark(Vector3(spot.x, _game._map.ground_y(spot.x, spot.y) + 3.0, spot.y), "HIERHIN")
-	_help.step("Die Zone schrumpft, draußen verlierst du Leben. Lauf in den weißen Kreis!")
+	_help.step("Die Zone schrumpft, draußen verlierst du Leben. Lauf in den weißen Kreis!") # loc
 
 
 func _heal_slot() -> int:
@@ -216,7 +216,7 @@ func _heal_slot() -> int:
 func _show_heal() -> void:
 	var slot := _heal_slot()
 	if _game._combat.own_selected == slot:
-		_help.step("{primary}: benutzen, dabei stehen bleiben")
+		_help.step("{primary}: benutzen, dabei stehen bleiben") # loc
 	else:
 		var kind: String = _game._combat.own_slots[slot]["kind"]
 		_help.step(Loc.t("Taste %d: %s in die Hand nehmen") % [slot, Rules.title(kind)])
@@ -226,10 +226,10 @@ func _show_heal() -> void:
 func _explain() -> void:
 	var item: Dictionary = _game._combat._own_item()
 	if Rules.is_weapon(item) and GameHelp.is_new(COLORS):
-		_help.explain_once(COLORS, "Je seltener, desto stärker: grau, grün, blau, lila, gold.", 5.0)
+		_help.explain_once(COLORS, "Je seltener, desto stärker: grau, grün, blau, lila, gold.", 5.0) # loc
 		GameHelp.mark_seen(COLORS)
 	if GameHelp.is_new(DROP) and not _game._loot.open_drops().is_empty():
-		_help.explain_once(DROP, "Unter der Rauchsäule liegt eine Kiste mit einer lila oder goldenen Waffe.", 5.0)
+		_help.explain_once(DROP, "Unter der Rauchsäule liegt eine Kiste mit einer lila oder goldenen Waffe.", 5.0) # loc
 		GameHelp.mark_seen(DROP)
 
 
