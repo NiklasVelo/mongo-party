@@ -2099,9 +2099,25 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   Gegen Schüsse quer über die Insel: Hügelrücken zwischen den Gebieten (`RIDGES`), hohe Deckung auf
   den langen Sichtlinien (`COVER`) und wenige Fenster (`_has_window`, neben einer Rampe hinter deren Fuß). Wer an der Karte etwas ändert,
   misst mit `godot --headless --path . res://tools/battle_royale_sicht.tscn` nach.
-  Alles wird je 64-m-Kachel und Material zu einem Mesh zusammengefasst (zusammen knapp 100),
-  der dedizierte Server baut nur die Kollision. Im Log steht eine Prüfsumme: Sie muss bei Server und
+  Der dedizierte Server baut nur die Kollision. Im Log steht eine Prüfsumme: Sie muss bei Server und
   Clients gleich sein.
+- **Aussehen** (nur Optik, getrennt von der Kollision): `br_map.gd` sagt, was wo steht und fest ist, und ruft je Teil ein
+  passendes Bild in `br_scenery.gd` auf (`look`), das genau seinen Kasten füllt. Zierde ohne Kollision ist flach (unter 45 cm),
+  hängt an etwas Festem oder hoch über den Köpfen; das prüft `tools/royale_optik_test.tscn` für jede Fläche und vergleicht die Kollision
+  mit einer festen Prüfsumme (`SHAPES`). Zwei Fassungen im Einzelnen vergleichen: `tools/royale_kollision.tscn -- --datei X.txt`,
+  dann `diff`.
+  - Je Ort ein Wahrzeichen auf Stangen über einem Dach (`BrMap.SIGNS`, `landmark()`): Münze, Sendemast, goldener Thron, Schwimmring,
+    Würfel, Baustellenschild, darunter der Ortsname. Dazu eigene Häuser: Fachwerk in der Stadt, Blockhütten im Wald und Schnee,
+    Scheinfassaden in der Wüste, Beton und Container am Hafen.
+  - Ein Material für alles Feste (`br_mesher.gd`, `br_surface.gdshader`): Die Art der Fläche (Putz, Ziegel, Fels …) steht in den Ecken,
+    deshalb kostet eine 64-m-Kachel einen Zeichenaufruf. Einrichtung und Kleinteile je 32-m-Kachel bis 60 m, Bewuchs als MultiMesh bis 58 m
+    (weniger bei niedriger Grafikqualität). Schatten wirft ein eigenes, grobes
+    Netz (`cast`: Quader statt Fels, Kegel statt Tanne). Der Boden (`br_ground.gdshader`) malt Wege, Pflaster und Hafen selbst, dazu den Rand der
+    Zone, alles draußen rötlich und kurz vorher den nächsten Kreis.
+  - Zone `br_storm.gdshader`, Meer `br_sea.gdshader`, Himmel `br_sky.gdshader`, Schüsse, Einschläge und Bänder der Fallschirme in einem Netz
+    (`br_effects.gd`). Die Karte ist ein Foto der Insel von oben, beim Laden aufgenommen (`_photo_map`).
+- **Führung für Neulinge** (`br_guide.gd`): immer nur der nächste Schritt, siehe `docs/probephase-modi.md`, „Paket 6“.
+- **Schlussbild:** Nach dem letzten Treffer 2,5 s später fährt die Kamera zum Sieger (`minigames/shared/finale.gd`), dann kommt die Ergebnistafel.
 - **Ortsnamen** (`br_places.gd`, `PLACES`): sechs Orte mit Stabreim, satirisch; im Englischen eigene Namen, keine
   Übersetzung. Sie stehen auf der großen Karte: Die Anzeige oben rechts ist groß, solange man in der Luft ist, und
   mit `map` (M, Controller Kreuz links) jederzeit. Die Schilder weichen Figuren, Kisten, Zonenkreisen und
@@ -2136,7 +2152,8 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   ruhen. Den Tausch prüft der Server (`server_swap`); was man hält, bleibt in der Hand, Nachladen und
   Heilen laufen weiter. Beim Umfallen, Ausscheiden, Aufhelfen und Rundenende geht es von selbst zu.
 - **Vorschaubilder** (`br_icons.gd`): entstehen beim Laden einmal aus den Modellen in `br_models.gd`,
-  für jede Art in `Rules.KINDS` und jede Stufe. Ein neuer Gegenstand braucht also kein eigenes Bild.
+  für jede Art in `Rules.KINDS` und jede Stufe. Ein neuer Gegenstand braucht also kein eigenes Bild. Je seltener eine Waffe am
+  Boden, desto höher ihre Lichtsäule (`BEAM`).
 - **Gegenstände:** Granate (2,5 s Zünder, Wurf mit 18,4 m/s plus 3,7 m/s nach oben), Verband, Verbandskasten, Schildtrank (mit 40 % der häufigste Fund); beim Heilen ist man
   langsam. Der Schild fängt Schaden zuerst ab, nur die Zone geht an ihm vorbei.
 - **Flugbahn der Granate** (`br_throw_preview.gd`): `primary` halten (oder `aim`) zeigt den Bogen und einen Ring am ersten
@@ -2154,7 +2171,10 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   Server prüft Phase, Feuerrate, Munition, Reichweite und Wände und rechnet Streuung und Treffer.
 - Tests: `godot --headless --path . res://tools/battle_royale_test.tscn`, über das Netz
   `[TEAM=2] tools/battle_royale_lauf.sh AUSGABEORDNER PORT BOTS`; das Inventar mit Server und zwei
-  Clients: `tools/royale_inventar_lauf.sh AUSGABEORDNER`. Bilder der Flugbahn: Lagen in `tools/schau/battle_royale.gd`.
+  Clients: `tools/royale_inventar_lauf.sh AUSGABEORDNER`. Optik und Führung: `tools/royale_optik_test.tscn`. Ganze Runden mit Bots in
+  einem Prozess: `tools/royale_messreihe.tscn` (solo und mit Teams). Prüfbilder (Orte, Häuser, Gefecht, Zone, Karte …, mit Zeichenaufrufen):
+  Lagen in `tools/schau/battle_royale.gd`; Film: `tools/royale_film.tscn`, ohne Schrift
+  für Lade-Clip und Vorschauvideo `tools/royale_still_film.tscn` (je Film höchstens rund 10 s aufnehmen).
 
 ## Tung Tung Tung Sahur
 

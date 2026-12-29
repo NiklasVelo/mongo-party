@@ -9,7 +9,8 @@ extends Minigame
 ## Aufgeteilt in: br_combat.gd (Waffen, Inventar, Heilung, Schild), br_inventory.gd (Fenster),
 ## br_icons.gd (Vorschaubilder), br_loot.gd (Kisten, Beute),
 ## br_fighter.gd (Inventar und Feuerrate eines Spielers), br_revive.gd (am Boden, Wiederbeleben),
-## br_rules.gd (alle Werte).
+## br_rules.gd (alle Werte). Aussehen: br_scenery.gd (Insel, dazu br_map.gd), br_models.gd (Waffen, Kisten), br_effects.gd
+## (Schüsse), br_plane.gd, br_status.gd, br_minimap.gd. Führung für Neulinge: br_guide.gd.
 ##
 ## Teams (2er oder 3er, siehe info.tres): _unit_of/_alive_units/same_unit. Wer am Boden liegt
 ## (br_revive.gd), zählt weiter zu _alive und behält seine Phase (auch am Fallschirm kann es einen
@@ -18,7 +19,6 @@ extends Minigame
 const BrMap := preload("res://minigames/battle_royale/br_map.gd")
 const BrZone := preload("res://minigames/battle_royale/br_zone.gd")
 const BrPlane := preload("res://minigames/battle_royale/br_plane.gd")
-const Biplane := preload("res://minigames/flieger/biplane.gd")
 const BrMinimap := preload("res://minigames/battle_royale/br_minimap.gd")
 const BrAvatarSync := preload("res://minigames/battle_royale/br_avatar_sync.gd")
 const PadPlay := preload("res://minigames/shared/pad_play.gd")
@@ -26,10 +26,22 @@ const BrCombat := preload("res://minigames/battle_royale/br_combat.gd")
 const BrLoot := preload("res://minigames/battle_royale/br_loot.gd")
 const BrRevive := preload("res://minigames/battle_royale/br_revive.gd")
 const Teams := preload("res://core/teams.gd")
+const BrModels := preload("res://minigames/battle_royale/br_models.gd")
+const BrGuide := preload("res://minigames/battle_royale/br_guide.gd")
+const BrStatus := preload("res://minigames/battle_royale/br_status.gd")
+const Mesher := preload("res://minigames/battle_royale/br_mesher.gd")
+const StormShader := preload("res://minigames/battle_royale/br_storm.gdshader")
+const CmdLine := preload("res://core/cmdline.gd")
+const Finale := preload("res://minigames/shared/finale.gd")
+const Fx := preload("res://minigames/shared/fx.gd")
+const GameHelp := preload("res://minigames/shared/game_help.gd")
+const HudKit := preload("res://minigames/shared/hud_kit.gd")
 
 ## Spätestens dann ist Schluss; wer noch lebt, teilt sich den besten Platz.
 const TIME_LIMIT := 360.0
 const END_DELAY := 2.5
+## Danach das Schlussbild mit dem Sieger, erst dann die Ergebnistafel.
+const FINALE_TIME := 4.5
 const MAX_HEALTH := BrCombat.Rules.MAX_HEALTH
 
 # --- Flug ---
@@ -105,13 +117,18 @@ var _chutes: Dictionary = {}
 var _spectate_index := 0
 var _wind: AudioStreamPlayer
 var _zone_wall: MeshInstance3D
-var _zone_mat: StandardMaterial3D
+var _zone_mat: ShaderMaterial
 var _zone_tint: ColorRect
+var _fx: Fx
+var _help: GameHelp
+var _guide: BrGuide # nur beim Spieler selbst
+var _finale: Finale
+var _next_shown := 0.0 # der nächste Kreis auf dem Boden blendet weich ein
 var _minimap: BrMinimap
 var _map_note: Label  # welche Taste die Karte groß oder klein macht
 var _map_choice := -1 # selbst gewählt: 1 groß, 0 klein; -1 = in der Luft groß, am Boden klein
 var _map_landed := false
-var _status_label: Label
+var _status: BrStatus
 var _center_label: Label
 var _hint_label: Label
 var _feed: VBoxContainer
@@ -159,6 +176,9 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_loot.setup(self, _map)
 	_revive.setup(self, _loot, _avatars, _combat)
 	_combat.setup(self, _loot, _avatars)
+	_finale = Finale.make(self)
+	_finale.figure_of = _finale_figure
+	_help = GameHelp.make(self, "battle_royale")
 	if not visual:
 		return
 	PadPlay.make(self)
@@ -166,6 +186,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	add_child(_plane)
 	_plane.build()
 	_plane.rotation.y = _route_yaw()
+	_warm_up()
 	for id in p_players:
 		_chutes[id] = _make_chute(id)
 	var own := _avatars.local_avatar
@@ -187,6 +208,14 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_build_zone_wall()
 	_combat.setup_view(_hud, _camera)
 	_build_hud()
+	_fx = Fx.of(self)
+	_help.step_bottom = 184.0 # über der Leiste mit den Waffen
+	_help.intro_center = 0.22
+	_help.goal_width = 380.0 # rechts steht die große Karte
+	_help.note_width = 640.0
+	_help.note_top = 0.14 # unter der Statuszeile, über den großen Meldungen
+	if own and not CmdLine.has_flag("bot"):
+		_guide = BrGuide.new(self, _help)
 	_place_passengers()
 	_camera.snap_to_target()
 
@@ -197,6 +226,10 @@ func start() -> void:
 		if can_capture_mouse():
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		_loot.request_snapshot()
+		if is_participant():
+			var team := get_team_of(local_id()) if is_team_mode() else -1
+			_help.show_goal("Das letzte Team, das steht, gewinnt!" if team >= 0 else "Wer als Letzter steht, gewinnt!", # loc
+					Loc.render(group_label(team)) if team >= 0 else "", Teams.team_color(team) if team >= 0 else Color.WHITE, 3.5)
 	if not is_server():
 		return
 	for id in _alive.duplicate():
@@ -219,7 +252,10 @@ func on_player_left(id: int) -> void:
 
 
 func force_finish() -> void:
+	if _finale.finish_now():
+		return
 	_finish_game()
+	_finale.finish_now()
 
 
 func _process(delta: float) -> void:
@@ -299,6 +335,24 @@ func emotes_allowed_now(id: int) -> bool:
 	return _state == State.RUNNING and _phase.get(id) == Phase.PLANE
 
 
+## Was man erst nach der Landung sieht (Bewuchs, Lichtringe), winzig klein am Flugzeug zeigen: So übersetzt die Grafikkarte die
+## Shader beim Laden statt mitten im Spiel.
+func _warm_up() -> void:
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.mesh = BrModels.mesh("grenade")
+	multi.instance_count = 1
+	multi.set_instance_transform(0, Transform3D.IDENTITY)
+	var plants := MultiMeshInstance3D.new()
+	plants.multimesh = multi
+	plants.material_override = BrModels.material()
+	var pickup := BrModels.make_pickup(BrCombat.Rules.make_item("rifle", BrCombat.Rules.Rarity.GOLD))
+	for node: Node3D in [plants, pickup]:
+		node.scale = Vector3.ONE * 0.002
+		node.position = Vector3(0, 1.0, 0)
+		_plane.add_child(node)
+
+
 ## Client -> Server: abspringen.
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_jump() -> void:
@@ -349,6 +403,8 @@ func _on_phase(id: int, phase: Phase, pos: Vector3) -> void:
 		Phase.CHUTE:
 			Sfx.play_at("stroh", avatar.global_position, 0.0, 10.0)
 		Phase.GROUND:
+			if _fx:
+				_fx.dust(avatar.global_position, 1.3)
 			if avatar.is_local:
 				_land()
 
@@ -409,6 +465,8 @@ func _land() -> void:
 	own.set_physics_process(true)
 	own.controls_enabled = _state == State.RUNNING
 	Sfx.play_at("landung", own.global_position, -6.0)
+	if _camera:
+		_camera.kick(0.3)
 
 
 # --- Server: Ablauf --------------------------------------------------------------------
@@ -701,7 +759,20 @@ func _finish_game() -> void:
 	var winners: Array = ranking[0] if not ranking.is_empty() else []
 	_on_game_over(winners)
 	rpc_clients(&"_rpc_game_over", winners)
-	finish(ranking)
+	var kills := 0
+	for id: int in winners:
+		kills += kills_of(id)
+	_finale.play(ranking, Loc.msg_n("mit %d Abschuss", "mit %d Abschüssen", kills) if kills > 0 else "", FINALE_TIME)
+
+
+## Wer in der Luft gewonnen hat oder schon raus war, hat keine Figur für das Schlussbild.
+func _finale_figure(id: int) -> Node3D:
+	var avatar := _avatars.get_avatar(id)
+	if avatar == null or not avatar.visible or _phase.get(id) != Phase.GROUND:
+		return null
+	avatar.hide_model = false
+	avatar.character.visible = true
+	return avatar.character
 
 
 # --- Server: Meldungen prüfen -------------------------------------------------------------
@@ -862,12 +933,15 @@ func _on_out(id: int, cause: Cause, by: int) -> void:
 				avatar.visible = false)
 		if avatar.is_local:
 			_own_air = false
+		if _fx and avatar.visible and avatar.global_position.y > -20.0:
+			_fx.ring(avatar.global_position + Vector3.UP * 0.05, NetworkManager.get_player_color(id), 2.4)
+			_fx.splinters(avatar.global_position + Vector3.UP, NetworkManager.get_player_color(id), 14, 0.9)
 	if _feed == null:
 		return
 	if by == id:
 		_add_feed(tr("%s hat sich selbst erwischt") % get_player_name(id))
 	elif by >= 0:
-		_add_feed("%s  →  %s" % [get_player_name(by), get_player_name(id)])
+		_add_feed("%s  →  %s" % [get_player_name(by), get_player_name(id)], [local_id()].any(func(own: int) -> bool: return own in [by, id]))
 	else:
 		_add_feed((tr("%s ist raus (Zone)") if cause == Cause.ZONE else tr("%s ist raus")) % get_player_name(id))
 	if id == local_id():
@@ -895,6 +969,10 @@ func _on_player_left(id: int) -> void:
 func _on_game_over(winners: Array) -> void:
 	_state = State.DONE
 	_own_air = false
+	if _guide:
+		_guide.clear()
+		_guide = null
+	_help.clear()
 	_revive.clear()
 	for avatar: PlayerAvatar in _avatars.avatars.values():
 		avatar.controls_enabled = false
@@ -936,7 +1014,12 @@ func _local_tick(delta: float) -> void:
 			distance = 9.0
 	_camera._arm.spring_length = lerpf(_camera._arm.spring_length, distance, 1.0 - exp((-25.0 if distance <= 0.0 else -8.0) * delta))
 	_update_flyers(delta)
-	_update_zone(own_alive)
+	if _guide and _state == State.RUNNING:
+		if own_alive:
+			_guide.update(delta)
+		else:
+			_guide.clear()
+	_update_zone(own_alive, delta)
 	_update_hud(own_alive)
 
 
@@ -975,9 +1058,13 @@ func _update_flyers(delta: float) -> void:
 		var node: Node3D = _chutes.get(id)
 		if node:
 			node.visible = chute
-			var spray := chute and node.scale.x > 0.9 # erst, wenn der Schirm ganz offen ist
-			for trail: CPUParticles3D in node.get_meta("trails"):
-				trail.color = Color(1, 1, 1, 1.0 if spray else 0.0)
+			if chute and node.scale.x > 0.9: # erst, wenn der Schirm ganz offen ist
+				node.rotation.z = 0.06 * sin(_clock * 1.7 + id) # pendelt leicht
+				for side: float in [-1.0, 1.0]:
+					_combat.effects.trail([id, side], node.global_transform * Vector3(side * 2.3, 4.0, 0), NetworkManager.get_player_color(id).lerp(Color.WHITE, 0.55))
+			if falling: # Fahrtwind an den Händen
+				for side: float in [-1.0, 1.0]:
+					_combat.effects.trail([id, side], avatar.character.global_transform * Vector3(side * 0.6, 1.2, 0), Color(1, 1, 1, 0.5))
 			node.scale = node.scale.lerp(Vector3.ONE, 1.0 - exp(-8.0 * delta)) if chute else Vector3.ONE * 0.1
 	var loud := -80.0
 	if _own_air:
@@ -986,18 +1073,25 @@ func _update_flyers(delta: float) -> void:
 		_wind.volume_db = move_toward(_wind.volume_db, loud, delta * 90.0)
 
 
-func _update_zone(own_alive: bool) -> void:
+func _update_zone(own_alive: bool, delta: float) -> void:
 	var circle := _zone.circle(_clock)
 	var r := maxf(0.05, circle[1])
 	_zone_wall.visible = _state == State.RUNNING
-	_zone_wall.position = Vector3(circle[0].x, 70.0, circle[0].y)
+	_zone_wall.position = Vector3(circle[0].x, 60.0, circle[0].y)
 	_zone_wall.scale = Vector3(r, 1.0, r)
-	_zone_mat.albedo_color = Color(1.0, 0.25, 0.15, 0.24 + 0.06 * sin(Time.get_ticks_msec() / 250.0))
+	# Rand und nächster Kreis auch auf dem Boden; der nächste erst, wenn man bald hin muss
+	var ground := _map.ground_material
+	ground.set_shader_parameter(&"zone", Vector4(circle[0].x, circle[0].y, r, 1.0 if _state == State.RUNNING else 0.0))
+	var next := _zone.next_circle(_clock)
+	var soon := not next.is_empty() and _state == State.RUNNING and (_zone.is_shrinking(_clock) or _zone.time_to_change(_clock) < 40.0)
+	_next_shown = move_toward(_next_shown, 1.0 if soon else 0.0, delta)
+	if not next.is_empty():
+		ground.set_shader_parameter(&"next", Vector4(next[0].x, next[0].y, next[1], _next_shown))
 	var outside := own_alive and _state == State.RUNNING and on_ground(local_id()) and _zone.dps(_clock) > 0.0 \
 			and _zone.is_outside(_avatars.local_avatar.global_position, _clock)
 	_zone_tint.visible = outside
 	if outside:
-		_zone_tint.color = Color(1, 0.15, 0.1, 0.12 + 0.08 * sin(Time.get_ticks_msec() / 150.0))
+		_zone_tint.color = Color(1, 0.22, 0.08, 0.13 + 0.07 * sin(Time.get_ticks_msec() / 150.0))
 		_hint_label.text = "Außerhalb der Zone! Lauf in den Kreis (Karte oben rechts)"
 	elif own_alive and _phase[local_id()] == Phase.PLANE and _state == State.RUNNING:
 		_hint_label.text = Keybinds.fill(tr("{jump}: abspringen · {emote_menu}: Emote")) if _clock >= JUMP_FROM else Keybinds.fill(tr("{emote_menu}: Emote"))
@@ -1008,6 +1102,8 @@ func _update_zone(own_alive: bool) -> void:
 	elif not own_alive and _state == State.RUNNING:
 		_hint_label.text = Keybinds.fill(tr("Du bist raus – du schaust zu ({spectate_prev} / {spectate_next}: wechseln)") if is_participant() else tr("Du schaust zu ({spectate_prev} / {spectate_next}: wechseln)"))
 	else:
+		_hint_label.text = ""
+	if _guide and _guide.current != "": # nicht zweimal dasselbe
 		_hint_label.text = ""
 
 
@@ -1021,13 +1117,20 @@ func _update_hud(own_alive: bool) -> void:
 	var left_text := tr("%d übrig") % _alive.size()
 	if is_team_mode():
 		left_text = tr("%d Teams, %d Spieler übrig") % [_alive_units().size(), _alive.size()]
-	_status_label.text = "%s   ·   %s" % [left_text, zone_text]
+	var whole := 1.0
+	var stage := _zone.stage_at(_clock)
+	if _zone.is_shrinking(_clock):
+		whole = BrZone.STAGES[stage][1] - BrZone.STAGES[stage][0]
+	elif stage + 1 < BrZone.STAGES.size():
+		whole = BrZone.STAGES[stage + 1][0] - (BrZone.STAGES[stage][1] if stage >= 0 else 0.0)
+	_status.show_state(left_text, zone_text, _zone.time_to_change(_clock) / whole, _zone.is_shrinking(_clock))
 	_update_team()
 	_update_map_size(own_alive)
 	_minimap.zone = _zone.circle(_clock)
 	_minimap.next = _zone.next_circle(_clock)
 	_minimap.route = [Vector2(_route_from.x, _route_from.z), Vector2(_route_to.x, _route_to.z)] \
 			if _clock < FLIGHT_TIME else []
+	_minimap.route_part = _clock / FLIGHT_TIME
 	_minimap.show_own = own_alive
 	_minimap.drops = _loot.open_drops()
 	if own_alive:
@@ -1052,7 +1155,7 @@ func _update_map_size(own_alive: bool) -> void:
 
 ## Oben rechts; die große rückt unter die Statuszeile.
 func _place_map() -> void:
-	var top := 56.0 if _minimap.big else 16.0
+	var top := 64.0 if _minimap.big else 16.0
 	_minimap.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	_minimap.offset_left = -_minimap.edge() - 16.0
 	_minimap.offset_right = -16.0
@@ -1089,117 +1192,27 @@ func _update_team() -> void:
 # --- Aufbau: Fallschirm, Zone, HUD ---------------------------------------------------------
 
 func _make_chute(id: int) -> Node3D:
-	const SIDES := 10
-	var node := Node3D.new()
+	var color := NetworkManager.get_player_color(id)
+	var node := BrModels.make_mesh_node(BrModels.canopy(color, Color(0.97, 0.95, 0.9)), BrModels.material(), true)
 	node.visible = false
 	node.scale = Vector3.ONE * 0.1
-	var color := NetworkManager.get_player_color(id)
-	var buffer := BrMap.MeshBuffer.new()
-	var rings: Array = [[2.2, 4.0], [1.7, 4.9], [0.0, 5.3]] # [Radius, Höhe]
-	for i in SIDES:
-		var d0 := Vector3(cos(TAU * i / SIDES), 0, sin(TAU * i / SIDES))
-		var d1 := Vector3(cos(TAU * (i + 1) / SIDES), 0, sin(TAU * (i + 1) / SIDES))
-		var c := (color if i % 2 == 0 else Color.WHITE).srgb_to_linear()
-		for r in 2:
-			var lo := Vector3(0, rings[r][1], 0)
-			var hi := Vector3(0, rings[r + 1][1], 0)
-			var quad: Array[Vector3] = [lo + d0 * rings[r][0], lo + d1 * rings[r][0],
-					hi + d1 * rings[r + 1][0], hi + d0 * rings[r + 1][0]]
-			# Außen- und Innenseite, damit kein eigenes Material ohne Culling nötig ist
-			for inside: Vector3 in [Vector3(0, 4.0, 0), (quad[0] + quad[1]) + Vector3(0, 8, 0)]:
-				buffer.tri(quad[0], quad[1], quad[2], inside, c)
-				if rings[r + 1][0] > 0.0:
-					buffer.tri(quad[0], quad[2], quad[3], inside, c)
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 0.9
-	var dome := MeshInstance3D.new()
-	dome.mesh = buffer.commit()
-	dome.material_override = mat
-	node.add_child(dome)
-	# Leinen
-	for k in 4:
-		var top := Vector3(cos(TAU * (k + 0.5) / 4), 0, sin(TAU * (k + 0.5) / 4)) * 2.1 + Vector3(0, 4.0, 0)
-		var bottom := Vector3(signf(top.x) * 0.3, 1.6, 0)
-		var rope := MeshInstance3D.new()
-		var mesh := CylinderMesh.new()
-		mesh.top_radius = 0.02
-		mesh.bottom_radius = 0.02
-		mesh.height = top.distance_to(bottom)
-		mesh.radial_segments = 4
-		mesh.rings = 0
-		rope.mesh = mesh
-		rope.material_override = mat
-		rope.position = (top + bottom) / 2.0
-		rope.quaternion = Quaternion(Vector3.UP, (top - bottom).normalized())
-		node.add_child(rope)
-	# Kondensstreifen an beiden Schirmkanten; bleiben in der Welt stehen (local_coords aus)
-	# An der Figur und immer aktiv: Beim Einschalten (emitting) blitzte im ersten Bild ein
-	# schwarzer Fleck auf. Ein- und ausgeblendet wird über die Farbe.
-	var character := _avatars.get_avatar(id).character
-	var trails: Array[CPUParticles3D] = []
-	for side in [-1.0, 1.0]:
-		var trail := _make_chute_trail(Vector3(side * 2.2, 4.1, 0), color)
-		character.add_child(trail)
-		trails.append(trail)
-	node.set_meta("trails", trails)
-	character.add_child(node)
+	_avatars.get_avatar(id).character.add_child(node)
 	return node
-
-
-## Partikelspur hinter dem Schirm. Sprüht nur, solange der Schirm offen ist (_update_flyers).
-func _make_chute_trail(pos: Vector3, color: Color) -> CPUParticles3D:
-	var trail := CPUParticles3D.new()
-	trail.name = "Trail"
-	trail.position = pos
-	trail.local_coords = false
-	trail.amount = 40
-	trail.lifetime = 1.6
-	trail.direction = Vector3.UP
-	trail.spread = 12.0
-	trail.gravity = Vector3.ZERO
-	trail.initial_velocity_min = 0.3
-	trail.initial_velocity_max = 0.8
-	trail.damping_min = 0.5
-	trail.damping_max = 1.0
-	trail.scale_amount_min = 0.5
-	trail.scale_amount_max = 0.8
-	trail.color = Color(1, 1, 1, 0) # sprüht immer, unsichtbar, solange der Schirm zu ist (_update_flyers)
-	var grow := Curve.new()
-	grow.add_point(Vector2(0, 0.6))
-	grow.add_point(Vector2(1, 1.6))
-	trail.scale_amount_curve = grow
-	trail.visibility_aabb = AABB(Vector3(-20, -10, -20), Vector3(40, 40, 40))
-	var ramp := Gradient.new()
-	ramp.set_color(0, Color(Color.WHITE, 0.8))
-	ramp.set_color(1, Color(color, 0.0))
-	ramp.add_point(0.4, Color(color.lightened(0.5), 0.45))
-	trail.color_ramp = ramp
-	var quad := QuadMesh.new()
-	quad.size = Vector2(0.7, 0.7)
-	var mat := StandardMaterial3D.new() # gleiche Merkmale wie der Rauch der Lootdrops (br_models)
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	mat.vertex_color_use_as_albedo = true
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_texture = Biplane.soft_circle()
-	quad.material = mat
-	trail.mesh = quad
-	return trail
 
 
 func _build_zone_wall() -> void:
 	var mesh := CylinderMesh.new()
 	mesh.top_radius = 1.0
 	mesh.bottom_radius = 1.0
-	mesh.height = 160.0
+	mesh.height = 140.0
 	mesh.radial_segments = 96
+	mesh.rings = 0
 	mesh.cap_top = false
 	mesh.cap_bottom = false
-	_zone_mat = StandardMaterial3D.new()
-	_zone_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_zone_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_zone_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_zone_mat = ShaderMaterial.new()
+	_zone_mat.shader = StormShader
+	_zone_mat.set_shader_parameter(&"noise_tex", Mesher.noise())
+	_zone_mat.set_shader_parameter(&"heights", _map.heights_texture)
 	mesh.material = _zone_mat
 	_zone_wall = MeshInstance3D.new()
 	_zone_wall.mesh = mesh
@@ -1213,14 +1226,17 @@ func _build_hud() -> void:
 	_zone_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_zone_tint.visible = false
 	_hud.add_child(_zone_tint)
-	_status_label = _make_label(24, Color.WHITE)
-	_place(_status_label, Control.PRESET_TOP_WIDE, 16)
-	_center_label = _make_label(44, Color(1.0, 0.9, 0.4))
+	_status = BrStatus.new()
+	HudKit.make(self).add(_status, HudKit.TOP, Vector2(0, -6))
+	_center_label = _make_label(46, PartyTheme.GOLD)
+	_center_label.add_theme_font_override("font", PartyTheme.TitleFont)
+	_center_label.add_theme_constant_override("outline_size", 14)
+	_center_label.add_theme_color_override("font_outline_color", PartyTheme.INK)
 	_place(_center_label, Control.PRESET_CENTER, -120)
 	_hint_label = _make_label(22, Color(1.0, 0.95, 0.8))
 	_place(_hint_label, Control.PRESET_BOTTOM_WIDE, -130)
 	_minimap = BrMinimap.new()
-	_minimap.texture = ImageTexture.create_from_image(_map.make_image(128))
+	_minimap.texture = ImageTexture.create_from_image(_map.make_image(128)) if DisplayServer.get_name() == "headless" else _photo_map()
 	_hud.add_child(_minimap)
 	_map_note = _make_label(14, Color(1, 1, 1, 0.85))
 	_map_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -1235,6 +1251,52 @@ func _build_hud() -> void:
 	_hud.add_child(_feed)
 
 
+## Die Karte ist ein Foto: Eine Kamera senkrecht über der Insel nimmt sie beim Laden einmal auf (nur die Insel, keine Figuren).
+func _photo_map() -> Texture2D:
+	const LAYER := 1 << 19
+	for node: VisualInstance3D in _map_root.find_children("*", "VisualInstance3D", true, false):
+		if node is not Light3D and node is not Label3D:
+			node.layers |= LAYER
+	var view := SubViewport.new()
+	view.size = Vector2i(1024, 1024)
+	view.msaa_3d = Viewport.MSAA_4X
+	view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var camera := Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = BrMap.HALF * 2.0
+	camera.near = 1.0
+	camera.far = 120.0
+	camera.cull_mask = LAYER
+	camera.transform = Transform3D(Basis(Vector3.RIGHT, -PI / 2.0), Vector3(0, 60, 0))
+	var env := Environment.new()
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.85, 0.87, 0.92)
+	env.ambient_light_energy = 1.25
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_white = 5.0
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.15
+	camera.environment = env
+	view.add_child(camera)
+	add_child(view)
+	camera.make_current()
+	_keep_photo(view)
+	return view.get_texture()
+
+
+## Danach braucht es die zweite Ansicht nicht mehr: Bild behalten, Kamera weg.
+func _keep_photo(view: SubViewport) -> void:
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	if not is_inside_tree():
+		return
+	var image := view.get_texture().get_image()
+	if image and not image.is_empty():
+		image.generate_mipmaps()
+		_minimap.texture = ImageTexture.create_from_image(image)
+		view.queue_free()
+
+
 func _place(control: Control, preset: Control.LayoutPreset, y: float) -> void:
 	_hud.add_child(control)
 	control.set_anchors_and_offsets_preset(preset)
@@ -1247,6 +1309,9 @@ func _show_center(text: String, seconds: float) -> void:
 	if _center_label == null:
 		return
 	_center_label.text = text
+	_center_label.pivot_offset = _center_label.size / 2.0
+	_center_label.scale = Vector2.ONE * 1.25
+	create_tween().tween_property(_center_label, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	if seconds <= 0.0:
 		return
 	var tween := create_tween()
@@ -1256,15 +1321,30 @@ func _show_center(text: String, seconds: float) -> void:
 			_center_label.text = "")
 
 
-func _add_feed(text: String) -> void:
-	var label := _make_label(20, Color.WHITE)
+## Meldung links oben; own: betrifft einen selbst.
+func _add_feed(text: String, own := false) -> void:
+	var row := PanelContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var box := PartyTheme.box(Color(0.07, 0.05, 0.12, 0.66), PartyTheme.GOLD if own else Color(1, 1, 1, 0.12), 2 if own else 1, 8)
+	box.content_margin_left = 10.0
+	box.content_margin_right = 10.0
+	box.content_margin_top = 3.0
+	box.content_margin_bottom = 3.0
+	row.add_theme_stylebox_override("panel", box)
+	var label := _make_label(18, Color.WHITE)
 	label.text = text
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_feed.add_child(label)
-	var tween := label.create_tween()
-	tween.tween_interval(4.0)
-	tween.tween_property(label, "modulate:a", 0.0, 1.0)
-	tween.tween_callback(label.queue_free)
+	row.add_child(label)
+	_feed.add_child(row)
+	if _feed.get_child_count() > 7: # die älteste weicht
+		var oldest := _feed.get_child(0)
+		_feed.remove_child(oldest)
+		oldest.queue_free()
+	var tween := row.create_tween()
+	tween.tween_interval(4.5)
+	tween.tween_property(row, "modulate:a", 0.0, 0.8)
+	tween.tween_callback(row.queue_free)
 
 
 func _make_label(font_size: int, color: Color) -> Label:

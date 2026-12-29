@@ -4,6 +4,7 @@ extends Control
 ## deckten sechs Namen auf 200 Pixeln fast alles zu.
 
 const BrPlaces := preload("res://minigames/battle_royale/br_places.gd")
+const Draw := preload("res://minigames/shared/hud_kit.gd").Draw
 const SIZE := 200.0
 const BIG_SIZE := 440.0
 const MAP_SIZE := 256.0
@@ -14,6 +15,8 @@ var zone: Array = []
 var next: Array = []
 ## Flugroute [von, nach] oder leer
 var route: Array = []
+## So weit ist das Flugzeug auf der Route (0..1)
+var route_part := 0.0
 ## Lootdrops (x/z)
 var drops: Array = []
 var own_pos := Vector3.ZERO
@@ -92,7 +95,7 @@ func _draw_places() -> void:
 		_plates = place_plates(font_size)
 	for plate in _plates:
 		var rect: Rect2 = plate["rect"]
-		draw_rect(rect, Color(0.04, 0.05, 0.09, 0.72))
+		draw_style_box(Draw.flat(Color(0.07, 0.05, 0.12, 0.78), 6, Color(1.0, 0.85, 0.45, 0.45), 1), rect)
 		var at := rect.position + Vector2(0, BrPlaces.PAD.y + BrPlaces.LINE * font_size * 0.82)
 		for text in BrPlaces.lines(plate["text"]):
 			draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size, 4, Color.BLACK)
@@ -104,21 +107,32 @@ func _draw() -> void:
 	if texture:
 		draw_texture_rect(texture, Rect2(Vector2.ZERO, size), false)
 	var k := edge() / MAP_SIZE
-	if route.size() == 2:
-		draw_dashed_line(_to_map(route[0]), _to_map(route[1]), Color(1, 1, 1, 0.8), 2.0, 6.0)
 	if zone.size() == 2:
-		draw_arc(_to_map(zone[0]), maxf(1.0, zone[1] * k), 0.0, TAU, 64, Color(1.0, 0.3, 0.2), 2.5)
+		_shade_outside(_to_map(zone[0]), maxf(1.0, zone[1] * k))
+	if route.size() == 2:
+		var from := _to_map(route[0])
+		var to := _to_map(route[1])
+		draw_dashed_line(from, to, Color(0, 0, 0, 0.5), 4.0, 7.0)
+		draw_dashed_line(from, to, Color(1, 1, 1, 0.9), 2.0, 7.0)
+		_draw_plane(from.lerp(to, clampf(route_part, 0.0, 1.0)), (to - from).normalized())
+	if zone.size() == 2:
+		draw_arc(_to_map(zone[0]), maxf(1.0, zone[1] * k), 0.0, TAU, 72, Color(0.25, 0.02, 0.0, 0.6), 5.0)
+		draw_arc(_to_map(zone[0]), maxf(1.0, zone[1] * k), 0.0, TAU, 72, Color(1.0, 0.36, 0.2), 2.5)
 	if next.size() == 2:
-		draw_arc(_to_map(next[0]), maxf(2.0, next[1] * k), 0.0, TAU, 64, Color.WHITE, 2.0)
+		draw_arc(_to_map(next[0]), maxf(2.0, next[1] * k), 0.0, TAU, 72, Color(0, 0, 0, 0.5), 4.0)
+		draw_arc(_to_map(next[0]), maxf(2.0, next[1] * k), 0.0, TAU, 72, Color.WHITE, 2.0)
 	_draw_places() # über den Linien, unter allen Zeichen
 	for drop: Vector2 in drops:
-		var box := Rect2(_to_map(drop) - Vector2(5, 5), Vector2(10, 10))
-		draw_rect(box, Color(1.0, 0.8, 0.2))
-		draw_rect(box, Color.BLACK, false, 1.5)
+		var at := _to_map(drop)
+		var beat := 1.0 + 0.18 * sin(Time.get_ticks_msec() / 180.0)
+		draw_rect(Rect2(at - Vector2(7, 7) * beat, Vector2(14, 14) * beat), Color(0, 0, 0, 0.75))
+		draw_rect(Rect2(at - Vector2(5, 5), Vector2(10, 10)), Color(1.0, 0.8, 0.2))
+		draw_line(at - Vector2(0, 5), at + Vector2(0, 5), Color(0.5, 0.3, 0.05), 2.0)
 	for mate: Array in mates:
 		var at := _to_map(mate[0])
-		draw_circle(at, 5.5, Color.BLACK)
-		draw_circle(at, 4.0, mate[1])
+		draw_circle(at, 6.5, Color.BLACK)
+		draw_circle(at, 5.0, Color.WHITE)
+		draw_circle(at, 3.8, mate[1])
 		if mate[2]: # rotes Kreuz
 			for d: Vector2 in [Vector2(5, 5), Vector2(5, -5)]:
 				draw_line(at - d, at + d, Color(1.0, 0.2, 0.15), 2.5)
@@ -126,6 +140,34 @@ func _draw() -> void:
 		var at := _to_map(Vector2(own_pos.x, own_pos.z))
 		var ahead := Vector2(-sin(own_yaw), -cos(own_yaw))
 		var side := Vector2(-ahead.y, ahead.x)
-		draw_colored_polygon(PackedVector2Array([at + ahead * 8.0, at + side * 5.0 - ahead * 5.0, at - side * 5.0 - ahead * 5.0]),
-				Color(1.0, 0.9, 0.2))
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.7), false, 3.0)
+		draw_colored_polygon(PackedVector2Array([at + ahead * 11.5, at + side * 8.0 - ahead * 7.5, at - ahead * 3.5, at - side * 8.0 - ahead * 7.5]), Color.BLACK)
+		draw_colored_polygon(PackedVector2Array([at + ahead * 8.0, at + side * 5.2 - ahead * 5.0, at - ahead * 2.0, at - side * 5.2 - ahead * 5.0]), Color(1.0, 0.9, 0.2))
+	draw_style_box(Draw.flat(Color.TRANSPARENT, 4, Color(0.09, 0.05, 0.16, 0.95), 4), Rect2(Vector2.ZERO, size))
+	draw_style_box(Draw.flat(Color.TRANSPARENT, 4, Color(1.0, 0.85, 0.45, 0.8), 1), Rect2(Vector2.ONE * 3.0, size - Vector2.ONE * 6.0))
+
+
+## Alles außerhalb der Zone rötlich abdunkeln.
+func _shade_outside(center: Vector2, radius: float) -> void:
+	const PARTS := 48
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	var far := edge() * 1.6 + radius
+	for i in PARTS + 1:
+		var way := Vector2.from_angle(TAU * i / PARTS)
+		points.append(center + way * radius)
+		points.append(center + way * far)
+		colors.append(Color(0.5, 0.06, 0.03, 0.38))
+		colors.append(Color(0.38, 0.03, 0.02, 0.5))
+		if i < PARTS:
+			indices.append_array([i * 2, i * 2 + 1, i * 2 + 3, i * 2, i * 2 + 3, i * 2 + 2])
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), indices, points, colors)
+
+
+func _draw_plane(at: Vector2, ahead: Vector2) -> void:
+	var side := ahead.orthogonal()
+	for pass_: Array in [[Color.BLACK, 1.35], [Color(1.0, 0.75, 0.35), 1.0]]:
+		var g: float = pass_[1]
+		draw_line(at - ahead * 8.0 * g, at + ahead * 9.0 * g, pass_[0], 4.0 * g)
+		draw_line(at - side * 10.0 * g + ahead * 1.5, at + side * 10.0 * g + ahead * 1.5, pass_[0], 3.6 * g)
+		draw_line(at - side * 4.0 * g - ahead * 7.0, at + side * 4.0 * g - ahead * 7.0, pass_[0], 2.6 * g)

@@ -13,7 +13,7 @@ const Rules := preload("res://minigames/battle_royale/br_rules.gd")
 const BrFighter := preload("res://minigames/battle_royale/br_fighter.gd")
 const BrAvatarSync := preload("res://minigames/battle_royale/br_avatar_sync.gd")
 const BrLoot := preload("res://minigames/battle_royale/br_loot.gd")
-const BrTracers := preload("res://minigames/battle_royale/br_tracers.gd")
+const BrEffects := preload("res://minigames/battle_royale/br_effects.gd")
 const BrHud := preload("res://minigames/battle_royale/br_hud.gd")
 const BrIcons := preload("res://minigames/battle_royale/br_icons.gd")
 const BrInventory := preload("res://minigames/battle_royale/br_inventory.gd")
@@ -21,6 +21,7 @@ const BrThrowPreview := preload("res://minigames/battle_royale/br_throw_preview.
 const Models := preload("res://minigames/battle_royale/br_models.gd")
 const ScopeOverlay := preload("res://minigames/scharfschuetzen/scope_overlay.gd")
 const Explosion := preload("res://core/explosion.gd")
+const Fx := preload("res://minigames/shared/fx.gd")
 const MenuPad := preload("res://ui/menu_pad.gd")
 
 const HITBOX_LAYER := 4
@@ -83,11 +84,19 @@ var _preview: BrThrowPreview
 var _pad_held := 0 # Controller: LB (-1) oder RB (1) schon gedrückt
 var _face_time := 0.0
 var _target := {}
-var _tracers: BrTracers
+var effects: BrEffects
+var _fx: Fx
 var _hud: BrHud
 var _inventory: BrInventory
 var _scope: ScopeOverlay
 var _camera: ThirdPersonCamera
+## Eigene Schüsse in dieser Runde (für die Führung, br_guide.gd)
+var own_shots := 0
+
+
+## Heilt oder trinkt man gerade?
+func is_using_now() -> bool:
+	return _own_use >= 0.0
 
 
 func setup(game: Node, loot: BrLoot, avatars: BrAvatarSync) -> void:
@@ -115,8 +124,9 @@ func setup(game: Node, loot: BrLoot, avatars: BrAvatarSync) -> void:
 	for i in Rules.SLOTS:
 		own_slots.append({})
 	own_slots[Rules.KNIFE_SLOT] = Rules.make_item("knife")
-	_tracers = BrTracers.new()
-	add_child(_tracers)
+	effects = BrEffects.new()
+	add_child(effects)
+	_fx = Fx.of(game)
 
 
 ## Nur Clients: Anzeige und Kamera.
@@ -496,6 +506,7 @@ func _fly(p: Dictionary, delta: float) -> void:
 		p["pos"] += p["vel"] * delta
 	if p["node"]:
 		p["node"].global_position = p["pos"]
+		effects.trail(p["node"].get_instance_id(), p["pos"], Color(0.95, 0.9, 0.85) if p["kind"] == "rocket" else Color(1.0, 0.75, 0.35, 0.5))
 		if p["kind"] == "grenade":
 			p["node"].rotation.x += p["vel"].length() * delta
 
@@ -533,6 +544,9 @@ func _on_exploded(number: int, pos: Vector3) -> void:
 	if NetworkManager.is_dedicated_server():
 		return
 	Explosion.spawn(self, pos, 1.3, 45.0)
+	_fx.ring(pos + Vector3.UP * 0.1, Color(1.0, 0.62, 0.25), Rules.BLAST_RADIUS) # so weit reicht der Schaden
+	_fx.dust(pos, 2.4, Color(0.42, 0.37, 0.33))
+	_fx.splinters(pos, Color(0.3, 0.26, 0.23), 18, 1.6)
 	if _camera and _camera.global_position.distance_to(pos) < 15.0:
 		_camera.kick(0.5)
 
@@ -645,7 +659,7 @@ func _rpc_shots(shots: Array) -> void:
 
 
 func _on_shots(shots: Array) -> void:
-	if _tracers == null:
+	if effects == null:
 		return
 	for shot: Array in shots:
 		var id: int = shot[0]
@@ -661,8 +675,21 @@ func _on_shots(shots: Array) -> void:
 		var from := _muzzle_view(id)
 		if id != _game.local_id(): # den eigenen Schuss hört man schon beim Klick
 			_shot_sound(Rules.KINDS[shot[1]], from)
+		var kind := Rules.KINDS[shot[1]]
+		if shot[2].is_empty(): # Rakete: nur das Feuer am Rohr
+			effects.add_shot(from, from - avatar.character.global_basis.z * 0.4, kind)
 		for i in shot[2].size():
-			_tracers.add_shot(from, shot[2][i], i == 0)
+			effects.add_shot(from, shot[2][i], kind, i == 0, _impact_at(id, from, shot[2][i], kind))
+
+
+## Was der Schuss dort getroffen hat, nach dem, was dieser Rechner sieht (nur für den Funken).
+func _impact_at(shooter: int, from: Vector3, to: Vector3, kind: String) -> BrEffects.Impact:
+	for id: int in _game.targets():
+		var avatar := _avatars.get_avatar(id)
+		if id != shooter and avatar and absf(to.x - avatar.global_position.x) < 0.75 and absf(to.z - avatar.global_position.z) < 0.75 \
+				and to.y > avatar.global_position.y - 0.1 and to.y < avatar.global_position.y + 2.1:
+			return BrEffects.Impact.SHIELD if _game.shield_of(id) > 0.0 else BrEffects.Impact.PLAYER
+	return BrEffects.Impact.NONE if from.distance_to(to) > float(Rules.WEAPONS[kind]["range"]) - 3.0 else BrEffects.Impact.GROUND
 
 
 func _muzzle_view(id: int) -> Vector3:
@@ -957,6 +984,7 @@ func primary(point: Vector3) -> bool:
 			_request(&"_rpc_reload", [])
 			return false
 		_fire_wait = Rules.WEAPONS[item["kind"]]["cooldown"]
+		own_shots += 1
 		item["ammo"] -= 1 # der Server berichtigt es
 		_face_time = 0.7
 		_shot_sound(item["kind"], own.global_position + Vector3.UP * 1.4)
@@ -1003,6 +1031,8 @@ func _update_hud(item: Dictionary, weapon: bool, scoped: bool) -> void:
 	_hud.shield = shield
 	_hud.kills = _game.kills_of(own.player_id)
 	_hud.crosshair = not item.is_empty() and not scoped
+	var spread: float = Rules.WEAPONS[item["kind"]]["spread_aim" if _aiming else "spread"] if weapon else 1.0
+	_hud.crosshair_gap = 4.0 + spread * (4.6 if _aiming else 3.2)
 	_hud.progress = -1.0
 	if _own_use >= 0.0 and not item.is_empty() and not weapon:
 		_hud.progress = 1.0 - _own_use / maxf(0.1, Rules.ITEMS[item["kind"]]["use"])

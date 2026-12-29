@@ -8,6 +8,7 @@ extends Node3D
 const Rules := preload("res://minigames/battle_royale/br_rules.gd")
 const BrMap := preload("res://minigames/battle_royale/br_map.gd")
 const Models := preload("res://minigames/battle_royale/br_models.gd")
+const Fx := preload("res://minigames/shared/fx.gd")
 
 const SEED := 1940
 const FIRST_DROP := 1000
@@ -117,11 +118,8 @@ func _add_chest(index: int, pos: Vector3) -> void:
 		return
 	var node := Node3D.new()
 	node.add_child(Models.make_mesh_node(Models.mesh("chest"), Models.material(), true))
-	var band := BoxMesh.new()
-	band.size = Vector3(0.5, 0.05, 0.68)
-	var glow := Models.make_mesh_node(band, Models.glow_material(Rules.RARITY_COLORS[Rules.Rarity.GOLD]))
+	var glow := Models.make_mesh_node(Models.chest_glow(), Models.glow_material(Rules.RARITY_COLORS[Rules.Rarity.GOLD]))
 	glow.name = "Glow"
-	glow.position.y = 0.46
 	node.add_child(glow)
 	node.position = pos
 	add_child(node)
@@ -381,8 +379,12 @@ func _open(index: int, loud := true) -> void:
 		node.get_node("Glow").visible = false
 		if is_drop(index):
 			node.get_node("Smoke").emitting = false
-			return
-		(node.get_child(0) as MeshInstance3D).mesh = Models.mesh("chest_open")
+		else:
+			(node.get_child(0) as MeshInstance3D).mesh = Models.mesh("chest_open")
+		if loud:
+			var fx := Fx.of(_game)
+			fx.ring(chest["pos"] + Vector3.UP * 0.05, Models.GOLD, 1.7)
+			fx.confetti(chest["pos"] + Vector3.UP * 0.6, [Models.GOLD, Color(1.0, 0.95, 0.75)], 16, 0.55)
 
 
 func _add_item(id: int, item: Dictionary, pos: Vector3, animate := false) -> void:
@@ -391,7 +393,6 @@ func _add_item(id: int, item: Dictionary, pos: Vector3, animate := false) -> voi
 		node = Models.make_pickup(item)
 		node.position = pos
 		add_child(node)
-		_limit_view(node)
 		if animate:
 			node.scale = Vector3.ONE * 0.1
 			node.create_tween().tween_property(node, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_BACK)
