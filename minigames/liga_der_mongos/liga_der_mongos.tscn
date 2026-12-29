@@ -1,16 +1,15 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://minigames/liga_der_mongos/liga_der_mongos.gd" id="1_liga"]
 [ext_resource type="Script" path="res://minigames/liga_der_mongos/moba/moba_avatar_sync.gd" id="2_sync"]
+[ext_resource type="Shader" path="res://minigames/liga_der_mongos/liga_himmel.gdshader" id="3_sky"]
 
-[sub_resource type="ProceduralSkyMaterial" id="SkyMat"]
-sky_top_color = Color(0.2, 0.22, 0.5, 1)
-sky_horizon_color = Color(0.98, 0.7, 0.55, 1)
-ground_bottom_color = Color(0.3, 0.2, 0.4, 1)
-ground_horizon_color = Color(0.9, 0.6, 0.55, 1)
+[sub_resource type="ShaderMaterial" id="SkyMat"]
+shader = ExtResource("3_sky")
 
 [sub_resource type="Sky" id="Sky"]
 sky_material = SubResource("SkyMat")
+radiance_size = 1
 
 [sub_resource type="Environment" id="Env"]
 background_mode = 2
@@ -18,6 +17,7 @@ sky = SubResource("Sky")
 ambient_light_source = 2
 ambient_light_color = Color(0.7, 0.69, 0.81, 1)
 ambient_light_energy = 0.95
+reflected_light_source = 1
 
 [node name="LigaDerMongos" type="Node3D"]
 script = ExtResource("1_liga")

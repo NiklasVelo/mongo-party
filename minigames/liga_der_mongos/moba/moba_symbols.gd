@@ -61,6 +61,7 @@ const SHAPES := {
 }
 
 static var _polygons: Dictionary = {}
+static var _triangles: Dictionary = {}
 
 
 ## Zeichnet das Symbol um at. Ohne dunklen Rand, wenn border falsch ist.
@@ -71,19 +72,20 @@ static func draw(node: CanvasItem, key: String, at: Vector2, radius: float, colo
 	if not SHAPES.has(key):
 		HudKit.Draw.symbol(node, StringName(key), at, radius, color)
 		return
+	var parts: Array = []
 	for shape: PackedVector2Array in _shapes(key):
 		var points := PackedVector2Array()
 		for p in shape:
 			points.append(at + p * radius)
+		parts.append(points)
 		if border:
 			var edge := points.duplicate()
 			edge.append(points[0])
 			node.draw_polyline(edge, Color(PartyTheme.INK, color.a), maxf(2.0, radius * 0.24), true)
-	for shape: PackedVector2Array in _shapes(key):
-		var points := PackedVector2Array()
-		for p in shape:
-			points.append(at + p * radius)
-		node.draw_colored_polygon(points, color)
+	# In Dreiecke zerlegt wird nur einmal je Symbol: draw_colored_polygon täte es in jedem Bild und scheitert bei kleinen
+	# Symbolen gelegentlich an Rundungsfehlern
+	for i in parts.size():
+		RenderingServer.canvas_item_add_triangle_array(node.get_canvas_item(), _triangles[key][i], parts[i], PackedColorArray([color]))
 
 
 ## Bild einer Fähigkeit: das eigene, sonst eins nach ihrer Art.
@@ -106,11 +108,13 @@ static func has_shape(key: String) -> bool:
 static func _shapes(key: String) -> Array:
 	if not _polygons.has(key):
 		var list: Array = []
+		_triangles[key] = []
 		for flat: Array in SHAPES[key]:
 			var points := PackedVector2Array()
 			for i in range(0, flat.size(), 2):
 				points.append(Vector2(flat[i], flat[i + 1]))
 			list.append(points)
+			_triangles[key].append(Geometry2D.triangulate_polygon(points))
 		_polygons[key] = list
 	return _polygons[key]
 

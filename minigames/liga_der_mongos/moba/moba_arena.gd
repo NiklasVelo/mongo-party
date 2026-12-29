@@ -1060,7 +1060,7 @@ func _rpc_damage(id: int, amount: float, new_hp: float, source_id: int, new_shie
 		return
 	floaters.append({ "text": str(roundi(amount)), "pos": _visual_pos(id) + Vector3(randf_range(-0.4, 0.4), 2.6 + unit.radius, 0.0),
 			"age": 0.0, "color": Color(1.0, 0.42, 0.34) if id == local else (Color(1.0, 0.86, 0.32) if mine else Color(1, 1, 1, 0.7)),
-			"size": clampi(15 + roundi(amount / 9.0), 16, 36) if mine else 15 })
+			"size": clampi(15 + roundi(amount / 12.0), 16, 30) if mine else 14 })
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -1079,8 +1079,8 @@ func _rpc_status(id: int, kind: int, value: float, duration: float) -> void:
 		aura.start(&"rapid", duration)
 	elif aura and kind == Status.LIFESTEAL:
 		aura.start(&"blood", duration)
-	if kind > Status.HASTE:
-		return # den Rest sieht man an der Figur
+	if kind > Status.HASTE or id != NetworkManager.local_id():
+		return # bei den anderen sieht man es an der Figur und am Schild, Text hier nur für einen selbst
 	var at := _visual_pos(id)
 	var labels := ["Betäubt", "Festgehalten", "Tempo"] # loc
 	var colors := [Color(1.0, 0.9, 0.3), Color(0.8, 0.5, 0.95), Color(0.6, 0.9, 1.0)]
@@ -1623,8 +1623,8 @@ func _rpc_level(id: int, level: int, max_hp: float, hp: float) -> void:
 	var at := _visual_pos(id)
 	if fx:
 		fx.level_up(at)
-	floaters.append({ "text": tr("Stufe %d") % level, "pos": at + Vector3(0.0, 3.2, 0.0), "age": 0.0, "color": Color(1.0, 0.9, 0.3) })
 	if id == NetworkManager.local_id() and hud:
+		floaters.append({ "text": tr("Stufe %d") % level, "pos": at + Vector3(0.0, 3.2, 0.0), "age": 0.0, "color": Color(1.0, 0.9, 0.3), "size": 24 })
 		Sfx.play("gong", -14.0)
 
 

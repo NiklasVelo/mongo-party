@@ -451,7 +451,7 @@ func area(key: String, at: Vector3, radius: float, color: Color) -> void:
 					var tall := (0.75 + 0.25 * sin(t * 24.0 + i)) * sin(PI * minf(1.0, 0.12 + t * 0.88))
 					flame.scale = Vector3(0.62, maxf(0.01, 1.05 * tall), 0.62), 0.02 * i)
 		"zunder3": # Meteor: Einschlag
-			flash(at + Vector3.UP * 0.8, radius * 0.75, Color(1.0, 0.8, 0.45), 0.24)
+			flash(at + Vector3.UP * 0.6, radius * 0.36, Color(1.0, 0.8, 0.45), 0.16)
 			decal(Ground.CRACKS, at, radius, FIRE, 1.9, Color(0.1, 0.07, 0.06))
 			decal(Ground.WAVE, at, radius * 1.05, YELLOW, 0.5)
 			_slabs(at, radius * 0.75, 12, ROCK.darkened(0.25), 0.7)
@@ -469,7 +469,7 @@ func area(key: String, at: Vector3, radius: float, color: Color) -> void:
 			decal(Ground.WAVE, at, radius, color, 0.6)
 		_:
 			decal(Ground.WAVE, at, radius, color, 0.5)
-			flash(at + Vector3.UP * 0.5, radius * 0.4, color)
+			flash(at + Vector3.UP * 0.5, minf(1.0, radius * 0.3), color)
 
 
 # --- Grundangriffe, Stufen, Tod ------------------------------------------------------------------------

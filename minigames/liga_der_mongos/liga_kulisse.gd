@@ -26,7 +26,6 @@ const RUIN_HEIGHT := 1.5
 var _ground: ShaderMaterial
 var _crowd: Crowd
 var _flames: Array[Node3D] = []
-var _lights: Array[OmniLight3D] = []
 var _drifters: Array[Node3D] = []
 var _flags: Array[Node3D] = []
 var _sun: DirectionalLight3D
@@ -48,11 +47,10 @@ func build(map: RefCounted, team_colors: Array[Color]) -> void:
 	var rim := LowPoly.new(12)
 	_cliff(rim, half)
 	_gardens(rim, half)
-	rim.commit(self)
+	rim.commit(self, false)
 	_stands(half, team_colors)
 	_gate(half)
 	_islands()
-	_heavens()
 	for x: float in [-1.0, 1.0]:
 		for z: float in [-9.5, 9.5]:
 			_bowl(Vector3(x * 21.0, RUIN_HEIGHT * 0.9, z), x < 0.0)
@@ -90,7 +88,6 @@ func _process(delta: float) -> void:
 	for i in _flames.size():
 		var flicker := 1.0 + 0.16 * sin(_time * 12.0 + i * 2.1) + 0.1 * sin(_time * 21.0 + i)
 		_flames[i].scale = Vector3(2.0 - flicker, flicker, 2.0 - flicker)
-		_lights[i].light_energy = 1.7 * (0.85 + 0.15 * flicker)
 	for i in _drifters.size():
 		_drifters[i].position.y += sin(_time * 0.5 + i * 1.7) * delta * 0.25
 		_drifters[i].rotation.y += delta * 0.02 * (1.0 if i % 2 == 0 else -1.0)
@@ -308,7 +305,7 @@ func _pedestal(poly: LowPoly, rect: Rect2) -> void:
 		poly.block(Vector3(0.42, 0.85, 0.42), center + way + Vector3.UP * 0.42, _shade(poly, stone.darkened(0.04)))
 
 
-## Feuer (Sonne) oder kaltes Licht (Mond) in einer Schale, mit echter Lichtquelle.
+## Feuer (Sonne) oder kaltes Licht (Mond) in einer Schale; den Schein auf dem Boden malt der Boden-Shader.
 func _bowl(at: Vector3, sun: bool) -> void:
 	var poly := LowPoly.new(5)
 	var color := FIRE if sun else SHINE
@@ -320,14 +317,6 @@ func _bowl(at: Vector3, sun: bool) -> void:
 	var flame := poly.commit(self, false, LowPoly.glow_material())
 	flame.position = at
 	_flames.append(flame)
-	var light := OmniLight3D.new()
-	light.position = at + Vector3.UP * 1.4
-	light.light_color = Color(1.0, 0.68, 0.34) if sun else Color(0.4, 0.82, 1.0)
-	light.light_energy = 1.7
-	light.omni_range = 9.0
-	light.shadow_enabled = false
-	add_child(light)
-	_lights.append(light)
 
 
 # --- Umgebung ----------------------------------------------------------------------------------------
@@ -401,14 +390,6 @@ func _islands() -> void:
 		var node := poly.commit(self, false)
 		node.position = at
 		_drifters.append(node)
-
-
-## Sonne und Mond am Himmel (nur zu sehen, wenn die Kamera flach schaut: Siegerbild, Menübild).
-func _heavens() -> void:
-	var poly := LowPoly.new(2)
-	poly.rock(Vector3.ONE * 9.0, Vector3(-70, 24, -95), Color(1.0, 0.86, 0.5), 0.0, 14)
-	poly.rock(Vector3.ONE * 7.0, Vector3(72, 27, -95), Color(0.72, 0.86, 1.0), 0.02, 14)
-	poly.commit(self, false, LowPoly.glow_material())
 
 
 ## Fahnen in Teamfarbe an den Tribünen, sie wehen.

@@ -23,8 +23,8 @@ void vertex() {
 
 void fragment() {
 	vec2 p = at * 0.075 + vec2(TIME * 0.02, TIME * 0.007);
-	float warp = noise(p * 0.8);
-	float n = noise(p + warp) * 0.6 + noise(p * 2.3 - warp) * 0.28 + noise(p * 5.0) * 0.12;
+	float n = noise(p) * 0.62;
+	n += noise(p * 2.3 + n * 1.6) * 0.38;
 	float moon = smoothstep(-32.0, 32.0, at.x);
 	vec3 deep = mix(vec3(0.5, 0.3, 0.42), vec3(0.1, 0.12, 0.33), moon);
 	vec3 body = mix(vec3(0.93, 0.62, 0.48), vec3(0.27, 0.33, 0.62), moon);

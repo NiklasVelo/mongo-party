@@ -161,9 +161,6 @@ func _draw_champion(camera: Camera3D, unit) -> void:
 	elif unit.root_left > 0.0:
 		state = tr("festgehalten")
 		tone = Color(0.9, 0.6, 1.0)
-	elif unit.haste_left > 0.0:
-		state = tr("schnell")
-		tone = Color(0.65, 0.95, 1.0)
 	if state != "":
 		_text(Vector2(place.get_center().x, place.end.y + 13.0), state, 13, tone, true)
 	elif unit.slow_left > 0.0:
