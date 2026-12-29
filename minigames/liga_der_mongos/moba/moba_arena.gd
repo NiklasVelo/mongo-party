@@ -15,6 +15,8 @@ const Champions := preload("res://minigames/liga_der_mongos/moba/champions.gd")
 const CmdLine := preload("res://core/cmdline.gd")
 const StateBuffer := preload("res://core/state_buffer.gd")
 const MobaActions := preload("res://minigames/liga_der_mongos/moba/moba_actions.gd")
+const MobaAura := preload("res://minigames/liga_der_mongos/moba/moba_aura.gd")
+const MobaFx := preload("res://minigames/liga_der_mongos/moba/moba_fx.gd")
 const MobaBot := preload("res://minigames/liga_der_mongos/moba/moba_bot.gd")
 const MobaCamera := preload("res://minigames/liga_der_mongos/moba/moba_camera.gd")
 const MobaHud := preload("res://minigames/liga_der_mongos/moba/moba_hud.gd")
@@ -32,6 +34,8 @@ const RESPAWN_TIME := 5.0
 const PICK_TIME := 15.0
 ## Haben alle gewählt, geht es nach höchstens so vielen Sekunden los (Zeit zum Umentscheiden).
 const PICK_ALL_DONE := 2.0
+## So lange steht nach der Wahl das Blatt mit den eigenen Fähigkeiten links.
+const SHEET_TIME := 9.0
 ## Anzeige der Angriffe: Flugtempo der Geschosse (m/s) und Dauer von Hiebspur und Trefferblitz.
 const SHOT_SPEED := 24.0
 const SLASH_TIME := 0.24
@@ -43,6 +47,10 @@ const CAST_SLACK := 1.5
 const ATTACK_REQUEST_INTERVAL := 0.15
 ## Kein Angriffsziel (IDs von Vasallen und Bauwerken sind negativ, 0 ist nie eine ID).
 const NO_TARGET := 0
+## Der Turm misst bis zum Rand der Figur: So viel weiter reicht der gezeichnete Kreis.
+const CHAMPION_REACH := 0.6
+## In diesem Abstand zum gegnerischen Turm (m) sieht man seine Reichweite.
+const TOWER_RING_NEAR := 15.0
 
 ## Statuseffekte, die der Server an die Clients meldet (_rpc_status).
 enum Status { STUN, ROOT, HASTE, SHIELD, ATTACK_SPEED, LIFESTEAL, HOT }
@@ -50,6 +58,10 @@ enum Status { STUN, ROOT, HASTE, SHIELD, ATTACK_SPEED, LIFESTEAL, HOT }
 signal unit_died(unit: MobaUnit, killer_id: int)
 signal unit_leveled(unit: MobaUnit)
 signal unit_respawned(unit: MobaUnit)
+## Auf jedem Rechner (Anzeige): Einheit besiegt, der eigene Spieler hat gewirkt bzw. angegriffen.
+signal death_shown(unit: MobaUnit, killer_id: int)
+signal own_cast(slot: int)
+signal own_attack(target: MobaUnit)
 
 var avatars: AvatarSync
 var pathing: MobaPathing
@@ -69,9 +81,9 @@ var cores: Dictionary = {}
 var running := false
 var camera: MobaCamera
 var hud: MobaHud
-## Warnkreise am Boden: [{pos, radius, left, total, color}]
+## Warnkreise am Boden: [{pos, radius, left, total, color, key}]; gemalt werden sie von moba_fx.gd
 var warnings: Array = []
-## Schwebende Zahlen: [{text, pos, age, color}]
+## Schwebende Zahlen: [{text, pos, age, color, size}] (size darf fehlen)
 var floaters: Array = []
 ## Restzeit bis zur eigenen Wiederbelebung (Anzeige).
 var respawn_left := 0.0
@@ -107,8 +119,13 @@ var _attack_timer := 0.0
 var _cast_lock := 0.0
 var _move_repeat := 0.0
 var _visual_projectiles: Dictionary = {}
-var _fx: Array = []
-var _fx_root: Node3D
+## Fliegende Geschosse normaler Angriffe (Anzeige)
+var _shots: Array = []
+## Zauber und Treffer in der Welt (nur mit Bild)
+var fx: MobaFx
+var auras: Dictionary = {} # Champion-ID -> MobaAura
+var _tower_rings: Dictionary = {} # Team -> Reichweite des Turms am Boden
+var _tower_target: Dictionary = {} # Turm-ID -> worauf er zuletzt geschossen hat
 var _bot_pick_in := -1.0
 
 
@@ -133,9 +150,6 @@ func setup(p_host: Minigame, p_avatars: AvatarSync, p_pathing: MobaPathing, p_sp
 			cores[unit.team] = unit
 	MobaActions.register()
 	forced_champion = CmdLine.get_value("moba-champion", "")
-	_fx_root = Node3D.new()
-	_fx_root.name = "Effects"
-	add_child(_fx_root)
 	var own := avatars.local_avatar
 	if own:
 		mover = MobaMover.new(pathing)
@@ -157,6 +171,11 @@ func setup(p_host: Minigame, p_avatars: AvatarSync, p_pathing: MobaPathing, p_sp
 		layer.name = "HudLayer"
 		add_child(layer)
 		layer.add_child(hud)
+		hud.build_panels(self)
+		fx = MobaFx.new()
+		fx.name = "Zauber"
+		add_child(fx)
+		fx.setup(self)
 		camera.target = own
 		if own:
 			camera.snap()
@@ -172,6 +191,14 @@ func set_team_colors(colors: Array[Color]) -> void:
 		lane_view.name = "LaneView"
 		add_child(lane_view)
 		lane_view.setup(self, colors, lane.pack_points())
+	if fx and _tower_rings.is_empty():
+		for team: int in towers:
+			var tower: MobaUnit = towers[team]
+			var ring := fx.ground_quad(MobaFx.Ground.RANGE, colors[team], tower.attack_range + CHAMPION_REACH, Color.WHITE, 0.045)
+			ring.position += tower.pos
+			ring.visible = false
+			add_child(ring)
+			_tower_rings[team] = ring
 
 
 ## Start der Runde: Der Server öffnet die Champion-Wahl (PICK_TIME Sekunden). Mit --moba-champion
@@ -840,17 +867,23 @@ func _apply_assignment(assignment: Dictionary) -> void:
 			unit.assign(def)
 			var avatar := avatars.get_avatar(id)
 			if avatar and avatar.character and not NetworkManager.is_dedicated_server():
-				MobaGear.attach(avatar.character, def.id)
+				MobaGear.attach(avatar.character, def.id, team_colors[unit.team % team_colors.size()])
+				avatar.character.set_name_visible(false) # der Name steht im Schild über der Figur (moba_hud.gd)
+				_add_aura(unit, avatar)
 	running = true
 	var own := local_unit()
 	if own and own.def and hud:
-		hud.big_text = tr("Du bist %s (%s)") % [tr(own.def.display_name), tr(own.def.role)]
-		hud.big_text_left = 7.0
-		var lines: Array[String] = []
-		for slot in 4:
-			var ability: AbilityDef = own.def.abilities[slot]
-			lines.append("%s  %s – %s" % [MobaActions.ability_label(slot), tr(ability.name), tr(ability.description)])
-		hud.intro_lines = lines
+		hud.sheet.open(SHEET_TIME)
+
+
+func _add_aura(unit: MobaUnit, avatar: PlayerAvatar) -> void:
+	if fx == null or auras.has(unit.id):
+		return
+	var aura := MobaAura.new()
+	aura.name = "Aura"
+	avatar.add_child(aura)
+	aura.setup(unit, avatar, fx, team_colors[unit.team % team_colors.size()], unit.id == NetworkManager.local_id())
+	auras[unit.id] = aura
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -864,6 +897,7 @@ func _apply_left(id: int) -> void:
 		unit.alive = false
 		unit.left = true
 		unit.respawn_at = 0.0
+	auras.erase(id) # geht mit der Figur weg
 	if avatars.get_avatar(id):
 		avatars.remove(id)
 
@@ -878,37 +912,47 @@ func _rpc_cast_done(id: int, slot: int, origin: Vector3, aim: Vector3, extra_id:
 	unit.cd_total[slot] = ability.cooldown
 	if id == NetworkManager.local_id():
 		_cast_lock = 0.0
+		own_cast.emit(slot)
 	if NetworkManager.is_dedicated_server():
 		return
-	match ability.targeting:
-		AbilityDef.Targeting.DIRECTION:
-			_spawn_projectile(extra_id, origin + Vector3.UP * 1.1, aim, ability)
-			Sfx.play_at("laser", origin, -8.0, 30.0)
-		AbilityDef.Targeting.GROUND:
-			warnings.append({ "pos": aim, "radius": ability.radius, "left": ability.delay, "total": maxf(ability.delay, 0.2),
-					"color": ability.color })
-			Sfx.play_at("zuendschnur", origin, -10.0, 30.0)
-		AbilityDef.Targeting.BLINK:
-			_spawn_burst(origin, 1.2, ability.color, 0.4)
-			_spawn_burst(aim, 1.2, ability.color, 0.4)
-			Sfx.play_at("sprint", aim, -8.0, 30.0)
-		AbilityDef.Targeting.DASH:
-			for step in 5:
-				_spawn_burst(origin.lerp(aim, step / 4.0) + Vector3.UP * 0.3, 0.9, ability.color, 0.3 + 0.05 * step)
-			if ability.radius > 0.0:
-				_spawn_burst(aim + Vector3.UP * 0.3, ability.radius, ability.color, 0.45)
-			Sfx.play_at("sprint", aim, -8.0, 30.0)
-		AbilityDef.Targeting.SELF:
-			_spawn_burst(origin + Vector3.UP * 0.4, maxf(ability.radius, 1.2), ability.color, 0.45)
-			Sfx.play_at("item", origin, -10.0, 30.0)
-		AbilityDef.Targeting.UNIT:
-			_spawn_bolt(origin + Vector3.UP * 1.3, aim + Vector3.UP * 1.1, ability.color)
-			_spawn_burst(aim + Vector3.UP * 1.1, 1.0, ability.color, 0.4)
-			Sfx.play_at("item", aim, -8.0, 30.0)
+	_show_cast(unit, slot, ability, origin, aim, extra_id)
 	if ability.is_jump() and id == NetworkManager.local_id() and avatars.local_avatar:
 		avatars.local_avatar.teleport(aim, avatars.local_avatar.facing)
 		mover.stop()
 		_attack_target = NO_TARGET
+
+
+## Töne der Fähigkeiten: [Name aus sfx.gd, Lautstärke, Tonhöhe], Schlüssel wie bei den Effekten (moba_fx.gd).
+const CAST_SOUNDS := {
+	"zunder0": ["zischen", -9.0, 1.2], "zunder1": ["zuendschnur", -10.0, 1.0], "zunder2": ["laser", -9.0, 1.5], "zunder3": ["faellt", -5.0, 0.7],
+	"brocken0": ["wusch", -5.0, 0.8], "brocken1": ["schieben", -8.0, 0.8], "brocken2": ["landung", -2.0, 0.7], "brocken3": ["explosion", -5.0, 0.8],
+	"saebel0": ["wusch", -3.0, 1.1], "saebel1": ["item", -9.0, 0.6], "saebel2": ["sprint", -7.0, 1.2], "saebel3": ["gong", -8.0, 1.5],
+	"schleuder0": ["wusch", -5.0, 1.5], "schleuder1": ["item", -9.0, 1.4], "schleuder2": ["sprint", -8.0, 1.3], "schleuder3": ["rollen", -3.0, 0.8],
+	"pflaster0": ["richtig", -11.0, 1.2], "pflaster1": ["item_da", -8.0, 0.8], "pflaster2": ["wusch", -6.0, 1.3], "pflaster3": ["gong", -8.0, 2.0],
+}
+
+
+## Eine Fähigkeit zeigen: Figur holt aus, Zauber und Ton, Geschoss oder Warnfläche.
+func _show_cast(unit: MobaUnit, slot: int, ability: AbilityDef, origin: Vector3, aim: Vector3, extra_id: int) -> void:
+	var key := "%s%d" % [unit.def.id, slot]
+	var sound: Array = CAST_SOUNDS.get(key, ["item", -9.0, 1.0])
+	Sfx.play_at(sound[0], origin, sound[1], 30.0, 0.06, sound[2])
+	var avatar := avatars.get_avatar(unit.id)
+	if avatar and avatar.character and not ability.is_jump():
+		avatar.character.strike()
+	if fx == null:
+		return
+	match ability.targeting:
+		AbilityDef.Targeting.DIRECTION:
+			_spawn_projectile(extra_id, origin + Vector3.UP * 1.0, aim, ability, key)
+		AbilityDef.Targeting.GROUND:
+			var me := local_unit()
+			var hostile: bool = ability.hits_enemies() and (unit.team == 1 if me == null else unit.team != me.team)
+			warnings.append({ "pos": aim, "radius": ability.radius, "left": ability.delay, "total": maxf(ability.delay, 0.2),
+					"color": ability.color, "key": key })
+			fx.warn(key, aim, ability.radius, maxf(ability.delay, 0.2), ability.color, hostile)
+		_:
+			fx.cast(key, ability, origin, aim)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -916,11 +960,17 @@ func _rpc_attack_done(id: int, target_id: int) -> void:
 	var attacker: MobaUnit = units.get(id)
 	if attacker and attacker.kind == MobaUnit.Kind.MINION:
 		attacker.hit_flash = 0.18
+	if attacker and attacker.kind == MobaUnit.Kind.TOWER:
+		_tower_target[id] = target_id
+	if attacker and id == NetworkManager.local_id() and units.has(target_id):
+		own_attack.emit(units[target_id])
 	if NetworkManager.is_dedicated_server() or attacker == null or not units.has(target_id):
 		return
 	if attacker.kind == MobaUnit.Kind.MINION:
 		return # Nahkampf: der Stoß der Figur genügt
-	var from := _visual_pos(id) + Vector3.UP * (1.3 if attacker.kind == MobaUnit.Kind.CHAMPION else 4.3)
+	var from := _visual_pos(id) + Vector3.UP * (1.3 if attacker.kind == MobaUnit.Kind.CHAMPION else 5.0)
+	if attacker.kind == MobaUnit.Kind.TOWER and structure_nodes.get(id) and structure_nodes[id].has_method("shoot"):
+		structure_nodes[id].shoot()
 	var to := _visual_pos(target_id) + Vector3.UP * 1.1
 	var color: Color = attacker.def.color if attacker.def else team_colors[attacker.team % team_colors.size()]
 	var local := NetworkManager.local_id()
@@ -936,10 +986,14 @@ func _rpc_attack_done(id: int, target_id: int) -> void:
 		slashes.append({ "pos": from + Vector3.DOWN * 0.3, "dir": dir.normalized() if dir.length() > 0.05 else Vector3.RIGHT,
 				"reach": clampf(dir.length(), 1.4, attacker.def.attack_range), "age": -delay, "color": color.lightened(0.35) })
 		impacts.append({ "pos": to, "age": -delay, "color": color.lightened(0.5), "size": 1.0 })
+		if fx:
+			fx.play(Node3D.new(), 0.01, func(t: float) -> void:
+				if t >= 1.0:
+					fx.melee_hit(to, color.lightened(0.4)), delay)
 		Sfx.play_at("rempler", from, -6.0 if involved else -12.0, 30.0, 0.15)
 		return
 	# Fernkampf und Turm: sichtbares Geschoss, das zum Ziel fliegt; dort blitzt es auf
-	_spawn_shot(from, target_id, color, 0.38 if attacker.kind == MobaUnit.Kind.TOWER else 0.26, involved)
+	_spawn_shot(from, target_id, color, attacker.def.id if attacker.def else "turm", involved)
 	Sfx.play_at("laser", from, (-10.0 if involved else -16.0) if attacker.kind == MobaUnit.Kind.CHAMPION else -10.0, 30.0, 0.1)
 
 
@@ -949,12 +1003,15 @@ func _rpc_projectile_end(projectile_id: int, pos: Vector3, hit: bool) -> void:
 	if visual.has("node"):
 		(visual["node"] as Node3D).queue_free()
 	_visual_projectiles.erase(projectile_id)
-	if hit and not NetworkManager.is_dedicated_server():
-		_spawn_burst(pos + Vector3.UP * 1.0, 1.0, visual.get("color", Color.WHITE), 0.3)
+	if fx:
+		fx.projectile_end(visual.get("key", ""), pos, visual.get("color", Color.WHITE), hit)
+		if hit:
+			Sfx.play_at("explosion" if visual.get("key", "") in ["zunder0", "schleuder3"] else "rempler", pos, -11.0, 30.0, 0.1, 1.5)
 
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_area_burst(pos: Vector3, radius: float, color: Color) -> void:
+	var key := ""
 	if warnings.size() > 0:
 		var best := -1
 		for i in warnings.size():
@@ -962,11 +1019,21 @@ func _rpc_area_burst(pos: Vector3, radius: float, color: Color) -> void:
 				best = i
 				break
 		if best >= 0:
+			key = warnings[best].get("key", "")
 			warnings.remove_at(best)
 	if NetworkManager.is_dedicated_server():
 		return
-	_spawn_burst(pos + Vector3.UP * 0.5, radius, color, 0.5)
-	Sfx.play_at("explosion", pos, -6.0, 30.0)
+	if fx:
+		fx.area(key, pos, radius, color)
+	match key:
+		"zunder1":
+			Sfx.play_at("zischen", pos, -4.0, 30.0)
+		"zunder3":
+			Sfx.play_at("explosion", pos, 0.0, 40.0, 0.05, 0.75)
+		"pflaster1":
+			pass # klingt schon beim Wirken
+		_:
+			Sfx.play_at("explosion", pos, -6.0, 30.0)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -992,7 +1059,8 @@ func _rpc_damage(id: int, amount: float, new_hp: float, source_id: int, new_shie
 	if unit.kind != MobaUnit.Kind.CHAMPION and source_id != local:
 		return
 	floaters.append({ "text": str(roundi(amount)), "pos": _visual_pos(id) + Vector3(randf_range(-0.4, 0.4), 2.6 + unit.radius, 0.0),
-			"age": 0.0, "color": Color(1.0, 0.85, 0.3) if mine else Color(1, 1, 1, 0.8) })
+			"age": 0.0, "color": Color(1.0, 0.42, 0.34) if id == local else (Color(1.0, 0.86, 0.32) if mine else Color(1, 1, 1, 0.7)),
+			"size": clampi(15 + roundi(amount / 12.0), 16, 30) if mine else 14 })
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -1004,12 +1072,19 @@ func _rpc_status(id: int, kind: int, value: float, duration: float) -> void:
 	if id == NetworkManager.local_id() and (kind == Status.STUN or kind == Status.ROOT) and mover:
 		mover.stop()
 		_attack_target = NO_TARGET
-	if NetworkManager.is_dedicated_server() or kind > Status.SHIELD:
+	if NetworkManager.is_dedicated_server():
 		return
+	var aura: MobaAura = auras.get(id)
+	if aura and kind == Status.ATTACK_SPEED:
+		aura.start(&"rapid", duration)
+	elif aura and kind == Status.LIFESTEAL:
+		aura.start(&"blood", duration)
+	if kind > Status.HASTE or id != NetworkManager.local_id():
+		return # bei den anderen sieht man es an der Figur und am Schild, Text hier nur für einen selbst
 	var at := _visual_pos(id)
-	var labels := ["Betäubt", "Festgehalten", "Tempo", "Schild"] # loc
-	var colors := [Color(1.0, 0.9, 0.3), Color(0.8, 0.5, 0.95), Color(0.6, 0.9, 1.0), Color(0.5, 0.8, 1.0)]
-	floaters.append({ "text": tr(labels[kind]), "pos": at + Vector3(0.0, 3.4, 0.0), "age": 0.0, "color": colors[kind] })
+	var labels := ["Betäubt", "Festgehalten", "Tempo"] # loc
+	var colors := [Color(1.0, 0.9, 0.3), Color(0.8, 0.5, 0.95), Color(0.6, 0.9, 1.0)]
+	floaters.append({ "text": tr(labels[kind]), "pos": at + Vector3(0.0, 3.6, 0.0), "age": 0.0, "color": colors[kind], "size": 17 })
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -1021,7 +1096,8 @@ func _rpc_heal(id: int, amount: float, new_hp: float) -> void:
 	if NetworkManager.is_dedicated_server() or amount < 1.0:
 		return
 	var at := _visual_pos(id)
-	_spawn_burst(at + Vector3.UP * 1.2, 1.0, Color(0.4, 1.0, 0.55), 0.35)
+	if fx:
+		fx.heal(at)
 	floaters.append({ "text": "+%d" % roundi(amount), "pos": at + Vector3(randf_range(-0.3, 0.3), 2.8, 0.0), "age": 0.0,
 			"color": Color(0.4, 1.0, 0.55) })
 
@@ -1036,8 +1112,8 @@ func _rpc_knock(id: int, dest: Vector3) -> void:
 			mover.stop()
 		if camera:
 			camera.snap()
-	if not NetworkManager.is_dedicated_server():
-		_spawn_burst(_visual_pos(id) + Vector3.UP * 0.6, 1.4, Color(1, 1, 1), 0.3)
+	if fx:
+		fx.star(_visual_pos(id) + Vector3.UP * 0.8, 1.2, Color.WHITE)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -1051,6 +1127,9 @@ func _rpc_died(id: int, killer_id: int, respawn_in: float, killer_kills: int, vi
 	unit.clear_status()
 	if unit.kind != MobaUnit.Kind.CHAMPION:
 		_on_other_died(unit)
+		if unit.is_structure():
+			_show_kill(unit, killer_id)
+		death_shown.emit(unit, killer_id)
 		return
 	var killer: MobaUnit = units.get(killer_id)
 	if killer and killer.kind == MobaUnit.Kind.CHAMPION and killer.team != unit.team:
@@ -1064,7 +1143,10 @@ func _rpc_died(id: int, killer_id: int, respawn_in: float, killer_kills: int, vi
 		avatar.controls_enabled = false
 		if not NetworkManager.is_dedicated_server():
 			Sfx.play_at("runter", avatar.global_position, -8.0, 30.0)
-			_spawn_burst(avatar.global_position + Vector3.UP, 1.5, Color(1, 1, 1), 0.5)
+			if fx:
+				fx.died(avatar.global_position, team_colors[unit.team % team_colors.size()])
+	_show_kill(unit, killer_id)
+	death_shown.emit(unit, killer_id)
 	if not NetworkManager.is_server():
 		NetworkManager.log_info("Liga: %s wurde von %s besiegt (%s : %s)" % [host.get_player_name(id),
 				_name_of(killer_id), team_kills(0), team_kills(1)])
@@ -1075,6 +1157,37 @@ func _rpc_died(id: int, killer_id: int, respawn_in: float, killer_kills: int, vi
 			mover.stop()
 
 
+## Zeile im Verlauf rechts oben: wer hat wen (oder welches Bauwerk) besiegt.
+func _show_kill(unit: MobaUnit, killer_id: int) -> void:
+	if hud == null:
+		return
+	var local := NetworkManager.local_id()
+	var killer: MobaUnit = units.get(killer_id)
+	hud.feed.push({ "killer": _shown_name(killer), "killer_key": _symbol_of(killer), "killer_team": killer.team if killer else -1,
+			"victim": _shown_name(unit), "victim_key": _symbol_of(unit), "victim_team": unit.team, "own": killer_id == local or unit.id == local })
+
+
+func _symbol_of(unit: MobaUnit) -> String:
+	if unit == null:
+		return "star"
+	if unit.kind == MobaUnit.Kind.CHAMPION:
+		return unit.def.id if unit.def else "star"
+	return ["", "vasall", "turm", "kern"][unit.kind]
+
+
+func _shown_name(unit: MobaUnit) -> String:
+	if unit == null:
+		return ""
+	match unit.kind:
+		MobaUnit.Kind.MINION:
+			return tr("Vasall")
+		MobaUnit.Kind.TOWER:
+			return tr("Turm")
+		MobaUnit.Kind.CORE:
+			return tr("Kern")
+	return host.get_player_name(unit.id)
+
+
 ## Vasall, Turm oder Kern ist gefallen (Anzeige; der Server hat den Vasallen schon aus der Liste).
 func _on_other_died(unit: MobaUnit) -> void:
 	if _attack_target == unit.id:
@@ -1083,14 +1196,21 @@ func _on_other_died(unit: MobaUnit) -> void:
 			mover.stop()
 	if not NetworkManager.is_dedicated_server():
 		var at := _visual_pos(unit.id)
+		var color := team_colors[unit.team % team_colors.size()]
 		if unit.kind == MobaUnit.Kind.MINION:
-			_spawn_burst(at + Vector3.UP * 0.7, 0.9, team_colors[unit.team % team_colors.size()], 0.3)
+			if fx:
+				fx.minion_died(at, color)
 		else:
-			_spawn_burst(at + Vector3.UP * 1.5, 4.0 if unit.kind == MobaUnit.Kind.CORE else 3.0, Color(1.0, 0.6, 0.2), 0.8)
+			if fx:
+				fx.structure_falls(at, color, unit.kind == MobaUnit.Kind.CORE)
 			Sfx.play_at("explosion", at, -2.0, 50.0)
+			Sfx.play_at("broeckeln", at, 0.0, 50.0, 0.05, 0.8)
 			var node: Node3D = structure_nodes.get(unit.id)
 			if node:
-				node.visible = false
+				if node.has_method("fall"):
+					node.fall()
+				else:
+					node.visible = false
 	if unit.kind == MobaUnit.Kind.MINION:
 		if lane_view:
 			lane_view.remove_minion(unit)
@@ -1115,6 +1235,8 @@ func _rpc_respawn(id: int, pos: Vector3, new_hp: float) -> void:
 				camera.snap()
 		elif not NetworkManager.is_dedicated_server():
 			avatar.global_position = pos
+		if fx:
+			fx.respawn(pos, team_colors[unit.team % team_colors.size()])
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
@@ -1146,13 +1268,14 @@ func _process(delta: float) -> void:
 	_update_effects(delta)
 	if NetworkManager.is_dedicated_server():
 		return
+	_update_tower_rings()
 	for i in range(warnings.size() - 1, -1, -1):
 		warnings[i]["left"] -= delta
 		if warnings[i]["left"] < -0.5:
 			warnings.remove_at(i)
 	for i in range(floaters.size() - 1, -1, -1):
 		floaters[i]["age"] += delta
-		if floaters[i]["age"] > 0.9:
+		if floaters[i]["age"] > MobaHud.FLOAT_TIME:
 			floaters.remove_at(i)
 	_update_projectiles(delta)
 	_local_update(delta)
@@ -1197,10 +1320,13 @@ func _read_input(delta: float) -> void:
 		var enemy := unit_at_mouse()
 		if enemy and Input.is_action_just_pressed(MobaActions.MOVE):
 			local_attack_unit(enemy.id)
+			if fx:
+				fx.click(_visual_pos(enemy.id), true)
 		elif enemy == null or _attack_target == NO_TARGET:
 			local_move_to(mouse_ground())
 			if Input.is_action_just_pressed(MobaActions.MOVE):
-				_spawn_burst(mouse_ground() + Vector3.UP * 0.1, 0.5, Color(0.6, 1.0, 0.6), 0.3)
+				if fx:
+					fx.click(mouse_ground())
 	if Input.is_action_just_pressed(MobaActions.STOP):
 		local_stop()
 	if Input.is_action_just_pressed(MobaActions.CENTER) and camera:
@@ -1363,24 +1489,9 @@ func _update_camera() -> void:
 
 # --- Lokal: Darstellung ------------------------------------------------------------------------
 
-func _spawn_projectile(projectile_id: int, origin: Vector3, dir: Vector3, ability: AbilityDef) -> void:
-	var node := MeshInstance3D.new()
-	var mesh := SphereMesh.new()
-	mesh.radius = maxf(0.25, ability.radius * 0.6)
-	mesh.height = mesh.radius * 2.0
-	mesh.radial_segments = 12
-	mesh.rings = 6
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = ability.color
-	mat.emission_enabled = true
-	mat.emission = ability.color
-	mat.emission_energy_multiplier = 3.0
-	mesh.material = mat
-	node.mesh = mesh
-	_fx_root.add_child(node)
-	node.global_position = origin
-	_visual_projectiles[projectile_id] = { "node": node, "dir": dir, "speed": ability.speed, "left": ability.range + 2.0,
-			"color": ability.color }
+func _spawn_projectile(projectile_id: int, origin: Vector3, dir: Vector3, ability: AbilityDef, key: String) -> void:
+	_visual_projectiles[projectile_id] = { "node": fx.projectile(key, ability, origin, dir), "dir": dir, "speed": ability.speed,
+			"left": ability.range + 2.0, "color": ability.color, "key": key }
 
 
 func _update_projectiles(delta: float) -> void:
@@ -1394,83 +1505,39 @@ func _update_projectiles(delta: float) -> void:
 			_visual_projectiles.erase(projectile_id)
 
 
-## Kurzer Leuchtball, der sich ausdehnt und verblasst.
-func _spawn_burst(pos: Vector3, radius: float, color: Color, life: float) -> void:
-	if _fx_root == null:
-		return
-	var node := MeshInstance3D.new()
-	var mesh := SphereMesh.new()
-	mesh.radius = 1.0
-	mesh.height = 2.0
-	mesh.radial_segments = 14
-	mesh.rings = 7
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(color.r, color.g, color.b, 0.6)
-	mesh.material = mat
-	node.mesh = mesh
-	_fx_root.add_child(node)
-	node.global_position = pos
-	node.scale = Vector3.ONE * 0.2
-	_fx.append({ "node": node, "mat": mat, "age": 0.0, "life": life, "radius": radius, "color": color })
+## Reichweite des gegnerischen Turms, sobald man in seine Nähe kommt; rot, wenn er auf einen selbst schießt.
+func _update_tower_rings() -> void:
+	var me := local_unit()
+	for team: int in _tower_rings:
+		var ring: MeshInstance3D = _tower_rings[team]
+		var tower: MobaUnit = towers[team]
+		ring.visible = running and me != null and me.alive and team != me.team and tower.alive \
+				and _flat_distance(_visual_pos(me.id), tower.pos) < TOWER_RING_NEAR
+		if ring.visible:
+			var aimed: bool = _tower_target.get(tower.id, 0) == me.id
+			(ring.material_override as ShaderMaterial).set_shader_parameter(&"tint", MobaFx.HOSTILE if aimed else team_colors[team % team_colors.size()])
 
 
-func _spawn_bolt(from: Vector3, to: Vector3, color: Color) -> void:
-	if _fx_root == null:
-		return
-	var node := MeshInstance3D.new()
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.15
-	mesh.height = 0.3
-	mesh.radial_segments = 8
-	mesh.rings = 4
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.emission_enabled = true
-	mat.emission = color
-	mat.emission_energy_multiplier = 3.0
-	mesh.material = mat
-	node.mesh = mesh
-	_fx_root.add_child(node)
-	node.global_position = from
-	_fx.append({ "node": node, "age": 0.0, "life": 0.14, "from": from, "to": to })
-
-
-## Geschoss eines normalen Angriffs: leuchtende Kugel, die dem Ziel folgt (Flugzeit nach Abstand),
-## das HUD zeichnet einen Schweif dahinter; beim Ankommen ein Trefferblitz.
-func _spawn_shot(from: Vector3, target_id: int, color: Color, size: float, loud: bool) -> void:
-	if _fx_root == null:
+## Geschoss eines normalen Angriffs: fliegt dem Ziel nach (Flugzeit nach Abstand), das HUD zeichnet einen Schweif
+## dahinter; beim Ankommen ein Trefferblitz. kind: Champion-ID oder „turm“.
+func _spawn_shot(from: Vector3, target_id: int, color: Color, kind: String, loud: bool) -> void:
+	if fx == null:
 		return
 	var to := _visual_pos(target_id) + Vector3.UP * 1.1
-	var node := MeshInstance3D.new()
-	var mesh := SphereMesh.new()
-	mesh.radius = size
-	mesh.height = size * 2.0
-	mesh.radial_segments = 10
-	mesh.rings = 5
-	var mat := StandardMaterial3D.new() # wie _spawn_bolt: keine neue Shader-Variante
-	mat.albedo_color = color
-	mat.emission_enabled = true
-	mat.emission = color
-	mat.emission_energy_multiplier = 3.0
-	mesh.material = mat
-	node.mesh = mesh
-	_fx_root.add_child(node)
+	var node := fx.shot(kind, color)
+	add_child(node)
 	node.global_position = from
 	var life := clampf(from.distance_to(to) / SHOT_SPEED, 0.12, 0.45)
-	_fx.append({ "node": node, "age": 0.0, "life": life, "from": from, "to": to, "target": target_id, "color": color,
-			"shot": true, "loud": loud })
+	_shots.append({ "node": node, "age": 0.0, "life": life, "from": from, "to": to, "target": target_id, "color": color, "loud": loud })
 
 
 ## Schweife der fliegenden Angriffsgeschosse für das HUD: [[Kopf, Ende, Farbe], …]
 func shot_trails() -> Array:
 	var result: Array = []
-	for fx: Dictionary in _fx:
-		if fx.has("shot"):
-			var head: Vector3 = (fx["node"] as Node3D).global_position
-			var back := (fx["from"] as Vector3) - head
-			result.append([head, head + back.limit_length(1.6), fx["color"]])
+	for shot: Dictionary in _shots:
+		var head: Vector3 = (shot["node"] as Node3D).global_position
+		var back := (shot["from"] as Vector3) - head
+		result.append([head, head + back.limit_length(1.8), shot["color"]])
 	return result
 
 
@@ -1483,27 +1550,22 @@ func _update_effects(delta: float) -> void:
 		impacts[i]["age"] += delta
 		if impacts[i]["age"] > IMPACT_TIME:
 			impacts.remove_at(i)
-	for i in range(_fx.size() - 1, -1, -1):
-		var fx: Dictionary = _fx[i]
-		fx["age"] += delta
-		var t: float = clampf(fx["age"] / fx["life"], 0.0, 1.0)
-		var node: Node3D = fx["node"]
-		if fx.has("shot") and units.has(fx["target"]):
-			fx["to"] = _visual_pos(fx["target"]) + Vector3.UP * 1.1 # folgt dem Ziel
-		if fx.has("from"):
-			node.global_position = (fx["from"] as Vector3).lerp(fx["to"], t)
-			if fx.has("shot") and t >= 1.0:
-				impacts.append({ "pos": fx["to"], "age": 0.0, "color": (fx["color"] as Color).lightened(0.5), "size": 0.8 })
-				_spawn_burst(fx["to"], 0.8, fx["color"], 0.2)
-				if fx["loud"]:
-					Sfx.play_at("laser_treffer", fx["to"], -14.0, 30.0, 0.1)
-		else:
-			node.scale = Vector3.ONE * lerpf(0.2, fx["radius"], sqrt(t))
-			var color: Color = fx["color"]
-			(fx["mat"] as StandardMaterial3D).albedo_color = Color(color.r, color.g, color.b, 0.6 * (1.0 - t))
+	for i in range(_shots.size() - 1, -1, -1):
+		var shot: Dictionary = _shots[i]
+		shot["age"] += delta
+		var t: float = clampf(shot["age"] / shot["life"], 0.0, 1.0)
+		var node: Node3D = shot["node"]
+		if units.has(shot["target"]):
+			shot["to"] = _visual_pos(shot["target"]) + Vector3.UP * 1.1 # folgt dem Ziel
+		node.global_position = (shot["from"] as Vector3).lerp(shot["to"], t)
+		node.rotation += Vector3(9.0, 4.0, 0.0) * delta
 		if t >= 1.0:
+			impacts.append({ "pos": shot["to"], "age": 0.0, "color": (shot["color"] as Color).lightened(0.5), "size": 0.8 })
+			fx.star(shot["to"], 0.7, shot["color"], 0.18)
+			if shot["loud"]:
+				Sfx.play_at("laser_treffer", shot["to"], -14.0, 30.0, 0.1)
 			node.queue_free()
-			_fx.remove_at(i)
+			_shots.remove_at(i)
 
 
 # --- Bahn: Vasallen, Heilpakete, Stufen ------------------------------------------------------
@@ -1541,7 +1603,8 @@ func _rpc_pack(index: int, active: bool, taker_id: int) -> void:
 		lane_view.set_pack(index, active)
 	if not active and not NetworkManager.is_dedicated_server() and units.has(taker_id):
 		var at := _visual_pos(taker_id)
-		_spawn_burst(at + Vector3.UP, 1.6, Color(0.3, 1.0, 0.45), 0.5)
+		if fx:
+			fx.heal(at, true)
 		Sfx.play_at("item", at, -6.0, 30.0)
 		floaters.append({ "text": tr("Heilung"), "pos": at + Vector3(0.0, 3.0, 0.0), "age": 0.0, "color": Color(0.4, 1.0, 0.55) })
 
@@ -1558,9 +1621,10 @@ func _rpc_level(id: int, level: int, max_hp: float, hp: float) -> void:
 	if NetworkManager.is_dedicated_server():
 		return
 	var at := _visual_pos(id)
-	_spawn_burst(at + Vector3.UP * 1.2, 1.8, Color(1.0, 0.9, 0.3), 0.6)
-	floaters.append({ "text": tr("Stufe %d") % level, "pos": at + Vector3(0.0, 3.2, 0.0), "age": 0.0, "color": Color(1.0, 0.9, 0.3) })
+	if fx:
+		fx.level_up(at)
 	if id == NetworkManager.local_id() and hud:
+		floaters.append({ "text": Loc.t("Stufe %d", "Champion") % level, "pos": at + Vector3(0.0, 3.2, 0.0), "age": 0.0, "color": Color(1.0, 0.9, 0.3), "size": 24 })
 		Sfx.play("gong", -14.0)
 
 

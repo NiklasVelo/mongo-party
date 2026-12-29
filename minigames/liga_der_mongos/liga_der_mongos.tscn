@@ -1,13 +1,23 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://minigames/liga_der_mongos/liga_der_mongos.gd" id="1_liga"]
 [ext_resource type="Script" path="res://minigames/liga_der_mongos/moba/moba_avatar_sync.gd" id="2_sync"]
+[ext_resource type="Shader" path="res://minigames/liga_der_mongos/liga_himmel.gdshader" id="3_sky"]
+
+[sub_resource type="ShaderMaterial" id="SkyMat"]
+shader = ExtResource("3_sky")
+
+[sub_resource type="Sky" id="Sky"]
+sky_material = SubResource("SkyMat")
+radiance_size = 1
 
 [sub_resource type="Environment" id="Env"]
-background_mode = 1
-background_color = Color(0.42, 0.6, 0.86, 1)
+background_mode = 2
+sky = SubResource("Sky")
 ambient_light_source = 2
-ambient_light_color = Color(0.66, 0.68, 0.74, 1)
+ambient_light_color = Color(0.7, 0.69, 0.81, 1)
+ambient_light_energy = 0.95
+reflected_light_source = 1
 
 [node name="LigaDerMongos" type="Node3D"]
 script = ExtResource("1_liga")
@@ -17,7 +27,10 @@ environment = SubResource("Env")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.866025, -0.25, 0.433013, 0, 0.866025, 0.5, -0.5, -0.433013, 0.75, 0, 12, 0)
+light_energy = 1.15
 shadow_enabled = true
+directional_shadow_mode = 0
+directional_shadow_max_distance = 60.0
 
 [node name="Map" type="Node3D" parent="."]
 
