@@ -6,6 +6,7 @@ extends RefCounted
 ##   karte      die ganze Karte von oben            basis      der Anfang: die eigene Basis
 ##   kampf      Teamkampf in der Mitte, alle Zauber fliegen gleichzeitig
 ##   turm       Belagerung des gegnerischen Turms   zauber_ID  die vier Fähigkeiten eines Champions, z. B. zauber_brocken
+##   menue      der Teamkampf aus einer tieferen Kamera (Menübild, mit --ohne-text), auch menue_2, _3
 ##   schluss    der Kern zerbricht                  sieger     das Schlussbild
 ##   fuehrung   Führung für Neulinge (mit --probe --ohne-bot): laufen; fuehrung_2 angreifen, _3 Fähigkeit, _4 Turm
 
@@ -39,6 +40,15 @@ static func lage(game: Minigame, name: String) -> void:
 			await wait(game, 1.0)
 		"kampf":
 			await fight(game)
+		"menue", "menue_2", "menue_3":
+			await fight(game)
+			var view := Camera3D.new()
+			game.add_child(view)
+			view.fov = 50.0
+			var spots := { "menue": [Vector3(-5.5, 5.2, 11.0), Vector3(0.6, 1.2, -1.5)], "menue_2": [Vector3(1.0, 4.4, 9.6), Vector3(1.0, 1.6, -3.0)],
+					"menue_3": [Vector3(-12.5, 6.4, 7.5), Vector3(2.0, 0.6, -2.0)] }
+			view.look_at_from_position(spots[name][0], spots[name][1])
+			view.make_current()
 		"turm":
 			await siege(game)
 		"schluss", "sieger":
