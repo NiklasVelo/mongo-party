@@ -4,11 +4,13 @@ extends "res://tools/team_varianten_test.gd"
 ##   godot --headless --path . res://tools/team_varianten_neu_test.tscn
 ## Wertung, Teamzuordnung, ungleiche Teams, Verlassen mitten in der Runde, Anzeigen, und dass solo alles beim Alten ist.
 
+const TeamDuels := preload("res://minigames/shared/team_duels.gd")
 const Flood := preload("res://minigames/uboot_flut/uboot_rules.gd")
 
 
 func _tests() -> Array[Callable]:
-	return [_test_flood_sizes, _test_flood_boats, _test_flood_valve, _test_flood_end, _test_flood_leave, _test_flood_view, _test_flood_solo]
+	return [_test_flood_sizes, _test_flood_boats, _test_flood_valve, _test_flood_end, _test_flood_leave, _test_flood_view, _test_flood_solo,
+			_test_duel_plan, _test_duel_turns, _test_duel_decider, _test_duel_games, _test_duel_leave, _test_duel_solo]
 
 
 # --- Leck im U-Boot --------------------------------------------------------------------------------------
@@ -185,4 +187,173 @@ func _test_flood_solo() -> void:
 	_game._eliminate([2] as Array[int])
 	_check(not _game._hint_label.text.contains("Boot ist"), "U-Boot solo: Hinweis")
 	await _end()
+	_done += 1
+
+
+# --- Duelle Team gegen Team (Showdown, Ritterturnier) -----------------------------------------------------
+
+## Jede Paarung gleich oft, jedes Team gleich viele Duelle, jeder kommt dran, und nie mehr als MAX_DUELS.
+func _test_duel_plan() -> void:
+	for sizes: Array in [[1, 1], [2, 2], [3, 2], [4, 3], [6, 6], [11, 1], [2, 2, 2], [4, 4, 4], [3, 2, 1], [10, 1, 1], [3, 3, 3, 3], [2, 1, 1, 1], [9, 1, 1, 1]]:
+		var plan := TeamDuels.schedule(sizes)
+		var per_team := []
+		per_team.resize(sizes.size())
+		per_team.fill(0)
+		var pairs := {}
+		for pair: Array in plan:
+			for team: int in pair:
+				per_team[team] += 1
+			var sorted := pair.duplicate()
+			sorted.sort()
+			pairs[sorted] = pairs.get(sorted, 0) + 1
+		_check(plan.size() <= TeamDuels.MAX_DUELS and per_team.min() == per_team.max(), "Duelle %s: je Team %s" % [sizes, per_team])
+		_check(pairs.values().min() == pairs.values().max() and pairs.size() == sizes.size() * (sizes.size() - 1) / 2, "Duelle %s: Paarungen %s" % [sizes, pairs])
+		_check(sizes.max() <= per_team[0] or sizes.max() > 8, "Duelle %s: nicht jeder kommt dran" % [sizes])
+		_check(sizes.size() > 2 or plan.size() % 2 == 1, "Duelle %s: gerade Zahl, das gibt Gleichstände" % [sizes])
+	_done += 1
+
+
+func _test_duel_turns() -> void:
+	var here := func(_id: int) -> bool: return true
+	var duels := TeamDuels.new([[1, 2, 3], [4, 5]])
+	var fought := {}
+	while true:
+		var pair := duels.next(here)
+		if pair.is_empty():
+			break
+		_check((pair[0] <= 3) != (pair[1] <= 3), "Duelle: %s aus demselben Team" % [pair])
+		for id: int in pair:
+			fought[id] = fought.get(id, 0) + 1
+		duels.win(pair.min())
+	_equal(fought.size(), 5, "Duelle: wer dran war")
+	_equal(duels.wins, [3, 0] as Array[int], "Duelle: Punkte")
+	_equal(duels.number, 3, "Duelle: gespielt")
+	# 7 geplant: Bei 5 zu 0 ist es entschieden, aber der Sechste muss noch ran
+	duels = TeamDuels.new([[1, 2, 3, 4, 5, 6], [7, 8, 9, 10, 11, 12]])
+	while true:
+		var pair := duels.next(here)
+		if pair.is_empty():
+			break
+		duels.win(pair.min())
+	_equal(duels.number, 6, "Duelle: Abbruch, sobald entschieden und alle dran waren")
+	_done += 1
+
+
+func _test_duel_decider() -> void:
+	var here := func(_id: int) -> bool: return true
+	# Drei Teams: Gold schlägt niemanden mehr als Türkis, beide vorn mit 3 -> Stechen
+	var duels := TeamDuels.new([[1], [2], [3]])
+	var number := 0
+	while true:
+		var pair := duels.next(here)
+		if pair.is_empty():
+			break
+		number += 1
+		if duels.decider:
+			var sorted := pair.duplicate()
+			sorted.sort()
+			_equal(sorted, [1, 2], "Duelle: Stechen")
+			duels.win(2)
+		elif pair.has(3):
+			duels.win(pair.min())
+		else:
+			duels.win(1 if number < 4 else 2)
+	_check(duels.decider and number == 7, "Duelle: kein Stechen nach %d" % number)
+	_equal(duels.wins, [3, 4, 0] as Array[int], "Duelle: Punkte mit Stechen")
+	_done += 1
+
+
+func _next_duel() -> void:
+	if not _game._duel.is_empty(): # ohne Probe läuft das erste schon
+		return
+	if _game.get("_practice"):
+		_game._practice.stop(false)
+	_game._next_duel()
+
+
+## Alle Duelle zu Ende bringen; beats: func(a, b) -> Sieger.
+func _play_duels(beats: Callable) -> int:
+	var count := 0
+	_next_duel()
+	while _game._state != _game.State.DONE and count < 30:
+		count += 1
+		var a: int = _game._duel[0]
+		var b: int = _game._duel[1]
+		_check(_game.get_team_of(a) != _game.get_team_of(b), "Duell %d gegen %d im selben Team" % [a, b])
+		var winner: int = beats.call(a, b)
+		_game._state = _game.State.READY if _game.info.id == "showdown" else _game.State.CHARGE
+		_game._end_duel(winner, b if winner == a else a, "Treffer")
+		_game._next_duel()
+	return count
+
+
+func _test_duel_games() -> void:
+	for id: String in ["showdown", "ritterturnier"]:
+		# 3 gegen 2: Türkis gewinnt immer. Die Teamgröße zählt nicht
+		await _begin(id, [0, 0, 0, 1, 1])
+		_equal(_play_duels(func(a: int, b: int) -> int: return maxi(a, b)), 3, id + ": Duelle")
+		_equal(_game._center_label.text, "Team Türkis gewinnt!", id + ": Siegtext")
+		_equal(_game._sub_label.text, "3 : 0 Duelle", id + ": Stand am Ende")
+		_equal([_game._characters[4].anim, _game._characters[5].anim, _game._characters[1].anim], ["cheer", "cheer", "sit"], id + ": Jubel")
+		_check(_game._characters[4].position.distance_to(_game._characters[5].position) > 0.8, id + ": Sieger stehen ineinander")
+		_game.finish_now()
+		_equal(_places(), [[4, 5], [1, 2, 3]], id + ": Rangliste")
+		_equal(_team_places(), { 1: 1, 0: 2 }, id + ": Teamwertung")
+		await _end()
+		# Ansage und Blatt
+		await _begin(id, [0, 2, 2])
+		_next_duel()
+		_equal(_game._sheet._lines[0], "Duell 1 von 3", id + ": Blatt")
+		_equal([_game._sheet._lines[1], _game._sheet._lines[2]], ["Team Gold: 0", "Team Violett: 0"], id + ": Stand auf dem Blatt")
+		_equal(_game._sheet._lines[3], _game._sheet._current, id + ": laufendes Duell nicht hervorgehoben")
+		_check(_game._sub_label.text.contains("Team Gold  gegen  Team Violett") and _game._sub_label.text.contains("Duell 1 von 3"), id + ": Ansage „%s“" % _game._sub_label.text)
+		await _end()
+	_done += 1
+
+
+func _test_duel_leave() -> void:
+	for id: String in ["showdown", "ritterturnier"]:
+		# Wer im Duell geht, verliert es; sein Team macht mit dem Rest weiter
+		await _begin(id, [0, 0, 1, 1])
+		_next_duel()
+		var gone: int = _game._duel.filter(func(p: int) -> bool: return p <= 2)[0]
+		_leave(gone)
+		_equal(_game._duels.wins, [0, 1] as Array[int], id + ": Punkt nach Weggang")
+		_game._next_duel()
+		_check(not _game._duel.has(gone) and _game._state != _game.State.DONE, id + ": Weggegangener ist wieder dran")
+		# Jetzt geht der Letzte: Das andere Team gewinnt
+		_leave(3 - gone)
+		_game._next_duel()
+		_check(_game._state == _game.State.DONE, id + ": läuft gegen niemanden weiter")
+		_game.finish_now()
+		_equal(_team_places(), { 1: 1, 0: 0 }, id + ": Teamwertung ohne Gegner")
+		await _end()
+		# Das führende Team geht ganz: Es kommt trotzdem hinter die anderen
+		await _begin(id, [0, 1, 2])
+		_next_duel()
+		_game._duels.wins.assign([5, 2, 0])
+		_leave(1)
+		_game.force_finish()
+		_equal(_team_places(), { 1: 1, 2: 2, 0: 0 }, id + ": Führender ist weg")
+		await _end()
+	_done += 1
+
+
+func _test_duel_solo() -> void:
+	for id: String in ["showdown", "ritterturnier"]:
+		await _begin(id, [], 4)
+		_check(_game._duels == null, id + " solo: Duelle nach Teams")
+		_next_duel()
+		_check(_game._sheet._lines[0].begins_with("Turnier"), id + " solo: Blatt „%s“" % _game._sheet._lines[0])
+		_equal(_game._sub_label.text, "Runde 1", id + " solo: Ansage")
+		var order: Array = _game._bracket.duplicate()
+		for i in 3:
+			_game._state = _game.State.READY if id == "showdown" else _game.State.CHARGE
+			_game._end_duel(_game._duel[0], _game._duel[1], "Treffer")
+			_game._next_duel()
+		_check(_game._state == _game.State.DONE, id + " solo: Turnier nicht zu Ende")
+		_game.finish_now()
+		_equal(_ranking[0], [order[0]], id + " solo: Sieger")
+		_equal(_ranking.size(), 3, id + " solo: Plätze")
+		await _end()
 	_done += 1

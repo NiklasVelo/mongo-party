@@ -11,6 +11,7 @@ controls = "{primary} oder {jump}: Lanze senken"
 scene_path = "res://minigames/ritterturnier/ritterturnier.tscn"
 supports_solo = true
 supports_teams = false
+team_match_variant = true
 min_players = 2
 max_players = 12
 max_duration = 480.0

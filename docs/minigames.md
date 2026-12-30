@@ -945,7 +945,7 @@ Kennung `pferderennen`. Glücksspiel, alle gegen alle (nur solo, 1 bis 12 Spiele
 
 ## Ritterturnier
 
-Kennung `ritterturnier`. Lanzenstechen im K.-o.-Turnier wie beim Showdown (nur solo, 2 bis 12
+Kennung `ritterturnier`. Lanzenstechen im K.-o.-Turnier wie beim Showdown (solo, im Team-Modus Team gegen Team, 2 bis 12
 Spieler, kein Rekord). Paarungen lost der Server, bei ungerader Zahl gibt es ein Freilos (nie zweimal
 an denselben, solange ein anderer noch keins hatte; steht in der Ansage des nächsten Duells); der
 Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
@@ -970,6 +970,7 @@ Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
   getroffen hat (`HIT_SHOW`), dann der Sieger. Jeder Ritt macht den
   Zeiger schneller (0,7 → 0,85 → 1,0 … höchstens 1,3 Pendel je Sekunde).
 - **Turnier:** Wer weiter kommt, ist besser; Verlierer derselben Runde teilen sich den Platz.
+- **Im Team-Modus** Duelle Team gegen Team wie beim [Showdown](#showdown), jedes gewonnene ist ein Punkt. Jedes Duell beginnt mit den breitesten Zonen.
 - **Netzwerk:** Bahn und Zeiger sind Funktionen der Serverzeit (`ritter_rules.gd`); der Server
   schickt je Ritt nur Startzeit, Phasen und Tempo, die Uhr gleichen die Clients wie beim Showdown
   ab (`minigames/shared/server_clock.gd`, ebenso das Pferd `horse.gd`). Beim Senken schickt der
