@@ -55,7 +55,8 @@
 		"woolblock": "*Stell dich auf die angesagte Farbe!* Das *letzte Team*, von dem noch jemand steht, gewinnt.",
 		"jump_and_run": "*Kommt alle schnell ins Ziel!* Der Schnitt eurer Plätze zählt, springen mit {jump}.",
 		"hot_potato": "Hast du die Kartoffel, *berühr einen Gegner*, dein eigenes Team nimmt sie nicht. *Das letzte Team gewinnt.*",
-		"brueckenbauer": "*Baut zusammen eine Brücke, die die ganze Kolonne trägt!* Zieht mit {primary} und teilt euch das Geld: *Dreiecke halten*, ~rot bricht~."
+		"brueckenbauer": "*Baut zusammen eine Brücke, die die ganze Kolonne trägt!* Zieht mit {primary} und teilt euch das Geld: *Dreiecke halten*, ~rot bricht~.",
+		"uboot_flut": "*Such den sichersten Raum, bevor die Luken zugehen!* Jedes Team hat sein *eigenes Boot*. Das Boot, das *länger dicht* bleibt, gewinnt."
 	},
 	"mutationen": {
 		"lampenfieber/kleines_feld": "Nur *vier große Lampen* – die Reihenfolge wird aber genauso lang.",

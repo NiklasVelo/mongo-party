@@ -1120,8 +1120,16 @@ bitte ebenso selbst erfinden, nichts aus vorhandenen Kartenspielen nachbauen.
 - **Balance** (1000 gewürfelte Partien je Größe, `_test_balance`): Wer auf die Anzeichen achtet wie ein Bot, gewinnt 1,4- bis 1,7-mal so
   oft wie jemand, der blind läuft. Keine Partie dauert über 270 s, dafür laufen ab Runde 7 und 10 mehr Räume voll.
 - Sieg: Der Letzte gewinnt. Erwischt es alle Übrigen zugleich, gewinnen alle, die vor dieser
-  Runde noch dabei waren (wie Woolblock). Wer in derselben Runde ausscheidet, teilt den Platz. Nur
-  solo, 2 bis 12 Spieler; Zeitlimit 300 s, danach gewinnen alle Übrigen gemeinsam.
+  Runde noch dabei waren (wie Woolblock). Wer in derselben Runde ausscheidet, teilt den Platz. Solo, im Team-Modus
+  in Teams, 2 bis 12 Spieler; Zeitlimit 300 s, danach gewinnen alle Übrigen gemeinsam.
+- **Im Team-Modus** hat jedes Team sein eigenes Boot. Das Boot, in dem zuletzt noch jemand im Trockenen steht, gewinnt; erwischt es alle übrigen Boote in
+  derselben Runde, gewinnen sie gemeinsam. Platziert wird nach der Runde, in der es den Letzten im Boot erwischt hat.
+  - Alle Boote beginnen jede Runde mit demselben Druck und bekommen dieselben Lose, auseinander laufen sie nur durch die Ventile. So
+    entscheidet nicht, wer das ruhigere Boot erwischt.
+  - Die Boote liegen in der Welt an derselben Stelle; jeder Rechner zeigt nur eines und blendet die anderen Besatzungen aus. Wer raus ist,
+    schaut zuerst den eigenen Leuten zu, danach dem nächsten Boot.
+  - Ungleiche Teams: ein Spieler Unterschied (ab 2 je Team, `team_variant_diff = 1`). Mit Bots gewinnt das kleinere Boot 44 % (3 gegen 2) bzw. 41 % (4
+    gegen 3) der entschiedenen Partien (je 500 Partien). Bei größerem Unterschied spielt jeder für sich, und der Durchschnitt zählt.
 - Regeln ohne Szene in `uboot_rules.gd` (Grundriss, wer wo steht, Countdown, Auslosung, Siegregel),
   Aussehen in `uboot_look.gd` (alles aus Code; das Wasser ist immer sichtbar und liegt trocken unter
   dem Boden, damit sein Shader schon beim Laden kompiliert).

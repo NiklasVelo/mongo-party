@@ -13,6 +13,11 @@ extends Minigame
 ## auch Bots und Ausgeschiedene erfahren nicht mehr. Am Ventil dreht man 2,5 s und schiebt damit 1 Druck in
 ## den Nachbarraum, je Raum und Runde einmal. Sind die Luken zu, erfahren alle den Druck jedes Raums.
 ##
+## Team-Modus der Partie (team_match_variant): Jedes Team hat sein eigenes Boot, das zuletzt noch jemand im Trockenen hat, gewinnt.
+## Alle Boote stehen an derselben Stelle, jeder Rechner zeigt nur eines (_shown_boat: das eigene, beim Zuschauen das des Beobachteten)
+## und blendet die anderen Besatzungen aus. Der Alarm läuft für alle gleich, und jede Runde beginnen alle Boote mit demselben Druck
+## und denselben Losen; auseinander laufen sie nur durch die Ventile. Solo gibt es genau ein Boot (Nummer 0).
+##
 ## Probe (minigames/shared/practice.gd), nur wenn jemand das U-Boot noch nicht kennt: ein Probealarm als Runde 0. Die vier
 ## Räume haben dabei die vier verschiedenen Stufen, der schlimmste läuft voll, und niemand scheidet aus.
 ##
@@ -30,6 +35,7 @@ const Bot := preload("res://minigames/uboot_flut/uboot_bot.gd")
 const GameHelp := preload("res://minigames/shared/game_help.gd")
 const Finale := preload("res://minigames/shared/finale.gd")
 const Practice := preload("res://minigames/shared/practice.gd")
+const Teams := preload("res://core/teams.gd")
 const PadPlay := preload("res://minigames/shared/pad_play.gd")
 
 const GOAL := "Such den sichersten Raum, bevor die Luken zugehen!" # loc
@@ -67,8 +73,11 @@ var _countdown := 0.0
 var _timer := 0.0
 ## Noch dabei (auf allen Rechnern gepflegt).
 var _alive: Array[int] = []
-## Diese Runde geflutete Räume.
+## Diese Runde geflutete Räume im gezeigten Boot.
 var _flooded: Array[int] = []
+## Boot, das dieser Rechner gerade zeigt, und was jedes Boot in dieser Runde erlebt hat: [geflutete Räume, Druck je Raum].
+var _shown_boat := 0
+var _fates: Array = []
 ## Wasserstand 0..1 der Becken (je Raum, dann je Gang) und Lukenstellung 0 (zu) .. 1 (auf)
 var _water_level: Array[float] = []
 var _hatch_open := 1.0
@@ -98,8 +107,15 @@ var _alive_before: Array[int] = []
 var _out_round: Dictionary = {}
 var _rng := RandomNumberGenerator.new()
 var _ending := false
-var _pressure: Array[int] = [0, 0, 0, 0]
-var _valve_used: Array[bool] = [false, false, false, false]
+var _pressures: Array = [] # je Boot der Druck je Raum
+var _valves_used: Array = [] # je Boot und Raum: Ventil gedreht?
+## Druck und Ventile im ersten Boot (solo das einzige)
+var _pressure: Array[int]:
+	get: return _pressures[0]
+	set(value): _pressures[0] = value
+var _valve_used: Array[bool]:
+	get: return _valves_used[0]
+	set(value): _valves_used[0] = value
 var _turning: Dictionary = {} # ID -> [Raum, nach, Sekunden]
 var _told: Dictionary = {} # ID -> [Raum, Druck, Ventil gedreht], zuletzt gemeldet
 
@@ -129,9 +145,11 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	for i in _look.waters.size():
 		_water_level.append(0.0)
 	_alive = p_players.duplicate()
+	_fill_boats([0, 0, 0, 0])
+	_shown_boat = maxi(0, boat_of(local_id()))
 	_rng.randomize()
 	_bot.rng.randomize()
-	var positions := Rules.start_positions(p_players.size())
+	var positions := _start_positions(p_players)
 	var facings: Array[float] = []
 	for pos in positions:
 		facings.append(PI / 2.0 if pos.z < 0.0 else -PI / 2.0)
@@ -175,7 +193,12 @@ func start() -> void:
 		"Bei null läuft ein Raum voll. Wer dort oder im Gang steht, ist raus.",
 	]
 	# Wer neu ist, lernt es im Probealarm statt auf der Karte
-	_help.intro(GOAL, "", Color.WHITE, [] if _practice.is_new_here else steps)
+	if is_team_mode():
+		var own := get_team_of(local_id())
+		steps[2] = "Jedes Team hat sein eigenes Boot. Wer im gefluteten Raum oder im Gang steht, ist raus. Das Boot, in dem am längsten jemand trocken bleibt, gewinnt." # loc
+		_help.intro(GOAL, tr(Teams.team_name(own)) if own >= 0 else "", Teams.team_color(own) if own >= 0 else Color.WHITE, [] if _practice.is_new_here else steps)
+	else:
+		_help.intro(GOAL, "", Color.WHITE, [] if _practice.is_new_here else steps)
 	if _avatars.local_avatar:
 		_avatars.local_avatar.controls_enabled = true
 		if can_capture_mouse():
@@ -192,7 +215,12 @@ func on_player_left(id: int) -> void:
 	_seen_turning.erase(id)
 	rpc_clients(&"_rpc_player_left", id)
 	_avatars.remove(id)
-	if _phase != Phase.OVER and players.size() > 1 and _alive.size() <= 1:
+	if _phase == Phase.OVER:
+		return
+	if is_team_mode():
+		if _dry_boats(_alive).size() <= 1:
+			_end_game(_crews(_dry_boats(_alive)))
+	elif players.size() > 1 and _alive.size() <= 1:
 		_end_game(_alive.duplicate())
 
 
@@ -202,7 +230,7 @@ func force_finish() -> void:
 	if _finale.finish_now():
 		return
 	_ending = true
-	finish(make_ranking(Rules.scores(players, _out_round, _alive)))
+	finish(_ranking_for(_crews(_dry_boats(_alive)) if is_team_mode() else _alive))
 
 
 func _physics_process(delta: float) -> void:
@@ -220,6 +248,7 @@ func _physics_process(delta: float) -> void:
 	_use_valve(delta)
 	_animate(delta)
 	_update_camera()
+	_show_boat()
 	_update_hud()
 
 
@@ -250,8 +279,7 @@ func _begin_round() -> void:
 	var round_number := _round + 1
 	var seconds := Rules.countdown_for(round_number)
 	_alive_before.assign(_alive)
-	_pressure = Rules.roll_pressure(_rng)
-	_valve_used = [false, false, false, false]
+	_fill_boats(Rules.roll_pressure(_rng))
 	_turning.clear()
 	_told.clear()
 	_on_round(round_number, seconds)
@@ -260,9 +288,9 @@ func _begin_round() -> void:
 
 ## Probealarm: jede Stufe von 0 bis 3 genau einmal, damit man den Unterschied sieht.
 func _begin_practice() -> void:
-	_pressure.assign([0, 1, 2, 3])
-	_pressure.shuffle()
-	_valve_used = [false, false, false, false]
+	var levels := [0, 1, 2, 3]
+	levels.shuffle()
+	_fill_boats(levels)
 	_turning.clear()
 	_told.clear()
 	_on_round(0, PRACTICE_COUNTDOWN)
@@ -274,7 +302,8 @@ func _begin_practice() -> void:
 func _send_readings() -> void:
 	for id in _alive:
 		var room := Rules.room_at(_avatars.get_raw_position(id))
-		var now := [room, _pressure[room], _valve_used[room]] if room >= 0 else [-1, 0, false]
+		var boat := boat_of(id)
+		var now := [room, _pressures[boat][room], _valves_used[boat][room]] if room >= 0 else [-1, 0, false]
 		if _told.get(id, []) != now:
 			_told[id] = now
 			_send_to(id, &"_rpc_reading", now)
@@ -288,10 +317,10 @@ func _send_to(id: int, method: StringName, args: Array) -> void:
 		callv("rpc_id", [id, method] + args)
 
 
-## Nur an die, die gerade in diesem Raum stehen.
-func _send_to_room(room: int, method: StringName, args: Array) -> void:
+## Nur an die, die gerade in diesem Raum dieses Boots stehen.
+func _send_to_room(boat: int, room: int, method: StringName, args: Array) -> void:
 	for id in _alive:
-		if Rules.room_at(_avatars.get_raw_position(id)) == room:
+		if boat_of(id) == boat and Rules.room_at(_avatars.get_raw_position(id)) == room:
 			_send_to(id, method, args)
 
 
@@ -306,18 +335,18 @@ func _rpc_valve(to: int) -> void:
 		var room := Rules.room_at(_avatars.get_raw_position(id))
 		if _may_turn(id, room, to):
 			_turning[id] = [room, to, 0.0]
-			_send_to_room(room, &"_rpc_turning", [id, room, to])
+			_send_to_room(boat_of(id), room, &"_rpc_turning", [id, room, to])
 
 
 func _may_turn(id: int, room: int, to: int) -> bool:
-	return room >= 0 and _alive.has(id) and not _valve_used[room] and _pressure[room] > 0 \
+	return room >= 0 and _alive.has(id) and not _valves_used[boat_of(id)][room] and _pressures[boat_of(id)][room] > 0 \
 			and Rules.valve_at(_avatars.get_raw_position(id)) == to
 
 
 func _stop_turning(id: int) -> void:
 	var room: int = _turning[id][0]
 	_turning.erase(id)
-	_send_to_room(room, &"_rpc_turning", [id, -1, -1])
+	_send_to_room(boat_of(id), room, &"_rpc_turning", [id, -1, -1])
 
 
 func _turn_valves(delta: float) -> void:
@@ -331,37 +360,54 @@ func _turn_valves(delta: float) -> void:
 			continue
 		turn[2] += delta
 		if turn[2] >= Rules.VALVE_TIME:
-			_valve_used[room] = true
-			Rules.push_pressure(_pressure, room, turn[1])
+			var boat := boat_of(id)
+			_valves_used[boat][room] = true
+			Rules.push_pressure(_pressures[boat], room, turn[1])
 			NetworkManager.log_info("U-Boot-Ventil Runde %d: %s, %s nach %s" % [_round, get_player_name(id), Rules.ROOMS[room], Rules.ROOMS[turn[1]]])
 			for other: int in _turning.keys():
-				if _turning[other][0] == room:
+				if _turning[other][0] == room and boat_of(other) == boat:
 					_stop_turning(other)
-			_send_to_room(room, &"_rpc_valve_done", [id, turn[1]])
+			_send_to_room(boat, room, &"_rpc_valve_done", [id, turn[1]])
 
 
 ## Countdown abgelaufen: Positionen lesen, Räume nach Druck auslosen, wer falsch steht, ist raus.
 func _close_hatches() -> void:
 	if _practice.running: # Der schlimmste Raum läuft voll, niemand scheidet aus
 		_turning.clear()
-		var worst: Array[int] = [_pressure.find(_pressure.max())]
-		_on_flood(worst, _pressure)
-		rpc_clients(&"_rpc_flood", worst, _pressure)
+		var practice_fates: Array = _pressures.map(func(pressure: Array) -> Array: return [[pressure.find(pressure.max())], pressure])
+		_on_flood(practice_fates)
+		rpc_clients(&"_rpc_flood", practice_fates)
 		return
-	var flooded := Rules.pick_flooded(_round, _pressure, _rng)
+	_turning.clear()
+	var caught: Array[int] = []
+	var fates: Array = []
+	var lots := _rng.randi() if is_team_mode() else 0 # dieselben Lose für jedes Boot
+	for boat in _pressures.size():
+		if is_team_mode():
+			_rng.seed = lots
+		var flooded := Rules.pick_flooded(_round, _pressures[boat], _rng)
+		fates.append([flooded, _pressures[boat]])
+		caught.append_array(_check_crew(boat, flooded))
+	_on_flood(fates)
+	rpc_clients(&"_rpc_flood", fates)
+	_eliminate(caught)
+
+
+## Wen erwischt es in diesem Boot? Schreibt die Runde auch ins Protokoll.
+func _check_crew(boat: int, flooded: Array[int]) -> Array[int]:
+	var pressure: Array = _pressures[boat]
 	var positions := {}
 	for id in _alive:
-		positions[id] = _avatars.get_raw_position(id)
+		if boat_of(id) == boat:
+			positions[id] = _avatars.get_raw_position(id)
 	var caught := Rules.caught(positions, flooded)
-	_turning.clear()
 	var counts: Array[int] = [0, 0, 0, 0, 0] # je Raum, zuletzt: in keinem
 	for id: int in positions:
 		counts[Rules.room_at(positions[id])] += 1 # -1 zählt zuletzt
-	NetworkManager.log_info("U-Boot: Runde %d, verteilt %s (in keinem Raum: %d), Druck %s, geflutet: %s, raus: %s" % [_round,
-			"/".join(counts.slice(0, 4).map(str)), counts[4], "/".join(_pressure.map(str)), Rules.flooded_text(flooded), ", ".join(caught.map(get_player_name))])
-	_on_flood(flooded, _pressure)
-	rpc_clients(&"_rpc_flood", flooded, _pressure)
-	_eliminate(caught)
+	NetworkManager.log_info("U-Boot: %sRunde %d, verteilt %s (in keinem Raum: %d), Druck %s, geflutet: %s, raus: %s" % [
+			Teams.team_name(boat) + ", " if is_team_mode() else "", _round,
+			"/".join(counts.slice(0, 4).map(str)), counts[4], "/".join(pressure.map(str)), Rules.flooded_text(flooded), ", ".join(caught.map(get_player_name))])
+	return caught
 
 
 func _finish_round() -> void:
@@ -370,6 +416,9 @@ func _finish_round() -> void:
 		rpc_clients(&"_rpc_drain")
 		return
 	var result := Rules.resolve_round(_alive_before, _alive)
+	if is_team_mode():
+		result = Rules.resolve_round(_dry_boats(_alive_before), _dry_boats(_alive))
+		result["winners"] = _crews(result["winners"])
 	if result["over"]:
 		var winners: Array[int] = []
 		winners.assign(result["winners"])
@@ -400,9 +449,89 @@ func _end_game(winners: Array[int]) -> void:
 	_on_game_over(present)
 	rpc_clients(&"_rpc_game_over", present)
 	var text := Loc.msg_n("Als Letzter im Trockenen – nach %d Runde", "Als Letzter im Trockenen – nach %d Runden", _round)
-	if present.size() > 1:
+	if is_team_mode():
+		text = Loc.msg_n("Das dichteste Boot – nach %d Runde", "Das dichteste Boot – nach %d Runden", _round)
+	if present.size() > 1 and (not is_team_mode() or _dry_boats(present).size() > 1):
 		text = Loc.msg("Alle auf einmal erwischt: gemeinsamer Sieg!")
-	_finale.play(make_ranking(Rules.scores(players, _out_round, present)), text if not present.is_empty() else {}, 4.0)
+	_finale.play(_ranking_for(present), text if not present.is_empty() else {}, 4.0)
+
+
+# --- Boote ---------------------------------------------------------------------------------
+
+## Boot eines Spielers: im Team-Modus das seines Teams (-1 = keins), solo sitzen alle im selben.
+func boat_of(id: int) -> int:
+	return get_team_of(id) if is_team_mode() else 0
+
+
+## Neue Runde: jedes Boot mit demselben Druck, kein Ventil gedreht.
+func _fill_boats(pressure: Array) -> void:
+	_pressures.clear()
+	_valves_used.clear()
+	for boat in maxi(1, teams.size()):
+		var levels: Array[int] = []
+		levels.assign(pressure)
+		var unused: Array[bool] = [false, false, false, false]
+		_pressures.append(levels)
+		_valves_used.append(unused)
+
+
+## Startplätze in der Reihenfolge der Spieler; jede Besatzung verteilt sich für sich.
+func _start_positions(ids: Array[int]) -> Array[Vector3]:
+	if not is_team_mode():
+		return Rules.start_positions(ids.size())
+	var spots := {}
+	for team: Array in teams:
+		var places := Rules.start_positions(team.size())
+		for i in team.size():
+			spots[team[i]] = places[i]
+	var result: Array[Vector3] = []
+	for id in ids:
+		result.append(spots[id])
+	return result
+
+
+## Boote, in denen von diesen Spielern noch jemand ist.
+func _dry_boats(ids: Array) -> Array:
+	return range(teams.size()).filter(func(boat: int) -> bool: return ids.any(func(id: int) -> bool: return boat_of(id) == boat))
+
+
+## Alle Spieler dieser Boote, auch die schon erwischten: Das Team gewinnt zusammen.
+func _crews(boats: Array) -> Array[int]:
+	var result: Array[int] = []
+	for boat: int in boats:
+		result.append_array(teams[boat])
+	return result
+
+
+## Solo nach der Runde, in der es einen erwischt hat; im Team-Modus nach der, in der es den Letzten im Boot erwischt hat.
+func _ranking_for(winners: Array) -> Array:
+	var scores := Rules.scores(players, _out_round, winners)
+	if not is_team_mode():
+		return make_ranking(scores)
+	return make_team_ranking(teams.map(func(team: Array) -> float:
+		return team.map(func(id: int) -> float: return scores[id]).max()))
+
+
+## Im Team-Modus nur die Besatzung des gezeigten Boots zeigen und beim Wechsel des Boots nachholen, was dort gerade los ist.
+func _show_boat() -> void:
+	if not is_team_mode() or NetworkManager.is_dedicated_server():
+		return
+	var target: PlayerAvatar = _camera.target if _camera else null
+	var boat := boat_of(target.player_id) if target else _shown_boat
+	if boat != _shown_boat and boat >= 0:
+		_shown_boat = boat
+		if _phase == Phase.FLOODING and boat < _fates.size():
+			_flooded.assign(_fates[boat][0])
+			_revealed = (_fates[boat][1] as Array).duplicate()
+			_leak.reveal(_revealed)
+			_look.deko.set_flooding(_flooded)
+			for i in _water_level.size():
+				_water_level[i] = 1.0 if (i >= Rules.ROOMS.size() or _flooded.has(i)) and _timer < FLOOD_HOLD else 0.0
+		elif _phase == Phase.DRAINING and boat < _fates.size():
+			_revealed = (_fates[boat][1] as Array).duplicate()
+	for id: int in _avatars.avatars:
+		if _phase != Phase.OVER:
+			_avatars.get_avatar(id).visible = boat_of(id) == _shown_boat and (_alive.has(id) or _sinking.has(id))
 
 
 # --- Ereignisse (Server ruft sie direkt auf, Clients per RPC) ------------------------
@@ -457,10 +586,8 @@ func _rpc_valve_done(id: int, to: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_flood(flooded: Array, pressure: Array) -> void:
-	var typed: Array[int] = []
-	typed.assign(flooded)
-	_on_flood(typed, pressure)
+func _rpc_flood(fates: Array) -> void:
+	_on_flood(fates)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -509,8 +636,12 @@ func _on_round(round_number: int, seconds: float) -> void:
 		Sfx.play("schieben", -14.0, 0.05, self)
 
 
-## Luken zu. Ab jetzt darf jeder wissen, wie hoch der Druck überall war.
-func _on_flood(flooded: Array[int], pressure: Array) -> void:
+## Luken zu. Ab jetzt darf jeder wissen, wie hoch der Druck überall war. fates: je Boot [geflutete Räume, Druck je Raum].
+func _on_flood(fates: Array) -> void:
+	_fates = fates.duplicate(true)
+	var flooded: Array[int] = []
+	flooded.assign(fates[_shown_boat][0])
+	var pressure: Array = fates[_shown_boat][1]
 	_phase = Phase.FLOODING
 	_timer = FLOOD_RISE + FLOOD_HOLD
 	_revealed = pressure.duplicate()
@@ -603,6 +734,9 @@ func _on_game_over(winners: Array[int]) -> void:
 			avatar.forced_anim = "cheer"
 			avatar.visible = true # beim gemeinsamen Sieg tauchen alle wieder auf
 			_sinking.erase(id)
+	if is_team_mode(): # die anderen Boote sind woanders
+		for id: int in _avatars.avatars:
+			_avatars.get_avatar(id).visible = winners.has(id)
 	var names: Array = winners.map(func(id: int) -> String: return get_player_name(id))
 	NetworkManager.log_info("U-Boot-Ende Runde %d: %s" % [_round, ", ".join(names)])
 	_center_label.text = "Das U-Boot ist voll Wasser!" if names.is_empty() else "" # den Sieger nennt das Schlussbild
@@ -701,6 +835,15 @@ func _animate(delta: float) -> void:
 				avatar.visible = false
 
 
+## Wem man beim Zuschauen folgt: im Team-Modus zuerst den eigenen Leuten, solange noch einer im Trockenen ist.
+func _watched() -> int:
+	var list: Array = _alive
+	if is_team_mode():
+		var mates := _alive.filter(func(id: int) -> bool: return boat_of(id) == get_team_of(local_id()))
+		list = mates if not mates.is_empty() else list
+	return list[posmod(_spectate_index, list.size())]
+
+
 func _update_camera() -> void:
 	if _camera == null:
 		return
@@ -715,7 +858,7 @@ func _update_camera() -> void:
 		_spectate_index += 1
 	if Input.is_action_just_pressed("spectate_prev"):
 		_spectate_index -= 1
-	var watched := _alive[posmod(_spectate_index, _alive.size())]
+	var watched := _watched()
 	var target := _avatars.get_avatar(watched)
 	show_spectating(watched)
 	if target and _camera.target != target:
@@ -806,6 +949,8 @@ func _update_hud() -> void:
 			_title_label.text = ""
 	_countdown_label.text = str(ceili(_countdown)) if _phase == Phase.COUNTDOWN else ""
 	_status_label.text = tr("Runde %d · %d von %d übrig") % [maxi(_round, 1), _alive.size(), players.size()]
+	if is_team_mode(): # wie viele es je Boot sind, zeigen die Köpfe darunter
+		_status_label.text = tr("Runde %d · %d von %d Booten dicht") % [maxi(_round, 1), _dry_boats(_alive).size(), teams.size()]
 	if _practice.running:
 		_status_label.text = "Probealarm"
 	_countdown_label.add_theme_color_override("font_color", HudKit.RED if _countdown < 5.0 else Color.WHITE)
@@ -814,7 +959,7 @@ func _update_hud() -> void:
 	var rooms: Array = [[], [], [], []]
 	for id in _alive:
 		var avatar := _avatars.get_avatar(id)
-		if avatar:
+		if avatar and boat_of(id) == _shown_boat:
 			var room := Rules.room_at(avatar.global_position)
 			if room >= 0:
 				rooms[room].append([NetworkManager.get_player_color(id), id == local_id()])
@@ -840,8 +985,10 @@ func _update_hud() -> void:
 	if _phase == Phase.OVER:
 		_hint_label.text = ""
 	elif spectating and not _alive.is_empty():
-		var watched := get_player_name(_alive[posmod(_spectate_index, _alive.size())])
+		var watched := get_player_name(_watched())
 		var prefix := tr("Du bist raus!") if own else tr("Du schaust zu.")
+		if own and is_team_mode() and boat_of(_watched()) == boat_of(own.player_id):
+			prefix = tr("Du bist raus, dein Boot ist noch dicht!")
 		_hint_label.text = tr("%s Du siehst %s zu  –  %s") % [prefix, watched, Keybinds.fill(tr("{spectate_prev} / {spectate_next}: wechseln"))]
 	elif not _running or _phase == Phase.WAITING:
 		_hint_label.text = "Gleich heult der Alarm: Schau dann, in welchem Raum es ruhig ist!"

@@ -84,5 +84,6 @@
 	"*Stell dich auf die angesagte Farbe!* Das *letzte Team*, von dem noch jemand steht, gewinnt.": "*Get on the announced color!* The *last team* with someone still standing wins.",
 	"*Kommt alle schnell ins Ziel!* Der Schnitt eurer Plätze zählt, springen mit {jump}.": "*Get everyone to the finish fast!* Your team's average place counts, jump with {jump}.",
 	"Hast du die Kartoffel, *berühr einen Gegner*, dein eigenes Team nimmt sie nicht. *Das letzte Team gewinnt.*": "Got the potato? *Touch an opponent*, your own team won't take it. *The last team wins.*",
-	"*Baut zusammen eine Brücke, die die ganze Kolonne trägt!* Zieht mit {primary} und teilt euch das Geld: *Dreiecke halten*, ~rot bricht~.": "*Build one bridge together that holds the whole convoy!* Drag with {primary} and share the money: *triangles hold*, ~red breaks~."
+	"*Baut zusammen eine Brücke, die die ganze Kolonne trägt!* Zieht mit {primary} und teilt euch das Geld: *Dreiecke halten*, ~rot bricht~.": "*Build one bridge together that holds the whole convoy!* Drag with {primary} and share the money: *triangles hold*, ~red breaks~.",
+	"*Such den sichersten Raum, bevor die Luken zugehen!* Jedes Team hat sein *eigenes Boot*. Das Boot, das *länger dicht* bleibt, gewinnt.": "*Find the safest room before the hatches close!* Each team has its *own boat*. The boat that *stays dry longer* wins."
 }

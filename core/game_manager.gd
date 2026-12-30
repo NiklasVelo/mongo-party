@@ -1027,7 +1027,7 @@ func _start_round(chosen: MinigameInfo = null, counted := false) -> void:
 	participants = ids
 	if team_match:
 		team_drawn = false
-		round_slots = TeamMatch.occupied(team_picks, ids, Teams.MAX_TEAMS) if info.has_team_match_teams() else ([] as Array[int])
+		round_slots = TeamMatch.occupied(team_picks, ids, Teams.MAX_TEAMS) if info.has_team_match_teams(get_team_sizes()) else ([] as Array[int])
 		teams = TeamMatch.groups(team_picks, ids, round_slots)
 	else:
 		var count := _choose_team_count(info, ids.size())
