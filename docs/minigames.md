@@ -801,6 +801,8 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
   den Sieg. Wer später rausfliegt, ist besser; dieselbe Runde = derselbe Platz.
 - Der Server prüft Wort, Reihenfolge und Zeit. Es gibt absichtlich kein Eingabefeld, nur
   einzelne Tasten: So lässt sich nichts einfügen (Strg+V).
+- Antworten, die mehr als 0,3 s (`EARLY`) vor dem Ende des Vorlesens ankommen, verwirft der Server. Hängt er selbst, geht sein
+  Zähler nach (Godot verwirft je Bild alles über 0,13 s), deshalb gilt dafür auch die Wanduhr seit Beginn des Zugs.
 - Wörter: `assets/woerter/spelling_bee.txt`, je Zeile eines unter `[Stufe]`. Neue einfach dazuschreiben
   (Anleitung oben in der Datei), dann `python3 tools/spelling_bee_pruefen.py`.
 - Testbots machen bei 20 % der Wörter Fehler, einstellbar mit `--bot-fehler N` (Prozent). Tests:
