@@ -2,7 +2,8 @@ extends Node
 ## Test zum Ablauf im Seifenkistenrennen ohne Fenster (als Szene, weil das Spiel die Autoloads braucht):
 ##   godot --headless --path . res://tools/seifenkiste_rennen_test.tscn
 ## Rempler kosten einmal Tempo (egal wie lange und bei welcher Schrittweite), Ducken kommt bei den Mitspielern an, die Warnung
-## passt zu den Hindernissen der Strecke, Schlussbild und Dauer. Endet mit 0 (alles gut) oder 1.
+## passt zu den Hindernissen der Strecke, Schlussbild und Dauer,
+## Bots kommen an jedem Hindernis vorbei. Endet mit 0 (alles gut) oder 1.
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const CmdLine := preload("res://core/cmdline.gd")
@@ -19,7 +20,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 	NetworkManager.mode = NetworkManager.Mode.HOST
 	GameManager.set_process(false)
-	var tests: Array[Callable] = [_test_bumps, _test_duck, _test_obstacles, _test_finale, _test_no_time_left]
+	var tests: Array[Callable] = [_test_bumps, _test_duck, _test_obstacles, _test_finale, _test_no_time_left, _test_bot_gets_past]
 	for test in tests:
 		await test.call()
 	CmdLine.get_args().erase("course")
@@ -260,4 +261,47 @@ func _test_no_time_left() -> void:
 		game.force_finish()
 		_check(_rankings.size() == 1, "kein sofortiges Ergebnis")
 		await _close(game)
+	_done += 1
+
+
+# --- Bots ------------------------------------------------------------------------------------
+
+## Auf jeder Strecke klemmt ein Bot vor jedem Hindernis, mittig davor und in den Kerben daneben: Er muss von selbst vorbeikommen.
+## Vorher zielte er mit einem weiteren Hindernis dahinter mitten in die Wand und hing dort bis zum Schluss (Schneehang bei 991 m).
+func _test_bot_gets_past() -> void:
+	var tried := 0
+	var stuck: Array[String] = []
+	var slowest := 0.0
+	for course in Track.LAYOUTS.size():
+		var game := _open(1, course)
+		var track: Track = game._track
+		game._is_bot = true
+		game._bot_offset = -0.7
+		for k in track.hay_spots.size():
+			var at := track.nearest(track.hay_spots[k])
+			for beside: float in [-1.4, 0.0, 1.4]:
+				var lat := clampf(track.lateral(track.hay_spots[k], at) + beside, -5.0, 5.0)
+				var i := at - 1
+				game._pos = track.world(i, lat)
+				game._hint = i
+				game._last_s = track.cum[i]
+				game._heading = track.heading(i)
+				game._speed = 3.0
+				game._vel = track.tangents[i] * 3.0
+				game._steer = 0.0
+				game._airborne = false
+				game._time = 5.0
+				game._rolling = true
+				var time := 0.0
+				while time < 12.0 and game._last_s < track.cum[at] + 4.0:
+					game._time += STEP
+					game._drive(STEP)
+					time += STEP
+				tried += 1
+				slowest = maxf(slowest, time)
+				if time >= 12.0:
+					stuck.append("%s %.0f m, seitlich %.1f m" % [track.layout_name, track.cum[at], lat])
+		await _close(game)
+	print("Bots vor Hindernissen: %d Lagen, längste %.1f s, hängen geblieben %d" % [tried, slowest, stuck.size()])
+	_check(tried > 100 and stuck.is_empty(), "Bot kommt nicht vorbei: %s" % ["; ".join(stuck)])
 	_done += 1
