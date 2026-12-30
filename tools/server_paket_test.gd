@@ -74,6 +74,7 @@ func _ready() -> void:
 	_test_template()
 	await _test_service()
 	await _test_limit()
+	_test_same_calls()
 	await _test_forward()
 	await _test_forward_problems()
 	await _test_host()
@@ -210,6 +211,17 @@ func _test_limit() -> void:
 
 
 # --- Portfreigabe ------------------------------------------------------------------------------------
+
+## Der nachgestellte Router hat dieselben Aufrufe wie der echte (gefragt wird das Netz hier nie).
+func _test_same_calls() -> void:
+	var real := {}
+	for method in ClassDB.class_get_method_list("UPNP"):
+		real[method["name"]] = (method["args"] as Array).size()
+	for method in FakeRouter.new().get_script().get_script_method_list():
+		if method["name"] != "is_valid_gateway":
+			_check(real.get(method["name"], -1) == (method["args"] as Array).size(), "UPNP.%s" % method["name"])
+	_check(ClassDB.class_has_method("UPNPDevice", "is_valid_gateway"), "UPNPDevice.is_valid_gateway")
+
 
 func _forward(router: FakeRouter) -> PortForward:
 	var forward := PortForward.new()

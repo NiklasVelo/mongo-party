@@ -63,6 +63,7 @@ export_preset() { # ART PRESET DATEI
 	}
 }
 if [ -n "$PACK" ]; then
+	mkdir -p "$(dirname "$PACK")"
 	export_preset --export-pack "Linux Server" "$PACK"
 	ls -lh "$PACK"
 	exit 0

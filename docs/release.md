@@ -207,6 +207,12 @@ journalctl -u mongo-party -f                  # Log ansehen
 
 Die Spieler tragen im Hauptmenü die IP oder den Hostnamen des Servers und den Port ein.
 
+### Serverpaket zum Selbst-Hosten
+
+`tools/server_paket.sh` baut aus dem ausgecheckten Release-Tag die Zips für Betreiber ([`server-hosten.md`](server-hosten.md)) nach `build/server/out`. Der
+Workflow baut sie noch nicht mit, und das Skript lädt nichts hoch. Vorher einmalig den Dienst mit Migration 018 ausrollen (erst `mongo-konten sichern ~/mongo-konten/sicherung`): Der ältere Dienst
+kennt die Einstellungsdatei nicht, Server mit Name oder Passwort darin beenden sich dann mit einer Meldung.
+
 ### Private Runden
 
 Freiwillig dazu: Ein Rundenverwalter startet auf demselben Rechner je privater Runde einen eigenen Serverprozess. Einrichten, Ports und

@@ -25,7 +25,7 @@ und Sperren gelten dort weiter.
 | | |
 |---|---|
 | Besitzer (sein Konto) | Name, Zugang, Passwort, Gäste, Einladungen, Sperren, Schlüssel; höchstens 3 Server |
-| Server (sein Schlüssel) | meldet alle 30 s, dass er läuft: Version, Sprache, Spielerzahl. Darf Spieler bei sich sperren, sonst nichts |
+| Server (sein Schlüssel) | meldet alle 30 s, dass er läuft: Version, Sprache, Spielerzahl, Plätze (Migration 018). Darf Spieler bei sich sperren und beim Start seinen eigenen Namen, Zugang, sein Passwort und Gäste setzen (Einstellungsdatei, `PUT /v1/server/settings`), sonst nichts |
 | Konto-Dienst | Adresse (sieht er selbst), Erreichbarkeit (klopft an), ob jemand hinein darf |
 | wir | Schalter, Ausblenden; ein gesperrtes Konto verliert auch seine Server |
 
@@ -67,12 +67,37 @@ nie an eine genannte. Nur öffentliche Adressen, Ports ab 1024, je Ziel höchste
 
 - **Starten:** „Hier starten“ hostet auf diesem PC (Host-Modus), solange das Spiel offen ist. Dauerhaft auf einem anderen Rechner: Schlüssel in eine Datei,
   dann `--headless -- --server --port 7777 --server-key-file DATEI`. Am Anfang `mongo-server-` erkennt das Spiel, dass es keiner von unseren ist.
+- **Einstellungsdatei** (`--server-config`, `core/server_config.gd`, Anleitung [`server-hosten.md`](server-hosten.md)): Was dort zu Name, Zugang, Passwort
+  oder Gästen steht, geht einmal je Start an den Dienst, **vor** der ersten Meldung. Lehnt er es ab, beendet sich der Server; ist er nicht erreichbar oder zu
+  alt, kommt niemand herein. So läuft nie ein Server mit offenerem Zugang, als in der Datei steht. Meldungen nennen nur die Zeile, nie den Inhalt.
 - **Ohne Bestätigung kommt niemand herein:** Nimmt der Dienst den Schlüssel nicht an oder ist er älter und kennt keine Passwörter, lehnt der Server alle ab.
   Antwortet der Dienst nur kurz nicht, gilt seine letzte Antwort weiter.
 - **Rauswerfen** darf nur der Besitzer; wer das ist, sagt der Dienst beim Einlösen des Tickets. Rausgeworfene kommen 5 Minuten nicht wieder herein
   (merkt sich der Server bis zum Neustart), Gäste sofort.
 - Der Schlüssel liegt auf dem PC in `user://server_schluessel.json`, nur für den Benutzer des Rechners, wie die Anmeldung in `konto.json`.
 - „Hosten“ im Hauptmenü und Server ohne Schlüssel sind wie immer: ohne Namen, nicht in der Liste, Gäste erlaubt.
+
+## Portfreigabe per UPnP
+
+`core/port_forward.gd` (Knoten `NetworkManager/PortForward`), ab Werk aus. Einschalten: Schalter im Hauptmenü und unter „Mein Server“ (`ui/upnp_switch.gd`,
+`Settings.upnp`) bzw. `upnp = on` in der Einstellungsdatei. Freigegeben wird nur der eine UDP-Port auf diesen Rechner.
+
+- Eigener Thread: Der Router antwortet erst nach Sekunden oder gar nicht, der Server startet sofort.
+- Frist eine Stunde, zur Hälfte erneuert. Beenden gibt die Freigabe zurück, nach einem Absturz läuft sie aus. Router ohne Fristen: dauerhaft, die Meldung sagt es.
+- Belegt ein anderes Gerät den Port, bleibt dessen Freigabe unangetastet.
+- Die Internet-Adresse des Routers steht nur im Log eines eigenen Servers, nie im Bild (Streams). Ist sie nicht öffentlich (DS-Lite, CGNAT), sagt die
+  Meldung, dass eine Freigabe nicht hilft.
+- Die Erreichbarkeit prüft der Dienst höchstens einmal je Minute, sie kann nach dem Freigeben also kurz noch „nicht erreichbar“ zeigen.
+- Tests nehmen einen nachgestellten Router (`make_router`), nie das echte Netz.
+
+## Serverpaket
+
+`server_paket/` (Vorlage der Einstellungen, Startskripte, `override.cfg`) und `tools/server_paket.sh` (baut die Zips für Linux und Windows, braucht die
+Exportvorlagen, lädt nichts hoch). Es ist dasselbe Spiel mit den Export-Presets „Linux Server“ und „Windows Server“: Merkmal `dedicated_server`, also immer ohne
+Fenster, ohne die Clips des Ladescreens. Was ins Zip kommt, steht einzeln in `tools/server_paket_packen.py`; Schlüssel oder Passwörter darin brechen den Bau ab.
+
+Godot kennt kein Signal zum Beenden (Strg+C und systemd beenden es sofort, die Portfreigabe bliebe stehen). Deshalb `--stop-file DATEI`: Erscheint sie, verabschiedet
+der Server die Spieler, nimmt sich aus der Liste, gibt den Port zurück und endet. Die Startskripte legen sie an.
 
 ## Eigene Rekordliste
 
@@ -92,11 +117,13 @@ Jeder Server der Serverliste führt seine eigenen Rekorde und Bestenlisten (`cor
 - Einträge hängen am Namen, nicht am Konto: Der Server braucht so keine Kennungen aufzuheben, und Gäste stehen mit in der Liste.
 - Unsere Server und Server ohne Schlüssel („Hosten“ im Hauptmenü) sind wie bisher: die einen melden zentral, die anderen zeigen die zentralen Rekorde nur an.
 
-Noch nicht dabei: „Nur Freunde“, Serverpaket, automatische Portfreigabe.
+Noch nicht dabei: „Nur Freunde“. Die Serverpakete hängen noch an keinem Release.
 
 ## Prüfen
 
 - Dienst: `account_service/tests/test_hosting.py`, `tests/test_reach.py`. Neue Endpunkte für Server gehören in `test_foreign_server_counts_nothing`.
 - Spiel: `tools/serverliste_test.tscn`, mit dem Controller `tools/menue_controller_test.tscn`, echtes Netz mit echtem Dienst `tools/serverliste_lauf.sh`.
 - Rekordliste: `tools/server_rekorde_test.tscn` (mit Gegenprobe: dieselbe Runde auf einem offiziellen Server), echtes Netz mit Neustart `tools/server_rekorde_lauf.sh`.
+- Serverpaket: `tools/server_paket_test.tscn` (Einstellungsdatei, Portfreigabe), `tools/server_paket_zip_test.py` (Inhalt der Zips), wirklich gestartet mit
+  echtem Dienst `tools/server_paket_lauf.sh` (ohne Exportvorlagen).
 - Bilder: `godot --path . res://tools/ui_schau.tscn -- --nur server --lang en --bilder ORDNER`.

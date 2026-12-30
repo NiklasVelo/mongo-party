@@ -157,6 +157,7 @@ KillMode=mixed
 TimeoutStopSec=25
 Restart=on-failure
 RestartSec=10
+RestartPreventExitStatus=1
 
 [Install]
 WantedBy=multi-user.target

@@ -111,6 +111,8 @@ Nur für den Server (bzw. Host):
 | `--join-server ID` | über die Server-ID beitreten; sie steht im Log eines fremden Servers (docs/plan-konten.md, „Server-ID“) |
 | `--allow-bots`      | Server mit Konten: Gäste ohne Konto (Testbots) zulassen. Nie auf dem echten Server. |
 | `--server-key-file PFAD` | Server mit Konten: Schlüssel eines offiziellen Servers (`mongo-konten server-neu NAME ADRESSE…`). Ein Schlüssel aus der Serverliste (`mongo-server-…`, docs/serverliste.md) macht ihn zu einem selbst betriebenen. Ohne ihn ist der Server inoffiziell und meldet sich selbst beim Konto-Dienst an (aus dem Editor nur mit `--accounts-url`). |
+| `--server-config DATEI` | Einstellungsdatei eines selbst betriebenen Servers, mit `--server` (docs/server-hosten.md); `--port` und `--server-key-file` gehen vor |
+| `--stop-file DATEI` | mit `--server`: beendet sich sauber, sobald diese Datei erscheint (docs/serverliste.md, „Serverpaket“) |
 | `--test-minigames`  | auch Test-Minispiele aus `TEST_MINIGAMES` auswählen (derzeit keine) |
 | `--mutation ID`     | diese Mutation erzwingen, z. B. `--minigame tasten_duell --mutation zufallstasten`; `--mutation aus` = nie eine |
 | `--vote an` / `--vote aus` | vor jeder Runde bzw. nie über das Minispiel abstimmen (sonst 50 %; mit `--quick` oder `--minigame` nie) |
