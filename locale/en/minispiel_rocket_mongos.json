@@ -10,5 +10,14 @@
 	"Ballkamera aus": "Ball camera off",
 	"BOOST": "BOOST",
 	"HIER REIN ▼": "IN HERE ▼",
-	"Schieb den Ball in dieses Tor!": "Push the ball into this goal!"
+	"Schieb den Ball in dieses Tor!": "Push the ball into this goal!",
+	"Endstand %d:%d": "Final score %d:%d",
+	"Endstand %d:%d  ·  Spieler des Spiels: %s": "Final score %d:%d  ·  Player of the match: %s",
+	"DEINE VORLAGE!": "YOUR ASSIST!",
+	"Vorlage von %s": "Assist by %s",
+	"DEINE PARADE!": "YOUR SAVE!",
+	"Parade von %s!": "Save by %s!",
+	"V %d": "A %d",
+	"P %d": "S %d",
+	"V Vorlage · P Parade": "A assist · S save"
 }

@@ -83,6 +83,11 @@ var incoming: Dictionary = {}
 ## Ratten in der Bude: Opfer -> { "from", "loot": noch zu klauen, "timer" }
 var raid: Dictionary = {}
 var stolen: Dictionary = {} # Peer-ID -> insgesamt mit Ratten geklaut
+# Für den Kassensturz: woher das Geld kam und wohin es ging, cash = sold + tips + stolen - robbed - spent
+var sold: Dictionary = {}
+var tips: Dictionary = {}
+var robbed: Dictionary = {}
+var spent: Dictionary = {}
 var served: Dictionary = {}
 var lost: Dictionary = {}
 var shop: Dictionary = {} # Peer-ID -> Index in SHOP_NAMES
@@ -116,7 +121,8 @@ func _init(ids: Array, seed_value: int, team_of: Dictionary = {}, p_plague := fa
 		safe_left[id] = 0.0
 		served[id] = 0
 		lost[id] = 0
-		stolen[id] = 0.0
+		for table: Dictionary in [stolen, sold, tips, robbed, spent]:
+			table[id] = 0.0
 		shop[id] = names[i % names.size()]
 
 
@@ -129,7 +135,8 @@ func has_player(id: int) -> bool:
 
 
 func remove_player(id: int) -> void:
-	for table: Dictionary in [cash, queue, rats, cooldown, safe_left, incoming, raid, served, lost, stolen, shop]:
+	for table: Dictionary in [cash, queue, rats, cooldown, safe_left, incoming, raid, served, lost, stolen, shop,
+			sold, tips, robbed, spent]:
 		table.erase(id)
 	for table: Dictionary in [incoming, raid]:
 		for victim: int in table:
@@ -196,6 +203,8 @@ func serve(id: int, cid: int, item: int) -> String:
 	var tip := tip_for(customer["patience"] / PATIENCE)
 	var money := ITEM_PRICE * order_size(order) + tip
 	cash[id] += money
+	sold[id] += money - tip
+	tips[id] += tip
 	served[id] += 1
 	_events.append({ "type": "served", "id": id, "cid": cid, "money": money, "tip": tip })
 	return "done"
@@ -235,6 +244,7 @@ func send_rats(id: int, target: int) -> bool:
 	if not can_send_rats(id, target):
 		return false
 	cash[id] -= rat_cost()
+	spent[id] += rat_cost()
 	cooldown[id] = RAT_COOLDOWN
 	incoming[target] = { "left": RAT_TRAVEL, "from": id }
 	_events.append({ "type": "rats_sent", "id": target, "from": id })
@@ -289,6 +299,7 @@ func step(dt: float, elapsed: float) -> void:
 		r["loot"] -= RAT_STEAL * rats[victim]
 		if amount > 0.0:
 			cash[victim] -= amount
+			robbed[victim] += amount
 			var from: int = r["from"]
 			if has_player(from):
 				cash[from] += amount
@@ -392,6 +403,14 @@ func _new_customer(elapsed: float) -> Dictionary:
 
 func moneys() -> Dictionary:
 	return cash.duplicate()
+
+
+## Kassensturz: Peer-ID -> [Verkauf, Trinkgeld, Ratten (Beute minus Kosten und Gestohlenes), Kasse].
+func sheet() -> Dictionary:
+	var result := {}
+	for id: int in cash:
+		result[id] = [sold[id], tips[id], stolen[id] - robbed[id] - spent[id], cash[id]]
+	return result
 
 
 # --- Zustand für die Clients ---------------------------------------------------------------

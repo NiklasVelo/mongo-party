@@ -3,22 +3,43 @@ extends RefCounted
 ## schiebt ihn Richtung gegnerisches Tor (springt und macht einen Salto, wenn der Ball hoch liegt),
 ## der zweite folgt mit Abstand, die anderen verteilen sich vor dem eigenen Tor. Ist der Ball weit weg, rammt er gern einen
 ## Gegner. Steckt er fest, setzt er zurück. Zu einem ruhigen Ball bremst er vor engen Kurven. Keine Autoloads.
+##
+## Stärke (core/bot_level.gd, je Bot): Mittel spielt genau wie vor der Einführung. Leicht sieht den Ball zu spät, zielt
+## daneben, fährt langsamer und spart am Boost; Schwer boostet früher und bremst auch vor einem rollenden Ball für die
+## Kurve. Weiter vorausschauen machte ihn nicht besser (gemessen: Er verfehlte den Ball öfter).
 
 const Arena := preload("res://minigames/rocket_mongos/arena.gd")
 const CarPhysics := preload("res://minigames/rocket_mongos/car_physics.gd")
 ## Langsamer lenkt das Auto kaum noch (CarPhysics: volle Lenkung ab 5 m/s)
 const TURN_SPEED_MIN := 5.0
-## Langsamer (m/s) gilt der Ball als ruhig. Rollt er, löst sich ein Kreis um ihn von selbst auf
-const CALM_BALL := 3.0
+## Bis zu diesem Tempo (m/s) des Balls bremst er vor engen Kurven, je Stufe (leicht, mittel, schwer). Rollt der Ball, löst
+## sich ein Kreis um ihn von selbst auf
+const CALM_BALL := [3.0, 3.0, 30.0]
+const BotLevel := preload("res://core/bot_level.gd")
+## Ebenso je Stufe: so weit (s) schaut er dem Ball voraus, …
+const LEAD := [0.0, 0.3, 0.3]
+## … Gas, …
+const THROTTLE := [0.72, 1.0, 1.0]
+## … Boost erst mit so viel im Tank, ab diesem Abstand zum Ziel (m) und bis zu diesem Winkel daneben, …
+const BOOST_FROM := [60.0, 15.0, 4.0]
+const BOOST_DISTANCE := [18.0, 12.0, 9.0]
+const BOOST_ANGLE := [0.2, 0.3, 0.3]
+## … und so weit (m) zielt er am Ball vorbei (wandert langsam).
+const WOBBLE := [1.6, 0.0, 0.0]
 
 var _stuck := 0.0
 var _reverse := 0.0
 var _flip_wait := -1.0
 var _side := 1.0
 var _rng := RandomNumberGenerator.new()
+var _level := BotLevel.Level.MITTEL
+var _time := 0.0
+var _phase := 0.0
 
 
-func _init(seed_value := 0) -> void:
+func _init(seed_value := 0, level := BotLevel.level()) -> void:
+	_level = level as BotLevel.Level
+	_phase = float(seed_value % 628) / 100.0
 	_rng.seed = seed_value
 	_side = 1.0 if _rng.randf() < 0.5 else -1.0
 
@@ -28,6 +49,7 @@ func think(car: RefCounted, ball_pos: Vector3, ball_vel: Vector3, team: int, are
 		mates: Array, foes: Array, delta: float) -> Dictionary:
 	var input := { "throttle": 0.0, "steer": 0.0, "jump": false, "boost": false }
 	var me: Vector3 = car.pos
+	_time += delta
 	if not car.on_ground:
 		# Zweiter Sprung als Salto zum Ball, sonst gerade landen
 		if _flip_wait >= 0.0:
@@ -37,8 +59,10 @@ func think(car: RefCounted, ball_pos: Vector3, ball_vel: Vector3, team: int, are
 				input["jump"] = true
 		return input
 	_flip_wait = -1.0
-	var lead := ball_pos + ball_vel * 0.3
+	var lead := ball_pos + ball_vel * float(LEAD[_level])
 	var ball := _flat(lead)
+	if WOBBLE[_level] > 0.0:
+		ball += Vector3(sin(_time * 0.9 + _phase), 0.0, sin(_time * 0.7 + _phase * 2.0)) * WOBBLE[_level]
 	var d_ball := _flat(me).distance_to(ball)
 	var goal: Vector3 = arena.target_goal(team)
 	var own: Vector3 = arena.own_goal(team)
@@ -81,7 +105,7 @@ func think(car: RefCounted, ball_pos: Vector3, ball_vel: Vector3, team: int, are
 	to_target.y = 0.0
 	var diff := _angle_to(car, to_target)
 	input["steer"] = clampf(diff * 2.5, -1.0, 1.0)
-	input["throttle"] = 1.0
+	input["throttle"] = THROTTLE[_level]
 	var waiting := rank >= 1 and d_ball > 7.0
 	if waiting and to_target.length() < 8.0:
 		# Am Platz: langsam ausrollen und zum Ball drehen, statt im Kreis zu fahren
@@ -101,9 +125,10 @@ func think(car: RefCounted, ball_pos: Vector3, ball_vel: Vector3, team: int, are
 		_stuck = 0.0
 		_reverse = 1.1
 		_side = -_side
-	if rank == 0 and ball_vel.length() < CALM_BALL:
+	if rank == 0 and ball_vel.length() < CALM_BALL[_level]:
 		_slow_for_turn(input, speed, diff, to_target.length())
-	input["boost"] = absf(diff) < 0.3 and to_target.length() > 12.0 and car.boost > 15.0
+	input["boost"] = absf(diff) < BOOST_ANGLE[_level] and to_target.length() > BOOST_DISTANCE[_level] \
+			and car.boost > BOOST_FROM[_level]
 	# Hoher Ball in der Nähe: springen, danach Salto
 	var d_raw := _flat(me).distance_to(_flat(ball_pos))
 	if ball_pos.y > 2.8 and ball_pos.y < 7.0 and d_raw < 6.0 and absf(diff) < 0.5:
