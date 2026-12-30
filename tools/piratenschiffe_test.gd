@@ -2,7 +2,7 @@ extends Node
 ## Test des Minispiels „Piratenschiffe“ ohne Fenster (als Szene, weil das Spiel die Autoloads braucht):
 ##   godot --headless --path . res://tools/piratenschiffe_test.tscn
 ## Endet mit 0 (alles gut) oder 1. Der Weg über das echte Netz: tools/piratenschiffe_lauf.sh AUSGABEORDNER [PORT [BOTS]]
-## Geprüft: Anmeldung und Netz-Sync, Mannschaften für 2 bis 12 Spieler, Seekarte (Inseln, Startplätze),
+## Geprüft: Anmeldung und Netz-Sync, Mannschaften für 2 bis 12 Spieler, Seekarten (300 Saaten: fair, erreichbar, Bots finden sich), Kompass,
 ## Fahrphysik, Kollisionen und Rammen, Deck (Laufen, Grenzen, Mast) und Stationen (nur in Reichweite,
 ## nur einer je Station, loslassen), Steuer nur am Steuer, Flugbahn und Zielhilfe, Kanonen (nur an der
 ## Kanone, Nachladen, Schwenkbereich), Treffer, Sinken = raus, Ende bei einem Schiff, Wertung (Sinkreihenfolge,
@@ -18,7 +18,7 @@ const GameScene := preload("res://minigames/piratenschiffe/piratenschiffe.tscn")
 const Game := preload("res://minigames/piratenschiffe/piratenschiffe.gd")
 const Rules := preload("res://minigames/piratenschiffe/schiff_rules.gd")
 const PLAYERS := 12
-const STEPS := 23
+const STEPS := 26
 
 var _failed := 0
 var _checks := 0
@@ -38,6 +38,7 @@ func _ready() -> void:
 	_test_info()
 	_test_crews()
 	_test_map()
+	_test_map_bots()
 	_test_physics()
 	_test_deck()
 	_test_ballistics()
@@ -57,6 +58,8 @@ func _ready() -> void:
 	await _test_bot_sword()
 	await _test_bots()
 	await _test_bot_battle()
+	await _test_compass()
+	await _test_shove_motion()
 	await _test_twelve()
 	# Ein Skriptfehler bricht nur die eine Funktion ab, das darf nicht als bestanden gelten
 	_check(_done.size() == STEPS, "nicht bis zum Ende gekommen: %s" % [_done])
@@ -159,23 +162,183 @@ func _test_crews() -> void:
 	_done.append("crews")
 
 
+## Viele Saaten: Jede Karte ist für alle Schiffe gleich (dreht man sie um einen Startplatz weiter, ist es dieselbe), Startplätze und
+## Rand sind frei, und überall kommt man auch mit dem Abstand durch, den die Bots halten.
 func _test_map() -> void:
 	for ships in range(2, 5):
 		var arena := Rules.arena_radius(ships)
 		_check(arena >= 170.0, "%d Schiffe: Karte zu klein (%.0f m)" % [ships, arena])
-		var islands := Rules.islands(ships)
-		_check(islands.size() >= 5, "%d Schiffe: nur %d Inseln" % [ships, islands.size()])
-		_check(islands == Rules.islands(ships), "Inseln nicht auf allen Rechnern gleich")
-		for i in ships:
-			var a: Vector3 = Rules.spawn(i, ships)[0]
-			_check(Vector2(a.x, a.z).length() < arena - 25.0, "Startplatz am Rand")
+		var seen := {}
+		var layouts := {}
+		for saat in range(0, 300):
+			var what := "%d Schiffe, Saat %d" % [ships, saat]
+			var islands := Rules.islands(ships, saat)
+			var map: Dictionary = Rules.MAPS[Rules.map_index(ships, saat)]
+			seen[map["name"]] = seen.get(map["name"], 0) + 1
+			layouts[str(islands)] = true
+			var wanted: int = map["count"][ships] * ships + int(map["center"] > 0.0)
+			_check(islands.size() == wanted and wanted >= 5 and wanted <= Rules.MAX_ISLANDS, "%s: %d Inseln statt %d" % [what, islands.size(), wanted])
+			_check(islands == Rules.islands(ships, saat), "Inseln nicht auf allen Rechnern gleich")
 			for island: Array in islands:
-				_check(Vector2(a.x, a.z).distance_to(island[0]) > float(island[1]) + 25.0, "Startplatz an einer Insel")
-			for j in i:
-				_check(a.distance_to(Rules.spawn(j, ships)[0]) > 120.0, "Startplätze zu nah")
-		for island: Array in islands:
-			_check((island[0] as Vector2).length() + float(island[1]) < arena - 15.0, "Insel im Rand")
+				_check((island[0] as Vector2).length() + float(island[1]) < arena - 25.0, what + ": Insel im Rand")
+				var turned := (island[0] as Vector2).rotated(-TAU / ships)
+				_check(islands.any(func(other: Array) -> bool: return turned.distance_to(other[0]) < 0.01 and is_equal_approx(other[1], island[1])),
+						what + ": nicht für jedes Schiff dieselbe Karte")
+			_check(_all_reachable(ships, islands), what + ": kein Weg für die Bots")
+			for i in ships:
+				var a: Vector3 = Rules.spawn(i, ships)[0]
+				_check(Vector2(a.x, a.z).length() < arena - 25.0, "Startplatz am Rand")
+				for island: Array in islands:
+					_check(Vector2(a.x, a.z).distance_to(island[0]) > float(island[1]) + 25.0, what + ": Startplatz an einer Insel")
+				for j in i:
+					_check(a.distance_to(Rules.spawn(j, ships)[0]) > 120.0, "Startplätze zu nah")
+		_check(seen.size() == Rules.MAPS.size() and seen.values().min() > 30, "%d Schiffe: Karten ungleich verteilt %s" % [ships, seen])
+		_check(layouts.size() > 290, "%d Schiffe: nur %d verschiedene Anordnungen" % [ships, layouts.size()])
+	# Die Runde nimmt die Saat des Servers
+	for saat: int in [3, 4]:
+		GameManager.round_seed = saat
+		var game := _start(4, [[1, 2], [3, 4]])
+		_check(game._islands == Rules.islands(2, saat), "Runde nimmt nicht die Saat %d" % saat)
+		game.free()
+	GameManager.round_seed = 0
 	_done.append("map")
+
+
+## Kommt ein Schiff mit dem Abstand der Bots (_bot_avoid) von jedem Startplatz zu jedem anderen?
+func _all_reachable(ships: int, islands: Array) -> bool:
+	const CELL := 5.0
+	var arena := Rules.arena_radius(ships)
+	var goals := {}
+	for i in ships:
+		var s: Vector3 = Rules.spawn(i, ships)[0]
+		goals[Vector2i(roundi(s.x / CELL), roundi(s.z / CELL))] = true
+	var open: Array[Vector2i] = [goals.keys()[0]]
+	var known := { open[0]: true }
+	while not open.is_empty():
+		var cell: Vector2i = open.pop_back()
+		for step: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var next := cell + step
+			var at := Vector2(next) * CELL
+			if known.has(next) or at.length() > arena - 12.0 or islands.any(func(island: Array) -> bool:
+					return at.distance_to(island[0]) < float(island[1]) + Rules.CIRCLE_RADIUS + 8.0):
+				continue
+			known[next] = true
+			open.append(next)
+	return goals.keys().all(func(cell: Vector2i) -> bool: return known.has(cell))
+
+
+## Steuermann-Bots auf vielen Karten: Jedes Schiff kommt in Schussweite eines Gegners, keins hängt an einer Insel oder am Rand fest.
+func _test_map_bots() -> void:
+	NetworkManager.mode = NetworkManager.Mode.SERVER # ohne Bild
+	for ships in range(2, 5):
+		for saat in 12:
+			GameManager.round_seed = saat
+			var game: Game = GameScene.instantiate()
+			game.set_script(Helmsmen)
+			for id in range(1, ships + 1):
+				game.players.append(id)
+			game.info = MinigameRegistry.get_info("piratenschiffe")
+			add_child(game)
+			game.setup(game.players, [])
+			var met := {}
+			var stuck := {}
+			var worst := 0.0
+			const STEP := 0.1
+			for k in int(150.0 / STEP):
+				for i in ships:
+					game.me = game._crews[i]["members"][0]
+					var steer: Vector2 = game._bot_helm()
+					var ship: Dictionary = game._ships[i]
+					ship["rudder"] = steer.y
+					Rules.step(ship, steer.x, STEP)
+				var before: Array = game._ships.map(func(ship: Dictionary) -> Vector3: return ship["pos"])
+				Rules.resolve(game._ships, game._arena, game._islands)
+				for i in ships:
+					var pushed: bool = before[i].distance_to(game._ships[i]["pos"]) > 0.01
+					stuck[i] = stuck.get(i, 0.0) + STEP if pushed and absf(game._ships[i]["speed"]) < 2.0 else 0.0
+					worst = maxf(worst, stuck[i])
+					for j in ships:
+						if i != j and (before[i] as Vector3).distance_to(before[j]) < 100.0 and not Rules.island_between(before[i], before[j], game._islands):
+							met[i] = true
+				if met.size() == ships:
+					break
+			_check(met.size() == ships, "%d Schiffe, Saat %d (%s): nur %s finden einen Gegner" % [ships, saat, Rules.MAPS[Rules.map_index(ships, saat)]["name"], met.keys()])
+			_check(worst < 6.0, "%d Schiffe, Saat %d: ein Bot hängt %.0f s fest" % [ships, saat, worst])
+			game.free()
+	GameManager.round_seed = 0
+	NetworkManager.mode = NetworkManager.Mode.HOST
+	_done.append("map_bots")
+
+
+class Helmsmen extends Game:
+	var me := 1
+
+	func local_id() -> int:
+		return me
+
+
+## Kompass: zeigt nur Gegner, die man auch sonst sieht, und danach kurz die letzte bekannte Stelle.
+func _test_compass() -> void:
+	var game := _start(4, [[1, 2], [3, 4]])
+	await _frames(2)
+	game.set_process(false)
+	game.set_physics_process(false)
+	var strip: Object = game._compass
+	_check(is_equal_approx(strip.place(0.0, strip.yaw_of(Vector3.RIGHT)), 1.0) and is_zero_approx(strip.place(1.2, 1.2)) \
+			and strip.place(0.0, strip.yaw_of(Vector3(-1, 0, -1))) < 0.0, "Kompass: rechts und links")
+	_put(game, 0, Vector3.ZERO, 0.0)
+	_put(game, 1, Vector3(200, 0, 0), 0.0)
+	game._update_hud(0.0)
+	_check(strip.visible and strip._marks.is_empty() and strip._lonely, "Kompass verrät einen Gegner im Nebel: %s" % [strip._marks])
+	# Aus dem Ausguck sieht man ihn, der Kompass also auch
+	_check(_man(game, 2, Rules.MAST), "niemand im Ausguck")
+	game._update_hud(0.0)
+	_check(strip._marks.size() == 1 and is_equal_approx(strip._marks[0]["yaw"], -PI / 2.0) and is_equal_approx(strip._marks[0]["distance"], 200.0), "Kompass: gesichtet %s" % [strip._marks])
+	game._server_use(2, -1)
+	# Wieder im Nebel: Er bleibt, wo er war, auch wenn der Gegner weiterfährt
+	_put(game, 1, Vector3(0, 0, -180), 0.0)
+	game._wave_time += 5.0
+	game._update_hud(0.0)
+	_check(strip._marks.size() == 1 and is_equal_approx(strip._marks[0]["yaw"], -PI / 2.0) and strip._marks[0]["age"] > 4.0, "Kompass folgt durch den Nebel: %s" % [strip._marks])
+	game._wave_time += Game.Compass.MEMORY
+	game._update_hud(0.0)
+	_check(strip._marks.is_empty(), "Kompass vergisst nicht")
+	# Nah: gesichtet wie das Schild über dem Schiff
+	_put(game, 1, Vector3(0, 0, -80), 0.0)
+	game._update_hud(0.0)
+	_check(strip._marks.size() == 1 and is_zero_approx(strip._marks[0]["yaw"]) and not strip._lonely, "Kompass: naher Gegner")
+	game._ships[1]["sunk"] = 0
+	game._update_hud(0.0)
+	_check(strip._marks.is_empty(), "Kompass zeigt ein gesunkenes Schiff")
+	_check(not strip.get_global_rect().intersects(game._clock_widget.get_global_rect()) and not strip.get_global_rect().intersects(game._board.get_global_rect()), "Kompass liegt auf Uhr oder Tafel")
+	game.free()
+	_done.append("compass")
+
+
+## Schubser: Die Figur gleitet von ihrem Platz zum neuen, ohne Satz am Anfang oder Ende, die eigene wie eine fremde.
+func _test_shove_motion() -> void:
+	for victim: int in [1, 2]:
+		var game := _start(4, [[1, 2], [3, 4]])
+		await _frames(2)
+		game.set_process(false)
+		game.set_physics_process(false)
+		var person: Dictionary = game._people[victim]
+		var figure: Character = person["character"]
+		person["deck"] = Vector2(0, 4)
+		person["shown"] = Vector2(0, 4)
+		game._place_character(victim, 0.016)
+		var last := figure.position
+		game._on_shove(3, victim, 0, 2.2, 4.0)
+		var steps: Array[float] = []
+		while float(person["hop"]) > 0.0:
+			game._place_character(victim, 1.0 / 60.0)
+			steps.append(Vector2(figure.position.x - last.x, figure.position.z - last.z).length())
+			last = figure.position
+		_check(steps.size() >= 14 and steps.size() <= 18, "Schubser dauert %d Bilder" % steps.size())
+		_check(steps.max() < 2.2 / steps.size() * 1.4, "Schubser ruckt: %.2f m in einem Bild (Spieler %d)" % [steps.max(), victim])
+		_check(absf(last.x - 2.2) < 0.01 and absf(last.y - Rules.DECK_Y) < 0.01, "Schubser landet bei %s" % last)
+		game.free()
+	_done.append("shove_motion")
 
 
 func _test_physics() -> void:
@@ -387,7 +550,7 @@ func _test_cannons() -> void:
 	_put(game, 1, Vector3(-40, 0, 100), 0.0) # Backbord (links)
 	var port: int = Rules.cannons_on(1)[1]
 	# Nur die große Insel in der Mitte (die kleinen liegen je nach Saat irgendwo)
-	game._islands = [game._islands[0]]
+	game._islands = [[Vector2.ZERO, Rules.CENTER_ISLAND]]
 	# Ohne Kanone kein Schuss
 	_check(not game._server_fire(1, PI / 2.0, 0.05), "Schuss ohne Kanone")
 	_check(_man(game, 1, port), "Kanone nicht erreichbar")
@@ -497,7 +660,7 @@ func _test_leaving() -> void:
 func _test_boarding() -> void:
 	var game := _start(4, [[1, 2], [3, 4]])
 	await _frames(1)
-	game._islands = [game._islands[0]]
+	game._islands = [[Vector2.ZERO, Rules.CENTER_ISLAND]]
 	# Rechnung: Spalt zwischen den Rümpfen, Landepunkt nur aus der Nähe der Reling
 	var gap: Array = Rules.hull_gap(Vector3.ZERO, 0.0, Vector3(10, 0, 0), 0.0)
 	_check(is_equal_approx(float(gap[0]), 10.0 - Rules.CIRCLE_RADIUS * 2.0) and (gap[1] as Vector2).x < -0.9, "Rumpfspalt falsch: %s" % [gap])
@@ -636,7 +799,7 @@ func _test_boarding() -> void:
 func _test_boarding_sinking() -> void:
 	var game := _start(6, [[1, 2], [3, 4], [5, 6]])
 	await _frames(1)
-	game._islands = [game._islands[0]]
+	game._islands = [[Vector2.ZERO, Rules.CENTER_ISLAND]]
 	_put(game, 0, Vector3(0, 0, 100), 0.0)
 	_put(game, 1, Vector3(7.0, 0, 100), 0.0) # Steuerbord
 	_put(game, 2, Vector3(-7.0, 0, 100), 0.0) # Backbord
@@ -685,7 +848,7 @@ func _test_boarding_sinking() -> void:
 func _test_sword() -> void:
 	var game := _start(4, [[1, 2], [3, 4]])
 	await _frames(1)
-	game._islands = [game._islands[0]]
+	game._islands = [[Vector2.ZERO, Rules.CENTER_ISLAND]]
 	_put(game, 0, Vector3(0, 0, 100), 0.0)
 	_put(game, 1, Vector3(7.0, 0, 100), 0.0)
 	game._people[3]["deck"] = Vector2(-3.0, 0)
@@ -761,7 +924,7 @@ func _test_sword() -> void:
 func _test_capture_and_islands() -> void:
 	var game := _start(4, [[1, 2], [3, 4]])
 	await _frames(1)
-	game._islands = [game._islands[0]]
+	game._islands = [[Vector2.ZERO, Rules.CENTER_ISLAND]]
 	# Schiff 0 längsseits an der großen Insel (Steuerbord zeigt zur Mitte), Schiff 1 daneben
 	_put(game, 0, Vector3(0, 0, Rules.CENTER_ISLAND + Rules.CIRCLE_RADIUS + 0.2), PI / 2.0)
 	_put(game, 1, Vector3(0, 0, Rules.CENTER_ISLAND + Rules.CIRCLE_RADIUS + 0.2 + 7.0), PI / 2.0)
@@ -816,7 +979,7 @@ func _test_capture_and_islands() -> void:
 func _test_water() -> void:
 	var game := _start(4, [[1, 2], [3, 4]])
 	await _frames(1)
-	game._islands = [game._islands[0]]
+	game._islands = [[Vector2.ZERO, Rules.CENTER_ISLAND]]
 	_put(game, 0, Vector3(0, 0, 120), 0.0)
 	_put(game, 1, Vector3(40, 0, 120), 0.0)
 	var one: Dictionary = game._people[1]
@@ -852,7 +1015,7 @@ func _test_water() -> void:
 func _test_cannon_kills() -> void:
 	var game := _start(6, [[1, 2], [3, 4], [5, 6]])
 	await _frames(1)
-	game._islands = [game._islands[0]]
+	game._islands = [[Vector2.ZERO, Rules.CENTER_ISLAND]]
 	_put(game, 0, Vector3(0, 0, 120), 0.0)
 	_put(game, 1, Vector3(60, 0, 120), 0.0)
 	_put(game, 2, Vector3(-60, 0, -120), 0.0)
@@ -911,7 +1074,7 @@ func _test_defector() -> void:
 	_check(mutation != null and mutation.title == "Überläufer" and mutation.description.length() < 200, "Mutation fehlt in info.tres")
 	var game := _start(6, [[1, 2], [3, 4], [5, 6]], Game.MUTATION_DEFECT)
 	await _frames(1)
-	game._islands = [game._islands[0]]
+	game._islands = [[Vector2.ZERO, Rules.CENTER_ISLAND]]
 	_put(game, 0, Vector3(0, 0, 100), 0.0)
 	_put(game, 1, Vector3(7.0, 0, 100), 0.0)
 	_put(game, 2, Vector3(-60, 0, -100), 0.0)
@@ -949,7 +1112,7 @@ func _test_defector() -> void:
 func _test_bot_sword() -> void:
 	var game := _start(4, [[1, 2], [3, 4]])
 	await _frames(1)
-	game._islands = [game._islands[0]]
+	game._islands = [[Vector2.ZERO, Rules.CENTER_ISLAND]]
 	game._bot = true
 	_put(game, 0, Vector3(0, 0, 120), 0.0)
 	_put(game, 1, Vector3(7.0, 0, 120), 0.0)

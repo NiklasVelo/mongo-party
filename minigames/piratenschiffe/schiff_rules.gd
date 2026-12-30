@@ -13,11 +13,25 @@ const ARENA_BASE := 150.0
 const ARENA_PER_SHIP := 15.0
 ## Startplätze liegen auf diesem Anteil des Randradius
 const SPAWN_SHARE := 0.7
-## Große Insel in der Mitte und kleinere drumherum (Deckung, Hindernisse)
+## Ab diesem Radius trägt eine Insel den Leuchtturm (nur die in der Mitte ist so groß)
 const CENTER_ISLAND := 20.0
-const SMALL_ISLANDS := 7
 const ISLAND_HEIGHT := 7.0
 const ISLAND_SEED := 5813
+## Mehr Inseln kennt das Wasser nicht (piratenmeer.gdshader)
+const MAX_ISLANDS := 10
+## Freies Wasser zwischen zwei Inseln und zum Rand (die Bots halten je Insel gut 11 m Abstand) und um jeden Startplatz
+const ISLAND_GAP := 30.0
+const SPAWN_CLEAR := 40.0
+## Karte „Lagune“: Abstand der großen Inseln von der Mitte
+const LAGOON: Array[float] = [55.0, 68.0]
+## Karten; welche drankommt, entscheidet die Saat der Runde (islands). center: Radius der Insel in der Mitte (0 = offenes Wasser),
+## count: Inseln je Schiff nach Schiffszahl, radius: von/bis, ring: Radius der ersten, die dann auf LAGOON liegt.
+const MAPS: Array[Dictionary] = [ # noloc
+	{ "name": "Archipel", "center": 20.0, "count": { 2: 3, 3: 2, 4: 2 }, "radius": [7.0, 12.0] },
+	{ "name": "Große Insel", "center": 28.0, "count": { 2: 2, 3: 2, 4: 1 }, "radius": [7.0, 11.0] },
+	{ "name": "Lagune", "center": 0.0, "count": { 2: 4, 3: 3, 4: 2 }, "radius": [6.0, 10.0], "ring": [13.0, 17.0] },
+	{ "name": "Riffe", "center": 20.0, "count": { 2: 4, 3: 3, 4: 2 }, "radius": [5.0, 7.0] },
+]
 
 # Schiff
 const HALF_LENGTH := 11.0
@@ -174,34 +188,67 @@ static func spawn(index: int, ship_count: int) -> Array:
 	return [pos, wrapf(yaw, -PI, PI)]
 
 
-## Inseln: Array von [Mittelpunkt (Vector2 x/z), Radius]. Die erste liegt in der Mitte; die anderen
-## zufällig (feste Saat), nie auf einem Startplatz und nicht zu nah aneinander.
-static func islands(ship_count: int) -> Array:
-	var arena := arena_radius(ship_count)
-	var result: Array = [[Vector2.ZERO, CENTER_ISLAND]]
+## Welche Karte und welche Anordnung diese Saat ergibt (gleich auf allen Rechnern).
+static func _map_rng(ship_count: int, saat: int) -> RandomNumberGenerator:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = ISLAND_SEED + ship_count
+	rng.seed = ISLAND_SEED + ship_count + saat * 8
+	return rng
+
+
+## Karte (Index in MAPS) zur Saat der Runde.
+static func map_index(ship_count: int, saat: int) -> int:
+	return _map_rng(ship_count, saat).randi() % MAPS.size()
+
+
+## Inseln zur Saat der Runde: Array von [Mittelpunkt (Vector2 x/z), Radius]. Jede Insel gibt es so oft wie Schiffe, um die
+## Mitte gedreht: Von jedem Startplatz aus sieht die Karte also genau gleich aus. Nur in der Mitte liegt (auf manchen Karten)
+## eine einzelne, sie steht dann vorn in der Liste. Nie nah an einem Startplatz, und zwischen zwei Inseln und zum Rand
+## bleibt immer eine Durchfahrt (ISLAND_GAP).
+static func islands(ship_count: int, saat := 0) -> Array:
+	var rng := _map_rng(ship_count, saat)
+	var map: Dictionary = MAPS[rng.randi() % MAPS.size()]
+	var turns := maxi(1, ship_count)
+	var arena := arena_radius(ship_count)
 	var spawns: Array[Vector2] = []
-	for i in ship_count:
+	for i in turns:
 		var s: Vector3 = spawn(i, ship_count)[0]
 		spawns.append(Vector2(s.x, s.z))
-	var tries := 0
-	while result.size() < SMALL_ISLANDS + 1 and tries < 400:
-		tries += 1
+	var result: Array = []
+	if float(map["center"]) > 0.0:
+		result.append([Vector2.ZERO, float(map["center"])])
+	var wanted := mini(int((map["count"] as Dictionary).get(ship_count, 2)), (MAX_ISLANDS - result.size()) / turns)
+	var placed := 0
+	for attempt in 600:
+		if placed >= wanted:
+			break
+		var ring: Array = map["ring"] if placed == 0 and map.has("ring") else map["radius"]
+		var radius := rng.randf_range(ring[0], ring[1])
+		var nearest := float(map["center"]) + radius + ISLAND_GAP
+		var r := rng.randf_range(nearest, arena - ISLAND_GAP - radius)
+		if placed == 0 and map.has("ring"):
+			r = rng.randf_range(LAGOON[0], LAGOON[1])
 		var angle := rng.randf() * TAU
-		var r := rng.randf_range(CENTER_ISLAND + 40.0, arena - 30.0)
-		var radius := rng.randf_range(6.0, 12.0)
-		var c := Vector2(sin(angle), cos(angle)) * r
-		var ok := true
-		for s in spawns:
-			if c.distance_to(s) < radius + 40.0:
-				ok = false
-		for island: Array in result:
-			if c.distance_to(island[0]) < radius + float(island[1]) + 30.0:
-				ok = false
-		if ok:
-			result.append([c, radius])
+		var group: Array = []
+		for k in turns:
+			var a := angle + TAU * k / turns
+			group.append([Vector2(sin(a), cos(a)) * r, radius])
+		if _fits(group, result, spawns):
+			result.append_array(group)
+			placed += 1
 	return result
+
+
+static func _fits(group: Array, others: Array, spawns: Array[Vector2]) -> bool:
+	for i in group.size():
+		var c: Vector2 = group[i][0]
+		var radius: float = group[i][1]
+		for s in spawns:
+			if c.distance_to(s) < radius + SPAWN_CLEAR:
+				return false
+		for other: Array in others + group.slice(0, i):
+			if c.distance_to(other[0]) < radius + float(other[1]) + ISLAND_GAP:
+				return false
+	return true
 
 
 ## Leben eines Schiffs.

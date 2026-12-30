@@ -74,11 +74,11 @@ func _sea(arena: float, island_list: Array) -> void:
 	var material := ShaderMaterial.new()
 	material.shader = SeaShader
 	var spots := PackedVector3Array()
-	for i in mini(10, island_list.size()):
+	for i in mini(Rules.MAX_ISLANDS, island_list.size()):
 		var center: Vector2 = island_list[i][0]
 		spots.append(Vector3(center.x, center.y, float(island_list[i][1]) + 0.4))
 	material.set_shader_parameter(&"island_count", spots.size())
-	spots.resize(10)
+	spots.resize(Rules.MAX_ISLANDS)
 	material.set_shader_parameter(&"islands", spots)
 	sea.material_override = material
 	sea.position.y = -0.15
@@ -115,7 +115,8 @@ func _island(center: Vector2, radius: float, index: int) -> void:
 		else:
 			poly.cone(0.04, 0.03, 0.4, at, GRASS.darkened(0.25), 4)
 			poly.rock(Vector3(0.17, 0.12, 0.17), at + Vector3(0, 0.45, 0), [Color(1.0, 0.45, 0.4), Color(1, 0.85, 0.35), Color(0.95, 0.6, 0.9)][i % 3], 0.0, 5)
-	match 0 if index == 0 else 1 + (index - 1) % 6:
+	# Der Leuchtturm steht nur auf der großen Insel in der Mitte (manche Karten haben keine)
+	match 0 if radius >= Rules.CENTER_ISLAND else 1 + (index + 5) % 6:
 		0:
 			_lighthouse(poly, root, radius)
 		1:

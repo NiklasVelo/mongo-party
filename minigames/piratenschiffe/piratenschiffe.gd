@@ -59,6 +59,7 @@ const GameHelp := preload("res://minigames/shared/game_help.gd")
 const Practice := preload("res://minigames/shared/practice.gd")
 const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const Targets := preload("res://minigames/piratenschiffe/hafenziele.gd")
+const Compass := preload("res://minigames/piratenschiffe/kompass.gd")
 const MobaGear := preload("res://minigames/liga_der_mongos/moba/moba_gear.gd")
 ## So lange zeigt die Hinweiszeile den nächsten Schritt.
 const HELP_STEP_TIME := 30.0
@@ -82,6 +83,8 @@ const CLIMB_TIME := 1.1
 const RAM_COOLDOWN := 1.2
 ## So lange dauert der Sprung aufs andere Deck (nur Bild)
 const HOP_TIME := 0.45
+## Ein Schubser an Deck ist kürzer
+const SHOVE_TIME := 0.27
 ## So lange liegt eine im Schwertkampf gefallene Figur noch da (s, nur Bild)
 const DEAD_SHOW := 2.5
 ## Ort einer Figur als eine Zahl (Netz): Schiffsindex, oder ISLAND_PLACE + Inselindex
@@ -116,7 +119,7 @@ var _ships: Array = []
 ##   (-1 keine), "rel", "pitch", "hp" (Schwerthiebe übrig), "death" ("" lebt, sonst "schwert", "kanone",
 ##   "wasser", "sinken"), "death_age", "death_from" (Startpunkt des Sprungs ins Wasser),
 ##   "alive", "moving", "climb" (0 Deck … 1 Ausguck), "shown" (gezeigte Deckposition), "character",
-##   "hop" (Sekunden Sprung übrig), "hop_from" (Startpunkt des Sprungs, lokal im neuen Schiff) }
+##   "hop" (Sekunden Sprung übrig), "hop_time" (so lange dauert er), "hop_from" (Startpunkt, lokal im neuen Schiff) }
 var _people: Dictionary = {}
 ## Kugeln: Kennung -> { "owner", "ship", "pos", "last", "vel", "age", "node" }
 var _balls: Dictionary = {}
@@ -165,6 +168,8 @@ var _marker: Dictionary = {}
 var _sync_debug: RemoteMotionDebug
 var _clock_widget: HudKit.Clock
 var _board: HudKit.Board
+var _compass: Compass.Strip
+var _seen: Dictionary = {} # Schiff -> [Stelle, Uhrzeit], wo man es zuletzt gesichtet hat
 var _hull_bar: HudKit.Bar
 var _reload_ring: HudKit.Ring
 var _role_panel: PanelContainer
@@ -196,7 +201,8 @@ func setup(p_players: Array[int], p_teams: Array) -> void:
 	_bot = CmdLine.has_flag("bot") and not NetworkManager.is_dedicated_server()
 	var crews := Rules.make_crews(p_players, p_teams)
 	_arena = Rules.arena_radius(crews.size())
-	_islands = Rules.islands(crews.size())
+	_islands = Rules.islands(crews.size(), GameManager.round_seed) # Saat vom Server, überall dieselbe Karte
+	NetworkManager.log_info("Piratenschiffe: Karte %s, %d Inseln" % [Rules.MAPS[Rules.map_index(crews.size(), GameManager.round_seed)]["name"], _islands.size()])
 	var biggest := 0
 	for crew: Array in crews:
 		biggest = maxi(biggest, crew.size())
@@ -211,7 +217,7 @@ func setup(p_players: Array[int], p_teams: Array) -> void:
 				"hp": hp, "max_hp": hp, "sunk": -1, "sink_age": 0.0, "reload": {} })
 		for k in crew.size():
 			var deck := Rules.deck_start(k)
-			_people[crew[k]] = { "home": i, "ship": i, "island": -1, "deck": deck, "hop": 0.0, "hop_from": Vector3.ZERO,
+			_people[crew[k]] = { "home": i, "ship": i, "island": -1, "deck": deck, "hop": 0.0, "hop_time": HOP_TIME, "hop_from": Vector3.ZERO,
 					"shown": deck, "facing": 0.0, "station": -1, "rel": -PI / 2.0, "pitch": 0.08, "alive": true,
 					"hp": Rules.SWORD_HP, "death": "", "death_age": 0.0, "death_from": Vector3.ZERO,
 					"moving": false, "climb": 0.0, "character": null }
@@ -1453,6 +1459,7 @@ func _hop_character(person: Dictionary, parent: Node3D) -> void:
 	character.reparent(parent, false)
 	person["hop_from"] = parent.global_transform.affine_inverse() * start
 	person["hop"] = HOP_TIME
+	person["hop_time"] = HOP_TIME
 	Sfx.play_at("sprint", start, -6.0, 20.0, 0.1)
 
 
@@ -1491,7 +1498,6 @@ func _on_shove(by: int, victim: int, place: int, x: float, z: float) -> void:
 		if victim == local_id():
 			_show_center(tr("%s wirft dich über die Reling zurück!") % get_player_name(by), 1.5)
 		return
-	var before: Vector2 = person["shown"]
 	if int(person["station"]) >= 0:
 		_on_station(victim, -1, x, z)
 	person["deck"] = Vector2(x, z)
@@ -1499,8 +1505,9 @@ func _on_shove(by: int, victim: int, place: int, x: float, z: float) -> void:
 		return
 	var character: Character = person.get("character")
 	if character and is_instance_valid(character):
-		person["hop_from"] = _ground_point(person, before) if victim != local_id() else character.position
-		person["hop"] = HOP_TIME * 0.6
+		person["hop_from"] = character.position # von da, wo man ihn gerade sieht (auch an der Kanone oder mitten im Sprung)
+		person["hop"] = SHOVE_TIME
+		person["hop_time"] = SHOVE_TIME
 		Sfx.play_at("rempler", character.global_position, -2.0, 25.0, 0.1)
 	if victim == local_id():
 		_show_center(tr("%s schubst dich!") % get_player_name(by), 1.2)
@@ -2081,7 +2088,7 @@ func _place_character(id: int, delta: float) -> void:
 			if float(person["hop"]) > 0.0 and delta > 0.0:
 				# Sprung an einen anderen Ort (oder Schubser): im Bogen vom Startpunkt zur Landestelle
 				person["hop"] = maxf(0.0, float(person["hop"]) - delta)
-				var t := 1.0 - float(person["hop"]) / HOP_TIME
+				var t := 1.0 - float(person["hop"]) / float(person["hop_time"])
 				var from: Vector3 = person["hop_from"]
 				character.position = from.lerp(_ground_point(person, target), t) + Vector3.UP * sin(t * PI) * 1.2
 				character.anim = "jump"
@@ -2831,6 +2838,8 @@ func _build_hud() -> void:
 	_board.title = "Mannschaften"
 	_board.width = 340.0
 	kit.add(_board, HudKit.TOP_RIGHT)
+	_compass = Compass.Strip.new()
+	kit.add(_compass, HudKit.TOP, Vector2(0, 78)) # unter der Uhr
 	_hull_bar = HudKit.Bar.new("Rumpf", HudKit.GREEN, &"shield") # loc
 	_hull_bar.segments = 10
 	kit.add(_hull_bar, HudKit.BOTTOM_LEFT, Vector2(0, -46))
@@ -2868,7 +2877,7 @@ func _build_hud() -> void:
 	_hud.add_child(_hint_label)
 	_feed = VBoxContainer.new()
 	_feed.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	_feed.position = Vector2(16, 20)
+	_feed.position = Vector2(16, HudKit.BELOW_ROUND)
 	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(_feed)
 	_update_hud(0.0)
@@ -2932,6 +2941,7 @@ func _update_hud(_delta: float) -> void:
 	_clock_widget.set_time(_time_left)
 	_clock_widget.set_caption(tr("noch %d im Kampf") % _crews_left())
 	_update_scores()
+	_update_compass()
 	var person := _local_person()
 	if _practice.running:
 		_practice_hud(person)
@@ -2995,6 +3005,32 @@ func _update_hud(_delta: float) -> void:
 	if _state != State.FIGHT: # in der Probe steht der eine nötige Schritt in der Zeile darüber
 		hint = ""
 	_hint_label.text = Keybinds.fill(hint)
+
+
+## Kompass: Himmelsrichtungen, das eigene Schiff und nur die Gegner, die man auch sonst sieht (_spotted, wie ihr Schild): Den Nebel
+## umgeht er nicht. Wer wieder darin verschwindet, bleibt kurz dort stehen, wo man ihn zuletzt gesehen hat.
+func _update_compass() -> void:
+	_compass.visible = _state in [State.FIGHT, State.END] and _camera != null
+	if not _compass.visible:
+		return
+	var here := _view_ship()
+	var from: Vector3 = _ships[here]["pos"] if here >= 0 else _local_point()
+	var marks: Array = []
+	var foes := 0
+	for i in _ships.size():
+		var ship: Dictionary = _ships[i]
+		if i == here or int(ship["sunk"]) >= 0:
+			_seen.erase(i)
+			continue
+		var ours := ship_owner(i) == _own_crew()
+		if ours or _spotted(i):
+			_seen[i] = [ship["pos"], _wave_time]
+		elif not _seen.has(i) or _wave_time - float(_seen[i][1]) > Compass.MEMORY:
+			_seen.erase(i)
+			continue
+		foes += int(not ours)
+		marks.append(Compass.Strip.mark(from, _seen[i][0], ship["color"], ours, _wave_time - float(_seen[i][1])))
+	_compass.show_marks(Compass.Strip.yaw_of(-_camera.global_basis.z), marks, foes == 0)
 
 
 ## Hängt dieses Schiff gerade an einem anderen?
