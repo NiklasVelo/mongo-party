@@ -58,6 +58,11 @@ func _enter(fighter: Fighter, hero: Resource, x: float, shift: float) -> void:
 	fighter.attack = {}
 
 
+func _entry(side: int, foe_x: float) -> float:
+	var x := 5.5 if side else -5.5
+	return -x if absf(foe_x - x) < Relay.ENTRY_GAP else x
+
+
 func _play(sizes: Array) -> Array:
 	var all := Heroes.all()
 	var heroes: Array = sizes.map(func(size: int) -> Array: return range(size).map(func(_i: int) -> Resource: return all[_rng.randi_range(0, all.size() - 1)]))
@@ -84,7 +89,7 @@ func _play(sizes: Array) -> Array:
 				me.shift -= DT
 			if me.down <= 0.0 and me.sim.ko or me.down <= 0.0 and me.shift <= 0.0 and left > Relay.LAST_CALL and sizes[i] > 1:
 				turn[i] += 1
-				_enter(me, heroes[i][turn[i] % sizes[i]], -5.5 if foe.sim.pos.x > 0.0 else 5.5, shift)
+				_enter(me, heroes[i][turn[i] % sizes[i]], _entry(i, foe.sim.pos.x), shift)
 				me.combo = { "guard_until": now + Relay.GUARD_TIME }
 			if me.sim.ko:
 				continue

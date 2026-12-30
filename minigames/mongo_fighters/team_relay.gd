@@ -9,6 +9,8 @@ extends RefCounted
 const DOWN_TIME := 1.3
 ## So lange ist ein neuer Kämpfer unverwundbar (nie in den Gegner hinein auf die Welt kommen).
 const GUARD_TIME := 1.0
+## Steht der Gegner so nah (m) am eigenen Rand, kommt der Neue am anderen herein.
+const ENTRY_GAP := 4.0
 ## Kurz vor Schluss löst die Uhr niemanden mehr ab.
 const LAST_CALL := 4.0
 ## Höchste und kürzeste Zeit eines Einsatzes. Kürzer wird er nur, wenn sonst nicht jeder drankäme.

@@ -93,6 +93,17 @@ func _test_relief() -> void:
 	_equal([_game._arena_of[first[0]], _game._arena_of[next[0]]], [-1, 0], "Staffel: Arena")
 	_check(_game._views[first[0]].position.distance_to(_game._views[fight["queue"][0][0]].position) > 0.7, "Staffel: zwei auf einem Platz")
 	_check(fight["queue"][0][-1] == first[0], "Staffel: Abgelöster nicht am Ende der Reihe")
+	# Herein geht es auf der Seite des eigenen Balkens, außer der Gegner steht dort
+	for foe_x: float in [-6.0, -2.0, 0.0, 6.0]:
+		var foe: int = fight["b"]
+		_game._views[foe].show_at(_game.Arena.origin_of(0), Vector2(foe_x, 0), 1, 3)
+		if foe == 1:
+			_game._sim.pos = Vector2(foe_x, 0)
+		_game._relieve(0, 0)
+		var x: float = _game._views[fight["a"]].feet.x
+		_check(is_equal_approx(x, 5.5 if absf(foe_x + 5.5) < Relay.ENTRY_GAP else -5.5), "Staffel: kommt bei %.1f herein, Gegner bei %.1f" % [x, foe_x])
+	next[0] = fight["a"]
+	first[0] = fight["queue"][0][-2]
 	# Der Abgelöste kann nicht mehr zuschlagen, der Neue ist kurz geschützt
 	_game._server_attack(first[0], "light", Vector2.ZERO, Vector2.ZERO, 1, false)
 	_check(not _game._moves.has(first[0]) and _game._is_guarded(next[0]), "Staffel: Angriff von der Bank oder kein Schutz")
@@ -218,6 +229,7 @@ func _test_many_teams() -> void:
 			if _game._phase == _game.Phase.INTRO:
 				_check(_game._bracket_text().begins_with("Siege"), "%d Teams: Übersicht fehlt" % count)
 				_go()
+				_equal(_game._bracket_text(), "", "%d Teams: Übersicht verdeckt den Kampf" % count)
 		_game._finale.finish_now()
 		_equal(_team_places().values(), range(1, count + 1), "%d Teams: Plätze" % count)
 		_equal(_team_places().keys(), range(count - 1, -1, -1), "%d Teams: Reihenfolge" % count)

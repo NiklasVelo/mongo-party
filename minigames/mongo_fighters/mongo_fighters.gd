@@ -450,9 +450,11 @@ func _relieve(index: int, side: int) -> void:
 	for who: int in [old, id]:
 		for memory: Dictionary in [_moves, _stun_until, _combo, _ready_at, _latest, _pending]:
 			memory.erase(who)
-	# Am Rand hinter dem Rücken des Gegners käme überraschend, also auf der freien Seite
+	# Auf der Seite, auf der auch der Lebensbalken steht; nur wenn der Gegner dort steht, gegenüber
 	var other: Vector2 = _server_view(fight["a"] if side else fight["b"])[0]
-	var x := -5.5 if other.x > 0.0 else 5.5
+	var x := 5.5 if side else -5.5
+	if absf(other.x - x) < TeamRelay.ENTRY_GAP:
+		x = -x
 	_combo[id] = { "guard_until": _now() + TeamRelay.GUARD_TIME }
 	var queue := _relay.upcoming(team, id, _is_here)
 	_on_relief(index, side, id, x, queue)
@@ -1507,7 +1509,7 @@ func _on_teams_over(winners: Array) -> void:
 	for i in winners.size():
 		if _views.has(winners[i]):
 			var view: FighterView = _views[winners[i]]
-			view.place_at(Arena.origin_of(arena), (i - (winners.size() - 1) / 2.0) * minf(1.5, 12.0 / winners.size()), 1)
+			view.place_at(Arena.origin_of(arena), (i - (winners.size() - 1) / 2.0) * minf(1.2, 12.0 / winners.size()), 1)
 			view.on_guard = false
 			view.cheering = true
 	_watch = arena
@@ -1985,7 +1987,8 @@ func _wait_text() -> String:
 
 func _bracket_text() -> String:
 	if is_team_mode():
-		if teams.size() == 2 or _team_wins.size() < teams.size(): # vor dem ersten Durchgang
+		# Vor dem ersten Durchgang gibt es nichts zu zeigen, und im Kampf verdeckte sie, wer rechts am Rand steht
+		if teams.size() == 2 or _team_wins.size() < teams.size() or _phase == Phase.FIGHT:
 			return ""
 		var order := range(teams.size())
 		order.sort_custom(func(a: int, b: int) -> bool: return _team_wins[a] > _team_wins[b] if _team_wins[a] != _team_wins[b] else a < b)
