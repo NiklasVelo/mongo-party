@@ -110,7 +110,11 @@ func _check_look(what: String) -> void:
 func _names(text: String, buttons: Array, what: String) -> void:
 	for button: String in buttons:
 		_check(text.contains(button), "%s: Hinweis nennt nicht „%s“: %s" % [what, button, text])
-	for key: String in ["Linksklick", "Rechtsklick", "Leertaste", "WASD", "Shift", "Maus ", "Maus:", "Mausrad", "Klick"]:
+	var keys := ["Linksklick", "Rechtsklick", "Leertaste", "WASD", "Shift", "Maus "]
+	# Ganze Sätze für die Maus gibt es hier nicht mehr (anderswo „Klicken, um zu spielen“, nur ohne gefangene Maus)
+	if ["Stichfest", "Imbiss", "Mechs", "Brücke", "Ladescreen"].any(func(mode: String) -> bool: return what.begins_with(mode)):
+		keys += ["Maus:", "Mausrad", "Klick"]
+	for key: String in keys:
 		_check(not text.contains(key), "%s: Hinweis nennt noch die Tastatur: %s" % [what, text])
 
 
