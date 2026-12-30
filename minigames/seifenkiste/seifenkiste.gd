@@ -2,7 +2,7 @@ extends Minigame
 ## Seifenkistenrennen: Bergab ohne Motor. Am Start wird angeschoben (Leertaste schnell
 ## drücken = mehr Starttempo), danach zählt nur das Gefälle. W duckt (weniger Luftwiderstand,
 ## aber träger in der Lenkung), S bremst. Schanzen werfen die Kisten in die Luft,
-## Strohballen bremsen. Wer zuerst durchs Ziel rollt, gewinnt.
+## Hindernisse bremsen (je Strecke andere: Strohballen, Schneemänner …). Wer zuerst durchs Ziel rollt, gewinnt.
 ##
 ## Fahren ist client-autoritativ (wie im Kartrennen): jeder rechnet seine Kiste selbst und
 ## schickt 20-mal pro Sekunde den Zustand. Der Server bestimmt Fortschritt und Zieleinlauf.
@@ -10,6 +10,8 @@ extends Minigame
 const Scenery := preload("res://minigames/seifenkiste/renn_kulisse.gd")
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const Track := preload("res://minigames/seifenkiste/track.gd")
+const Lineup := preload("res://minigames/seifenkiste/siegerplatz.gd")
+const Finale := preload("res://minigames/shared/finale.gd")
 const Soapbox := preload("res://minigames/seifenkiste/soapbox.gd")
 const PushKey := preload("res://minigames/seifenkiste/anschieb_taste.gd")
 const GameHelp := preload("res://minigames/shared/game_help.gd")
@@ -20,6 +22,8 @@ const RemoteMotionDebug := preload("res://core/remote_motion_debug.gd")
 
 const TIME_LIMIT := 180.0
 const AFTER_FIRST := 20.0
+## So lange steht das Schlussbild (finale.gd): der Sieger im Auslauf hinter dem Zieltor, dahinter das Feld
+const FINALE_TIME := 4.0
 const SEND_INTERVAL := 0.033
 const PUSH_TIME := 3.0
 const PUSH_PER_PRESS := 0.55
@@ -50,6 +54,10 @@ const TURN_RATE := 1.35
 const TUCK_TURN := 0.65
 const GRIP := 6.0
 const BOX_RADIUS := 0.9
+## Rempler: Eine Berührung kostet einmal diesen Anteil des Tempos, egal wie lange sie dauert. Erst wenn die Kisten so lange (s)
+## auseinander waren, zählt die nächste.
+const BUMP_COST := 0.1
+const BUMP_APART := 0.5
 const LAUNCH_FACTOR := 0.2 # Absprung: Aufwärtstempo = Tempo × Faktor
 
 var _track := Track.new()
@@ -80,6 +88,9 @@ var _bot_push_timer := 0.0
 var _crash_cooldown := 0.0
 var _wall_cooldown := 0.0
 var _boost_cooldown := 0.0
+var _contacts := {} # id -> Restzeit, bis eine neue Berührung mit dieser Kiste wieder als Rempler zählt
+var _finale: Finale
+var _podium: Dictionary = {} # id -> Transform3D: Aufstellung im Schlussbild
 var _last_s := 0.0
 var _remote_hint := {}
 var _sync_debug: RemoteMotionDebug = null
@@ -87,7 +98,7 @@ var _buffers := {} # id -> RemoteMotion (Sync-Modus umschaltbar, fremde Kisten g
 ## Netz-Sync, Vorausrechnen: id -> [neuester Zustand beim letzten Bild, Höhenversatz] (siehe _remote_height)
 var _remote_y := {}
 
-# Netz: id -> [pos, heading, speed, steer, pitch, Absenderuhr, Steigtempo, in der Luft (1/0)]
+# Netz: id -> [pos, heading, speed, steer, pitch, Absenderuhr, Steigtempo, in der Luft (1/0), geduckt (bool)]
 var _net: Dictionary = {}
 var _sv_hint: Dictionary = {}
 var _sv_progress: Dictionary = {}
@@ -131,6 +142,8 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		_world.add_child(_scenery)
 		_scenery.build(_track)
 	_apply_theme()
+	_finale = Finale.make(self)
+	_finale.figure_of = func(id: int) -> Node3D: return _boxes[id].character if _boxes.has(id) else null
 	_is_bot = CmdLine.has_flag("bot") and not NetworkManager.is_dedicated_server()
 	_bot_offset = randf_range(-2.0, 2.0)
 	for i in p_players.size():
@@ -143,7 +156,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		box.position = spot[0]
 		box.rotation.y = spot[1]
 		_boxes[id] = box
-		_net[id] = [spot[0], spot[1], 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+		_net[id] = [spot[0], spot[1], 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, false]
 		_progress[id] = 0.0
 		if is_server():
 			_sv_hint[id] = _track.nearest(Vector2(spot[0].x, spot[0].z))
@@ -187,6 +200,7 @@ func on_player_left(id: int) -> void:
 
 func force_finish() -> void:
 	_finish_game()
+	finish_now() # Zeit ist um: kein Schlussbild mehr, bzw. das laufende beenden
 
 
 ## Rekorde je Strecke; die erste Strecke behält den alten Eintrag ohne Zusatz.
@@ -275,7 +289,7 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if _boxes.has(local_id()):
+	if _boxes.has(local_id()) and not _podium.has(local_id()):
 		_drive(delta)
 
 
@@ -380,7 +394,11 @@ func _drive(delta: float) -> void:
 				Sfx.play("stroh", -5.0, 0.1, self)
 				if not _is_bot:
 					_show_message(tr("Rumms! %s") % tr(_track.obstacle_name(_track.hay_kind[k])), 1.0)
-	# Andere Kisten wegschieben
+	# Andere Kisten: auseinanderschieben, und jede neue Berührung kostet einmal Tempo
+	for id: int in _contacts.keys():
+		_contacts[id] -= delta
+		if _contacts[id] <= 0.0:
+			_contacts.erase(id)
 	for id: int in _boxes:
 		if id == local_id():
 			continue
@@ -388,8 +406,14 @@ func _drive(delta: float) -> void:
 		var off := pos2 - Vector2(other.x, other.z)
 		var d := off.length()
 		if d < BOX_RADIUS * 2.0 and d > 0.01 and absf(other.y - _pos.y) < 1.2:
-			pos2 += off / d * (BOX_RADIUS * 2.0 - d)
-			_speed *= 0.98
+			var shove := off / d * (BOX_RADIUS * 2.0 - d)
+			# Von hinten angeschoben zu werden bringt nichts, sonst wären Zeiten im Pulk schneller als allein: Der Hintere bleibt hängen
+			pos2 += shove - _track.tangents[_hint] * maxf(0.0, shove.dot(_track.tangents[_hint]))
+			if not _contacts.has(id) and _rolling and not _finished_local:
+				_speed *= 1.0 - BUMP_COST
+				_kick(0.0, 0.2)
+				Sfx.play("rempler", -10.0, 0.1, self)
+			_contacts[id] = BUMP_APART
 	# Begrenzung: Bande am Rand und Querbanden an Anfang und Ende (niemand fällt heraus)
 	var clamped := _track.clamp_to_track(pos2, _hint, Track.LIMIT - BOX_RADIUS * 0.6)
 	if pos2.distance_to(clamped[0]) > 4.0:
@@ -442,13 +466,14 @@ func _drive(delta: float) -> void:
 	box.rotation.y = _heading
 	var pitch := _pitch_for(s, _heading) if not _airborne else atan2(_vy, maxf(_speed, 1.0)) * 0.6
 	box.rotation.x = lerpf(box.rotation.x, pitch, 1.0 - exp(-16.0 * delta))
-	box.animate(delta, _speed, _steer, _airborne)
-	box.character.anim = "sit"
+	box.animate(delta, _speed, _steer, _airborne, _tuck)
+	if not _finished_local: # danach jubelt sie
+		box.character.anim = "sit"
 	_send_timer -= delta
 	if _send_timer <= 0.0 and not _done:
 		_send_timer = SEND_INTERVAL
 		var state := [_pos, _heading, _speed, _steer, box.rotation.x, RemoteMotion.clock(), _vy,
-				1.0 if _airborne else 0.0]
+				1.0 if _airborne else 0.0, _tuck]
 		if is_server():
 			_net[local_id()] = state
 		else:
@@ -570,8 +595,8 @@ func _rpc_state(state: Array) -> void:
 
 ## Prüft Typen und Werte eines Zustands vom Client.
 func _is_valid_state(s: Array) -> bool:
-	return s.size() == 8 and s[0] is Vector3 and s[0].is_finite() and s[0].length() < 10000.0 \
-			and s.slice(1).all(func(v: Variant) -> bool: return v is float and is_finite(v))
+	return s.size() == 9 and s[8] is bool and s[0] is Vector3 and s[0].is_finite() and s[0].length() < 10000.0 \
+			and s.slice(1, 8).all(func(v: Variant) -> bool: return v is float and is_finite(v))
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
@@ -588,7 +613,7 @@ func _buffer_push(id: int, state: Array) -> void:
 	if not _buffers.has(id):
 		_buffers[id] = _new_motion(id)
 	_buffers[id].push(state[5], state[0], state[1], [state[2], state[3], state[4],
-			state[6] if state.size() > 7 else 0.0, state[7] if state.size() > 7 else 0.0])
+			state[6] if state.size() > 7 else 0.0, state[7] if state.size() > 7 else 0.0, state.size() > 8 and state[8]])
 
 
 func _server_tick(delta: float) -> void:
@@ -640,9 +665,26 @@ func _finish_game() -> void:
 	var scores := {}
 	for i in order.size():
 		scores[order[i]] = order.size() - i
-	_on_game_over()
-	rpc_clients(&"_rpc_game_over")
-	finish(make_ranking(scores))
+	var ranking := make_ranking(scores)
+	# Aufstellung im Schlussbild: der Sieger oder das Siegerteam vorn, dann die anderen wie im Rennen
+	var winners: Array = order.filter(func(id: int) -> bool: return ranking[0].has(id)) if not ranking.is_empty() else []
+	var lineup := winners + order.filter(func(id: int) -> bool: return not winners.has(id))
+	_on_game_over(lineup, winners.size())
+	rpc_clients(&"_rpc_game_over", lineup, winners.size())
+	# finish_after hält die Wertung fest (Weggang, Zeitlimit), finale.gd zeigt so lange die Sieger
+	finish_after(ranking, FINALE_TIME)
+	if GameManager.get_phase_time_left() <= Finale.RESERVE + Finale.PHASE_CHECK: # play() würde sofort beenden
+		return
+	_finale.play(ranking, _finale_text(), FINALE_TIME)
+
+
+func _finale_text() -> Variant:
+	if _finish_order.is_empty():
+		return Loc.msg("Zeit um!")
+	var time := _fmt_time(_finish_times[_finish_order[0]])
+	if is_team_mode():
+		return Loc.msg("Als Erster im Ziel: %s  ·  %s", [get_player_name(_finish_order[0]), time])
+	return Loc.msg("Siegerzeit %s", [time])
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -651,8 +693,8 @@ func _rpc_finished(id: int, place: int, time: float) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_game_over() -> void:
-	_on_game_over()
+func _rpc_game_over(lineup: Array, winners: int) -> void:
+	_on_game_over(lineup, winners)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -675,10 +717,31 @@ func _on_finished(id: int, place: int, time: float) -> void:
 		_show_message(tr("Ziel!  Platz %d  ·  %s") % [place, _fmt_time(time)], 4.0)
 
 
-func _on_game_over() -> void:
+## lineup: alle in der Reihenfolge der Aufstellung, die ersten winners davon haben gewonnen.
+func _on_game_over(lineup: Array, winners: int) -> void:
 	_running = false
 	_done = true
 	_finished_local = true
+	_speed = 0.0 # sonst rauscht der Fahrtwind weiter
+	_line_up(lineup.filter(func(id: int) -> bool: return _boxes.has(id)), winners)
+
+
+## Schlussbild: Alle stehen im Auslauf, mit dem Zieltor im Rücken, jede Kiste nach ihrer Stelle der Bahn ausgerichtet.
+func _line_up(lineup: Array, winners: int) -> void:
+	var spots := Lineup.spots(lineup.size(), winners)
+	for i in lineup.size():
+		var id: int = lineup[i]
+		var s := _track.finish_s + 12.0 - spots[i].y
+		var index := _track.index_at(s)
+		var flat := _track.points[index] + _track.tangents[index] * (s - _track.cum[index]) - _track.normal(index) * spots[i].x
+		var yaw := _track.heading(index)
+		var box: Node3D = _boxes[id]
+		box.position = Vector3(flat.x, _track.height(s), flat.y)
+		box.rotation = Vector3(_pitch_for(s, yaw), yaw, 0.0)
+		_podium[id] = box.transform
+		box.animate(1.0, 0.0, 0.0)
+		box.character.anim = "cheer" if i < winners else "sit"
+		box.character.set_name_visible(i < mini(winners, 3)) # dahinter lägen die Namen übereinander
 
 
 func _on_player_left(id: int) -> void:
@@ -687,12 +750,16 @@ func _on_player_left(id: int) -> void:
 		_boxes.erase(id)
 	_net.erase(id)
 	_progress.erase(id)
+	_contacts.erase(id)
 	if _sync_debug:
 		_sync_debug.untrack(id)
 
 
 func _update_remote(delta: float) -> void:
 	for id: int in _boxes:
+		if _podium.has(id): # Schlussbild: steht still
+			_boxes[id].animate(delta, 0.0, 0.0)
+			continue
 		if id == local_id() or not _buffers.has(id):
 			continue
 		var sample: Array = _buffers[id].sample(delta)
@@ -713,7 +780,7 @@ func _update_remote(delta: float) -> void:
 			box.position.y = maxf(box.position.y, _track.height(s))
 		box.rotation.y = sample[1]
 		box.rotation.x = lerpf(box.rotation.x, data[2], 1.0 - exp(-12.0 * delta))
-		box.animate(delta, data[0] if not _done else 0.0, data[1])
+		box.animate(delta, data[0] if not _done else 0.0, data[1], false, data[5] and not _finish_order.has(id))
 		if not _finish_order.has(id):
 			box.character.anim = "sit"
 
@@ -732,7 +799,8 @@ func _update_camera(delta: float) -> void:
 				leader = id
 		if target == null:
 			return
-		show_spectating(leader)
+		if not _done: # im Schlussbild steht dort der Name des Siegers
+			show_spectating(leader)
 	# Mausrad gedrückt halten: nach hinten schauen (Kamera springt sofort um)
 	var back_now: bool = target == _boxes.get(local_id()) and not GameManager.local_menu_open \
 			and Input.is_action_pressed("look_back")
@@ -799,7 +867,7 @@ func _update_hud(delta: float) -> void:
 		_center_label.text = tr("Anschieben!  %d") % ceili(PUSH_TIME - _time)
 		_hint_label.text = Keybinds.fill(tr("{jump} schnell drücken: mehr Schwung am Start"))
 	elif _time < PUSH_TIME + 8.0 and own:
-		_hint_label.text = Keybinds.fill(tr("{move_left.1}/{move_right.1} lenken · {move_forward.1} ducken (schneller, aber träger) · {move_back.1} bremsen · Strohballen meiden!"))
+		_hint_label.text = Keybinds.fill(tr("{move_left.1}/{move_right.1} lenken · {move_forward.1} ducken (schneller, aber träger) · {move_back.1} bremsen · %s") % tr(_track.avoid_text()))
 	else:
 		_hint_label.text = ""
 	if _push_key:
@@ -856,8 +924,12 @@ func _build_hud() -> void:
 	_hud.add_child(_center_label)
 	_hint_label = _label(20, Color(1, 1, 1, 0.9))
 	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_hint_label.position = Vector2(-600, -40)
-	_hint_label.custom_minimum_size = Vector2(1200, 0)
+	_hint_label.offset_left = -290.0 # zwischen Höhenprofil und Tempo, notfalls in zwei Zeilen
+	_hint_label.offset_right = 290.0
+	_hint_label.offset_top = -72.0
+	_hint_label.offset_bottom = -12.0
+	_hint_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hud.add_child(_hint_label)
 	_push_bar = ProgressBar.new()
 	_push_bar.show_percentage = false

@@ -13,6 +13,13 @@ var _dust: CPUParticles3D
 var _roll_sound: AudioStreamPlayer3D # Räderrollen, siehe animate()
 
 const ROLL_VOLUME := -9.0
+## Fahrer im Sitzen, und geduckt: über das Lenkseil gebeugt, tief in der Kiste (Hüfte bleibt am Platz)
+const SEAT := Vector3(0, 0.4, 0.3)
+const DUCK_SEAT := Vector3(0, 0.3, 0.42)
+const DUCK_LEAN := -0.85
+const DUCK_SPEED := 6.0 # Anteil je Sekunde
+
+var _duck := 0.0 # 0 = aufrecht, 1 = ganz geduckt
 
 
 ## style: Karosserie (kisten_look.gd), auf allen Rechnern gleich.
@@ -46,7 +53,7 @@ func build(peer_id: int, color: Color, style := 0) -> void:
 	# Fahrer
 	character = CharacterScene.instantiate()
 	character.scale = Vector3.ONE * 0.72
-	character.position = Vector3(0, 0.4, 0.3)
+	character.position = SEAT
 	character.anim = "sit"
 	character.holds_item = true # Hände am Lenkseil
 	add_child(character)
@@ -82,8 +89,12 @@ func build(peer_id: int, color: Color, style := 0) -> void:
 	_roll_sound = Sfx.attach_loop("rollen", self, ROLL_VOLUME, 6.0)
 
 
-## Pro Frame: Räder drehen (speed m/s), lenken (-1..1), Neigen, Rollgeräusch (nicht in der Luft).
-func animate(delta: float, speed: float, steer: float, airborne := false) -> void:
+## Pro Frame: Räder drehen (speed m/s), lenken (-1..1), Neigen, Rollgeräusch (nicht in der Luft), Fahrer ducken.
+func animate(delta: float, speed: float, steer: float, airborne := false, ducked := false) -> void:
+	_duck = move_toward(_duck, 1.0 if ducked else 0.0, DUCK_SPEED * delta)
+	var bow := smoothstep(0.0, 1.0, _duck)
+	character.position = SEAT.lerp(DUCK_SEAT, bow)
+	character.rotation.x = DUCK_LEAN * bow
 	if _roll_sound:
 		var level := 0.0 if airborne else clampf(speed / 20.0, 0.0, 1.0)
 		_roll_sound.volume_db = ROLL_VOLUME + linear_to_db(maxf(level, 0.0001))

@@ -18,6 +18,8 @@
 	"Rundenrekord %s (%s)": "Lap record %s (%s)",
 	"{move_forward.1} Gas · {move_back.1} Bremse/Rückwärts · {move_left.1}/{move_right.1} lenken · {jump} beim Lenken: Driften (lange driften = Boost) · {interact}: Hupe": "{move_forward.1} gas · {move_back.1} brake/reverse · {move_left.1}/{move_right.1} steer · {jump} while steering: drift (long = boost) · {interact}: horn",
 	"Vertauscht! {move_back.1} Gas · {move_forward.1} Bremse/Rückwärts · {move_right.1}/{move_left.1} lenken · {jump} beim Lenken: Driften · {interact}: Hupe": "Mixed up! {move_back.1} gas · {move_forward.1} brake/reverse · {move_right.1}/{move_left.1} steer · {jump} while steering: drift · {interact}: horn",
+	"Als Erster im Ziel: %s  ·  %s": "First to finish: %s  ·  %s",
+	"Siegerzeit %s": "Winning time %s",
 	"Windschatten!": "Slipstream!",
 	"Zurück auf die Strecke": "Back on the track",
 	"Wiesenring": "Meadow Ring",

@@ -384,7 +384,7 @@ func _test_race() -> void:
 	var ended_at := 0.0
 	var first_at := 0.0
 	var progress := { 2: -6.0, 3: -12.0 }
-	while not game.is_finished() and ticks < 20000:
+	while not game.is_ending() and not game.is_finished() and ticks < 20000:
 		ticks += 1
 		var speed := n / (30.0 if progress[2] < n else 26.0)
 		progress[2] += speed * 0.02
@@ -396,6 +396,7 @@ func _test_race() -> void:
 		if first_at == 0.0 and not (game.get("_finish_order") as Array).is_empty():
 			first_at = game.get("_time")
 		ended_at = game.get("_time")
+	game.finish_now() # das Schlussbild überspringen
 	_check(is_equal_approx(snappedf(ended_at - first_at, 0.1), 30.0), "Rennen endet %.2f s nach dem Ersten" % (ended_at - first_at))
 	_check((game.get("_finish_order") as Array) == [2], "Zieleinlauf: %s" % [game.get("_finish_order")])
 	# S3 liegt weit zurück und fährt mit Aufholbonus: Seine Runden zählen nicht für die Bestenliste

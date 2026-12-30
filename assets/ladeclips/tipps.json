@@ -18,7 +18,7 @@
 		"klavier_hero": "*Schlag die Taste an, wenn die Note unten ankommt* (D F J K). Serien ohne Fehler zählen mehr.",
 		"fast_typers": "*Tipp den Text fehlerfrei ab!* Ist der Erste fertig, haben alle anderen ~noch 30 Sekunden~.",
 		"showdown": "Warte auf *„ZIEH!“*, dann {jump} ziehen und mit {primary} zuerst treffen. ~Zu früh gezogen = verloren.~",
-		"seifenkiste": "*Als Erster ins Ziel!* Mit {jump} anschieben, {move_forward.1} ducken, ~Strohballen ausweichen~.",
+		"seifenkiste": "*Als Erster ins Ziel!* Mit {jump} anschieben, {move_forward.1} ducken, ~Hindernissen ausweichen~.",
 		"lasertag": "*Drei Treffer schalten einen Gegner aus* und geben dir einen Punkt. Schießen: {primary} halten.",
 		"runner_sniper": "Runner: *von Deckung zu Deckung ins Ziel*. Sniper: *lass keinen durch*, ein Treffer reicht.",
 		"tasten_duell": "*Drück {jump} so oft du kannst!* Die höchste Säule gewinnt.",

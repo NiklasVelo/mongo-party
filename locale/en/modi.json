@@ -142,7 +142,7 @@
 	"Alle reiten auf ihrem Mond um eine glühende Sonne. Schieß die anderen in die Sonne, aber pass auf: Die Schwerkraft lenkt auch deinen eigenen Mond!": "Everyone rides their own moon around a blazing sun. Shoot the others into the sun, but watch out: gravity bends your moon's path too!",
 	"{look}: zielen · {primary} halten: Kraft, loslassen: schießen · {aim}: abbrechen": "{look}: aim · hold {primary}: power, release: shoot · {aim}: cancel",
 	"Seifenkistenrennen": "Soapbox Race",
-	"Ohne Motor den Berg hinunter: schnell anschieben, ducken, über Schanzen fliegen und den Strohballen ausweichen. Wer zuerst im Ziel ist, gewinnt!": "Down the hill without an engine: push off fast, duck, fly over ramps and dodge the hay bales. First to the finish wins!",
+	"Ohne Motor den Berg hinunter: schnell anschieben, ducken, über Schanzen fliegen und den Hindernissen ausweichen. Wer zuerst im Ziel ist, gewinnt!": "Down the hill without an engine: push off fast, duck, fly over ramps and dodge the obstacles. First to the finish wins!",
 	"{jump} anschieben · {move_left.1}/{move_right.1} lenken · {move_forward.1} ducken · {move_back.1} bremsen · {look_back} gedrückt: nach hinten schauen": "{jump} push off · {move_left.1}/{move_right.1} steer · {move_forward.1} duck · {move_back.1} brake · hold {look_back}: look back",
 	"Showdown": "Showdown",
 	"Western-Duelle im Turnier: Warte auf „ZIEH!“, zieh deinen Revolver und triff zuerst. Wer zu früh zieht, verliert!": "A tournament of Western duels: wait for “DRAW!”, pull your revolver and hit first. Draw too early and you lose!",
