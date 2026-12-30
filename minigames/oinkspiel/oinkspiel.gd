@@ -672,7 +672,8 @@ func _refresh_texts() -> void:
 		meter.breath = 0.0
 	elif meter.on:
 		meter.status = tr("MIKROFON AN: Nur dein Rechner hört zu")
-		meter.hint = tr("Kurz und laut oinken, dazwischen Pause · {interact}: Mikrofon aus, weiter mit Taste")
+		meter.hint = tr("{interact}: Mikrofon aus, weiter mit Taste") if _voice == Voice.QUIET \
+				else tr("Kurz und laut oinken, dazwischen Pause · {interact}: Mikrofon aus, weiter mit Taste")
 		meter.level = _loud
 		meter.threshold = _ears.threshold if _voice != Voice.QUIET else INF
 	else:

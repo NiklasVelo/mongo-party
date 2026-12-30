@@ -522,6 +522,7 @@ func _test_texts() -> void:
 	var texts: Array = [["MIKROFON AUS", 18, 562], ["MIKROFON AN: Nur dein Rechner hört zu", 18, 562], ["MIKROFON AUS: Du oinkst mit {jump}", 18, 562],
 			["Der Ton bleibt immer auf deinem Rechner.", 15, 588], ["Verschluckt! Erst Luft holen, dann drücken.", 15, 588],
 			["Kurz und laut oinken, dazwischen Pause · {interact}: Mikrofon aus, weiter mit Taste", 15, 588],
+			["{interact}: Mikrofon aus, weiter mit Taste", 15, 588],
 			["Balken voll? Dann {jump}! Zu früh gedrückt heißt neu Luft holen.", 15, 588],
 			["Wer am öftesten oinkt, gewinnt!", 19, 748], ["Das Team mit den meisten Oinks je Kopf gewinnt!", 19, 748],
 			["OINKT!", 44, 748], ["AUS!", 44, 748], ["Gleich wird geoinkt!", 44, 748], ["Alle machen gerade ihre Oink-Probe.", 19, 748],

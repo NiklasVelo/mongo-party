@@ -20,7 +20,7 @@ func _init(game: Minigame) -> void:
 	meter = layer.add(Meter.new(), HudKit.BOTTOM)
 	if game.is_team_mode():
 		teams = layer.add(HudKit.Board.new(), HudKit.TOP_RIGHT)
-		teams.width = 250.0
+		teams.width = 290.0
 		teams.title = "Schnitt je Kopf" # loc
 
 
