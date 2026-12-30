@@ -89,6 +89,8 @@ var _announce_timer: Timer
 ## Nur Client: Ist der Server, für den das letzte Ticket gilt, laut Dienst einer von unseren? Der Dienst sagt es, nicht der
 ## Server. Ältere Dienste sagen nichts, dann gilt wie früher die Angabe des Servers.
 var joined_official := true
+## Nur Client: Name dieses Servers laut Dienst, wenn es einer aus der Serverliste ist ("" = keiner oder älterer Dienst).
+var joined_title := ""
 var _presence_server := ""
 var _presence_timer: Timer
 
@@ -310,6 +312,7 @@ func join_ticket_by_invite(code: String) -> Dictionary:
 
 func _note_official(r: Dictionary) -> Dictionary:
 	joined_official = bool(r.data.get("official", true)) if r.ok else r.error != "unknown_server"
+	joined_title = str(r.data.get("title", "")) if r.ok and not joined_official else ""
 	return r
 
 

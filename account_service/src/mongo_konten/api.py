@@ -407,8 +407,9 @@ def join_ticket(body: TicketIn, request: Request, auth: AuthDep, conn: Conn) -> 
     def issue(server: sqlite3.Row) -> dict:
         host, port = servers.address_of(server)
         ticket = joining.new_ticket(conn, account_id, body.instance, addr or f"{host}:{port}", server["id"])
+        hosted = hosting.of(conn, server)  # Name für die Anzeige: vom Dienst, nicht vom Server
         return {"ticket": ticket, "expires_in": joining.TICKET_SECONDS, "server_id": server["public_id"],
-                "official": bool(server["official"]), "address": host, "port": port}
+                "official": bool(server["official"]), "address": host, "port": port} | ({"title": hosted["title"]} if hosted is not None else {})
 
     with db.Tx(conn):
         server = find()

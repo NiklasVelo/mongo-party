@@ -82,7 +82,7 @@ func _build_find() -> VBoxContainer:
 	_refresh_button = make_button("Aktualisieren", refresh)
 	row.add_child(_refresh_button)
 	MenuPad.first(_refresh_button)
-	page.add_child(hint("Diese Server betreiben Spieler, nicht wir. Münzen, Fortschritt und Rekorde zählen dort nicht. Wer einen Server betreibt, sieht die Internet-Adressen seiner Spieler."))
+	page.add_child(hint("Diese Server betreiben Spieler, nicht wir. Münzen, Fortschritt und zentrale Rekorde zählen dort nicht, jeder Server führt seine eigenen. Wer einen Server betreibt, sieht die Internet-Adressen seiner Spieler."))
 	list = make_list(0)
 	list.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
 	page.add_child(list.get_parent())

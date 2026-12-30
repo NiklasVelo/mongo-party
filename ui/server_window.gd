@@ -18,6 +18,7 @@ var _status: Label
 func build(title: String, width: float) -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	z_index = 1 # wie die Münzanzeige (coin_display.gd), sonst ragt sie über den oberen Rand hoher Fenster
 	MenuPad.window(self, on_back)
 	var dim := ColorRect.new()
 	PartyTheme.make_glass(dim)
@@ -106,10 +107,11 @@ static func make_sure_button(text: String, sure: String, action: Callable) -> Bu
 		if button.text == text:
 			button.text = sure
 			button.add_theme_color_override("font_color", ERROR_COLOR)
-			button.get_tree().create_timer(4.0).timeout.connect(func() -> void:
-				if is_instance_valid(button):
-					button.text = text
-					button.remove_theme_color_override("font_color"))
+			var wait := button.create_tween() # endet mit dem Knopf
+			wait.tween_interval(4.0)
+			wait.tween_callback(func() -> void:
+				button.text = text
+				button.remove_theme_color_override("font_color"))
 		else:
 			button.text = text
 			action.call())

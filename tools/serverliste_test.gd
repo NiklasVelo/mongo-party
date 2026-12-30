@@ -295,10 +295,10 @@ func _test_who_may_moderate() -> void:
 	for id: int in [5, 6]:
 		NetworkManager.players[id] = { "name": "S%d" % id, "color": id, "ready": false, "order": id, "cosmetics": {} }
 	NetworkManager._owners[5] = true
-	_check(not NetworkManager._server_may_moderate(5), "namenloser Server: niemand")
+	_check(not NetworkManager.server_may_moderate(5), "namenloser Server: niemand")
 	Account.use_hosted_key(KEY)
-	_check(NetworkManager._server_may_moderate(5) and not NetworkManager._server_may_moderate(6), "nur der Besitzer")
-	_check(not NetworkManager._server_may_moderate(1) and not NetworkManager._server_may_moderate(99), "sonst keiner")
+	_check(NetworkManager.server_may_moderate(5) and not NetworkManager.server_may_moderate(6), "nur der Besitzer")
+	_check(not NetworkManager.server_may_moderate(1) and not NetworkManager.server_may_moderate(99), "sonst keiner")
 	_service.asked.clear()
 	for case: Array in [[6, 5], [6, 6], [5, 5], [99, 6], [5, 99]]: # wer, wen
 		await NetworkManager._server_remove_player(case[0], case[1], true)
