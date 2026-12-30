@@ -202,7 +202,10 @@ func _pad_uboot() -> void:
 	var valve := UbootRules.valve_position(room, UbootRules.neighbors(room)[0])
 	own.teleport(valve.lerp(UbootRules.room_center(room), 0.2) * Vector3(1, 0, 1) + Vector3.UP * 0.05, 0.0)
 	await _until(func() -> bool: return game.can_turn(room), 1.0)
-	await _frames(3)
+	# Der Hinweis folgt mit dem nächsten Physikschritt. Stand die Figur schon in diesem Raum, gilt can_turn sofort, und nach einem
+	# Hänger vergehen auch drei Bilder ohne Physikschritt.
+	for i in 2: # physics_frame kommt vor dem Schritt
+		await get_tree().physics_frame
 	_names(game._hint_label.text, ["X"], "U-Boot")
 	await _press(JOY_BUTTON_X, true)
 	_check(await _until(func() -> bool: return game._turning.has(1), 1.0), "U-Boot: X dreht das Ventil nicht")
@@ -810,7 +813,6 @@ func _pad_switch() -> void:
 	var help := game._help as GameHelp
 	help.clear()
 	help.show_card("{move} laufen", "", Color.WHITE, ["{jump} springen"])
-	help.explain_once("wechsel_test", "{interact} benutzen")
 	help.step("{primary} zuschlagen")
 	var draws := [0]
 	var ring: Control = game._swing_ring
@@ -822,12 +824,22 @@ func _pad_switch() -> void:
 			await _button(JOY_BUTTON_Y)
 		else:
 			await _keyboard()
-		var shown := [help._card_title.text, help._card_steps[0].text, help.note_text(), help.step_text()]
-		var wanted: Array = ["linker Stick laufen", "A springen", "X benutzen", "RT zuschlagen"] if pad \
-				else ["WASD laufen", "Leertaste springen", "E benutzen", "Linksklick zuschlagen"]
+		var shown := [help._card_title.text, help._card_steps[0].text, help.step_text()]
+		var wanted: Array = ["linker Stick laufen", "A springen", "RT zuschlagen"] if pad \
+				else ["WASD laufen", "Leertaste springen", "Linksklick zuschlagen"]
 		for i in wanted.size():
 			_contains(shown[i], [wanted[i]], "Wechsel")
 		_check(draws[0] > 0, "Wechsel: Tastenkappe wird nicht neu gezeichnet")
+	# Die Erklärung kommt erst, wenn die Karte weg ist
+	help.clear()
+	help.explain_once("wechsel_test", "{interact} benutzen", 60.0)
+	for pad: bool in [false, true]:
+		await _frames(3)
+		if pad:
+			await _button(JOY_BUTTON_Y)
+		else:
+			await _keyboard()
+		_contains(help.note_text(), ["X benutzen" if pad else "E benutzen"], "Wechsel Erklärung")
 	await _drop(game)
 	# Mongo-Mechs: der Hinweis zum Vorführen nennt das Gerät ohne Platzhalter
 	game = _setup("mongo_mechs", 4, true)

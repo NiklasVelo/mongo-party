@@ -158,6 +158,8 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		_avatars.local_avatar.bot_brain = _bot_brain
 	_finale = Finale.make(self)
 	_help = GameHelp.make(self, "uboot_flut")
+	_help.goal_center = 0.365 # unter Countdown und „Du schaust zu“
+	_help.goal_plate = true # sonst scheinen die Namen über den Figuren durch
 	if is_participant():
 		_home = [positions[p_players.find(local_id())], facings[p_players.find(local_id())]]
 	PadPlay.make(self)
@@ -192,13 +194,16 @@ func start() -> void:
 		"{interact} am Handrad halten: Der Druck läuft durchs Rohr in den Nachbarraum.",
 		"Bei null läuft ein Raum voll. Wer dort oder im Gang steht, ist raus.",
 	]
-	# Wer neu ist, lernt es im Probealarm statt auf der Karte
+	# Wer neu ist, lernt es im Probealarm statt auf der Karte. Zuschauern läge sie auf Countdown und „Du schaust zu“
+	if _practice.is_new_here or not is_participant():
+		steps = []
 	if is_team_mode():
 		var own := get_team_of(local_id())
-		steps[2] = "Jedes Team hat sein eigenes Boot. Wer im gefluteten Raum oder im Gang steht, ist raus. Das Boot, in dem am längsten jemand trocken bleibt, gewinnt." # loc
-		_help.intro(GOAL, tr(Teams.team_name(own)) if own >= 0 else "", Teams.team_color(own) if own >= 0 else Color.WHITE, [] if _practice.is_new_here else steps)
+		if not steps.is_empty():
+			steps[2] = "Jedes Team hat sein eigenes Boot. Wer im gefluteten Raum oder im Gang steht, ist raus. Das Boot, in dem am längsten jemand trocken bleibt, gewinnt." # loc
+		_help.intro(GOAL, tr(Teams.team_name(own)) if own >= 0 else "", Teams.team_color(own) if own >= 0 else Color.WHITE, steps)
 	else:
-		_help.intro(GOAL, "", Color.WHITE, [] if _practice.is_new_here else steps)
+		_help.intro(GOAL, "", Color.WHITE, steps)
 	if _avatars.local_avatar:
 		_avatars.local_avatar.controls_enabled = true
 		if can_capture_mouse():
@@ -655,6 +660,7 @@ func _on_flood(fates: Array) -> void:
 	if _siren and is_instance_valid(_siren):
 		_siren.queue_free()
 	_siren = null
+	_help.end_goal()
 	_center_label.text = tr("Wasser %s!") % tr(" und ").join(flooded.map(func(i: int) -> String: return tr(Rules.ROOMS_IN[i])))
 	Sfx.play("schieben", -8.0, 0.05, self, 0.8)
 	Sfx.play("platsch", -6.0, 0.05, self)
@@ -739,6 +745,7 @@ func _on_game_over(winners: Array[int]) -> void:
 			_avatars.get_avatar(id).visible = winners.has(id)
 	var names: Array = winners.map(func(id: int) -> String: return get_player_name(id))
 	NetworkManager.log_info("U-Boot-Ende Runde %d: %s" % [_round, ", ".join(names)])
+	_help.end_goal()
 	_center_label.text = "Das U-Boot ist voll Wasser!" if names.is_empty() else "" # den Sieger nennt das Schlussbild
 
 
@@ -885,8 +892,7 @@ func _build_hud() -> void:
 	_countdown_label = _label(72, Color.WHITE)
 	PartyTheme.make_title(_countdown_label, 74, Color.WHITE)
 	_place(_countdown_label, 0.5, 0.0, -120, 58, 120, 150)
-	if is_team_mode(): # „Du schaust zu“ rückt darunter
-		_countdown_label.add_to_group(HudKit.TOP_GROUP)
+	_countdown_label.add_to_group(HudKit.TOP_GROUP) # „Du schaust zu“ rückt darunter
 	_status_label = _label(24, Color.WHITE)
 	PartyTheme.make_title(_status_label, 22)
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT

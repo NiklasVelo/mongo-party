@@ -59,6 +59,10 @@ const CHUTE_STEER := 8.0
 ## Wer so lange nach dem Absprung nicht gelandet ist, wird auf den Boden gesetzt (so lange
 ## hält auch höchstens der Schutz in der Luft). Über dem Schneeberg abgesprungen dauert es gut 22 s.
 const MAX_AIR_TIME := 30.0
+## Breite der Erklärungen (GameHelp) neben der kleinen und der großen Karte
+const NOTE_WIDE := 640.0
+const NOTE_NARROW := 370.0
+const CENTER_SIZE := 46 # Schrift der großen Meldung in der Mitte
 
 # --- Prüfung der Meldungen (m/s; etwas großzügiger als die echten Werte) ---
 const MAX_RUN := 7.9
@@ -212,7 +216,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_help.step_bottom = 184.0 # über der Leiste mit den Waffen
 	_help.intro_center = 0.22
 	_help.goal_width = 380.0 # rechts steht die große Karte
-	_help.note_width = 640.0
+	_help.note_width = NOTE_WIDE
 	_help.note_top = 0.14 # unter der Statuszeile, über den großen Meldungen
 	if own and not CmdLine.has_flag("bot"):
 		_guide = BrGuide.new(self, _help)
@@ -978,6 +982,7 @@ func _on_game_over(winners: Array) -> void:
 		avatar.controls_enabled = false
 		if winners.has(avatar.player_id):
 			avatar.forced_anim = "cheer"
+			_combat.raise_weapon(avatar.player_id)
 	var names: Array = winners.map(func(id: int) -> String: return get_player_name(id))
 	if is_team_mode() and not winners.is_empty() and winners.all(func(id: int) -> bool: return same_unit(id, winners[0])):
 		_show_center(Loc.render(winner_message([group_label(get_team_of(winners[0]))])) + "\n" + " & ".join(names), 0.0)
@@ -1163,6 +1168,25 @@ func _place_map() -> void:
 	_minimap.offset_bottom = top + _minimap.edge()
 	_map_note.offset_top = top + _minimap.edge() + 2.0
 	_map_note.offset_bottom = _map_note.offset_top + 20.0
+	if _help: # die Erklärungen oben in der Mitte bleiben neben der großen Karte
+		_help.note_width = NOTE_NARROW if _minimap.big else NOTE_WIDE
+	_fit_center()
+
+
+## Große Meldung in der Mitte: weicht der Karte nach links aus und wird kleiner, wenn sie nicht zwischen Rand und Karte passt.
+func _fit_center() -> void:
+	if _center_label == null:
+		return
+	var screen := _minimap.get_viewport_rect().size.x
+	var right := screen - _minimap.edge() - 32.0
+	var wide := 0.0
+	for line in _center_label.text.split("\n"):
+		wide = maxf(wide, PartyTheme.TitleFont.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, CENTER_SIZE).x)
+	var share := minf(1.0, (right - 16.0) / maxf(wide, 1.0))
+	_center_label.add_theme_font_size_override("font_size", floori(CENTER_SIZE * share))
+	var shift := minf(0.0, right - (screen + wide * share) / 2.0)
+	_center_label.offset_left = shift
+	_center_label.offset_right = shift
 
 
 ## Mitspieler auf der Minikarte und unten links.
@@ -1228,7 +1252,7 @@ func _build_hud() -> void:
 	_hud.add_child(_zone_tint)
 	_status = BrStatus.new()
 	HudKit.make(self).add(_status, HudKit.TOP, Vector2(0, -6))
-	_center_label = _make_label(46, PartyTheme.GOLD)
+	_center_label = _make_label(CENTER_SIZE, PartyTheme.GOLD)
 	_center_label.add_theme_font_override("font", PartyTheme.TitleFont)
 	_center_label.add_theme_constant_override("outline_size", 14)
 	_center_label.add_theme_color_override("font_outline_color", PartyTheme.INK)
@@ -1309,6 +1333,7 @@ func _show_center(text: String, seconds: float) -> void:
 	if _center_label == null:
 		return
 	_center_label.text = text
+	_fit_center()
 	_center_label.pivot_offset = _center_label.size / 2.0
 	_center_label.scale = Vector2.ONE * 1.25
 	create_tween().tween_property(_center_label, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)

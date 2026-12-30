@@ -186,6 +186,15 @@ func place_at(origin: Vector3, x: float, p_facing: int) -> void:
 	show_at(origin, Vector2(x, 0.0), p_facing, FighterSim.FLAG_GROUND)
 
 
+## Sofort zur Kamera gedreht jubeln. Das Schlussbild richtet sich danach, wohin der erste Sieger gerade schaut.
+func cheer_to_camera() -> void:
+	on_guard = false
+	cheering = true
+	_win_time = 0.0
+	_turn = PI + 0.25 * facing
+	character.rotation.y = _turn
+
+
 ## Auf die Bank setzen (Zuschauer).
 func sit_at(pos: Vector3) -> void:
 	_let_go()
