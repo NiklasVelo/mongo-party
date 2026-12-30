@@ -346,8 +346,10 @@ def test_invite_only(client, on, anna, bert, clock):
     host.announce()
     assert error(ask(client, token, invite=invite["code"])) == (404, "invite_unknown")
     second = host.invite()
-    assert admitted(ask(client, token, invite=second["code"]))
+    got = ask(client, token, invite=second["code"])
+    assert admitted(got)
     assert host.call("DELETE", f"/invites/{second['id']}").status_code == 200  # widerrufen
+    assert error(redeem(client, got.json()["ticket"], host.headers)) == (403, "bad_ticket")
     assert error(ask(client, token, invite=second["code"])) == (404, "invite_unknown")
     host.edit(access="public")
     assert admitted(ask(client, token, server_id=host.id))  # Gegenprobe

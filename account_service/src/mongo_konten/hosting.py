@@ -131,7 +131,12 @@ def revoke_key(conn: sqlite3.Connection, row: sqlite3.Row, who: str) -> None:
 def _set_key(conn: sqlite3.Connection, row: sqlite3.Row, key_hash: str) -> None:
     """Der laufende Server ist damit abgehängt: nicht mehr in der Liste, offene Tickets weg."""
     conn.execute("UPDATE servers SET key_hash = ?, last_seen_at = 0 WHERE id = ?", (key_hash, row["server_id"]))
-    conn.execute("DELETE FROM join_tickets WHERE server_id = ? AND used_at IS NULL", (row["server_id"],))
+    _drop_tickets(conn, row["server_id"])
+
+
+def _drop_tickets(conn: sqlite3.Connection, server_id: int) -> None:
+    """Der Zugang hat sich geändert: Wer schon ein Ticket hat, aber noch nicht da ist, muss neu fragen."""
+    conn.execute("DELETE FROM join_tickets WHERE server_id = ? AND used_at IS NULL", (server_id,))
 
 
 def check_password(password: str) -> None:
@@ -166,8 +171,8 @@ def update(conn: sqlite3.Connection, row: sqlite3.Row, title: str | None, access
     new_title = row["title"] if title is None else clean_title(title)
     conn.execute("UPDATE hosted SET title = ?, access = ?, pw_hash = ?, guests = ? WHERE server_id = ?",
                  (new_title, access, pw_hash, int(guests and access == "public"), row["server_id"]))
-    if (access, pw_hash) != (row["access"], row["pw_hash"]):  # wer noch ein altes Ticket hat, soll neu fragen
-        conn.execute("DELETE FROM join_tickets WHERE server_id = ? AND used_at IS NULL", (row["server_id"],))
+    if (access, pw_hash) != (row["access"], row["pw_hash"]):
+        _drop_tickets(conn, row["server_id"])
     if new_title != row["title"]:
         db.audit(conn, f"account:{row['owner_id']}", "server_title", f"{row['public_id']} {new_title}")
 
@@ -258,6 +263,7 @@ def invite(conn: sqlite3.Connection, server_id: int, hours: int) -> dict:
 
 def revoke_invite(conn: sqlite3.Connection, server_id: int, invite_id: int) -> None:
     conn.execute("DELETE FROM server_invites WHERE server_id = ? AND id = ?", (server_id, invite_id))
+    _drop_tickets(conn, server_id)
 
 
 # --- Sperren --------------------------------------------------------------------------------
