@@ -9,6 +9,7 @@ extends HBoxContainer
 ## fehlt ein Text, steht dort die Beschreibung aus info.tres.
 ## Auszeichnung in den Texten: *Ziel* gold, {aktion} Taste hellblau (wie Keybinds.fill), ~Gefahr~ rot.
 
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const TIPS_PATH := "res://assets/ladeclips/tipps.json"
 const CLIP_DIR := "res://assets/ladeclips/"
 ## Größe des Clips im Ladescreen (Aufnahme 960×540, wird verkleinert und bleibt so auch auf großen Bildschirmen scharf).
@@ -159,7 +160,7 @@ static func tip_bbcode(info: MinigameInfo, mutation: MutationInfo, in_teams := f
 static func tip_source(key: String, fallback: String) -> String:
 	var tips := load_tips()
 	var group: Dictionary = tips.get("mutationen" if key.contains("/") else "modi", {})
-	return Loc.t(str(group.get(key, fallback)))
+	return Loc.t(PadPlay.text(str(group.get(key, fallback))))
 
 
 ## Eigener Kurztext für Runden in Teams, "" = keiner.

@@ -15,6 +15,7 @@ Kurze Bewegungen der Spielfigur, die alle Mitspieler sehen. Jedes Emote ist **ei
   T loslassen löst es aus; bleibt die Maus in der Mitte, passiert nichts. Das Mausrad blättert zur
   zweiten Seite, wenn dort etwas liegt.
 - In der Lobby öffnet auch ein Knopf das Rad; dann wählt ein Klick, ESC schließt.
+- **Controller:** View (PlayStation: Share/Create) öffnet das Rad, linker Stick oder Steuerkreuz zeigen, A löst aus, LB/RB blättern, B oder View schließt.
 - **1 bis 8** lösen das Emote auf Platz 1 bis 8 der ersten Seite direkt aus, ohne Rad.
 - Es geht in der **Lobby**, beim **Rundenergebnis** und bei der **Siegerehrung**. Während des Spiels
   nur in Minispielen, die es erlauben (`emotes_while_playing = true` in ihrer `info.tres`; in Mongo Royale nur auf dem Flugzeug, vor dem Absprung).

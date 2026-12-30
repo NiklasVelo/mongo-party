@@ -56,6 +56,8 @@ static var _rested: Dictionary = {}
 ## Knöpfe (und STICK), die schon in einem Menü gedrückt waren und noch nicht losgelassen sind
 static var _spent: Dictionary = {}
 const STICK := -1
+## Mit dem Controller geöffnetes Emote-Rad (ui/emote_wheel.gd): So lange gehören ihm alle Knöpfe und Sticks.
+static var wheel_open := false
 ## Was sich am Controller bewegen lässt, mit den Achsen dazu
 const PARTS_MOVED := [[JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y], [JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y], [JOY_AXIS_TRIGGER_LEFT],
 		[JOY_AXIS_TRIGGER_RIGHT]]
@@ -154,6 +156,12 @@ static func is_down(device: int, button: JoyButton) -> bool:
 	return device >= 0 and not ignored() and Input.is_joy_button_pressed(device, button) and not _spent.has(button)
 
 
+## Was jetzt gedrückt ist, zählt fürs Spiel erst nach dem Loslassen. Für alle, die Ereignisse vor diesem Knoten verbrauchen.
+static func spend() -> void:
+	if is_instance_valid(_node):
+		_node._note_held(true)
+
+
 ## Wird der linke Stick noch vom Bedienen eines Menüs gehalten?
 static func stick_spent() -> bool:
 	return _spent.has(STICK)
@@ -215,7 +223,7 @@ func _process(delta: float) -> void:
 	var was_active := _active
 	if using:
 		_sync()
-	_note_held(was_active or _active)
+	_note_held(was_active or _active or wheel_open)
 	if _active and _direction != &"":
 		_repeat -= minf(delta, REPEAT_STEP)
 		if _held_direction() != _direction:

@@ -818,7 +818,7 @@ func _help_feedback() -> void:
 	if my_turn and not _seen_turn:
 		Sfx.play("pieps", -8.0, 0.0, self)
 	if my_turn and not _seen_turn and _lesson == null:
-		_help.explain_once("dran", tr("Du bist dran: Klick eine helle Karte an. Graue darfst du gerade nicht spielen."))
+		_help.explain_once("dran", "Du bist dran: Klick eine helle Karte an. Graue darfst du gerade nicht spielen.") # loc
 	_seen_turn = my_turn
 	if phase != _seen_phase:
 		if phase == Phase.ROUND_END and _seen_phase != -1:
@@ -1166,6 +1166,12 @@ func _status_text() -> String:
 	return tr("Ende")
 
 
+## Anderes Eingabegerät (pad_play.gd)
+func refill_keys() -> void:
+	if not _state.is_empty():
+		_refresh_hud()
+
+
 func _refresh_hud() -> void:
 	if _hud == null:
 		return
@@ -1190,12 +1196,12 @@ func _refresh_hud() -> void:
 	elif not playing:
 		_hint_label.text = ""
 	elif bid_open:
-		_hint_label.text = "%s\n%s" % [tr(BID_QUESTION), tr(BID_EXPLANATION)]
+		_hint_label.text = "%s\n%s" % [tr(BID_QUESTION), tr(PadPlay.text(BID_EXPLANATION))]
 	elif phase == Phase.BIDDING:
 		_hint_label.text = "Warte auf die anderen Ansagen …"
 	elif my_turn:
-		_hint_label.text = tr("Klick eine Karte an. Bedienen ist Pflicht, %s ist Trumpf. Karte mit der Maus berühren: Regel.") \
-				% tr(CardDeck.color_name(_trump))
+		_hint_label.text = tr(PadPlay.text("Klick eine Karte an. Bedienen ist Pflicht, %s ist Trumpf. Karte mit der Maus berühren: Regel.")) \
+				% tr(CardDeck.color_name(_trump)) # loc
 		if _winning_cards().has(true):
 			_hint_label.text += "\n" + tr("Leuchtende Karten würden den Stich gerade gewinnen.")
 	else:

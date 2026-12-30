@@ -8,6 +8,7 @@ extends Control
 
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const MenuPad := preload("res://ui/menu_pad.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const Rules := preload("res://minigames/mongo_imbiss/imbiss_rules.gd")
 
 enum Action { SERVE, CHASE, RATS }
@@ -385,7 +386,7 @@ func set_stand(cash: float, line: Array, rats: int, incoming: float, safe: float
 		button.visible = not ratted
 		button.disabled = not can_act or front.is_empty() or front.get("walk", 0.0) > 0.0
 	if ratted:
-		_warning.text = "RATTEN! Klick sie weg!"
+		_warning.text = PadPlay.text("RATTEN! Klick sie weg!") # loc
 	elif incoming > 0.0 and not spectator:
 		_warning.text = "Ratten kommen zu dir!"
 	_warning.visible = can_act and (ratted or incoming > 0.0)

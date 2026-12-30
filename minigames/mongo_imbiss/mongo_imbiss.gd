@@ -412,7 +412,7 @@ func _on_events(events: Array) -> void:
 					Sfx.play("jubel", -16.0, 0.1, self)
 					_hud.feedback("Ratten angekommen!", Color(1, 0.9, 0.4))
 				if id == me:
-					_help.explain_once("ratten", tr("Ratten klauen aus deiner Kasse, und keiner kauft etwas! Klick sie weg."))
+					_help.explain_once("ratten", "Ratten klauen aus deiner Kasse, und keiner kauft etwas! Klick sie weg.") # loc
 			"steal":
 				_loot[id] = _loot.get(id, 0.0) + float(event["amount"])
 				if event["from"] == me:

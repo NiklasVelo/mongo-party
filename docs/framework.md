@@ -567,6 +567,11 @@ PadPlay.make(self)      # in setup(), vor der Anzeige; Kennung in PadPlay.MODES 
 - `Keybinds.fill`/`label` nennen dann von selbst den Knopf („X: Kanone bedienen“), sobald der Controller gilt, und wieder die Taste nach dem
   ersten Tastendruck. Statt „Maus zielen“ schreibt man `{look} zielen`. Texte, die nur einmal gesetzt werden, beim Signal `changed` neu füllen.
   `GameHelp` und die Anzeigen aus `HudKit` tun das selbst: `PadPlay` ruft beim Wechsel `refill_keys()` an allem unter dem Minispiel auf.
+- Stimmt ein ganzer Satz nur für die Maus („Klick eine Karte an“), kommt er mit seiner Fassung für den Controller in `PadPlay.TEXTS`; `PadPlay.text("…")`
+  wählt aus, erst danach übersetzen und füllen. `GameHelp`, Ladescreen und `controls` tun das selbst: ihnen den deutschen Text geben, nicht `tr(…)`.
+- View (PlayStation: Share/Create, `PadPlay.EMOTE_BUTTON`) öffnet überall das Emote-Rad und bleibt deshalb in jedem Modus frei. Solange es offen ist
+  (`MenuPad.wheel_open`), bekommt das Minispiel nichts vom Controller.
+- Fehlt ein Modus in `PadPlay.MODES`, sagt der Ladescreen dem, der gerade den Controller benutzt: „Braucht Maus und Tastatur“.
 - Der rechte Stick kommt als `InputEventMouseMotion` an, also mit gefangener Maus wie eine Maus, samt deren Empfindlichkeit.
 - Klickt man Knöpfe (Stichfest, Mongo-Imbiss, Mongo-Taktik), gehören sie als `MenuPad.window` angemeldet; es darf nur sichtbar sein, solange es etwas zu wählen gibt.
 - Eingebaut in Showdown, Woolblock, Leck im U-Boot, Heiße Kartoffel, Stichfest, Mongo-Küche, Piratenschiffe, Kaiju-Alarm, Sniper vs Runner,

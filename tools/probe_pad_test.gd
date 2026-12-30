@@ -11,6 +11,7 @@ extends "res://tools/probe_test.gd"
 
 const MenuPad := preload("res://ui/menu_pad.gd")
 const PadPlay := preload("res://minigames/shared/pad_play.gd")
+const EmoteWheel := preload("res://ui/emote_wheel.gd")
 
 var _screen := DisplayServer.get_name() != "headless"
 var _looked := Vector2.ZERO
@@ -34,7 +35,7 @@ func _ready() -> void:
 		"hot_potato": _pad_potato, "stichfest": _pad_stichfest, "mongo_kueche": _pad_kitchen, "piratenschiffe": _pad_pirates,
 		"kaiju_alarm": _pad_kaiju, "runner_sniper": _pad_sniper, "tung_sahur": _pad_tung, "mongo_imbiss": _pad_imbiss, "mongo_taktik": _pad_taktik,
 		"kissenschlacht": _pad_pillow, "rocket_mongos": _pad_rocket, "schwerkraft_billard": _pad_billiard, "mongo_mechs": _pad_mechs, "brueckenbauer": _pad_bridge,
-		"battle_royale": _pad_royale, "seifenkiste": _pad_soapbox, "jump_and_run": _pad_jump, "wechsel": _pad_switch, "menue": _pad_menu, "ladescreen": _pad_loading_screen,
+		"battle_royale": _pad_royale, "seifenkiste": _pad_soapbox, "jump_and_run": _pad_jump, "wechsel": _pad_switch, "menue": _pad_menu, "ladescreen": _pad_loading_screen, "emote_rad": _pad_wheel, "texte": _pad_texts,
 	}
 	var only := CmdLine.get_value("nur").split(",", false)
 	for id: String in jobs:
@@ -109,7 +110,7 @@ func _check_look(what: String) -> void:
 func _names(text: String, buttons: Array, what: String) -> void:
 	for button: String in buttons:
 		_check(text.contains(button), "%s: Hinweis nennt nicht „%s“: %s" % [what, button, text])
-	for key: String in ["Linksklick", "Rechtsklick", "Leertaste", "WASD", "Shift", "Maus "]:
+	for key: String in ["Linksklick", "Rechtsklick", "Leertaste", "WASD", "Shift", "Maus ", "Maus:", "Mausrad", "Klick"]:
 		_check(not text.contains(key), "%s: Hinweis nennt noch die Tastatur: %s" % [what, text])
 
 
@@ -251,6 +252,7 @@ func _pad_stichfest() -> void:
 	# In der echten Runde genauso
 	await _until(func() -> bool: return game._round == 1, 25.0) # die anderen sind nie fertig
 	await _frames(4)
+	_names(game._hint_label.text, ["Wähl deine Zahl", "A bestätigt"], "Stichfest Ansage")
 	await _button(JOY_BUTTON_A)
 	_check(game._bids.has(1), "Stichfest: echte Ansage kommt nicht an")
 	await _drop(game)
@@ -486,6 +488,10 @@ func _pad_imbiss() -> void:
 	await _until(func() -> bool: return hud.chase_button.visible, 1.0)
 	await _frames(3)
 	_check(get_viewport().gui_get_focus_owner() == hud.chase_button, "Imbiss: „Ratten verjagen“ nicht markiert")
+	_names(hud._warning.text, ["Verjag sie"], "Imbiss")
+	await _keyboard()
+	_check(await _until(func() -> bool: return hud._warning.text.contains("Klick sie weg"), 1.0), "Imbiss: Warnung wechselt nicht mit dem Gerät")
+	await _button(JOY_BUTTON_Y)
 	await _button(JOY_BUTTON_A)
 	_check(await _until(func() -> bool: return game._rules.rats[1] == 0, 1.0), "Imbiss: A verjagt die Ratten nicht")
 	game._rules.cash[1] = 100.0
@@ -631,6 +637,7 @@ func _pad_bridge() -> void:
 	var game := _setup("brueckenbauer", 4, false)
 	_go(game)
 	await _frames(3)
+	_names(_texts(game.help._card), ["LB / RB", "RT", "Beliebiger Knopf"], "Brücke, Einführung")
 	game.help.clear() # Karte „So geht's“
 	var bau: Node = game._bau
 	_names(bau._hint.text, ["RT", "LT", "LB", "RB", "Y"], "Brücke")
@@ -685,9 +692,22 @@ func _pad_billiard() -> void:
 ## Bauen mit Steuerkreuz und A, dann laufen, schießen, Arm und Modul.
 func _pad_mechs() -> void:
 	var game := _setup("mongo_mechs", 4, true)
+	game._options["arm"] = ["schild", "faust", "duese"]
+	game._fill_build_panel()
+	var arms: Array[Button] = []
 	_go(game)
 	await _frames(4)
 	_names(game._help.step_text() + game._hint_label.text, ["Steuerkreuz"], "Mechs")
+	for arm: String in ["faust", "duese"]:
+		if game._option_buttons.has("arm:" + arm):
+			arms.append(game._option_buttons["arm:" + arm])
+	_check(not arms.is_empty(), "Mechs: kein Arm mit Knopf zur Wahl")
+	for button: Button in arms:
+		_check(button.tooltip_text.begins_with("LT: "), "Mechs: Beschreibung nennt den Knopf nicht: " + button.tooltip_text)
+	await _keyboard()
+	for button: Button in arms:
+		_check(button.tooltip_text.begins_with("Rechtsklick: "), "Mechs: Beschreibung nennt die Maus nicht: " + button.tooltip_text)
+	await _button(JOY_BUTTON_Y)
 	var goal := ""
 	for id: String in game._options["weapon"]:
 		if game._loadouts[1]["weapon"] != id:
@@ -872,11 +892,11 @@ func _pad_playstation() -> void:
 			and Keybinds.label(&"spectate_next") == "R1" and Keybinds.label(&"aim") == "L2", "PlayStation: falsche Namen")
 	for id: String in PadPlay.MODES:
 		var names := PadPlay.names_for(id)
-		_check(names.size() == PadPlay.MODES[id].size(), "PlayStation, %s: Namen fehlen" % id)
+		_check(names.size() == PadPlay.MODES[id].size() + 1 and names[&"emote_menu"] == "Share/Create", "PlayStation, %s: Namen fehlen" % id)
 		for action: StringName in names:
 			_check(not names[action] in XBOX, "PlayStation, %s: %s heißt noch %s" % [id, action, names[action]])
 	MenuPad.sony = false
-	_check(PadPlay.names_for("battle_royale") == PadPlay.ROYALE, "Xbox: Namen im Ladescreen verändert")
+	_check(PadPlay.names_for("battle_royale") == PadPlay.ROYALE.merged({ &"emote_menu": "View" }), "Xbox: Namen im Ladescreen verändert")
 	MenuPad.sony = was
 	game.free()
 	await _frames(1)
@@ -895,8 +915,101 @@ func _pad_loading_screen() -> void:
 		_names(text.get_slice("Steuerung:", 1).get_slice("Emotes", 0), ["Stick", "A springen"] if id != "piratenschiffe" else ["linker Stick", "RT", "X Station"], "Ladescreen " + id)
 	overlay._show_intro(MinigameRegistry.get_info("sumo_ring"))
 	_check(_texts(overlay._loading_clip).contains("WASD"), "Ladescreen: Knöpfe in einem Modus ohne Controller")
+	_check(_texts(overlay._loading_clip).contains("Emotes: View öffnet"), "Ladescreen: Emote-Knopf fehlt")
+	_check(_needs_mouse(overlay), "Ladescreen: „Braucht Maus und Tastatur“ fehlt in einem Modus ohne Controller")
+	await _keyboard()
+	_check(not _needs_mouse(overlay), "Ladescreen: „Braucht Maus und Tastatur“ steht auch ohne Controller da")
+	overlay._show_intro(MinigameRegistry.get_info("sumo_ring"))
+	_check(not _needs_mouse(overlay) and _texts(overlay._loading_clip).contains("T halten"), "Ladescreen mit Tastatur: Hinweise zum Controller")
+	await _button(JOY_BUTTON_Y)
+	_check(_needs_mouse(overlay), "Ladescreen: Hinweis kommt nicht, wenn der Controller übernommen wird")
+	Languages.apply("en")
+	overlay._show_intro(MinigameRegistry.get_info("sumo_ring"))
+	_check(tr("Braucht Maus und Tastatur") == "Needs mouse and keyboard", "Ladescreen: Hinweis nicht übersetzt")
+	Languages.apply("de")
+	for id: String in PadPlay.MODES:
+		overlay._show_intro(MinigameRegistry.get_info(id))
+		_check(not _needs_mouse(overlay), "Ladescreen %s: „Braucht Maus und Tastatur“ trotz Controller" % id)
+	for step: Array in [["stichfest", "Steuerkreuz: Ansage"], ["brueckenbauer", "LB / RB: Baustoff"], ["mongo_imbiss", "Steuerkreuz und A"]]:
+		overlay._show_intro(MinigameRegistry.get_info(step[0]))
+		_names(_texts(overlay._loading_clip), [step[1]], "Ladescreen " + step[0])
 	_check(Keybinds.pad_names.is_empty(), "Ladescreen lässt die Knopfnamen stehen")
 	overlay.free()
+
+
+func _needs_mouse(overlay: Control) -> bool:
+	return overlay.find_children("*", "Label", true, false).any(func(label: Label) -> bool:
+		return label.visible and not label.is_queued_for_deletion() and label.text == "Braucht Maus und Tastatur")
+
+
+## View öffnet und schließt das Emote-Rad, der Stick zeigt, A löst aus. Das Minispiel merkt davon nichts, auch nicht vom
+## Loslassen danach. Kein Modus belegt den Knopf.
+func _pad_wheel() -> void:
+	for set_of: Dictionary in [PadPlay.BUTTONS] + PadPlay.BINDINGS.values().map(func(b: Dictionary) -> Dictionary: return b["buttons"]):
+		_check(not set_of.values().has(JOY_BUTTON_BACK), "Emote-Knopf ist schon belegt: %s" % set_of)
+	var wheel := EmoteWheel.new()
+	add_child(wheel)
+	var emotes: Array = []
+	var note := func(_id: int, emote: String) -> void: emotes.append(emote)
+	NetworkManager.emote_played.connect(note)
+	var game := _start("hot_potato", 5, false)
+	var own: PlayerAvatar = game._avatars.local_avatar
+	await _until(func() -> bool: return own.is_on_floor(), 1.0)
+	await _frames(5)
+	await _button(JOY_BUTTON_BACK)
+	_check(wheel.is_open(), "Emote-Rad: View öffnet es nicht")
+	var from := own.global_position
+	await _axis(JOY_AXIS_LEFT_X, 1.0)
+	_check(wheel._hovered == 2, "Emote-Rad: Stick rechts zeigt auf %d" % wheel._hovered)
+	await _frames(20)
+	_check(own.global_position.distance_to(from) < 0.1, "Emote-Rad: Der Stick bewegt dabei die Figur")
+	var wanted: String = CosmeticProgress.get_active_wheel()[2]
+	await _press(JOY_BUTTON_A, true)
+	_check(not wheel.is_open() and emotes == [wanted], "Emote-Rad: A löst „%s“ nicht aus: %s" % [wanted, emotes])
+	var jumped := false
+	for i in 10:
+		await _frames(1)
+		jumped = jumped or own.velocity.y > 1.0
+	_check(not jumped, "Emote-Rad: Das A springt danach auch")
+	_check(own.global_position.distance_to(from) < 0.1, "Emote-Rad: Der noch gehaltene Stick läuft gleich los")
+	await _press(JOY_BUTTON_A, false)
+	await _axis(JOY_AXIS_LEFT_X, 0.0)
+	await _check_walk(own, "nach dem Emote-Rad")
+	# Nach der Maus, zweimal View: auf und wieder zu, ohne Emote
+	await _keyboard()
+	for open: bool in [true, false]:
+		await _button(JOY_BUTTON_BACK)
+		_check(wheel.is_open() == open and MenuPad.wheel_open == open, "Emote-Rad: View macht es nicht %s" % ("auf" if open else "zu"))
+	_check(emotes.size() == 1, "Emote-Rad: Schließen löst ein Emote aus")
+	Settings.input_device = Settings.INPUT_KEYBOARD
+	await _button(JOY_BUTTON_BACK)
+	_check(not wheel.is_open(), "Emote-Rad: geht bei „Maus und Tastatur“ mit dem Controller auf")
+	Settings.input_device = Settings.INPUT_AUTO
+	await _button(JOY_BUTTON_Y)
+	NetworkManager.emote_played.disconnect(note)
+	await _drop(game)
+	wheel.free()
+
+
+## Kein Text für den Controller nennt noch Maus oder Tasten, jeder ist übersetzt, und ohne Controller gilt der alte.
+func _pad_texts() -> void:
+	await _button(JOY_BUTTON_Y)
+	for source: String in PadPlay.TEXTS:
+		_check(PadPlay.text(source) == PadPlay.TEXTS[source] and source != PadPlay.TEXTS[source], "Kein Text für den Controller: " + source)
+		for word: String in ["Klick", "klick", "Maus", "Tast"]:
+			_check(not PadPlay.text(source).contains(word), "Text für den Controller nennt %s: %s" % [word, PadPlay.text(source)])
+	var game := _start("stichfest", 4, false)
+	await _frames(4)
+	_names(_texts(game._help._card) + game._hint_label.text, [], "Stichfest")
+	game._state = game._state.duplicate(true)
+	game._state["phase"] = game.Phase.PLAYING
+	game._state["current"] = 1
+	game._refresh_hud()
+	_names(game._hint_label.text, ["Wähl eine Karte", "A bestätigt"], "Stichfest am Zug")
+	await _keyboard()
+	_check(game._hint_label.text.begins_with("Klick eine Karte an"), "Stichfest: Hinweis wechselt nicht zur Maus: " + game._hint_label.text)
+	await _button(JOY_BUTTON_Y)
+	await _drop(game)
 
 
 func _texts(node: Node) -> String:
