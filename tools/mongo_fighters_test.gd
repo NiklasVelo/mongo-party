@@ -644,7 +644,14 @@ func _test_bench() -> void:
 							_check(not rects[i].intersects(board), what + ": Name unter einer Anzeige")
 						for id: int in [fight["a"], fight["b"]]:
 							_check(not rects[i].intersects(game._bench_names.fighter_rect(game._views[id], game._camera)), what + ": Name auf dem eines Kämpfers")
-			var xs: Array = game._out.map(func(id: int) -> float: return game._views[id].position.x)
+			game._end_fight(0, fight["a"], fight["b"], "K.O.!") # Ergebnis: ohne Uhr, aber mit dem Namen der Runde
+			game._update_hud()
+			game._snap_camera()
+			var title: Rect2 = game._hud._round.get_global_rect()
+			title = Rect2(title.get_center() - game._hud._round.get_minimum_size() / 2.0, game._hud._round.get_minimum_size())
+			for id: int in game._bench_names.rects:
+				_check(not game._bench_names.rects[id].intersects(title), "Tribüne, %d Spieler: Name %d auf der Runde" % [count, id])
+			var xs: Array = game._out.filter(func(id: int) -> bool: return game._views[id].seated).map(func(id: int) -> float: return game._views[id].position.x)
 			xs.sort()
 			if count > 3:
 				gaps[count] = xs[1] - xs[0]
