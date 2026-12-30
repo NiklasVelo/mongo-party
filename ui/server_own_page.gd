@@ -8,6 +8,7 @@ const Window_ := preload("res://ui/server_window.gd")
 const TextPrompt := preload("res://ui/text_prompt.gd")
 const Windows := preload("res://ui/server_own_windows.gd")
 const MenuPad := preload("res://ui/menu_pad.gd")
+const ServerRecords := preload("res://core/server_records.gd")
 const ACCESS := ["public", "password", "invite"]
 const ACCESS_NAMES := ["Öffentlich", "Mit Passwort", "Nur mit Einladung"] # loc
 
@@ -244,7 +245,9 @@ func save() -> void:
 
 
 func _delete() -> void:
-	if window.check(await Account.delete_server(_id()), "Server gelöscht."):
+	var id := _id()
+	if window.check(await Account.delete_server(id), "Server gelöscht."):
+		ServerRecords.forget(id)
 		refresh(0)
 
 

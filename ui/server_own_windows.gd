@@ -112,7 +112,7 @@ class Key extends "res://ui/server_window.gd":
 		build("Server-Schlüssel", 640)
 		box.add_child(hint("Der Schlüssel macht einen Server zu deinem. Gib ihn niemandem. Für einen Server auf einem anderen Rechner "
 				+ "speicherst du ihn dort in eine Datei und startest das Spiel so:"))
-		var line := named("--headless -- --server --port 7777 --server-key-file DATEI", 15, PartyTheme.GOLD) # noloc
+		var line := named("--headless -- --server --port 7777 --server-key-file %s" % tr("DATEI"), 15, PartyTheme.GOLD)
 		box.add_child(line)
 		_copy = PrivateRoundPanel.copy_button(func() -> String: return Account.hosted_key(server_id), "Schlüssel kopieren")
 		box.add_child(_copy)

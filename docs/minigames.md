@@ -356,7 +356,8 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
   Nähe eines Spielers, der Rest fällt irgendwohin; steht der Sieger fest, fällt nichts mehr.
   - Der Server wirft (`_rpc_snowball`), alle zeigen denselben Ball (`snowballs.gd`). Den Treffer
     meldet wie beim Rempeln, wer ihn auf seinem Rechner sieht, hier der Getroffene; der Server
-    prüft (Ball, Zeitpunkt, Abstand) und verteilt den Stoß.
+    prüft (Ball, Zeitpunkt, Abstand) und verteilt den Stoß. „Zu früh“ und der Schutz gelten nur, wenn auch die
+    Wanduhr das sagt: Hängt der Server, geht `_fight_time` nach (Godot verwirft alles über 0,13 s).
   - Tests: `godot --headless --path . res://tools/sumo_schnee_test.tscn`, über das Netz
     `tools/sumo_schnee_lauf.sh AUSGABEORDNER`.
 - Neu in `PlayerAvatar`: `accel_factor` (< 1 = rutschig). Der Wasser-Shader des Fliegers
@@ -2498,6 +2499,8 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   die Straßenkreuzungen dorthin und schießen (im Panzer erst, wenn der Turm herumgeschwenkt ist).
   Flugzeug-Bots fliegen in 34 m Höhe an, drehen kurz vor dem Monster ab und setzen neu an. Zu nah am
   Monster laufen sie weg. Reaktion und Zielfehler nach `--bot-staerke`.
+- Abklingzeiten prüft der Server nach `_elapsed` oder nach der Wanduhr (`_cooled_down`), damit nach einem Hänger des Servers kein
+  Schuss und kein Angriff verfällt. Schneller als im Takt der Abklingzeit kommt trotzdem nichts durch.
 - Tests: `godot --headless --path . res://tools/kaiju_alarm_test.tscn` (Anmeldung, Stadt und Straßen,
   Trefferzylinder, Schüsse und Häuser im Weg, Hieb, Strahl (Ankündigung, Treffer erst nach der Ladezeit), Stampfen, Zertrampeln, Rückkehr, Panzer
   mit Leuchten, Fahren, Lackierung und Aussteigen, Lebensbalken, Flugzeug mit Skin des Spielers,

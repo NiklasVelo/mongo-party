@@ -465,6 +465,19 @@ def test_server_learns_who_owns_it(client, on, anna, bert):
         assert set(answer) == {"account_number", "player_id", "display_name", "official_server", "owner", "equipped", "unlocked"}
 
 
+def test_ticket_names_the_server(client, on, anna, bert, tmp_path, monkeypatch, capsys):
+    """Den Namen über der Rekordliste nennt der Dienst, nicht der Server. Bei allen anderen steht nichts dabei."""
+    host = Hosted(client, anna)
+    official_key(tmp_path, monkeypatch, capsys)
+    Foreign(client, EVIL)
+    token = bert["session_token"]
+    assert ask(client, token, "x:7777", FRIEND).json()["title"] == "Annas Keller"
+    assert ask(client, token, server_id=host.id).json()["title"] == "Annas Keller"
+    assert ask(client, token, invite=host.invite()["code"]).json()["title"] == "Annas Keller"
+    for addr, ip in [(f"{EVIL}:7777", EVIL), ("halluzinator.de:7777", "45.81.234.133")]:
+        assert "title" not in ask(client, token, addr, ip).json()
+
+
 def test_hosted_server_counts_nothing(client, on, anna, bert):
     """Ein dauerhafter Schlüssel ändert nichts daran: Münzen, Fortschritt und Rekorde nur von unseren Servern."""
     host = Hosted(client, anna)

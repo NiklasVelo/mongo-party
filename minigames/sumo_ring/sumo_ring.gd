@@ -145,8 +145,9 @@ var _bumped: Dictionary = {} # Peer-ID -> im laufenden Sprint gerempelte Gegner
 var _last_bump: Dictionary = {} # Opfer -> [Rempler, Zeitpunkt ms]
 var _snow_wait := 0.0
 var _snow_id := 0
-var _snow_live: Dictionary = {} # Kennung -> { "pos", "radius", "drift", "lands" (_fight_time), "hit" }
+var _snow_live: Dictionary = {} # Kennung -> { "pos", "radius", "drift", "lands" (_fight_time), "lands_msec" (Wanduhr), "hit" }
 var _last_snow: Dictionary = {} # Getroffener -> _fight_time
+var _last_snow_msec: Dictionary = {} # dasselbe nach der Wanduhr (ms)
 
 # Mutation „Schneebälle“ (sonst null)
 var _snowballs: Snowballs
@@ -320,6 +321,7 @@ func _begin_fight() -> void:
 	_snow_wait = SNOW_START
 	_snow_live.clear()
 	_last_snow.clear()
+	_last_snow_msec.clear()
 	_on_fight()
 	rpc_clients(&"_rpc_fight")
 
@@ -441,21 +443,25 @@ func _is_decided() -> bool:
 func _throw_snowball(pos: Vector3, radius: float, drift: Vector3) -> void:
 	_snow_id += 1
 	_snow_live[_snow_id] = { "pos": pos, "radius": radius, "drift": drift,
-			"lands": _fight_time + Snowballs.FALL_TIME, "hit": [] }
+			"lands": _fight_time + Snowballs.FALL_TIME,
+			"lands_msec": Time.get_ticks_msec() + int(Snowballs.FALL_TIME * 1000.0), "hit": [] }
 	_on_snowball(_snow_id, pos, radius, drift)
 	rpc_clients(&"_rpc_snowball", _snow_id, pos, radius, drift)
 
 
 ## Wer unter einem Schneeball stand, meldet es selbst (wie beim Rempeln: Seine Figur steht nur bei
 ## ihm genau da, wo er sie sieht). offset: wo er stand, von der Mitte des Einschlags aus.
+## „Zu früh“ und der Schutz nach einem Treffer gelten nur, wenn auch die Wanduhr das sagt: Hängt der Server, verwirft Godot alles
+## über 8 Physikschritte (0,13 s) und _fight_time geht nach, während der Ball bei den Spielern weiterfällt.
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_snow_hit(ball_id: int, offset: Vector3) -> void:
 	if not is_server() or _state != State.FIGHT or not _snow_live.has(ball_id) or _is_decided():
 		return
 	var victim := get_sender_id()
 	var ball: Dictionary = _snow_live[ball_id]
-	if not _alive.has(victim) or ball["hit"].has(victim) or _fight_time < ball["lands"] - SNOW_EARLY \
-			or _fight_time > ball["lands"] + SNOW_LATE:
+	var now := Time.get_ticks_msec()
+	if not _alive.has(victim) or ball["hit"].has(victim) or _fight_time > ball["lands"] + SNOW_LATE \
+			or (_fight_time < ball["lands"] - SNOW_EARLY and now < int(ball["lands_msec"]) - int(SNOW_EARLY * 1000.0)):
 		return
 	var avatar := _avatars.get_avatar(victim)
 	offset.y = 0.0
@@ -463,9 +469,11 @@ func _rpc_snow_hit(ball_id: int, offset: Vector3) -> void:
 			or avatar.global_position.distance_to(ball["pos"]) > 5.0:
 		return
 	ball["hit"].append(victim)
-	if _fight_time - float(_last_snow.get(victim, -100.0)) < SNOW_IMMUNE:
+	if _fight_time - float(_last_snow.get(victim, -100.0)) < SNOW_IMMUNE \
+			and now - int(_last_snow_msec.get(victim, now)) < int(SNOW_IMMUNE * 1000.0):
 		return
 	_last_snow[victim] = _fight_time
+	_last_snow_msec[victim] = now
 	# Genau in der Mitte: dorthin, wohin der Ball flog
 	var dir := offset if offset.length() > 0.1 else -(ball["drift"] as Vector3)
 	var impulse := dir.normalized() * lerpf(SNOW_KNOCK, SNOW_KNOCK_EDGE, offset.length() / ball["radius"]) + Vector3.UP * SNOW_KNOCK_UP

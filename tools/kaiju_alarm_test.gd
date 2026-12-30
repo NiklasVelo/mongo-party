@@ -3,7 +3,7 @@ extends Node
 ##   godot --headless --path . res://tools/kaiju_alarm_test.tscn
 ## Endet mit 0 (alles gut) oder 1. Der Weg über das echte Netz: tools/kaiju_alarm_lauf.sh AUSGABEORDNER [PORT [BOTS [STÄRKE]]]
 ## Geprüft: Anmeldung, Stadt (Saat, Straßen frei, Startplätze), Trefferzylinder, Schüsse (Treffer,
-## Abklingzeit, Häuser im Weg), Prankenhieb, Laternenstrahl (Ankündigung, Treffer erst nach
+## Abklingzeit, auch wenn der Server hängt, Häuser im Weg), Prankenhieb, Laternenstrahl (Ankündigung, Treffer erst nach
 ## der Ladezeit), Stampfen, Zertrampeln, Rückkehr, Panzer
 ## (Leuchten und Hinweis, Einsteigen, Fahren mit der Panzer-Vorlage, Lackierung, Aussteigen in der
 ## alten Richtung, Lebensbalken blitzt), Flugzeug (Skin des Spielers, Abheben, Zielhilfe, Treibstoff,
@@ -39,6 +39,7 @@ func _ready() -> void:
 	_test_ray()
 	await _test_setup()
 	await _test_fire()
+	await _test_server_hang()
 	await _test_swipe()
 	await _test_beam()
 	await _test_beam_charge()
@@ -55,7 +56,7 @@ func _ready() -> void:
 	await _test_bot_dodge()
 	await _test_twelve()
 	# Ein Skriptfehler bricht nur die eine Funktion ab, das darf nicht als bestanden gelten
-	_check(_done.size() == 20, "nicht bis zum Ende gekommen: %s" % [_done])
+	_check(_done.size() == 21, "nicht bis zum Ende gekommen: %s" % [_done])
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -253,6 +254,57 @@ func _test_fire() -> void:
 	_check(game._monster_hp == hp, "Schuss geht durchs Haus")
 	await _stop(game)
 	_done.append("schuss")
+
+
+## Hängt der Server, verwirft Godot alles über 8 Physikschritte (0,13 s), und _elapsed geht nach. Wer währenddessen im Takt seiner
+## Waffe weiterschießt oder zuschlägt, dem darf der Server trotzdem nichts streichen. Wer schneller schießt, bekommt nicht mehr
+## durch als ohne Hänger.
+func _test_server_hang() -> void:
+	var game := _start(4, 2)
+	_park(game, [])
+	var swipe := func() -> void: game._server_attack(2, Rules.Attack.SWIPE, 0.0, 0.0)
+	var fire := func() -> void: game._server_fire(1, 0.0, 1.0)
+	for shots: bool in [true, false]:
+		var cooldown := int(1000.0 * (Rules.UNIT_COOLDOWN[Rules.Unit.FOOT] if shots else Rules.SWIPE_COOLDOWN))
+		var lost := {}
+		# Dauer des Hängers und wann er nach dem ersten Schuss beginnt (Anteil der Nachladezeit)
+		for case: Array in [[0, 0.5], [200, 0.5], [500, 0.1], [500, 0.9], [1000, 0.5]]:
+			var sent := [0]
+			var got := await _under_hang(game, fire if shots else swipe, sent, cooldown, cooldown, case[0], int(cooldown * case[1]))
+			if got < sent[0]:
+				lost[case[0]] = maxi(lost.get(case[0], 0), sent[0] - got)
+		print("  %s: verworfen nach Hängern (ms -> Anzahl) %s" % ["Schüsse" if shots else "Hiebe", lost])
+		_check(lost.is_empty(), "%s nach einem Serverhänger verworfen (ms -> Anzahl): %s" % ["Schüsse" if shots else "Hiebe", lost])
+		for hang: int in [0, 1000]:
+			var began := Time.get_ticks_msec() + cooldown # so lange wartet _under_hang mindestens
+			var got := await _under_hang(game, fire if shots else swipe, [0], 10, cooldown, hang, cooldown / 2)
+			var most := 1 + (Time.get_ticks_msec() - began + ceili(get_process_delta_time() * 1000.0)) / (cooldown - int(game.COOLDOWN_SLACK * 1000.0))
+			print("  Dauerfeuer, Hänger %d ms: %d angenommen, höchstens %d erlaubt" % [hang, got, most])
+			_check(got <= most, "Dauerfeuer bei Hänger %d ms: %d statt höchstens %d" % [hang, got, most])
+	await _stop(game)
+	_done.append("hänger")
+
+
+## Ein Spieler meldet alle every ms etwas. start ms nach der ersten Meldung hängt der Server: Was so lange eintrifft, kommt im
+## nächsten Bild auf einmal dran, bevor das Spiel seine Zeit weiterzählt. Zurück kommt, wie viele Meldungen galten.
+func _under_hang(game: Kaiju, report: Callable, sent: Array, every: int, cooldown: int, hang: int, start: int) -> int:
+	var loaded := Time.get_ticks_msec() + cooldown + 50
+	while Time.get_ticks_msec() < loaded:
+		await get_tree().process_frame
+	var before: int = game.event_counts["schuss"] + game.event_counts["angriff"]
+	var began := Time.get_ticks_msec()
+	var hung := false
+	while Time.get_ticks_msec() < began + start + hang + cooldown + 100:
+		await get_tree().process_frame
+		var now := Time.get_ticks_msec() - began
+		while sent[0] * every <= now:
+			sent[0] += 1
+			report.call()
+		if not hung and now >= start:
+			hung = true
+			await get_tree().create_timer(0.0).timeout # nach der Arbeit dieses Bilds
+			OS.delay_msec(hang)
+	return game.event_counts["schuss"] + game.event_counts["angriff"] - before
 
 
 func _test_swipe() -> void:
