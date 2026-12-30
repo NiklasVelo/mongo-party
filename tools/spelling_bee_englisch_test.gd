@@ -13,6 +13,7 @@ const WordAudio := preload("res://minigames/spelling_bee/word_audio.gd")
 const ME := 1 # eigene ID ohne Verbindung
 const IDS: Array[int] = [1, 2]
 const MIN_PER_LEVEL := 100
+const SPEED := 5.0
 
 var _game: Node3D # ohne Typ Minigame, der Test greift auf Inneres des Spiels zu
 var _failed := 0
@@ -225,25 +226,31 @@ func _start(language: String, mutation := "") -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	GameManager.phase = GameManager.Phase.PLAYING
-	Engine.time_scale = 5.0
+	Engine.time_scale = SPEED
+	# Höchstens 1/12 s Spielzeit je Bild statt 2/3 s: Im Bild, in dem ein Zug beginnt, zählt die Anzeige dessen Dauer schon mit, der
+	# Server noch nicht. War das Bild lang, tippte der Test früher, als der Server Antworten annimmt (0,3 s Spielraum), und sie zählten nicht.
+	Engine.max_physics_steps_per_frame = 1
 	_game.start()
 
 
 func _stop() -> void:
 	Engine.time_scale = 1.0
+	Engine.max_physics_steps_per_frame = 8
 	GameManager.phase = GameManager.Phase.LOBBY
 	GameManager.server_language = "de"
 	_game.queue_free()
 	await get_tree().process_frame
 
 
+## Höchstens 100 s Spielzeit (20 s bei vollem Tempo), nicht nach der Uhr: Auf vollem Rechner läuft das Spiel langsamer.
 func _until(condition: Callable) -> void:
-	var deadline := Time.get_ticks_msec() + 20000
+	var left := 20.0 * SPEED
 	while not condition.call():
-		if Time.get_ticks_msec() > deadline:
+		if left <= 0.0:
 			_check(false, "Zeit abgelaufen beim Warten")
 			return
 		await get_tree().process_frame
+		left -= get_process_delta_time()
 
 
 ## Wartet auf den nächsten eigenen Zug; der andere antwortet bis dahin richtig.

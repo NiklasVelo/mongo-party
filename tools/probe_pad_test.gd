@@ -202,7 +202,10 @@ func _pad_uboot() -> void:
 	var valve := UbootRules.valve_position(room, UbootRules.neighbors(room)[0])
 	own.teleport(valve.lerp(UbootRules.room_center(room), 0.2) * Vector3(1, 0, 1) + Vector3.UP * 0.05, 0.0)
 	await _until(func() -> bool: return game.can_turn(room), 1.0)
-	await _frames(3)
+	# Der Hinweis folgt mit dem nächsten Physikschritt. Stand die Figur schon in diesem Raum, gilt can_turn sofort, und nach einem
+	# Hänger vergehen auch drei Bilder ohne Physikschritt.
+	for i in 2: # physics_frame kommt vor dem Schritt
+		await get_tree().physics_frame
 	_names(game._hint_label.text, ["X"], "U-Boot")
 	await _press(JOY_BUTTON_X, true)
 	_check(await _until(func() -> bool: return game._turning.has(1), 1.0), "U-Boot: X dreht das Ventil nicht")

@@ -80,7 +80,9 @@ func _frames(count: int) -> void:
 func _speed(factor: int) -> void:
 	Engine.time_scale = factor
 	Engine.physics_ticks_per_second = 60 * factor
-	Engine.max_physics_steps_per_frame = 8 * factor
+	# Im Zeitraffer höchstens 1/6 s Spielzeit je Bild: Wer in _process zählt (Rundenzeiten, ALONE_TIME), merkt erst im nächsten Bild,
+	# dass seine Zeit um ist. Mit 80 Schritten kamen auf vollem Rechner je Abschnitt bis zu 1,3 s dazu, zusammen mehr als SOON erlaubt.
+	Engine.max_physics_steps_per_frame = 8 if factor == 1 else factor
 
 
 ## Alle außer Spieler 1 verlieren die Verbindung.
