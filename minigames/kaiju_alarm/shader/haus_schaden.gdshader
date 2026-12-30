@@ -53,6 +53,7 @@ void fragment() {
 		vec2 face = side.x > 0.7 ? spot.zy : (side.y > 0.7 ? spot.xz : spot.xy);
 		face += vec2(harm.w + side.x * 17.0, side.z * 9.0 + 40.0);
 		float where = noise(face * 0.28);
+		float soft = length(fwidth(face)) * 0.4 + 0.004;
 		// Glas: dunkel und gesprungen
 		if (dot(tint, vec3(0.33)) < 0.5 && tint.b > tint.r * 1.4) {
 			tint = mix(vec3(0.13, 0.15, 0.19), vec3(0.3, 0.34, 0.4), step(0.62, noise(face * 2.6)));
@@ -63,14 +64,16 @@ void fragment() {
 			float joint = step(0.14, fract(face.y / 0.3)) * step(0.07, fract(face.x / 0.75 + 0.5 * mod(row, 2.0)));
 			tint = mix(tint, mix(vec3(0.4, 0.33, 0.3), vec3(0.62, 0.33, 0.25), joint), bare);
 		}
-		float line = crack_distance(face * vec2(0.42, 0.34) + noise(face * 1.1) * 0.1);
-		float width = 0.016 + 0.03 * harm.x;
-		float soft = fwidth(line) + 0.004;
-		float crack = (1.0 - smoothstep(width, width + soft, line)) * step(0.68 - 0.36 * harm.x, where);
-		tint = mix(tint, vec3(0.1, 0.08, 0.08), crack * 0.92);
+		if (where > 0.68 - 0.36 * harm.x) { // nur wo Risse sind, wird das Netz gerechnet
+			float width = 0.018 + 0.03 * harm.x;
+			float crack = 1.0 - smoothstep(width, width + soft, crack_distance(face * vec2(0.42, 0.34)));
+			tint = mix(tint, vec3(0.1, 0.08, 0.08), crack * 0.92);
+		}
 		// Ruß: oben am dichtesten, in Fahnen
-		float soot = harm.y * smoothstep(0.1, 0.75, spot.y / harm.z + noise(face * vec2(0.7, 0.16)) * 0.7 - 0.35);
-		tint = mix(tint, tint * vec3(0.34, 0.3, 0.29), soot);
+		if (harm.y > 0.0) {
+			float soot = harm.y * smoothstep(0.1, 0.75, spot.y / harm.z + noise(face * vec2(0.7, 0.16)) * 0.7 - 0.35);
+			tint = mix(tint, tint * vec3(0.34, 0.3, 0.29), soot);
+		}
 	}
 	ALBEDO = to_linear(tint);
 }

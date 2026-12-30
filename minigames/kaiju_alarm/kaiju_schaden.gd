@@ -151,7 +151,7 @@ func _ready() -> void:
 	_wall = _material(HouseShader)
 	_light = _material(LightShader)
 	var rubble_look := _material(RubbleShader)
-	_corners = _many(Parts.corner(), _city.size() * 2, rubble_look)
+	_corners = _many(Parts.corner(), _city.size() * 2, rubble_look, false) # Schatten wirft die Hauswand
 	_holes = _many(Parts.hole(), _city.size() * 3, rubble_look, false)
 	for i in 2:
 		_rubble.append(_many(Parts.rubble(i), _city.size(), rubble_look))
