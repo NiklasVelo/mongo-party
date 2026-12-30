@@ -3059,7 +3059,9 @@ immer **1 gegen 1**, solo im K.-o.-Turnier, in Teams als Staffelkampf.
   Der Turniersieger ist Erster, der Finalverlierer Zweiter. Wer mitten im Kampf geht, verliert ihn.
 - **Tribüne** (`bench_names.gd`): Die Ausgeschiedenen sitzen bei wenigen weit auseinander, bei vielen enger. Ihre Namen sind kleiner und nehmen je Bild
   die erste Zeile, auf der sie weder auf einem anderen Namen noch hinter einer Anzeige liegen. Sitzt jemand hinter dem Kampf, steht die Kamera höher:
-  40 cm, wenn man selbst kämpft, 85 cm beim Zuschauen, weil die Uhr dann tiefer hängt.
+  40 cm, wenn man selbst kämpft, 85 cm beim Zuschauen, weil die Uhr dann tiefer hängt. Eine freie Zeile behält ein Name; muss er weg, springt er
+  und blendet kurz ein (glitte er, liefe er über andere hinweg). Im Schlussbild gilt dessen Kamera (`view_camera()`, `taken()` in `finale.gd`).
+  Prüfbilder: `tools/modus_schau.tscn` mit `--lagen tribuene,rundensieg,endsieg,sieg`.
 - **Im Team-Modus: Staffelkampf** (`team_relay.gd`, `team_strip.gd`). Von jedem Team steht einer in der Arena, die anderen lösen ihn reihum ab: nach einem
   K.o. (1,3 s später) oder wenn seine Zeit um ist. Der Neue kommt auf der Seite seines Balkens herein (steht der Gegner dort, gegenüber), hat volles Leben und ist 1 s geschützt.
   - **Wertung:** Ein Kampf läuft immer bis zum Zeitlimit. Es zählt, wie viel Leben ein Team den Gegnern abnimmt, gemessen am Höchstwert des Getroffenen
