@@ -1,0 +1,18 @@
+{
+	"Die Serverliste ist gerade ausgeschaltet.": "The server list is switched off right now.",
+	"Diesen Server gibt es nicht.": "This server doesn't exist.",
+	"Dieser Server läuft gerade nicht.": "This server isn't running right now.",
+	"Der Servername braucht mindestens %d Buchstaben oder Ziffern.": "The server name needs at least %d letters or digits.",
+	"Du hast schon %d Server angelegt. Lösche erst einen davon.": "You already have %d servers. Delete one of them first.",
+	"Du bist auf diesem Server gesperrt.": "You're banned from this server.",
+	"Dieser Server hat ein Passwort.": "This server has a password.",
+	"Das Server-Passwort stimmt nicht.": "Wrong server password.",
+	"Auf diesen Server kommst du nur mit einem Einladungscode.": "You need an invite code to join this server.",
+	"Dieser Einladungscode gilt nicht oder nicht mehr.": "This invite code isn't valid (anymore).",
+	"Dieser Server wurde ausgeblendet und lässt sich nicht löschen. Melde dich beim Admin.": "This server has been hidden and can't be deleted. Please contact the admin.",
+	"Es gibt schon %d gültige Einladungen. Widerrufe erst eine davon.": "There are already %d valid invites. Revoke one of them first.",
+	"Auf diesem Server sind schon %d Spieler gesperrt.": "There are already %d players banned from this server.",
+	"Das geht bei deinem eigenen Server nicht.": "You can't do that with your own server.",
+	"Du hast heute schon viele Server gemeldet. Morgen geht es wieder.": "You've already reported a lot of servers today. Try again tomorrow.",
+	"Zu viele Anfragen. Bitte einen Moment warten.": "Too many requests. Please wait a moment."
+}

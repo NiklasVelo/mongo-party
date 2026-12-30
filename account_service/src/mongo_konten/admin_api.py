@@ -16,7 +16,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel, Field
 
-from . import accounts, db, identities, joining, mood, origins, progress, security, shop
+from . import accounts, db, hosting, identities, joining, mood, origins, progress, security, shop
 from .api import Conn
 from .errors import ApiError
 from .messages import text
@@ -196,4 +196,46 @@ def delete(ident: str, conn: Conn) -> dict:
         account = _account(conn, ident)
         accounts.delete(conn, account)
         db.audit(conn, WHO, "admin_delete", account["player_id"])
+    return {"ok": True}
+
+
+# --- Serverliste (hosting.py) ---------------------------------------------------------------
+
+class SwitchIn(BaseModel):
+    enabled: bool
+
+
+@router.get("/servers")
+def hosted_servers(conn: Conn) -> dict:
+    """Schalter, alle selbst betriebenen Server und die Meldungen dazu (gemeldete zuerst)."""
+    return hosting.admin_view(conn)
+
+
+@router.post("/server-list")
+def server_list_switch(body: SwitchIn, conn: Conn) -> dict:
+    with db.Tx(conn):
+        hosting.switch(conn, body.enabled, WHO)
+    return {"ok": True, "enabled": body.enabled}
+
+
+@router.post("/servers/{server_id}/hide")
+def hide_server(server_id: str, conn: Conn) -> dict:
+    return _hide(conn, server_id, True)
+
+
+@router.post("/servers/{server_id}/show")
+def show_server(server_id: str, conn: Conn) -> dict:
+    return _hide(conn, server_id, False)
+
+
+def _hide(conn, server_id: str, hidden: bool) -> dict:
+    with db.Tx(conn):
+        hosting.hide(conn, server_id, hidden, WHO)
+    return {"ok": True, "hidden": hidden}
+
+
+@router.post("/servers/{server_id}/reports-clear")
+def clear_reports(server_id: str, conn: Conn) -> dict:
+    with db.Tx(conn):
+        hosting.clear_reports(conn, server_id, WHO)
     return {"ok": True}

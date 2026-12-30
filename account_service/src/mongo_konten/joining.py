@@ -4,7 +4,7 @@ from __future__ import annotations
 import secrets
 import sqlite3
 
-from . import db, security, servers
+from . import db, hosting, security, servers
 from .errors import ApiError
 from .messages import text
 
@@ -59,6 +59,9 @@ def redeem(conn: sqlite3.Connection, ticket: str, server: sqlite3.Row | None, ro
     account = conn.execute("SELECT * FROM accounts WHERE id = ?", (row["account_id"],)).fetchone()
     if account is None or account["status"] != "active":
         raise ApiError(403, "bad_ticket", text("account_inactive"))
+    host = hosting.of(conn, server)
+    if host is not None and hosting.is_banned(conn, server["id"], account["id"]):  # inzwischen gesperrt
+        raise ApiError(403, "server_banned", text("server_banned"))
     if playing_elsewhere(conn, account["id"], row["instance"]):
         raise ApiError(409, "already_playing", text("already_playing"))
     redeemed_by = f"server:{server['id']}" if server is not None else "inoffiziell"
@@ -68,12 +71,15 @@ def redeem(conn: sqlite3.Connection, ticket: str, server: sqlite3.Row | None, ro
     if server is not None:
         conn.execute("UPDATE servers SET last_seen_at = ? WHERE id = ?", (t, server["id"]))
     # account_number trägt für 3.0-Server ebenfalls die Spieler-ID: die alte Nummer verlässt den Dienst nicht mehr.
-    return {
+    answer = {
         "account_number": account["player_id"],
         "player_id": account["player_id"],
         "display_name": account["display_name"],
         "official_server": bool(server is not None and server["official"]),
     }
+    if host is not None:  # nur dem Server mit dauerhaftem Schlüssel: Dieser Spieler darf hier rauswerfen und sperren
+        answer["owner"] = host["owner_id"] == account["id"]
+    return answer
 
 
 def beat(conn: sqlite3.Connection, account_id: int, instance: str, server_addr: str | None,

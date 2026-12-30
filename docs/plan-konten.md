@@ -260,6 +260,7 @@ Server einlösen und dort als dieser Spieler auftreten.
 - Beitreten über die Kennung geht mit `--join-server ID`; die Adresse kommt dann vom Dienst.
 - **Alte Spiele** (bis 3.7.0) schicken nur `server`. Für unsere Server ist ihr Ticket trotzdem gebunden, für Server ohne Kennung gibt es weiter
   eins ohne Bindung, das nur Server ohne Schlüssel einlösen können. Schluss damit ist ab `MONGO_KONTEN_ALTE_TICKETS_BIS=JJJJ-MM-TT`.
+- Fremde Server mit dauerhaftem Schlüssel, Zugang und Sperren: [`serverliste.md`](serverliste.md) (Migration 017).
 - Prüfen: `account_service/tests/test_server_id.py`, `tools/server_id_test.tscn`, `tools/server_id_lauf.sh` (echtes Netz).
 
 ### Admin-Werkzeug

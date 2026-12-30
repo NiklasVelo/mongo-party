@@ -9,7 +9,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel, Field
 
-from . import accounts, db, joining, limits, mood, progress, records, rounds, security, servers, shop
+from . import accounts, db, hosting, joining, limits, mood, progress, reach, records, rounds, security, servers, shop
 from .errors import ApiError
 from .messages import text
 
@@ -37,6 +37,13 @@ def client_ip(request: Request) -> str:
     if peer in ("127.0.0.1", "::1") and forwarded:
         return forwarded.split(",")[-1].strip()
     return peer
+
+
+def client_net(request: Request) -> str:
+    """Anschluss für Bremsen: bei IPv6 das /64, sonst hätte jeder Milliarden Adressen zum Raten."""
+    ip = client_ip(request)
+    parsed = servers.parse_ip(ip)
+    return servers.net(parsed) if parsed else ip
 
 
 def test_mode(request: Request) -> bool:
@@ -358,10 +365,13 @@ def delete_me(body: DeleteIn, request: Request, auth: AuthDep, conn: Conn) -> di
 # --- Beitreten (Etappe 4) -------------------------------------------------------------------
 
 class TicketIn(BaseModel):
-    """Entweder server_id (Kennung) oder server ("host:port") mit ip. Nur alte Spiele schicken server allein."""
+    """server_id (Kennung), invite (Einladungscode) oder server ("host:port") mit ip. Nur alte Spiele schicken server allein.
+    password und invite nur für selbst betriebene Server (hosting.py)."""
     server: str = Field(default="", max_length=100)
     ip: str | None = Field(default=None, max_length=64)          # wohin das Spiel wirklich verbindet, "" = unbekannt
     server_id: str = Field(default="", max_length=40)
+    password: str = Field(default="", max_length=200)
+    invite: str = Field(default="", max_length=40)
     instance: str = Field(min_length=8, max_length=64)
 
 
@@ -382,34 +392,106 @@ def join_ticket(body: TicketIn, request: Request, auth: AuthDep, conn: Conn) -> 
     ohne Konto bei, und der Server bekommt nichts, womit er sich woanders als dieser Spieler ausgeben könnte."""
     if auth.account["must_change_pw"]:
         raise ApiError(403, "must_change_pw", text("must_change_pw"))
-    addr = "" if body.server_id else servers.normalize_addr(body.server)
+    by_id = body.server_id or body.invite
+    addr = "" if by_id else servers.normalize_addr(body.server)
+    account_id = auth.account["id"]
+
+    def find() -> sqlite3.Row | None:
+        if body.server_id:
+            return servers.by_public_id(conn, body.server_id)
+        if body.invite:
+            invited = hosting.by_code(conn, body.invite)
+            return servers.by_public_id(conn, invited["public_id"]) if invited is not None else None
+        return servers.by_address(conn, addr, body.ip, client_ip(request))
+
+    def issue(server: sqlite3.Row) -> dict:
+        host, port = servers.address_of(server)
+        ticket = joining.new_ticket(conn, account_id, body.instance, addr or f"{host}:{port}", server["id"])
+        return {"ticket": ticket, "expires_in": joining.TICKET_SECONDS, "server_id": server["public_id"],
+                "official": bool(server["official"]), "address": host, "port": port}
+
     with db.Tx(conn):
-        server = servers.by_public_id(conn, body.server_id) if body.server_id else \
-            servers.by_address(conn, addr, body.ip, client_ip(request))
-        if server is None:
+        server = find()
+        if server is None and not body.invite:
             old_game = not body.server_id and body.ip is None
             if not old_game or not request.app.state.settings.open_tickets(db.now()):
-                raise ApiError(404, "unknown_server", text("unknown_server"))
-            ticket = joining.new_ticket(conn, auth.account["id"], body.instance, addr, None)
+                raise ApiError(404, "unknown_server", text("server_offline" if by_id else "unknown_server"))
+            ticket = joining.new_ticket(conn, account_id, body.instance, addr, None)
             return {"ticket": ticket, "expires_in": joining.TICKET_SECONDS}
-        host, port = servers.address_of(server)
-        ticket = joining.new_ticket(conn, auth.account["id"], body.instance, addr or f"{host}:{port}", server["id"])
-    return {"ticket": ticket, "expires_in": joining.TICKET_SECONDS, "server_id": server["public_id"],
-            "official": bool(server["official"]), "address": host, "port": port}
+        invited = _check_invite(conn, request, body.invite, server, account_id)
+        if server is not None and (not body.invite or invited):
+            if not hosting.needs_password(conn, hosting.of(conn, server), account_id, invited):
+                return issue(server)
+    if body.invite and not invited:  # nach dem COMMIT, sonst zählte der Fehlversuch nicht
+        raise ApiError(404, "invite_unknown", text("invite_unknown"))
+    if server is None:
+        raise ApiError(404, "unknown_server", text("server_offline"))
+    if not body.password:
+        raise ApiError(403, "server_password_needed", text("server_password_needed"))
+    host = hosting.of(conn, server)
+    attempt: limits.Attempt = []
+    with password_place(request):
+        if not test_mode(request):
+            with db.Tx(conn):
+                attempt = limits.start_server_password(conn, client_net(request), account_id, server["id"])
+        if host is not None and security.verify_password(host["pw_hash"], body.password):  # dauert, deshalb außerhalb der Transaktion
+            with db.Tx(conn):
+                server = find()
+                now = hosting.of(conn, server)
+                if now is not None and now["server_id"] == host["server_id"] and now["pw_hash"] == host["pw_hash"]:
+                    hosting.needs_password(conn, now, account_id, False)  # inzwischen gesperrt?
+                    limits.server_password_ok(conn, account_id, server["id"], attempt)
+                    return issue(server)
+    raise ApiError(403, "server_password_wrong", text("server_password_wrong"))
+
+
+def _check_invite(conn: sqlite3.Connection, request: Request, code: str, server: sqlite3.Row | None, account_id: int) -> bool:
+    """Gilt der Code, und zwar für diesen Server? Zählt Fehlversuche; Aufrufer hält die Transaktion."""
+    if not code:
+        return False
+    if not test_mode(request):
+        limits.check_invite(conn, client_net(request), account_id)
+    target = hosting.by_code(conn, code)
+    if target is None:
+        if not test_mode(request):
+            limits.invite_failed(conn, client_net(request), account_id)
+        return False
+    return server is None or target["id"] == server["id"]
 
 
 class AnnounceIn(BaseModel):
     port: int = Field(ge=1, le=65535)
     local: list[Annotated[str, Field(max_length=64)]] = Field(default_factory=list, max_length=64)  # Adressen im Heimnetz
+    # Nur für die Serverliste, sonst ohne Wirkung
+    version: str = Field(default="", max_length=200)
+    language: str = Field(default="", max_length=40)
+    players: int = Field(default=0, ge=0, le=1000)
+    open: bool = True                                            # False = der Server hört gerade auf
 
 
 @router.post("/server/announce")
 def server_announce(body: AnnounceIn, request: Request, conn: Conn, x_server_key: Annotated[str, Header(min_length=32, max_length=100)]) -> dict:
     """Ein fremder Server meldet sich, damit Tickets für ihn gelten. Den Schlüssel würfelt er selbst; offiziell wird er
     dadurch nie (das trägt nur der Admin ein)."""
+    request.app.state.throttle.check("announce", client_net(request))
     with db.Tx(conn):
+        before = servers.by_key(conn, x_server_key)
+        hosting.check_key(conn, x_server_key, before)
+        host = hosting.of(conn, before)
+        if host is not None and not body.open:
+            hosting.closed(conn, host["server_id"])
+            return {"server_id": host["public_id"], "official": False, "interval": servers.ANNOUNCE_SECONDS}
         server = servers.announce(conn, x_server_key, client_ip(request), body.port, body.local)
-    return {"server_id": server["public_id"], "official": bool(server["official"]), "interval": servers.ANNOUNCE_SECONDS}
+        if host is not None:
+            assert before is not None
+            hosting.announced(conn, hosting.of(conn, server), before, body.version, body.language, body.players)
+            host = hosting.of(conn, server)
+    answer = {"server_id": server["public_id"], "official": bool(server["official"]), "interval": servers.ANNOUNCE_SECONDS}
+    if host is None:
+        return answer
+    reach.recheck(request.app.state.reach, host)
+    return answer | {"hosted": True, "title": host["title"], "access": host["access"], "guests": bool(host["guests"]),
+                     "reachable": None if host["reachable"] is None else bool(host["reachable"])}
 
 
 @beat_router.post("/presence")
@@ -430,6 +512,7 @@ def redeem(body: RedeemIn, conn: Conn, rules: RulesDep, x_server_key: Annotated[
         server = servers.by_key(conn, x_server_key)
         if x_server_key and server is None:
             raise ApiError(403, "bad_server_key", text("bad_server_key"))
+        hosting.check_key(conn, x_server_key, server)
         answer = joining.redeem(conn, body.ticket, server, body.round)
     account = accounts.by_player_id(conn, answer["player_id"])
     assert account is not None  # eben eingelöst

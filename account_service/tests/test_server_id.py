@@ -189,7 +189,8 @@ def test_foreign_server_counts_nothing(client, register, tmp_path, monkeypatch, 
         ("ratings", {"key": "1" * 32, "minigame": "a", "up": 1, "down": 0}),
     ]
     paths = {r.path.removeprefix("/v1/server/") for r in _routes(client) if r.path.startswith("/v1/server/") and "POST" in r.methods}
-    assert paths - {"announce"} == {c[0] for c in calls}, "neuer Endpunkt für Server: hier aufnehmen"
+    # announce und ban (nur bei sich selbst, test_hosting.py) ändern zentral nichts
+    assert paths - {"announce", "ban"} == {c[0] for c in calls}, "neuer Endpunkt für Server: hier aufnehmen"
     before = dump(tmp_path)
     for path, body in calls:
         for headers in [evil.headers, {}, {"X-Server-Key": "geraten"}]:
@@ -202,8 +203,8 @@ def test_foreign_server_counts_nothing(client, register, tmp_path, monkeypatch, 
 
 
 def _routes(client):
-    from mongo_konten import api
-    return api.router.routes
+    from mongo_konten import api, hosting_api
+    return [*api.router.routes, *hosting_api.router.routes]
 
 
 def test_announcing_never_makes_official(client, register, tmp_path, monkeypatch, capsys):

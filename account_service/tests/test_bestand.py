@@ -11,6 +11,7 @@ from test_progress import round_body
 from mongo_konten import admin, backfill, config, db, origins, progress, rotation, security
 
 NOW = 1_800_000_000
+HOSTING = {"switches", "hosted", "server_invites", "server_bans", "server_reports"}
 OLD = 10                    # letzte Migration vor diesem Umbau
 TOKEN = "sitzung-anna"
 SERVER_KEY = "schluessel-vps"
@@ -100,7 +101,8 @@ def test_nothing_is_lost(old_db, tmp_path):
     for table, rows in before.items():
         kept = [{k: r[k] for k in old} for old, r in zip(rows, after[table])]
         assert kept == rows and len(after[table]) == len(rows), table
-    assert set(after) - set(before) == {"account_identities", "unlock_origins", "round_hosts", "rounds"}
+    assert set(after) - set(before) == {"account_identities", "unlock_origins", "round_hosts", "rounds", *HOSTING}
+    assert all(after[t] == [] for t in HOSTING)  # auch der Schalter der Serverliste: ab Werk aus
     assert after["account_identities"] == after["round_hosts"] == after["rounds"] == []
     assert all(r["server_id"] is None and r["game_version"] == "" for r in after["board_entries"])
     assert all(r["server_id"] == 7 and r["game_version"] == "" for r in after["records"])

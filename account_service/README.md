@@ -57,6 +57,9 @@ Jedes Beitritts-Ticket gilt für genau einen Server, fremde Server melden sich s
 gehört in `test_foreign_server_counts_nothing` (der Test merkt, wenn er fehlt). `MONGO_KONTEN_ALTE_TICKETS_BIS=JJJJ-MM-TT` beendet die Übergangsfrist für
 Spiele vor der Server-ID (ungesetzt = ohne Ende). Der ältere Dienst läuft auf derselben Datenbank weiter.
 
+Serverliste und selbst betriebene Server (Migration 017, `hosting.py`, `reach.py`): [`docs/serverliste.md`](../docs/serverliste.md). Ab Werk aus. Der
+ältere Dienst läuft auf derselben Datenbank weiter; selbst betriebene Server nehmen so lange niemanden auf (er prüft weder Passwort noch Sperren).
+
 Private Runden (Migration 015, `rounds.py`): [`docs/private-runden.md`](../docs/private-runden.md). Der ältere Dienst läuft auf derselben
 Datenbank weiter.
 
