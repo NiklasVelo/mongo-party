@@ -1,7 +1,8 @@
 extends Node
 ## Test zum Ablauf im Kartrennen ohne Fenster (als Szene, weil das Spiel die Autoloads braucht):
 ##   godot --headless --path . res://tools/kart_rennablauf_test.tscn
-## Startampel (Zeitpunkt, kein Tempovorteil), Zuschauen nach dem eigenen Ziel, Schlussbild und Dauer, driftende Bots.
+## Startampel (Zeitpunkt, kein Tempovorteil), Zuschauen nach dem eigenen Ziel, Schlussbild und Dauer, driftende Bots,
+## Berührungen kosten einmal Tempo (egal wie lange und bei welcher Schrittweite), Anschieben von hinten bringt nichts.
 ## Endet mit 0 (alles gut) oder 1.
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
@@ -23,7 +24,7 @@ func _ready() -> void:
 	NetworkManager.mode = NetworkManager.Mode.HOST
 	GameManager.set_process(false)
 	CmdLine.get_args()["course"] = "0"
-	var tests: Array[Callable] = [_test_light, _test_no_advantage, _test_watching, _test_finale, _test_team_finale, _test_no_time_left, _test_lineup, _test_bot_drift]
+	var tests: Array[Callable] = [_test_light, _test_no_advantage, _test_watching, _test_finale, _test_team_finale, _test_no_time_left, _test_lineup, _test_bot_drift, _test_contact, _test_push]
 	for test in tests:
 		await test.call()
 	CmdLine.get_args().erase("course")
@@ -310,4 +311,117 @@ func _test_bot_drift() -> void:
 		_check(laps[2]["lap"] < laps[1]["lap"] and laps[1]["lap"] < laps[0]["lap"], "Driften macht den Bot nicht schneller")
 	BotLevel._level = BotLevel.Level.MITTEL
 	CmdLine.get_args()["course"] = "0"
+	_done += 1
+
+
+# --- Berührungen -----------------------------------------------------------------------------
+
+## Kart auf freier Fahrt mit vollem Tempo, ohne Boostfelder; das zweite steht weit weg.
+func _free_ride() -> Minigame:
+	var game := _open(2)
+	_go(game)
+	game._track.boost_spots.clear()
+	var i := 8
+	game._pos = game._track.world(i)
+	game._heading = game._track.heading(i)
+	game._hint = i
+	game._speed = Game.MAX_SPEED
+	game._vel = game._track.tangents[i] * Game.MAX_SPEED
+	game._karts[2].position = Vector3(0, 0, 900)
+	return game
+
+
+func _end(game: Minigame) -> void:
+	GameManager.minigame = null
+	game.free()
+
+
+## Verlorener Weg (m) gegen freie Fahrt, wenn das andere Kart contact Sekunden lang seitlich anliegt und herüberdrängt.
+## step: Schrittweite der Rechnung, again: noch eine kurze Berührung ab dieser Zeit. Dazu das Tempo am Ende.
+func _lost_way(contact: float, step := STEP, again := -1.0) -> Array:
+	var ways: Array[float] = []
+	var speed := 0.0
+	Input.action_press("move_forward")
+	for touch: bool in [false, true]:
+		var game := _free_ride()
+		var way := 0.0
+		var time := 0.0
+		while time < 2.0 - step * 0.5:
+			var touching := touch and (time < contact - step * 0.5 or (again >= 0.0 and time > again - step * 0.5 and time < again + 0.1 - step * 0.5))
+			var side: Vector2 = Vector2(-sin(game._heading), -cos(game._heading)).orthogonal()
+			game._karts[2].position = game._pos + Vector3(side.x, 0, side.y) * (Game.KART_RADIUS * 2.0 - 0.6 * step) + Vector3(game._vel.x, 0, game._vel.y) * step if touching else Vector3(0, 0, 900)
+			var before := Vector2(game._pos.x, game._pos.z)
+			var t: Vector2 = game._track.tangents[game._hint]
+			game._drive(step)
+			way += (Vector2(game._pos.x, game._pos.z) - before).dot(t)
+			time += step
+		ways.append(way)
+		speed = game._speed
+		_end(game)
+	Input.action_release("move_forward")
+	return [ways[0] - ways[1], speed]
+
+
+func _test_contact() -> void:
+	var brief: float = _lost_way(0.05)[0]
+	var long := _lost_way(1.5)
+	print("Berührung kostet: 0,05 s %.2f m, 1,5 s %.2f m (danach %.1f m/s)" % [brief, long[0], long[1]])
+	_check(brief > 0.5 and brief < 2.5, "eine Berührung kostet nicht spürbar, aber fair Weg: %.2f m" % brief)
+	_check(absf(long[0] - brief) < 0.4 and long[1] > Game.MAX_SPEED - 0.5, "langes Anliegen bremst weiter")
+	for hertz: float in [30.0, 144.0, 240.0]:
+		var other: float = _lost_way(1.5, 1.0 / hertz)[0]
+		print("  bei %d Schritten je Sekunde %.2f m" % [hertz, other])
+		_check(absf(other - long[0]) < 0.3, "Einbuße hängt an der Bildrate: %.2f m bei %d Hz, %.2f m bei 60" % [other, hertz, long[0]])
+	_check(absf(_lost_way(0.05, STEP, 0.35)[0] - brief) < 0.4, "kurz gelöst zählt als neue Berührung")
+	_check(_lost_way(0.05, STEP, 0.8)[0] > brief + 0.5, "eine neue Berührung nach der Trennung kostet nichts")
+	_done += 1
+
+
+## Weg in 3 s, zu Beginn mit Tempo start. rear: Ein schnelleres Kart fährt die ganze Zeit von hinten auf, der Server
+## rechnet die Rempler dazu; overlap: so weit steckt es dabei in einem drin (Verzögerung im Netz).
+func _pushed_way(rear: bool, start: float, overlap := 0.0) -> float:
+	var game := _free_ride()
+	game._speed = start
+	game._vel = game._vel.normalized() * start
+	game._is_bot = true # lenkt durch die Kurven
+	game._bot_offset = 0.0
+	BotLevel._level = BotLevel.Level.LEICHT # ohne Drift
+	var gap := 2.4
+	var pace := start + 4.0
+	var way := 0.0
+	for k in 180:
+		var t: Vector2 = game._track.tangents[game._hint]
+		if rear:
+			pace = minf(pace + Game.ACCEL * STEP, Game.MAX_SPEED * Game.DRAFT_TOP)
+			gap = maxf(gap - (pace - game._speed) * STEP, Game.KART_RADIUS * 2.0 - overlap)
+			game._karts[2].position = game._pos - Vector3(t.x, 0, t.y) * gap + (Vector3(game._vel.x, 0, game._vel.y) * STEP if overlap > 0.0 else Vector3.ZERO)
+			game._net[1]["pos"] = game._pos
+			game._net[1]["vel"] = Vector3(game._vel.x, 0, game._vel.y)
+			game._net[2]["pos"] = game._karts[2].position
+			game._net[2]["vel"] = Vector3(t.x, 0, t.y) * pace
+			var bumps: int = game._bump_count
+			game._server_rams(STEP)
+			if game._bump_count > bumps:
+				pace -= 2.0 # der Rückstoß für den Hinteren
+		var before := Vector2(game._pos.x, game._pos.z)
+		game._drive(STEP)
+		way += (Vector2(game._pos.x, game._pos.z) - before).dot(t)
+	BotLevel._level = BotLevel.Level.MITTEL
+	print("  %s ab %.0f m/s, %.1f m überlappt: %.2f m, %d Rempler" % ["geschoben" if rear else "allein", start, overlap, way, game._bump_count])
+	_end(game)
+	return way
+
+
+func _test_push() -> void:
+	var alone := _pushed_way(false, Game.MAX_SPEED)
+	for overlap: float in [0.0, 0.3]:
+		var pushed := _pushed_way(true, Game.MAX_SPEED, overlap)
+		_check(pushed < alone + 0.05, "Anschieben bringt Weg: %.2f statt %.2f m" % [pushed, alone])
+	# Wer langsamer ist, wird weiter angeschoben, aber nie über das normale Höchsttempo (außer er war schon schneller)
+	var game := _free_ride()
+	for pair: Array in [[5.0, 15.0], [20.0, Game.MAX_SPEED], [33.0, 33.0]]:
+		game._speed = pair[0]
+		game.apply_bump(Vector3(-sin(game._heading), 0, -cos(game._heading)) * 10.0)
+		_check(is_equal_approx(game._speed, pair[1]), "Schub bei %.0f m/s gibt %.1f" % [pair[0], game._speed])
+	_end(game)
 	_done += 1
