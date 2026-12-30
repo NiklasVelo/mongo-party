@@ -467,6 +467,7 @@ class AnnounceIn(BaseModel):
     version: str = Field(default="", max_length=200)
     language: str = Field(default="", max_length=40)
     players: int = Field(default=0, ge=0, le=1000)
+    max_players: int = Field(default=hosting.MAX_PLAYERS, ge=0, le=1000)
     open: bool = True                                            # False = der Server hört gerade auf
 
 
@@ -485,7 +486,7 @@ def server_announce(body: AnnounceIn, request: Request, conn: Conn, x_server_key
         server = servers.announce(conn, x_server_key, client_ip(request), body.port, body.local)
         if host is not None:
             assert before is not None
-            hosting.announced(conn, hosting.of(conn, server), before, body.version, body.language, body.players)
+            hosting.announced(conn, hosting.of(conn, server), before, body.version, body.language, body.players, body.max_players)
             host = hosting.of(conn, server)
     answer = {"server_id": server["public_id"], "official": bool(server["official"]), "interval": servers.ANNOUNCE_SECONDS}
     if host is None:

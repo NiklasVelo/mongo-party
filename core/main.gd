@@ -105,8 +105,14 @@ func _blend_into_menu(splash: SplashScreen) -> void:
 func _start_dedicated_server() -> void:
 	# Ohne Bildschirm würde die Hauptschleife sonst mit 100 % CPU laufen.
 	Engine.max_fps = 60
-	var port := CmdLine.get_value("port", str(NetworkManager.DEFAULT_PORT)).to_int()
-	var err := NetworkManager.start_dedicated_server(port)
+	var config := ServerConfig.current()
+	if CmdLine.has_flag("server-config") and not _check_config(config):
+		get_tree().quit(1)
+		return
+	var port := CmdLine.get_value("port", str(config.port)).to_int()
+	var err := NetworkManager.start_dedicated_server(port, config.max_players, config.upnp)
+	if err == OK and CmdLine.has_flag("stop-file"):
+		_watch_stop_file(CmdLine.get_value("stop-file"))
 	if err == OK and CmdLine.has_flag("round"): # Serverprozess einer privaten Runde (docs/private-runden.md)
 		if not Account.is_official_server(): # ohne Schlüssel käme jeder als Gast hinein, auch ohne Code
 			printerr("Private Runde ohne gültigen --server-key-file, Abbruch")
@@ -114,8 +120,59 @@ func _start_dedicated_server() -> void:
 			return
 		add_child(preload("res://core/round_server.gd").new())
 	if err != OK:
-		printerr("Server konnte nicht gestartet werden (Port %d belegt?): %s" % [port, error_string(err)])
+		printerr(Loc.t("Server konnte nicht gestartet werden (Port %d belegt?): %s") % [port, error_string(err)])
 		get_tree().quit(1)
+
+
+## Server mit Einstellungsdatei (docs/server-hosten.md). Den betreibt jemand, der nicht zu uns gehört: Was er wissen muss, steht
+## in seiner Sprache da, das übrige Log bleibt deutsch.
+func _check_config(config: ServerConfig) -> bool:
+	Languages.apply(Settings.start_language())
+	for error in config.errors:
+		printerr(Loc.t("FEHLER: ") + Loc.render(error))
+	if not config.errors.is_empty():
+		printerr(Loc.t("Der Server startet nicht. Bitte die Einstellungsdatei berichtigen und noch einmal starten."))
+		return false
+	for line in config.summary():
+		print(Loc.render(line))
+	var forward := NetworkManager.port_forward
+	forward.changed.connect(func() -> void:
+		if forward.state == forward.State.OFF:
+			return
+		print("UPnP: " + Loc.render(forward.message()))
+		if forward.state == forward.State.OPEN and forward.address != "":
+			print("UPnP: " + Loc.t("Internet-Adresse laut Router: %s") % forward.address))
+	Account.settings_refused.connect(func(reason: Dictionary) -> void:
+		printerr(Loc.t("FEHLER: ") + Loc.render(reason))
+		_stop_server(1))
+	return true
+
+
+## Sauber beenden, ohne dass jemand am Rechner etwas drücken muss: Godot kennt kein Signal dafür (Strg+C und systemd beenden es
+## sofort). Das Startskript legt stattdessen diese Datei an.
+func _watch_stop_file(path: String) -> void:
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(path) # vom letzten Mal
+	var timer := Timer.new()
+	timer.wait_time = 0.5
+	timer.autostart = true
+	timer.timeout.connect(func() -> void:
+		if FileAccess.file_exists(path):
+			timer.stop()
+			DirAccess.remove_absolute(path)
+			_stop_server(0))
+	add_child(timer)
+
+
+## Spieler verabschieden, aus der Serverliste nehmen, Portfreigabe zurückgeben, dann erst weg.
+func _stop_server(code: int) -> void:
+	print(Loc.t("Der Server wird beendet …"))
+	NetworkManager.leave()
+	await get_tree().create_timer(1.0).timeout # so lange braucht die Abmeldung beim Konto-Dienst
+	var until := Time.get_ticks_msec() + 8000
+	while NetworkManager.port_forward.busy() and Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+	get_tree().quit(code)
 
 
 func _update_screen() -> void:

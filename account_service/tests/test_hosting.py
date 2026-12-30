@@ -556,3 +556,57 @@ def test_entfernen_by_admin(client, on, anna, tmp_path, monkeypatch, capsys):
     name = next(line.split()[0] for line in capsys.readouterr().out.splitlines() if host.id in line)
     cli.main(["server-entfernen", name])
     assert "Entfernt." in capsys.readouterr().out and error(host.announce()) == (403, "bad_server_key")
+
+
+# --- Einstellungsdatei des Serverpakets ---------------------------------------------------------------
+
+def put_settings(client, key, **body):
+    return client.put("/v1/server/settings", json=body, headers={"X-Server-Key": key})
+
+
+def test_server_sets_its_own_settings(client, on, anna, bert, tmp_path):
+    host, token = Hosted(client, anna), bert["session_token"]
+    other = Hosted(client, anna, ip=EVIL)
+    assert admitted(ask(client, token, server_id=host.id))
+    assert put_settings(client, host.key, title="Neuer [b]Name", access="password", password="kekse").status_code == 200
+    assert error(ask(client, token, server_id=host.id)) == (403, "server_password_needed")
+    assert admitted(ask(client, token, server_id=host.id, password="kekse"))
+    assert admitted(ask(client, token, server_id=other.id))  # der andere Server bleibt, wie er war
+    assert "kekse" not in str(dump(tmp_path))
+    shown = {s["server_id"]: s["title"] for s in listed(client, token)}
+    assert shown == {host.id: "Neuer (b)Name", other.id: "Annas Keller"}
+    assert put_settings(client, host.key, access="invite").status_code == 200  # was fehlt, bleibt
+    assert error(ask(client, token, server_id=host.id)) == (403, "invite_required")
+    assert client.get("/v1/servers/mine", headers=auth(anna)).json()["servers"][0]["title"] == "Neuer (b)Name"
+
+
+def test_same_password_keeps_open_tickets(client, on, anna, bert):
+    """Neustart mit derselben Datei wirft niemanden aus dem Beitritt; ein anderes Passwort schon."""
+    host, token = Hosted(client, anna, access="password", password="kekse"), bert["session_token"]
+    ticket = ask(client, token, server_id=host.id, password="kekse").json()["ticket"]
+    assert put_settings(client, host.key, access="password", password="kekse").status_code == 200
+    assert redeem(client, ticket, host.headers).status_code == 200
+    ticket = ask(client, token, server_id=host.id, password="kekse").json()["ticket"]
+    assert put_settings(client, host.key, access="password", password="kuchen").status_code == 200
+    assert error(redeem(client, ticket, host.headers)) == (403, "bad_ticket")
+
+
+def test_settings_need_a_valid_key_and_values(client, on, anna, bert):
+    host = Hosted(client, anna)
+    for key in ["mongo-server-" + "x" * 43, "z" * 40, ""]:
+        assert error(put_settings(client, key, title="Geklaut")) == (403, "bad_server_key")
+    assert client.put("/v1/server/settings", json={"title": "Geklaut"}).status_code == 403
+    assert error(put_settings(client, host.key, title="?")) == (422, "bad_title")
+    assert error(put_settings(client, host.key, access="password")) == (422, "bad_password")
+    assert error(put_settings(client, host.key, access="password", password="abc")) == (422, "bad_password")
+    assert put_settings(client, host.key, access="friends").status_code == 422
+    assert listed(client, bert["session_token"])[0]["title"] == "Annas Keller"
+    host.call("DELETE", "/key")
+    assert error(put_settings(client, host.key, title="Zu spät")) == (403, "bad_server_key")
+
+
+def test_max_players_is_shown(client, on, anna, bert):
+    host = Hosted(client, anna)
+    for told, shown in [(None, 12), (6, 6), (0, 2), (900, 12)]:
+        host.announce(**({} if told is None else {"max_players": told}))
+        assert listed(client, bert["session_token"])[0]["max_players"] == shown

@@ -49,6 +49,8 @@ static var sfx_volume := 1.0
 const MIN_AUDIO_DELAY := -200
 const MAX_AUDIO_DELAY := 500
 static var audio_delay_ms := 0
+## Beim Hosten den Port per UPnP im Router freigeben (core/port_forward.gd)
+static var upnp := false
 
 static var _mouse: Dictionary = {}
 static var _loaded := false
@@ -112,6 +114,17 @@ static func _mouse_factor(value: Variant) -> float:
 	return clampf(value, MIN_FACTOR, MAX_FACTOR)
 
 
+static func upnp_wanted() -> bool:
+	_ensure_loaded()
+	return upnp
+
+
+static func set_upnp(on: bool) -> void:
+	_ensure_loaded()
+	upnp = on
+	save()
+
+
 ## Speichert die Mauswerte; andere Abschnitte der Datei bleiben erhalten.
 static func save() -> void:
 	var cfg := ConfigFile.new()
@@ -128,6 +141,7 @@ static func save() -> void:
 	cfg.set_value("audio", "music", music_volume)
 	cfg.set_value("audio", "sfx", sfx_volume)
 	cfg.set_value("audio", "delay_ms", audio_delay_ms)
+	cfg.set_value("network", "upnp", upnp)
 	cfg.save(path)
 
 
@@ -144,6 +158,7 @@ static func _ensure_loaded() -> void:
 	var device := str(cfg.get_value("input", "device", INPUT_AUTO))
 	input_device = device if INPUT_DEVICES.has(device) else INPUT_AUTO
 	fullscreen = bool(cfg.get_value("graphics", "fullscreen", false))
+	upnp = cfg.get_value("network", "upnp", false) == true
 	vsync = bool(cfg.get_value("graphics", "vsync", true))
 	quality = clampi(int(cfg.get_value("graphics", "quality", 2)), 0, 2)
 	volume = clampf(float(cfg.get_value("audio", "volume", 1.0)), 0.0, 1.0)

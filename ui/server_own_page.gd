@@ -8,6 +8,7 @@ const Window_ := preload("res://ui/server_window.gd")
 const TextPrompt := preload("res://ui/text_prompt.gd")
 const Windows := preload("res://ui/server_own_windows.gd")
 const MenuPad := preload("res://ui/menu_pad.gd")
+const UpnpSwitch := preload("res://ui/upnp_switch.gd")
 const ServerRecords := preload("res://core/server_records.gd")
 const ACCESS := ["public", "password", "invite"]
 const ACCESS_NAMES := ["Öffentlich", "Mit Passwort", "Nur mit Einladung"] # loc
@@ -74,6 +75,7 @@ func _build() -> void:
 	add_child(_build_form(server))
 	if not server.is_empty():
 		add_child(_build_actions(server))
+	add_child(UpnpSwitch.new())
 	add_child(Window_.hint(tr("Im Router muss Port %d (UDP) freigegeben sein. Wer beitritt, erfährt die Internet-Adresse des Servers, "
 			+ "bei einem Server zu Hause also deine.") % _port()))
 	if had_focus:

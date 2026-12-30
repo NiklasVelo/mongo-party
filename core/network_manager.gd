@@ -9,6 +9,7 @@ extends Node
 const PlayerColors := preload("res://core/player_colors.gd")
 const CmdLine := preload("res://core/cmdline.gd")
 const ConnectionWatch := preload("res://core/connection_watch.gd")
+const PortForward := preload("res://core/port_forward.gd")
 
 ## Spielerliste hat sich geändert (auf allen Instanzen).
 signal players_changed
@@ -77,6 +78,10 @@ var can_moderate := false
 var _owners: Dictionary = {}
 ## Nur Server: rausgeworfene Konten (Spieler-ID -> bis wann, ms).
 var _kicked_until: Dictionary = {}
+## Nur Server: so viele Spieler dürfen herein (Einstellungsdatei des Serverpakets, sonst MAX_PLAYERS)
+var player_limit := MAX_PLAYERS
+## Nur Server: automatische Portfreigabe im Router, ab Werk aus
+var port_forward: PortForward
 
 
 func _ready() -> void:
@@ -89,6 +94,9 @@ func _ready() -> void:
 	connection_watch = ConnectionWatch.new()
 	connection_watch.name = "ConnectionWatch" # gleicher Pfad auf allen Rechnern (RPC)
 	add_child(connection_watch)
+	port_forward = PortForward.new()
+	port_forward.name = "PortForward"
+	add_child(port_forward)
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connected_to_server.connect(_on_connected_to_server)
@@ -99,14 +107,17 @@ func _ready() -> void:
 # --- Verbindung aufbauen / beenden -------------------------------------------
 
 ## Dedizierter Server ohne eigenen Spieler.
-func start_dedicated_server(port: int) -> Error:
+func start_dedicated_server(port: int, limit := MAX_PLAYERS, forward := false) -> Error:
 	var err := _create_server(port)
 	if err != OK:
 		return err
 	mode = Mode.SERVER
 	server_port = port
+	player_limit = clampi(limit, 1, MAX_PLAYERS)
+	if forward:
+		port_forward.start(port)
 	Account.set_serving(port)
-	log_info("Dedizierter Server läuft auf Port %d (max. %d Spieler, Version %s)" % [port, MAX_PLAYERS, GameVersion.current()])
+	log_info("Dedizierter Server läuft auf Port %d (max. %d Spieler, Version %s)" % [port, player_limit, GameVersion.current()])
 	return OK
 
 
@@ -121,7 +132,10 @@ func host_game(player_name: String, port: int) -> Error:
 	_local_name = player_name
 	joined_as_guest = false
 	_set_moderate(Account.is_hosted_server())
+	player_limit = MAX_PLAYERS
 	log_info("Host läuft auf Port %d" % port)
+	if Settings.upnp_wanted():
+		port_forward.start(port)
 	Account.set_serving(port)
 	if Account.is_logged_in():
 		# Der Host ist selbst Server: Konto direkt übernehmen (inoffiziell, zählt also nichts).
@@ -196,6 +210,7 @@ func _end(reason: Variant) -> void:
 	mode = Mode.OFFLINE
 	_join_attempt += 1
 	Account.set_serving(0)
+	port_forward.stop()
 	var peer := multiplayer.multiplayer_peer
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	if peer:
@@ -315,8 +330,8 @@ func _rpc_set_color(color: int) -> void:
 func _server_register(id: int, player_name: String, account: String) -> void:
 	if players.has(id) or _kicked.has(id):
 		return
-	if players.size() >= MAX_PLAYERS:
-		_kick(id, Loc.msg_n("Der Server ist voll (max. %d Spieler).", "Der Server ist voll (max. %d Spieler).", MAX_PLAYERS))
+	if players.size() >= player_limit:
+		_kick(id, Loc.msg_n("Der Server ist voll (max. %d Spieler).", "Der Server ist voll (max. %d Spieler).", player_limit))
 		return
 	var own_name := _sanitize_name(player_name)
 	var final_name := _make_unique_name(own_name)

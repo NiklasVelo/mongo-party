@@ -351,5 +351,8 @@
 	"IP-Adresse": "IP address",
 	"Beitreten": "Join",
 	"Hosten (lokal testen)": "Host (local test)",
-	"Abbrechen": "Cancel"
+	"Abbrechen": "Cancel",
+	"Der Konto-Dienst nimmt Einstellungen aus der Datei noch nicht an. Lass name, access, password und guests leer und stell sie im Spiel unter „Mein Server“ ein.": "The account service doesn't accept settings from the file yet. Leave name, access, password and guests empty and set them in the game under “My Server”.",
+	"Der Konto-Dienst nimmt den Schlüssel nicht an. Wurde er im Spiel erneuert oder widerrufen? Dann trag den neuen ein.": "The account service doesn't accept the key. Was it renewed or revoked in the game? Then use the new one.",
+	"Der Konto-Dienst lehnt die Einstellungen ab: %s": "The account service rejects the settings: %s"
 }

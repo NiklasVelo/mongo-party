@@ -183,6 +183,26 @@ def server_ban(body: BanIn, request: Request, conn: Conn, x_server_key: Annotate
     return {"ok": True}
 
 
+@router.put("/server/settings")
+def server_settings(body: UpdateIn, request: Request, conn: Conn, x_server_key: Annotated[str | None, Header()] = None) -> dict:
+    """Einstellungsdatei des Serverpakets: Der Server setzt beim Start seine eigenen Einstellungen, was fehlt, bleibt. Wer den
+    Schlüssel hat, betreibt den Server; mehr als hier geht damit nicht (keine Einladungen, kein Ausblenden, kein Schlüsselwechsel)."""
+    request.app.state.throttle.check("announce", client_net(request))
+    host = _by_key(conn, x_server_key)
+    request.app.state.throttle.check("edit", "server:" + host["public_id"])
+    pw_hash = None
+    if (body.access or host["access"]) == "password" and body.password:
+        hosting.check_password(body.password)
+        with password_place(request):  # dauert, deshalb nie in der Transaktion
+            # Bei jedem Start dasselbe Passwort: Dann bleiben der Hash und die schon ausgestellten Tickets, wie sie sind.
+            same = host["pw_hash"] is not None and security.verify_password(host["pw_hash"], body.password)
+            pw_hash = host["pw_hash"] if same else security.hash_password(body.password)
+    with db.Tx(conn):
+        host = _by_key(conn, x_server_key)  # inzwischen widerrufen?
+        hosting.update(conn, host, body.title, body.access, pw_hash, body.guests, f"server:{host['public_id']}")
+    return {"ok": True}
+
+
 def _by_key(conn: sqlite3.Connection, key: str | None) -> sqlite3.Row:
     server = servers.by_key(conn, key)
     hosting.check_key(conn, key, server)
