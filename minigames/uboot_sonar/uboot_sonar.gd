@@ -7,6 +7,10 @@ extends Minigame
 ## Torpedos laufen geradeaus; zwei Treffer versenken ein Boot, das kurz darauf anderswo wieder
 ## auftaucht. Nahe Boote hört man am Motorbrummen, Torpedos am Surren. Wer nach der Zeit die meisten
 ## versenkt hat, gewinnt (Gleichstand: wer seltener versenkt wurde).
+##
+## Team-Modus der Partie (team_match_variant): Die Versenkten des ganzen Teams zählen zusammen. Eigene Boote sind immer zu sehen und
+## tragen Namen und Pfeil in Teamfarbe, Torpedos laufen durch sie hindurch, und was der Ping eines Teams trifft, sehen alle im Team.
+##
 ## Regeln: sonar_rules.gd, Aussehen: sonar_look.gd, Anzeigen: sonar_hud.gd, Schlussbild an der Oberfläche:
 ## auftauchen.gd, Klänge (aus Code): sonar_sounds.gd.
 ##
@@ -24,6 +28,8 @@ const Hud := preload("res://minigames/uboot_sonar/sonar_hud.gd")
 const Surface := preload("res://minigames/uboot_sonar/auftauchen.gd")
 const GlassShader := preload("res://minigames/uboot_sonar/sichtglas.gdshader")
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
+const GameHelp := preload("res://minigames/shared/game_help.gd")
+const Teams := preload("res://core/teams.gd")
 const Finale := preload("res://minigames/shared/finale.gd")
 const Fx := preload("res://minigames/shared/fx.gd")
 const Explosion := preload("res://core/explosion.gd")
@@ -82,6 +88,7 @@ var _wake: CPUParticles3D
 var _fx: Fx
 var _surface: Surface
 var _finale: Node
+var _help: CanvasLayer # nur im Team-Modus: Namen und Pfeile zu den eigenen Booten
 ## Zeit seit dem letzten Ping der eigenen Sicht, für das Abtasten des Grunds (< 0 = keiner)
 var _scan_age := -1.0
 var _sinking: Dictionary = {} # id -> Restzeit
@@ -131,13 +138,16 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_rocks = Rules.make_rocks(_seed, _order.size(), _arena)
 	var spawns := Rules.spawn_points(_order.size(), _arena)
 	for i in _order.size():
-		var pos: Vector3 = spawns[i][0]
-		var yaw: float = spawns[i][1]
+		var place := _start_place(i)
+		var pos: Vector3 = spawns[place][0]
+		var yaw: float = spawns[place][1]
 		_subs[_order[i]] = { "pos": pos, "yaw": yaw, "speed": 0.0, "throttle": 0.0, "rudder": 0.0,
 				"hp": Rules.MAX_HP, "alive": true, "respawn": 0.0, "shield": 0.0, "kills": 0, "deaths": 0,
 				"left": false, "target_pos": pos, "target_yaw": yaw, "age": 0.0, "shown_pos": pos, "shown_yaw": yaw }
 	_finale = Finale.make(self)
 	_finale.move_camera = false # die Kamera über Wasser gehört auftauchen.gd
+	if is_team_mode():
+		_help = GameHelp.make(self, "uboot_sonar")
 	if NetworkManager.is_dedicated_server():
 		return
 	_fx = Fx.of(self)
@@ -180,7 +190,7 @@ func on_player_left(id: int) -> void:
 	rpc_clients(&"_rpc_player_left", id)
 	if is_server() and _state == State.FIGHT:
 		var remaining := _order.filter(func(other: int) -> bool: return not _subs[other]["left"])
-		if remaining.size() < 2:
+		if remaining.size() < 2 or is_team_mode() and remaining.all(func(other: int) -> bool: return get_team_of(other) == get_team_of(remaining[0])):
 			_finish_game()
 
 
@@ -191,6 +201,25 @@ func force_finish() -> void:
 
 func record_variant() -> String:
 	return lineup()
+
+
+## Sind das zwei verschiedene Boote desselben Teams?
+func _are_mates(a: int, b: int) -> bool:
+	return is_team_mode() and a != b and get_team_of(a) >= 0 and get_team_of(a) == get_team_of(b)
+
+
+## Startplatz des i-ten Spielers aus _order auf dem Ring: Teams liegen beisammen, die Teams gegenüber.
+func _start_place(i: int) -> int:
+	if not is_team_mode():
+		return i
+	var before := 0
+	for team: Array in teams:
+		var sorted := team.duplicate()
+		sorted.sort()
+		if sorted.has(_order[i]):
+			return before + sorted.find(_order[i])
+		before += team.size()
+	return i
 
 
 func _start_seed(ids: Array[int]) -> int:
@@ -268,7 +297,7 @@ func _server_torpedo_hit(tid: int) -> bool:
 		return true
 	for id in _order:
 		var sub: Dictionary = _subs[id]
-		if id == torpedo["owner"] or sub["left"] or not sub["alive"] or float(sub["shield"]) > 0.0:
+		if id == torpedo["owner"] or _are_mates(id, torpedo["owner"]) or sub["left"] or not sub["alive"] or float(sub["shield"]) > 0.0:
 			continue
 		if Rules.hits_sub(sub["pos"], sub["yaw"], pos):
 			_server_boom(tid, id)
@@ -336,6 +365,8 @@ func _finish_game() -> void:
 	var kills: Array = _order.map(func(id: int) -> int: return int(_subs[id]["kills"]))
 	_on_game_over(winners, kills)
 	rpc_clients(&"_rpc_game_over", winners, kills)
+	if is_team_mode(): # dem Team gehört die Summe
+		best_kills = range(teams.size()).map(_team_kills).max()
 	var note := Loc.msg("Niemand wurde versenkt") if best_kills == 0 else Loc.msg_n("%d Boot versenkt", "%d Boote versenkt", best_kills)
 	_finale.play(ranking, note, FINALE_TIME)
 
@@ -469,7 +500,7 @@ func _on_fight(time_left: float) -> void:
 	_state = State.FIGHT
 	_timer = time_left
 	if _camera:
-		_show_center("Abtauchen! Lauscht – und pingt mit Bedacht.", 2.5)
+		_show_center("Abtauchen! Lauscht – und pingt mit Bedacht." if not is_team_mode() else "Abtauchen! Eure Torpedos treffen nur Gegner, und jedes Echo seht ihr alle.", 2.5 if not is_team_mode() else 4.0) # loc
 
 
 func _on_ping(id: int, pos: Vector3) -> void:
@@ -613,6 +644,10 @@ func _on_game_over(winners: Array, kills: Array) -> void:
 			character.anim = "cheer" if winners.has(id) else "idle"
 	if _camera == null:
 		return
+	if _help:
+		_help.clear()
+		for id in _order:
+			(_subs[id]["character"] as Character).set_name_visible(true)
 	# Alle tauchen auf: Das Becken verschwindet, die Boote liegen nach Rang im Mondlicht
 	_terrain.visible = false
 	_effects.visible = false
@@ -621,6 +656,8 @@ func _on_game_over(winners: Array, kills: Array) -> void:
 	rest.sort_custom(func(a: int, b: int) -> bool: return int(_subs[a]["kills"]) > int(_subs[b]["kills"]))
 	for id in _order:
 		(_subs[id]["look"]["hum"] as AudioStreamPlayer3D).stop()
+	if is_team_mode():
+		rest.sort_custom(func(a: int, b: int) -> bool: return _team_kills(get_team_of(a)) > _team_kills(get_team_of(b)))
 	_surface.show_boats((boats + rest).map(func(id: int) -> Dictionary: return _subs[id]),
 			NetworkManager.get_player_color(winners[0]) if not winners.is_empty() else Color.WHITE)
 	for layer: CanvasLayer in [_hud.get_parent(), _panels]:
@@ -644,7 +681,7 @@ func _update_sonar(delta: float) -> void:
 		var node: MeshInstance3D = wave["node"]
 		node.scale = Vector3(maxf(radius, 0.1), 1.0, maxf(radius, 0.1))
 		(node.material_override as ShaderMaterial).set_shader_parameter(&"power", 0.85 * (1.0 - radius / Rules.PING_RANGE))
-		if listening and wave["owner"] == local_id():
+		if listening and (wave["owner"] == local_id() or _are_mates(wave["owner"], local_id())):
 			_listen(wave)
 		if float(wave["age"]) * Rules.PING_SPEED > Rules.PING_RANGE + 1.0:
 			_waves.erase(wave)
@@ -683,7 +720,7 @@ func _listen(wave: Dictionary) -> void:
 	var found: Dictionary = wave["found"]
 	for id in _order:
 		var sub: Dictionary = _subs[id]
-		if id == wave["owner"] or found.has(id) or not sub["alive"] or sub["left"]:
+		if id == wave["owner"] or id == local_id() or _are_mates(id, local_id()) or found.has(id) or not sub["alive"] or sub["left"]:
 			continue
 		var pos := _shown_pos(id)
 		if Rules.ping_reveals(origin, pos, age, _rocks):
@@ -809,7 +846,8 @@ func _update_visuals(delta: float) -> void:
 		root.rotation.y = _shown_yaw(id)
 		(look["body"] as Node3D).rotation.z = sin(_clock * 0.9 + id * 2.0) * 0.04
 		(look["screw"] as Node3D).rotate_z(float(sub["speed"]) * delta * 3.0)
-		var visible := id == viewer or all_visible
+		var mate := _are_mates(id, viewer)
+		var visible := id == viewer or all_visible or mate
 		if not visible and viewer_pos.is_finite():
 			visible = _seen.has(id) or viewer_pos.distance_to(pos) < Rules.NEAR_SIGHT
 		# Schutz nach dem Auftauchen: Boot blinkt
@@ -821,7 +859,9 @@ func _update_visuals(delta: float) -> void:
 			look["own"] = id == viewer
 			Look.set_own(look["meshes"], look["own"])
 		# Bullaugen fremder Boote leuchten nur, solange das Boot sich verrät
-		(look["windows"] as Node3D).visible = id == viewer or all_visible or _seen.has(id)
+		(look["windows"] as Node3D).visible = id == viewer or all_visible or mate or _seen.has(id)
+		if mate and _help and is_participant():
+			_mark_mate(id, root.visible)
 		var flash := clampf(float(_seen.get(id, 0.0)) / Rules.SOURCE_TIME, 0.0, 1.0) if id != viewer else 0.0
 		if _sinking.has(id):
 			# Versenkt: kippt an der Stelle der Explosion nach vorn und sinkt, das Echo erlischt dabei
@@ -841,6 +881,14 @@ func _update_visuals(delta: float) -> void:
 		var loud := absf(float(sub["speed"])) / Rules.MAX_SPEED
 		hum.volume_db = -60.0 if not sub["alive"] or sub["left"] else lerpf(-20.0, -4.0, loud) - (8.0 if id == viewer else 0.0)
 		hum.pitch_scale = 0.85 + 0.35 * loud
+
+
+## Eigenes Boot des Teams: Name in Teamfarbe darüber, außer Sicht ein Pfeil am Bildrand.
+func _mark_mate(id: int, on: bool) -> void:
+	var root: Node3D = _subs[id]["look"]["root"]
+	if on and not _help.has_marker(root):
+		(_subs[id]["character"] as Character).set_name_visible(false) # der steht jetzt darüber
+		_help.add_marker(root, get_player_name(id), Teams.team_color(get_team_of(id)).lightened(0.2), 2.6, true, 0.8)
 
 
 ## Verfolgerkamera schräg hinter und über dem beobachteten Boot.
@@ -947,7 +995,7 @@ func _local_tick(delta: float) -> void:
 
 ## Gegner-Hinweis für den Bot merken (Echo, fremder Ping, Abschuss, Treffer).
 func _bot_note(id: int, pos: Vector3) -> void:
-	if not _bot or id == local_id():
+	if not _bot or id == local_id() or _are_mates(id, local_id()):
 		return
 	_bot_contact = { "id": id, "pos": pos, "time": _clock }
 
@@ -1020,7 +1068,7 @@ func _build_hud() -> void:
 	_board.title = "Versenkt"
 	_board.width = 250.0
 	_board.row_height = 28.0
-	_board.max_rows = 8
+	_board.max_rows = 8 if not is_team_mode() else 12
 	_feed = _panels.add(Hud.Feed.new(), HudKit.TOP_LEFT)
 	_hull = _panels.add(Hud.Hull.new(), HudKit.BOTTOM_LEFT)
 	_sonar_ring = _panels.add(HudKit.Ring.new(Hud.sonar_symbol, &"jump", Hud.SONAR), HudKit.BOTTOM_LEFT, Vector2(188, 0))
@@ -1059,7 +1107,10 @@ func _update_hud(delta: float) -> void:
 	for id in _order:
 		scores[id] = Rules.score(_subs[id]["kills"], _subs[id]["deaths"]) if not _subs[id]["left"] else -INF
 		extra[id] = { "value": int(_subs[id]["kills"]), "gone": _subs[id]["left"] }
-	_board.set_rows(HudKit.Scores.rows(self, scores, true, extra))
+	var sums: Array = range(teams.size()).map(func(i: int) -> Dictionary:
+		return { "team": i, "name": Teams.team_name(i), "color": Teams.team_color(i), "value": _team_kills(i) })
+	sums.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["value"] > b["value"] if a["value"] != b["value"] else a["team"] < b["team"])
+	_board.set_rows(HudKit.Scores.rows(self, scores, true, extra), sums)
 	_alarm = maxf(0.0, _alarm - delta * 0.9)
 	var viewed: Dictionary = _subs.get(_view_id(), {})
 	var down: bool = not viewed.is_empty() and not viewed["alive"] and _state == State.FIGHT
@@ -1081,6 +1132,10 @@ func _update_hud(delta: float) -> void:
 		_hint_label.text = "Versenkt … gleich tauchst du wieder auf."
 	else:
 		_hint_label.text = Keybinds.fill(tr("{move} steuern (hinten = rückwärts)  ·  {jump} Sonar-Ping (verrät dich!)  ·  {primary} Torpedo"))
+
+
+func _team_kills(team: int) -> int:
+	return teams[team].reduce(func(sum: int, id: int) -> int: return sum + int(_subs[id]["kills"]), 0)
 
 
 func _show_center(text: String, seconds: float) -> void:

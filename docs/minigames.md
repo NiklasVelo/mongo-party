@@ -1803,8 +1803,14 @@ fährt jeder sein eigenes.
   es taucht 3 s später am Startplatz wieder auf, der am weitesten von allen anderen liegt, und ist
   dann 2 s geschützt (blinkt). Ganz nah (9 m) sieht man fremde Boote auch ohne Sonar.
 - **Wertung:** nach 150 s: wer die meisten versenkt hat, gewinnt; bei Gleichstand, wer seltener
-  versenkt wurde (sonst geteilter Platz). Nur solo, 2 bis 12 Spieler. Rekord: meiste Versenkte in einer
+  versenkt wurde (sonst geteilter Platz). Solo, im Team-Modus in Teams, 2 bis 12 Spieler. Rekord: meiste Versenkte in einer
   Runde.
+- **Im Team-Modus** zählen die Versenkten des ganzen Teams zusammen (bei Gleichstand: wer seltener versenkt wurde).
+  - **Eigene Boote** sind immer zu sehen, ihre Bullaugen leuchten, und darüber steht der Name in Teamfarbe; außer Sicht zeigt ein Pfeil am
+    Bildrand hin. Torpedos laufen durch eigene Boote hindurch, versenken kann man sich also nicht, auch nicht aus Versehen.
+  - Was der Ping eines Mitspielers trifft, sieht das ganze Team. Die Gegner sehen wie immer, wer gepingt hat.
+  - Teams starten nebeneinander auf dem Ring. Mit gleich vielen Spielern je Team; bei ungleichen Teams spielt jeder für sich, und der Durchschnitt zählt
+    (`team_variant_diff = 0`): In nachgerechneten Partien mit Bots gewann das kleinere Team bei 3 gegen 2 nur 10 von 60, bei 4 gegen 3 12 von 60.
 - **Netzwerk:** Der Server rechnet Boote, Torpedos, Treffer und Wertung. Clients schicken Fahrt und
   Ruder (`_rpc_helm`, unzuverlässig) sowie Ping- und Torpedo-Wunsch (`_rpc_want_ping`,
   `_rpc_want_fire`; der Server prüft die Abklingzeit). Der Server schickt 20-mal pro Sekunde die Lage

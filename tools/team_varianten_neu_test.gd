@@ -10,7 +10,8 @@ const Flood := preload("res://minigames/uboot_flut/uboot_rules.gd")
 
 func _tests() -> Array[Callable]:
 	return [_test_flood_sizes, _test_flood_boats, _test_flood_valve, _test_flood_end, _test_flood_leave, _test_flood_view, _test_flood_solo,
-			_test_duel_plan, _test_duel_turns, _test_duel_decider, _test_duel_games, _test_duel_leave, _test_duel_solo]
+			_test_duel_plan, _test_duel_turns, _test_duel_decider, _test_duel_games, _test_duel_leave, _test_duel_solo,
+			_test_sonar_mates, _test_sonar_score, _test_sonar_look, _test_sonar_sizes, _test_sonar_solo]
 
 
 # --- Leck im U-Boot --------------------------------------------------------------------------------------
@@ -356,4 +357,111 @@ func _test_duel_solo() -> void:
 		_equal(_ranking[0], [order[0]], id + " solo: Sieger")
 		_equal(_ranking.size(), 3, id + " solo: Plätze")
 		await _end()
+	_done += 1
+
+
+# --- U-Boot im Dunkeln -----------------------------------------------------------------------------------
+
+## Zwei Boote hintereinander vor einem Torpedo von shooter. Liefert, wen er trifft (-1 = keinen).
+func _sonar_shot(shooter: int, target: int) -> bool:
+	_game._rocks = []
+	for id: int in _game._subs:
+		_game._subs[id]["pos"] = Vector3(0, 0, 10.0 * id - 30.0)
+		_game._subs[id]["shield"] = 0.0
+	_game._subs[target]["pos"] = Vector3(12, 0, 0)
+	var hp: int = _game._subs[target]["hp"]
+	_game._torpedoes[99] = { "owner": shooter, "pos": Vector3(12, 0, 0), "yaw": 0.0, "age": 0.0 }
+	var hit: bool = _game._server_torpedo_hit(99)
+	_game._torpedoes.erase(99)
+	return hit and _game._subs[target]["hp"] == hp - 1
+
+
+func _test_sonar_mates() -> void:
+	await _begin("uboot_sonar", [0, 0, 1, 1])
+	_check(_game._are_mates(1, 2) and not _game._are_mates(1, 3) and not _game._are_mates(1, 1), "Sonar: wer zum Team gehört")
+	_check(not _sonar_shot(1, 2), "Sonar: Torpedo trifft den Mitspieler")
+	_check(_sonar_shot(1, 3) and _sonar_shot(3, 1), "Sonar: Torpedo trifft den Gegner nicht")
+	# Der Torpedo läuft durch den Mitspieler hindurch und trifft den Gegner dahinter
+	_game._subs[2]["pos"] = Vector3(0, 0, -5)
+	_game._subs[4]["pos"] = Vector3(0, 0, -10)
+	_game._subs[1]["pos"] = Vector3(0, 0, 0)
+	_game._subs[3]["pos"] = Vector3(30, 0, 0)
+	_game._on_torpedo(7, 1, Vector3(0, 0, -3), 0.0)
+	for i in 60:
+		_game._advance_torpedoes(1.0 / 60.0)
+	_equal([_game._subs[2]["hp"], _game._subs[4]["hp"]], [2, 1], "Sonar: hinter dem Mitspieler")
+	# Echos: der Ping eines Mitspielers deckt für das ganze Team auf, aber nie die eigenen Leute
+	_game._on_ping(2, _game._subs[2]["pos"])
+	for i in 20:
+		_game._update_sonar(0.1)
+	var found: Array = _game._echoes.map(func(echo: Dictionary) -> int: return echo["id"])
+	found.sort()
+	_equal(found, [3, 4], "Sonar: Echos aus dem Ping des Mitspielers")
+	_game._echoes.clear()
+	_game._on_ping(3, _game._subs[3]["pos"])
+	for i in 20:
+		_game._update_sonar(0.1)
+	_check(_game._echoes.is_empty(), "Sonar: Echos aus dem Ping des Gegners")
+	await _end()
+	_done += 1
+
+
+func _test_sonar_score() -> void:
+	await _begin("uboot_sonar", [0, 0, 1, 1])
+	# Der beste Einzelne ist in Gold, aber Türkis hat zusammen mehr
+	for entry: Array in [[1, 4, 0], [2, 0, 5], [3, 3, 2], [4, 2, 2]]:
+		_game._subs[entry[0]]["kills"] = entry[1]
+		_game._subs[entry[0]]["deaths"] = entry[2]
+	_game._update_hud(0.0)
+	_equal(_game._board._teams.map(func(t: Dictionary) -> Array: return [t["team"], t["value"]]), [[1, 5], [0, 4]], "Sonar: Tafel")
+	_game._finish_game()
+	_equal(_places_of_finale(), [[3, 4], [1, 2]], "Sonar: Rangliste")
+	await _end()
+	# Gleich viele versenkt: wer seltener versenkt wurde
+	await _begin("uboot_sonar", [0, 1])
+	_game._subs[1].merge({ "kills": 2, "deaths": 3 }, true)
+	_game._subs[2].merge({ "kills": 2, "deaths": 2 }, true)
+	_game._finish_game()
+	_equal(_places_of_finale(), [[2], [1]], "Sonar: Gleichstand")
+	await _end()
+	# Ein ganzes Team geht: Schluss
+	await _begin("uboot_sonar", [0, 0, 1, 1])
+	_leave(3)
+	_check(_game._state == _game.State.FIGHT, "Sonar: endet, obwohl das Team noch fährt")
+	_leave(4)
+	_check(_game._state == _game.State.DONE, "Sonar: läuft ohne Gegner weiter")
+	await _end()
+	_done += 1
+
+
+func _test_sonar_look() -> void:
+	await _begin("uboot_sonar", [0, 1, 0, 1, 0, 1])
+	# Teams liegen beim Start nebeneinander
+	var gap := func(a: int, b: int) -> float: return (_game._subs[a]["pos"] as Vector3).distance_to(_game._subs[b]["pos"])
+	_check(gap.call(1, 3) < gap.call(1, 4) and gap.call(3, 5) < gap.call(1, 4), "Sonar: Team startet verstreut")
+	# Weit weg und ohne Ping: der Mitspieler ist zu sehen, der Gegner nicht
+	for id in range(1, 7):
+		_game._subs[id]["pos"] = Vector3(25.0 * id - 70.0, 0, 0)
+	_game._update_visuals(0.0)
+	_equal(_game._subs.keys().filter(func(id: int) -> bool: return (_game._subs[id]["look"]["root"] as Node3D).visible), [1, 3, 5], "Sonar: sichtbare Boote")
+	_equal(_game._help.marker_count(), 2, "Sonar: Schilder über den eigenen Booten")
+	await _end()
+	_done += 1
+
+
+func _test_sonar_sizes() -> void:
+	await _begin("uboot_sonar", [0, 0, 0, 1, 1])
+	_check(not _game.is_team_mode() and GameManager.is_average_round(), "Sonar: 3 gegen 2 als Team")
+	_check(not _game._are_mates(1, 2) and _sonar_shot(1, 2), "Sonar: einzeln, aber Mitspieler geschützt")
+	await _end()
+	_done += 1
+
+
+func _test_sonar_solo() -> void:
+	await _begin("uboot_sonar", [], 4)
+	_check(_game._help == null and _sonar_shot(1, 2), "Sonar solo: Schutz oder Schilder wie im Team")
+	_game._update_hud(0.0)
+	_check(_game._board._teams.is_empty(), "Sonar solo: Teams auf der Tafel")
+	_equal([_game._start_place(0), _game._start_place(3)], [0, 3], "Sonar solo: Startplätze")
+	await _end()
 	_done += 1

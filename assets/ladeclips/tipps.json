@@ -58,7 +58,8 @@
 		"brueckenbauer": "*Baut zusammen eine Brücke, die die ganze Kolonne trägt!* Zieht mit {primary} und teilt euch das Geld: *Dreiecke halten*, ~rot bricht~.",
 		"uboot_flut": "*Such den sichersten Raum, bevor die Luken zugehen!* Jedes Team hat sein *eigenes Boot*. Das Boot, das *länger dicht* bleibt, gewinnt.",
 		"showdown": "*Team gegen Team:* Warte auf *„ZIEH!“*, dann {jump} ziehen und mit {primary} zuerst treffen. Jedes gewonnene Duell ist *ein Punkt*. ~Zu früh = verloren.~",
-		"ritterturnier": "*Senk die Lanze, wenn der Zeiger in der blauen Mitte steht!* Dazu {primary} oder {jump} drücken. Jedes gewonnene Duell ist *ein Punkt fürs Team*."
+		"ritterturnier": "*Senk die Lanze, wenn der Zeiger in der blauen Mitte steht!* Dazu {primary} oder {jump} drücken. Jedes gewonnene Duell ist *ein Punkt fürs Team*.",
+		"uboot_sonar": "*Versenkt die anderen Teams mit Torpedos* ({primary}), eigene Boote trefft ihr nicht. {jump} pingt für *euer ganzes Team* – ~verrät aber auch dich~."
 	},
 	"mutationen": {
 		"lampenfieber/kleines_feld": "Nur *vier große Lampen* – die Reihenfolge wird aber genauso lang.",
