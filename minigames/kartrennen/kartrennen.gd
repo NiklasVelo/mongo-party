@@ -19,6 +19,10 @@ const RemoteMotion := preload("res://core/remote_motion.gd")
 const RemoteMotionDebug := preload("res://core/remote_motion_debug.gd")
 const Highscores := preload("res://core/highscores.gd")
 const RamPhysics := preload("res://minigames/shared/ram_physics.gd")
+const BotLevel := preload("res://core/bot_level.gd")
+const Finale := preload("res://minigames/shared/finale.gd")
+const StartLight := preload("res://minigames/kartrennen/startampel.gd")
+const Lineup := preload("res://minigames/seifenkiste/siegerplatz.gd")
 
 const LAPS := 3
 ## Mutation: Gas/Bremse und Lenkung vertauscht, dafür nur MIXED_UP_LAPS Runden. Gilt nur für
@@ -30,6 +34,12 @@ const MIXED_UP_HINT := "Vertauscht! {move_back.1} Gas · {move_forward.1} Bremse
 const TIME_LIMIT := 210.0
 ## Nach dem ersten Zieleinlauf haben die anderen noch so lange Zeit
 const AFTER_FIRST := 30.0
+## So lange steht das Schlussbild (finale.gd): der Sieger vor der Ziellinie, dahinter das Feld
+const FINALE_TIME := 4.0
+## So lange bleibt die Kamera nach der eigenen Zieldurchfahrt noch am eigenen Kart, dann schaut man den Fahrenden zu
+const WATCH_DELAY := 2.5
+## Von selbst wechselt die Kamera erst zum neuen Führenden, wenn er so viele Meter vorn liegt (sonst spränge sie im Zweikampf)
+const WATCH_LEAD := 12.0
 const SEND_INTERVAL := 0.033
 
 # Fahrphysik
@@ -93,6 +103,15 @@ const HOP_GRAVITY := 22.0
 const HOP_MAX := 9.0
 ## Server: Ein Kart, das als verloren gemeldet wird, bekommt höchstens so oft (s) den Befehl zum Zurücksetzen
 const RESCUE_COOLDOWN := 1.0
+## Bots, je Stärke (BotLevel: leicht, mittel, schwer). Leicht driftet nie, mittel nur in engen Kurven, ohne laufenden Boost und
+## bis zum kleinen Boost, schwer überall, wo es sich lohnt, und bis zum großen (gemessen mit tools/kartrennen_messreihe.tscn).
+## Ab dieser Biegung (rad) der nächsten BOT_BEND_POINTS Stützpunkte beginnt der Drift, unter der zweiten ist die Kurve vorbei.
+const BOT_BEND_POINTS := 14
+const BOT_DRIFT_BEND := [INF, 0.95, 0.4]
+const BOT_DRIFT_END := [0.0, 0.35, 0.15]
+## So lange laden sie höchstens, und mit mehr Restboost als das beginnen sie keinen neuen Drift
+const BOT_DRIFT_CHARGE := [0.0, DRIFT_LEVEL_1 + 0.1, DRIFT_LEVEL_2 + 0.05]
+const BOT_DRIFT_BOOST := [0.0, 0.3, INF]
 ## Die Hupe ist die Aufnahme einer Schiffshupe (2,4 s), 5-mal so schnell abgespielt: hoch und 0,5 s kurz
 const HORN_PITCH := 5.0
 const HORN_VOLUME := -12.0
@@ -128,11 +147,18 @@ var _hint := -1
 var _send_timer := 0.0
 var _horns: Dictionary = {} # id -> AudioStreamPlayer3D der letzten Hupe
 var _finished_local := false
+var _finished_for := 0.0 # Sekunden seit der eigenen Zieldurchfahrt
+var _watched := 0 # wem die Kamera folgt (0 = noch niemandem)
+var _watch_pick := 0 # selbst gewählt (0 = von selbst dem Führenden)
 var _is_bot := false
 ## Rundenzahl dieser Partie (LAPS, mit Mutation MIXED_UP_LAPS) und ob die Steuerung vertauscht ist
 var _lap_count := LAPS
 var _mixed_up := false
 var _bot_offset := 0.0
+var _bot_drift := false
+var _finale: Finale
+var _podium: Dictionary = {} # id -> Transform3D: Aufstellung im Schlussbild
+var _light: StartLight
 ## Letzter Stützpunkt, an dem das eigene Kart sicher auf der Fahrbahn war (Sicherheitsnetz)
 var _checkpoint := 0
 var _rescues := 0
@@ -199,6 +225,8 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	if _scenery:
 		_scenery.build_ring()
 	_apply_environment()
+	_finale = Finale.make(self)
+	_finale.figure_of = func(id: int) -> Node3D: return _karts[id].character if _karts.has(id) else null
 	_is_bot = CmdLine.has_flag("bot") and not NetworkManager.is_dedicated_server()
 	_bot_offset = randf_range(-2.5, 2.5)
 	var grid := _grid(p_players.size())
@@ -237,6 +265,11 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		_cam_pos = target.position + target.global_basis.z * 7.0 + Vector3.UP * 3.0
 		_update_camera(1.0)
 		_build_hud()
+		_light = StartLight.new()
+		_light.position = _track.world(0)
+		_light.rotation.y = _track.heading(0)
+		_world.add_child(_light)
+		_light.build(_hud)
 		_show_message(_track.layout["name"], 4.0)
 
 
@@ -269,8 +302,7 @@ func record_variant() -> String:
 
 
 func start() -> void:
-	_running = true
-	_show_message("Los!", 1.2)
+	_running = true # „LOS!“ zeigt das Framework, die Ampel springt im selben Bild auf Grün
 	MinigameMusic.play(self, MinigameMusic.RACE)
 
 
@@ -282,6 +314,7 @@ func on_player_left(id: int) -> void:
 
 func force_finish() -> void:
 	_finish_game()
+	finish_now() # Zeit ist um: kein Schlussbild mehr, bzw. das laufende beenden
 
 
 ## Startaufstellung: zwei Spalten hinter der Ziellinie.
@@ -300,8 +333,11 @@ func _process(delta: float) -> void:
 		_time += delta
 		if not _finish_order.is_empty():
 			_end_timer -= delta
+	if _finished_local:
+		_finished_for += delta
 	_update_remote(delta)
 	if _camera:
+		_light.follow(_running, delta)
 		_update_camera(delta)
 		_update_hud(delta)
 	if is_server() and not _done:
@@ -309,7 +345,7 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if _karts.has(local_id()):
+	if _karts.has(local_id()) and not _podium.has(local_id()):
 		_drive(delta)
 
 
@@ -327,7 +363,7 @@ func _drive(delta: float) -> void:
 		var bot := _bot_input()
 		throttle = bot.x
 		steer = bot.y
-		drift_key = false
+		drift_key = _bot_wants_drift(steer)
 	elif can_drive and not GameManager.local_menu_open:
 		throttle = Input.get_action_strength("move_forward") - Input.get_action_strength("move_back")
 		steer = Input.get_action_strength("move_left") - Input.get_action_strength("move_right")
@@ -494,6 +530,25 @@ func _bot_input() -> Vector2:
 	var steer := clampf(diff * 2.5, -1.0, 1.0)
 	var throttle := 1.0 if absf(diff) < 0.5 else 0.55
 	return Vector2(throttle, steer)
+
+
+## Bot: Leertaste halten? Beginnt am Eingang einer passenden Kurve, wenn er schon in sie hineinlenkt, und lässt los, sobald die
+## Kurve aufgeht oder der Boost seiner Stärke geladen ist.
+func _bot_wants_drift(steer: float) -> bool:
+	var level := BotLevel.level()
+	if level == BotLevel.Level.LEICHT or _boost > BOT_DRIFT_BOOST[level]:
+		_bot_drift = false
+		return false
+	var bend := 0.0
+	for i in BOT_BEND_POINTS:
+		bend += wrapf(_track.heading(_hint + i + 1) - _track.heading(_hint + i), -PI, PI)
+	if _bot_drift:
+		_bot_drift = bend * _drift_dir > BOT_DRIFT_END[level] and _drift_time < BOT_DRIFT_CHARGE[level]
+	elif absf(bend) > BOT_DRIFT_BEND[level] and signf(steer) == signf(bend) and absf(steer) > 0.35 and _speed > DRIFT_START_SPEED:
+		# Nicht, wenn er schon außen fährt: Der Drift trägt ihn noch weiter hinaus
+		_bot_drift = _track.lateral(Vector2(_pos.x, _pos.z), _hint) * -signf(bend) < Track.HALF_WIDTH - 2.0
+		_drift_dir = signf(bend)
+	return _bot_drift
 
 
 ## Fährt das eigene Kart im Windschatten (kurz hinter einem anderen, in Fahrtrichtung)?
@@ -777,9 +832,26 @@ func _finish_game() -> void:
 	for i in order.size():
 		scores[order[i]] = order.size() - i
 	NetworkManager.log_info("Kartrennen: Rempler %d" % _bump_count)
-	_on_game_over(order)
-	rpc_clients(&"_rpc_game_over", order)
-	finish(make_ranking(scores))
+	var ranking := make_ranking(scores)
+	# Aufstellung im Schlussbild: der Sieger oder das Siegerteam vorn, dann die anderen wie im Rennen
+	var winners: Array = order.filter(func(id: int) -> bool: return ranking[0].has(id)) if not ranking.is_empty() else []
+	var lineup := winners + order.filter(func(id: int) -> bool: return not winners.has(id))
+	_on_game_over(lineup, winners.size())
+	rpc_clients(&"_rpc_game_over", lineup, winners.size())
+	# finish_after hält die Wertung fest (Weggang, Zeitlimit), finale.gd zeigt so lange die Sieger
+	finish_after(ranking, FINALE_TIME)
+	if GameManager.get_phase_time_left() <= Finale.RESERVE + Finale.PHASE_CHECK: # play() würde sofort beenden
+		return
+	_finale.play(ranking, _finale_text(), FINALE_TIME)
+
+
+func _finale_text() -> Variant:
+	if _finish_order.is_empty():
+		return Loc.msg("Zeit um!")
+	var time := _fmt_time(_finish_times[_finish_order[0]])
+	if is_team_mode():
+		return Loc.msg("Als Erster im Ziel: %s  ·  %s", [get_player_name(_finish_order[0]), time])
+	return Loc.msg("Siegerzeit %s", [time])
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -793,8 +865,8 @@ func _rpc_lap(id: int, time: float) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_game_over(order: Array) -> void:
-	_on_game_over(order)
+func _rpc_game_over(lineup: Array, winners: int) -> void:
+	_on_game_over(lineup, winners)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -845,10 +917,27 @@ func _lap_record() -> Dictionary:
 	return _race_best_lap if is_finite(_race_best_lap["value"]) else {}
 
 
-func _on_game_over(_order: Array) -> void:
+## lineup: alle in der Reihenfolge der Aufstellung, die ersten winners davon haben gewonnen.
+func _on_game_over(lineup: Array, winners: int) -> void:
 	_running = false
 	_done = true
 	_finished_local = true
+	_line_up(lineup.filter(func(id: int) -> bool: return _karts.has(id)), winners)
+
+
+## Schlussbild: Alle stehen kurz hinter der Ziellinie, mit dem Tor im Rücken.
+func _line_up(lineup: Array, winners: int) -> void:
+	var spots := Lineup.spots(lineup.size(), winners)
+	for i in lineup.size():
+		var id: int = lineup[i]
+		var steps := 4.0 - spots[i].y / Track.STEP # Stützpunkte hinter der Linie
+		var index := posmod(floori(steps), _track.count())
+		var along := _track.tangents[index] * fposmod(steps, 1.0) * Track.STEP
+		_podium[id] = Transform3D(Basis(Vector3.UP, _track.heading(index)), _track.world(index, -spots[i].x) + Vector3(along.x, 0, along.y))
+		_karts[id].transform = _podium[id]
+		_karts[id].animate(1.0, 0.0, 0.0, 0, false)
+		_karts[id].character.anim = "cheer" if i < winners else "sit"
+		_karts[id].character.set_name_visible(i < winners)
 
 
 func _on_player_left(id: int) -> void:
@@ -867,6 +956,9 @@ func _on_player_left(id: int) -> void:
 
 func _update_remote(delta: float) -> void:
 	for id: int in _karts:
+		if _podium.has(id): # Schlussbild: steht still, der Motor läuft im Leerlauf aus
+			_karts[id].animate(delta, 0.0, 0.0, 0, false)
+			continue
 		if id == local_id() or not _buffers.has(id):
 			continue
 		var sample: Array = _buffers[id].sample(delta)
@@ -887,7 +979,12 @@ func _update_remote(delta: float) -> void:
 
 ## Umschauen mit der Maus (Maus fangen per Klick); dreht nach kurzer Zeit zurück.
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("interact"):
+	if _is_watching():
+		if event.is_action_pressed("spectate_prev"):
+			_watch_next(-1)
+		elif event.is_action_pressed("spectate_next"):
+			_watch_next(1)
+	elif event.is_action_pressed("interact"):
 		_try_horn()
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_look_yaw = clampf(_look_yaw - event.relative.x * 0.004 * Settings.mouse("kart"), -2.6, 2.6)
@@ -901,26 +998,20 @@ func _update_camera(delta: float) -> void:
 	_look_idle += delta
 	if _look_idle > 0.8:
 		_look_yaw = lerpf(_look_yaw, 0.0, 1.0 - exp(-4.0 * delta))
-	var target: Node3D = _karts.get(local_id())
-	if target == null:
-		# Zuschauer: dem Führenden folgen
-		var best := -INF
-		var leader := -1
-		for id: int in _karts:
-			if _progress.get(id, 0.0) > best:
-				best = _progress.get(id, 0.0)
-				target = _karts[id]
-				leader = id
-		if target == null:
-			return
-		show_spectating(leader)
+	var before := _watched
+	_watched = _camera_target()
+	if not _karts.has(_watched):
+		return
+	var target: Node3D = _karts[_watched]
+	if _watched != local_id() and not _done: # im Schlussbild steht dort der Name des Siegers
+		show_spectating(_watched)
 	# Mausrad gedrückt halten: nach hinten schauen (Kamera springt sofort um)
 	var back_now: bool = target == _karts.get(local_id()) and not GameManager.local_menu_open \
 			and Input.is_action_pressed("look_back")
 	var yaw := (_heading if target == _karts.get(local_id()) else target.rotation.y) + _look_yaw
 	if back_now:
 		yaw += PI
-	var snap: bool = back_now != _look_back
+	var snap: bool = back_now != _look_back or (before != _watched and before != 0)
 	_look_back = back_now
 	var back := Vector3(sin(yaw), 0, cos(yaw))
 	var want := target.position + back * 6.5 + Vector3.UP * 2.7
@@ -930,6 +1021,40 @@ func _update_camera(delta: float) -> void:
 	_fov_kick = lerpf(_fov_kick, 0.0, 1.0 - exp(-3.0 * delta))
 	var speed := absf(_speed) if target == _karts.get(local_id()) else 15.0
 	_camera.fov = 70.0 + clampf(speed / MAX_SPEED, 0.0, 1.4) * 8.0 + _fov_kick
+
+
+## Schaut man gerade anderen zu (nicht im Rennen, oder schon eine Weile im Ziel)?
+func _is_watching() -> bool:
+	return not _done and (not _karts.has(local_id()) or (_finished_local and _finished_for > WATCH_DELAY)) and not _still_racing().is_empty()
+
+
+## Wer noch fährt, der Führende zuerst.
+func _still_racing() -> Array:
+	var ids := _karts.keys().filter(func(id: int) -> bool: return not _finish_order.has(id))
+	ids.sort_custom(func(a: int, b: int) -> bool: return _progress.get(a, 0.0) > _progress.get(b, 0.0))
+	return ids
+
+
+## Wem die Kamera folgt: dem eigenen Kart, beim Zuschauen dem selbst Gewählten, sonst dem Führenden der noch Fahrenden. Fährt
+## niemand mehr, bleibt sie, wo sie ist.
+func _camera_target() -> int:
+	if not _is_watching():
+		if _karts.has(local_id()):
+			return local_id()
+		return _watched if _karts.has(_watched) or _karts.is_empty() else _karts.keys()[0]
+	var racing := _still_racing()
+	if racing.has(_watch_pick):
+		return _watch_pick
+	_watch_pick = 0
+	if racing.has(_watched) and _progress.get(racing[0], 0.0) - _progress.get(_watched, 0.0) < WATCH_LEAD:
+		return _watched
+	return racing[0]
+
+
+func _watch_next(step: int) -> void:
+	var racing := _still_racing()
+	racing.sort() # feste Reihenfolge, sonst käme man beim Überholen durcheinander
+	_watch_pick = racing[posmod(racing.find(_watched) + step, racing.size())]
 
 
 func _place_of(id: int) -> int:
@@ -975,6 +1100,7 @@ func _update_hud(delta: float) -> void:
 	_lap_flash -= delta
 	_lap_label.modulate = Color(1, 0.82, 0.25) if _lap_flash > 0.0 else Color.WHITE
 	_lap_label.text = _lap_text()
+	_lap_label.visible = _lap_label.text != "" and not _light.is_shown() # am selben Platz
 	_place_label.text = ("%d." % _place_of(local_id())) if own else ""
 	_speed_label.text = ("%d km/h" % roundi(absf(_speed) * 3.6)) if own else ""
 	# Ganz kleine Boni nicht anzeigen, sonst flackert die Zeile an der Schwelle
@@ -987,8 +1113,10 @@ func _update_hud(delta: float) -> void:
 		rows.append({ "id": id, "name": get_player_name(id), "color": NetworkManager.get_player_color(id), "place": _place_of(id),
 				"own": id == local_id(), "value": _fmt_time(_finish_times[id]) if _finish_times.has(id) else "" })
 	_board.set_rows(rows)
-	_speed_label.visible = own
+	_speed_label.visible = own and _watched == local_id()
 	_hint_label.text = Keybinds.fill(tr(MIXED_UP_HINT if _mixed_up else HINT)) if _time < 8.0 else ""
+	if _is_watching() and _still_racing().size() > 1:
+		_hint_label.text = Keybinds.fill(tr("{spectate_prev}/{spectate_next}: anderen zuschauen"))
 	_minimap.queue_redraw()
 
 
@@ -1019,6 +1147,7 @@ func _build_hud() -> void:
 	_lap_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_lap_label.position = Vector2(-400, 60)
 	_lap_label.custom_minimum_size = Vector2(800, 0)
+	_lap_label.add_to_group(HudKit.TOP_GROUP) # „Du schaust zu“ rückt darunter
 	_hud.add_child(_lap_label)
 	_place_label = _label(72, Color(1, 0.85, 0.3))
 	PartyTheme.make_title(_place_label, 84)

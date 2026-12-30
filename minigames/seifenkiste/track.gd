@@ -62,21 +62,21 @@ const THEMES := {
 	"wiese": { "terrain": Color(0.4, 0.6, 0.3), "terrain_kind": SurfaceMaterial.Kind.GRASS, # loc
 		"road": Color(0.55, 0.47, 0.36), "road_kind": SurfaceMaterial.Kind.DIRT,
 		"stripe": Color(0.92, 0.9, 0.82), "border": Color(0.86, 0.72, 0.38), "mud": Color(0.26, 0.17, 0.09),
-		"banner": Color(0.85, 0.2, 0.15), "obstacles": ["Strohballen", "Reifen"], "rise": 14.0 },
+		"banner": Color(0.85, 0.2, 0.15), "obstacles": ["Strohballen", "Reifen"], "avoid": "Strohballen und Reifen meiden!", "rise": 14.0 },
 	"winter": { "terrain": Color(0.9, 0.93, 0.98), "terrain_kind": SurfaceMaterial.Kind.PLASTER,
 		"road": Color(0.74, 0.8, 0.88), "road_kind": SurfaceMaterial.Kind.STONE,
 		"stripe": Color(0.2, 0.4, 0.95), "border": Color(0.95, 0.97, 1.0), "mud": Color(0.55, 0.62, 0.72),
-		"banner": Color(0.15, 0.35, 0.85), "obstacles": ["Schneemann", "Eisblock"], "rise": 18.0,
+		"banner": Color(0.15, 0.35, 0.85), "obstacles": ["Schneemann", "Eisblock"], "avoid": "Schneemänner und Eisblöcke meiden!", "rise": 18.0,
 		"sky_top": Color(0.45, 0.6, 0.85), "sky_horizon": Color(0.88, 0.91, 0.96), "fog": 1.6 },
 	"wald": { "terrain": Color(0.24, 0.42, 0.2), "terrain_kind": SurfaceMaterial.Kind.GRASS,
 		"road": Color(0.42, 0.33, 0.24), "road_kind": SurfaceMaterial.Kind.DIRT,
 		"stripe": Color(0.85, 0.82, 0.7), "border": Color(0.45, 0.32, 0.2), "mud": Color(0.2, 0.13, 0.07),
-		"banner": Color(0.2, 0.5, 0.2), "obstacles": ["Baumstumpf", "Felsbrocken"], "rise": 12.0,
+		"banner": Color(0.2, 0.5, 0.2), "obstacles": ["Baumstumpf", "Felsbrocken"], "avoid": "Baumstümpfe und Felsbrocken meiden!", "rise": 12.0,
 		"sky_top": Color(0.32, 0.52, 0.8), "sky_horizon": Color(0.74, 0.84, 0.78), "fog": 1.3 },
 	"wueste": { "terrain": Color(0.88, 0.7, 0.45), "terrain_kind": SurfaceMaterial.Kind.DIRT,
 		"road": Color(0.7, 0.52, 0.36), "road_kind": SurfaceMaterial.Kind.STONE,
 		"stripe": Color(0.95, 0.92, 0.85), "border": Color(0.78, 0.5, 0.32), "mud": Color(0.8, 0.64, 0.4),
-		"banner": Color(0.9, 0.5, 0.1), "obstacles": ["Kaktus", "Felsbrocken"], "rise": 24.0,
+		"banner": Color(0.9, 0.5, 0.1), "obstacles": ["Kaktus", "Felsbrocken"], "avoid": "Kakteen und Felsbrocken meiden!", "rise": 24.0,
 		"sky_top": Color(0.3, 0.55, 0.92), "sky_horizon": Color(0.96, 0.88, 0.72), "fog": 0.7 },
 }
 const KICK_LEN := 7.0
@@ -133,6 +133,11 @@ static func pick(round_seed: int) -> int:
 ## Name des Hindernisses (Aufprall-Meldung), kind wie hay_kind.
 func obstacle_name(kind: int) -> String:
 	return _theme["obstacles"][clampi(kind, 0, 1)]
+
+
+## Warnung vor den Hindernissen dieser Strecke, für den Tastenhinweis.
+func avoid_text() -> String:
+	return _theme["avoid"]
 
 
 ## Hält eine Position auf der Strecke: seitlich innerhalb limit, längs zwischen Anfang und
