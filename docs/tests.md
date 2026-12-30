@@ -104,10 +104,12 @@ Ausgabeordner (eigenes `$TMPDIR` oder `--aus ORDNER`), denn jede leert ihren bei
 
 Geprüft wird das in `tools/lauf_port_test.py` (ohne Godot).
 
-Zwei Fallen, die schon wackelige Tests gemacht haben:
+Drei Fallen, die schon wackelige Tests gemacht haben:
 
 - **Zufall immer mit fester Saat** (`rng.seed = …`), auch für Bot-Zielfehler. Ohne Saat traf in
   `schleuder_mongos_test` ab und zu nur 8 von 12 Bots, und der Test war rot.
 - **Nie `ResourceLoader.load_threaded_request`**, auch nicht in Tests: Das bleibt in Godot 4.7.2 ab und zu
   für immer hängen, wenn die Skripte noch nicht im Cache liegen, und jedes `load()` derselben Szene wartet
   ewig mit. Das Spiel selbst lädt Minispiele deshalb im Hauptthread (`GameManager._begin_loading`).
+- **Drei `physics_frame` sind nicht drei Bilder.** Nach einem Hänger holt Godot mehrere Physikschritte in einem Bild nach, `_process`
+  lief dann noch gar nicht (in `battle_royale_test` zielte die Kamera noch in die alte Richtung). Wer beides braucht, wartet auf beides.

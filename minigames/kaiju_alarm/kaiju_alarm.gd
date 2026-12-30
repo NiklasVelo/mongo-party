@@ -107,6 +107,8 @@ var _dirty := {}
 var _sync_timer := 0.0
 var _next_fire := {} # Spieler-ID -> _elapsed
 var _next_attack := [0.0, 0.0, 0.0]
+var _ready_msec := {} # dasselbe nach der Wanduhr (ms), Schlüssel: Spieler-ID (Schuss) oder "attack0" ... (Angriff)
+var _frame_msec := 0 # Wanduhr (ms) beim vorigen _process: Was jetzt ankommt, kann seitdem gewartet haben
 var _beam_cooldown := 0.0 # steht mit der Besetzung beim Start fest (überall gleich)
 var _beam_shot := {} # Strahl, der gerade lädt: { at (_elapsed), pos, yaw, pitch }, leer = keiner
 var _respawn_at := {}
@@ -315,6 +317,7 @@ func _monster_leads() -> bool:
 
 
 func _process(delta: float) -> void:
+	_frame_msec = Time.get_ticks_msec()
 	if _running and not _game_over:
 		_elapsed += delta
 		_time_before = _time_left
@@ -353,6 +356,19 @@ func _physics_process(delta: float) -> void:
 		_end(_monster_leads())
 
 
+## Server: Ist die Abklingzeit um? Dann beginnt sie neu. next: wann nach _elapsed. Das allein reicht nicht: Hängt der Server,
+## verwirft Godot alles über 8 Physikschritte (0,13 s) und _elapsed geht nach, während die Spieler weiterschießen. Deshalb gilt auch
+## die Wanduhr. Nach ihr zählt eine Meldung ab dem frühesten Augenblick, zu dem sie eingetroffen sein kann (seit dem vorigen Bild),
+## sonst wäre nach einem Hänger die nächste zu früh. Mehr als eine je Abklingzeit kommt auch so nie durch.
+func _cooled_down(key: Variant, next: float, cooldown: float) -> bool:
+	var now := Time.get_ticks_msec()
+	var from := int(_ready_msec.get(key, now)) - int(COOLDOWN_SLACK * 1000.0)
+	if _elapsed + COOLDOWN_SLACK < next and now < from:
+		return false
+	_ready_msec[key] = clampi(from, _frame_msec, now) + int(cooldown * 1000.0)
+	return true
+
+
 # --- Server: Monster -----------------------------------------------------------------
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -362,9 +378,13 @@ func _rpc_attack(kind: int, yaw: float, pitch: float) -> void:
 
 func _server_attack(id: int, kind: int, yaw: float, pitch: float) -> void:
 	if not is_server() or not _running or _game_over or id != _monster or kind < 0 or kind > 2 \
-			or not is_finite(yaw) or not is_finite(pitch) or _elapsed + COOLDOWN_SLACK < _next_attack[kind]:
+			or not is_finite(yaw) or not is_finite(pitch):
 		return
+	if kind == Rules.Attack.BEAM and not _beam_shot.is_empty():
+		return # lädt noch: nach einem sehr langen Hänger ist die Abklingzeit eher um als die Ladezeit
 	var cooldowns := [Rules.SWIPE_COOLDOWN, _beam_cooldown, Rules.STOMP_COOLDOWN]
+	if not _cooled_down("attack%d" % kind, _next_attack[kind], cooldowns[kind]):
+		return
 	_next_attack[kind] = _elapsed + cooldowns[kind]
 	pitch = clampf(pitch, -0.8, 0.7)
 	var pos := _avatars.get_raw_position(id)
@@ -460,7 +480,7 @@ func _server_fire(id: int, yaw: float, pitch: float) -> void:
 	if not is_server() or not _running or _game_over or not _army.has(id) or not is_finite(yaw) or not is_finite(pitch):
 		return
 	var u: int = _unit[id]
-	if u == DOWN or _elapsed + COOLDOWN_SLACK < float(_next_fire.get(id, 0.0)):
+	if u == DOWN or not _cooled_down(id, _next_fire.get(id, 0.0), Rules.UNIT_COOLDOWN[u]):
 		return
 	_next_fire[id] = _elapsed + Rules.UNIT_COOLDOWN[u]
 	var target := _avatars.get_raw_position(_monster)
