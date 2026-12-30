@@ -54,6 +54,29 @@ Drosseln stehen in `throttle.py` (je Minute 120 Meldungen je Anschluss, 40 Liste
 **Erreichbarkeit** (`reach.py`): Der Dienst schickt ein kleines UDP-Paket an genau die Adresse, von der sich der Server per HTTPS gemeldet hat,
 nie an eine genannte. Nur öffentliche Adressen, Ports ab 1024, je Ziel höchstens einmal je Minute. Der Spielserver merkt davon nichts.
 
+## Im Spiel
+
+| Was | Wo |
+|---|---|
+| Knopf im Hauptmenü (nur wenn eingeschaltet), Liste, Beitreten, Melden | `ui/main_menu.gd`, `ui/server_list_panel.gd`, `ui/server_report_panel.gd` |
+| „Mein Server“: anlegen, einstellen, hier starten, Einladungen, Gesperrte, Schlüssel | `ui/server_own_page.gd`, `ui/server_own_windows.gd` |
+| Passwort- und Codefeld mit Bildschirmtastatur für den Controller | `ui/text_prompt.gd`, `ui/pad_keyboard.gd` |
+| Rauswerfen und Sperren (Lobby, im Spiel über die Einstellungen) | `ui/moderation_panel.gd`, `NetworkManager.request_remove_player` |
+| Aufrufe an den Dienst, Server-Schlüssel | `core/account/account_client.gd` |
+
+- **Starten:** „Hier starten“ hostet auf diesem PC (Host-Modus), solange das Spiel offen ist. Dauerhaft auf einem anderen Rechner: Schlüssel in eine Datei,
+  dann `--headless -- --server --port 7777 --server-key-file DATEI`. Am Anfang `mongo-server-` erkennt das Spiel, dass es keiner von unseren ist.
+- **Ohne Bestätigung kommt niemand herein:** Nimmt der Dienst den Schlüssel nicht an oder ist er älter und kennt keine Passwörter, lehnt der Server alle ab.
+  Antwortet der Dienst nur kurz nicht, gilt seine letzte Antwort weiter.
+- **Rauswerfen** darf nur der Besitzer; wer das ist, sagt der Dienst beim Einlösen des Tickets. Rausgeworfene kommen 5 Minuten nicht wieder herein
+  (merkt sich der Server bis zum Neustart), Gäste sofort.
+- Der Schlüssel liegt auf dem PC in `user://server_schluessel.json`, nur für den Benutzer des Rechners, wie die Anmeldung in `konto.json`.
+- „Hosten“ im Hauptmenü und Server ohne Schlüssel sind wie immer: ohne Namen, nicht in der Liste, Gäste erlaubt.
+
+Noch nicht dabei: „Nur Freunde“, eigene Rekordliste je Server, Serverpaket, automatische Portfreigabe.
+
 ## Prüfen
 
-`account_service/tests/test_hosting.py`, `tests/test_reach.py`. Neue Endpunkte für Server gehören in `test_foreign_server_counts_nothing`.
+- Dienst: `account_service/tests/test_hosting.py`, `tests/test_reach.py`. Neue Endpunkte für Server gehören in `test_foreign_server_counts_nothing`.
+- Spiel: `tools/serverliste_test.tscn`, mit dem Controller `tools/menue_controller_test.tscn`, echtes Netz mit echtem Dienst `tools/serverliste_lauf.sh`.
+- Bilder: `godot --path . res://tools/ui_schau.tscn -- --nur server --lang en --bilder ORDNER`.

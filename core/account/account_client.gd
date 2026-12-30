@@ -22,6 +22,8 @@ signal logged_out
 signal account_changed
 ## Neuer Fortschritt vom Dienst (/v1/me), Aufbau wie CosmeticStats.normalize.
 signal progress_changed(data: Dictionary)
+## Nur eigener Server der Serverliste: Der Dienst hat auf unsere Meldung geantwortet (hosted).
+signal hosted_changed
 
 const PATH := "user://konto.json"
 ## Der echte Konto-Dienst (docs/plan-konten.md, „Ort und Betrieb“).
@@ -37,6 +39,10 @@ const ANNOUNCE_INTERVAL := 30.0
 const MAX_BODY := 256 * 1024
 ## Kosmetik-Cache je Konto (CosmeticProgress), Schlüssel: account_key()
 const COSMETIC_CACHE := "user://kosmetik_konto_%s.json"
+## Schlüssel der eigenen Server auf diesem Rechner: { Dienst-Adresse: { Server-ID: Schlüssel } } (docs/serverliste.md)
+const HOSTED_KEYS := "user://server_schluessel.json"
+## So beginnt ein dauerhafter Schlüssel (hosting.py, KEY_PREFIX)
+const HOSTED_PREFIX := "mongo-server-"
 
 var base_url := ""
 var token := ""
@@ -71,6 +77,13 @@ var _server_key := ""
 ## dazu. Beide gelten nur bis zum Beenden.
 var server_id := ""
 var _foreign_key := ""
+## Nur Server mit dauerhaftem Schlüssel (--server-key-file oder aus der Serverliste gestartet, docs/serverliste.md)
+var _hosted_key := ""
+var _hosted_from_file := false
+var _test_keys := {} # statt HOSTED_KEYS, wenn nichts gespeichert wird (_persist)
+## Was der Dienst über diesen Server sagt: title, access, guests, reachable. Leer = er kennt den Schlüssel nicht oder prüft
+## (älterer Dienst) weder Passwort noch Sperren: Dann kommt niemand herein.
+var hosted := {}
 var _foreign_port := 0
 var _announce_timer: Timer
 ## Nur Client: Ist der Server, für den das letzte Ticket gilt, laut Dienst einer von unseren? Der Dienst sagt es, nicht der
@@ -278,13 +291,21 @@ func delete_account(password: String) -> Dictionary:
 ## Einmal-Ticket für den Server unter addr ("host:port"). ip: wohin das Spiel wirklich verbindet, daran erkennt der Dienst
 ## den Server. Das Ticket gilt nur für diesen einen. r.data: ticket, server_id, official, address, port.
 ## r.error "unknown_server": Der Dienst kennt dort keinen. Dann gibt es kein Ticket (beitreten geht nur ohne Konto).
-func join_ticket(addr: String, ip: String) -> Dictionary:
-	return _note_official(await _request(HTTPClient.METHOD_POST, "/v1/join-ticket", {"server": addr, "ip": ip, "instance": instance}))
+## door: { password } oder { invite }, wenn ein selbst betriebener Server das verlangt (r.error in DOOR_ERRORS).
+func join_ticket(addr: String, ip: String, door := {}) -> Dictionary:
+	return _note_official(await _request(HTTPClient.METHOD_POST, "/v1/join-ticket",
+			{"server": addr, "ip": ip, "instance": instance}.merged(door)))
 
 
 ## Wie join_ticket, aber über die Kennung des Servers: Die Adresse kommt vom Dienst.
-func join_ticket_by_id(id: String) -> Dictionary:
-	return _note_official(await _request(HTTPClient.METHOD_POST, "/v1/join-ticket", {"server_id": id, "instance": instance}))
+func join_ticket_by_id(id: String, door := {}) -> Dictionary:
+	return _note_official(await _request(HTTPClient.METHOD_POST, "/v1/join-ticket",
+			{"server_id": id, "instance": instance}.merged(door)))
+
+
+## Mit dem Einladungscode eines selbst betriebenen Servers (Serverliste).
+func join_ticket_by_invite(code: String) -> Dictionary:
+	return _note_official(await _request(HTTPClient.METHOD_POST, "/v1/join-ticket", {"invite": code.left(40), "instance": instance}))
 
 
 func _note_official(r: Dictionary) -> Dictionary:
@@ -365,11 +386,19 @@ func _exit_tree() -> void:
 ## ausstellen kann. Unsere eigenen (--server-key-file) hat der Admin eingetragen, sie melden nichts.
 ## Aus dem Editor nur mit --accounts-url: Testläufe sollen sich nicht beim echten Dienst melden.
 func set_serving(port: int) -> void:
-	if _announce_timer == null or _server_key != "" or not (OS.has_feature("template") or CmdLine.has_flag("accounts-url")):
+	if _announce_timer == null or _server_key != "" or not (_hosted_key != "" or OS.has_feature("template") or CmdLine.has_flag("accounts-url")):
 		return
+	if port == 0 and _hosted_key != "":
+		_say_closed()
 	_foreign_port = port
 	server_id = ""
-	_foreign_key = Crypto.new().generate_random_bytes(32).hex_encode() if port > 0 else ""
+	hosted = {}
+	if port > 0:
+		_foreign_key = _hosted_key if _hosted_key != "" else Crypto.new().generate_random_bytes(32).hex_encode()
+	else:
+		_foreign_key = ""
+		if not _hosted_from_file:
+			_hosted_key = ""
 	if port > 0:
 		_announce_timer.start()
 		_announce()
@@ -379,8 +408,10 @@ func set_serving(port: int) -> void:
 
 func _announce() -> void:
 	var key := _foreign_key
-	var r: Dictionary = await _request(HTTPClient.METHOD_POST, "/v1/server/announce",
-			{"port": _foreign_port, "local": Array(IP.get_local_addresses()).slice(0, 64)}, false,
+	var body := {"port": _foreign_port, "local": Array(IP.get_local_addresses()).slice(0, 64)}
+	if _hosted_key != "":
+		body.merge({"version": GameVersion.current(), "language": GameManager.server_language, "players": NetworkManager.players.size()})
+	var r: Dictionary = await _request(HTTPClient.METHOD_POST, "/v1/server/announce", body, false,
 			PackedStringArray(["X-Server-Key: " + key]), true)
 	if key != _foreign_key or key == "":
 		return # inzwischen beendet oder neu gestartet
@@ -390,6 +421,20 @@ func _announce() -> void:
 		server_id = String(r.data.get("server_id", ""))
 	elif r.status == 404:
 		server_id = "" # älterer Dienst ohne Server-IDs: einlösen wie früher ohne Schlüssel
+	if _hosted_key != "" and (r.ok or r.status in [403, 404]): # sonst nur kurz nicht erreichbar: Es gilt die letzte Antwort
+		var answer: Dictionary = r.data if r.ok and r.data.get("hosted") == true else {}
+		if answer.is_empty():
+			NetworkManager.log_info("Der Konto-Dienst nimmt den Server-Schlüssel nicht an, niemand kommt herein: %s" % r.message)
+		elif answer.get("reachable") == false and hosted.get("reachable") != false:
+			NetworkManager.log_info("Von außen nicht erreichbar: Port %d (UDP) im Router freigeben" % _foreign_port)
+		hosted = answer
+		hosted_changed.emit()
+
+
+## Eigener Server aus der Serverliste hört auf: sofort aus der Liste, nicht erst nach 100 s.
+func _say_closed() -> void:
+	_request(HTTPClient.METHOD_POST, "/v1/server/announce", {"port": maxi(_foreign_port, 1), "open": false}, false,
+			PackedStringArray(["X-Server-Key: " + _hosted_key]))
 
 
 ## Nur Server: Ticket eines Spielers einlösen. Der Schlüssel sagt dem Dienst, welcher Server das ist.
@@ -398,6 +443,10 @@ func redeem_ticket(ticket: String) -> Dictionary:
 	var extra := PackedStringArray()
 	if _server_key != "":
 		extra.append("X-Server-Key: " + _server_key)
+	elif _hosted_key != "":
+		if hosted.is_empty():
+			return _fail(0, "server_not_ready", Loc.msg("Dieser Server ist beim Konto-Dienst nicht angemeldet."))
+		extra.append("X-Server-Key: " + _hosted_key)
 	elif server_id != "":
 		extra.append("X-Server-Key: " + _foreign_key)
 	var body := {"ticket": ticket}
@@ -408,6 +457,145 @@ func redeem_ticket(ticket: String) -> Dictionary:
 
 func is_official_server() -> bool:
 	return _server_key != ""
+
+
+# --- Serverliste und eigene Server (docs/serverliste.md) ----------------------------------------------
+# Ältere Dienste kennen das nicht: r.ok ist dann false. data.available false = ausgeschaltet, dann zeigt das Menü nichts davon.
+
+## Diese Ablehnungen beim Beitreten lassen sich mit Passwort oder Einladungscode beheben.
+const DOOR_ERRORS: Array[String] = ["server_password_needed", "server_password_wrong", "invite_required"]
+
+
+## r.data.servers: [{ server_id, title, access, version, language, players, max_players, reachable, mine }]
+func fetch_servers() -> Dictionary:
+	return await _request(HTTPClient.METHOD_GET, "/v1/servers")
+
+
+## Eigene Server, dazu guests, online, hidden, has_key. r.data.max: so viele sind erlaubt.
+func my_servers() -> Dictionary:
+	return await _request(HTTPClient.METHOD_GET, "/v1/servers/mine")
+
+
+## settings: { title, access, password, guests }. Der Schlüssel aus der Antwort liegt danach auf diesem Rechner.
+func create_server(settings: Dictionary) -> Dictionary:
+	var r := await _request(HTTPClient.METHOD_POST, "/v1/servers", settings)
+	if r.ok and r.data.get("server") is Dictionary:
+		_store_hosted_key(str(r.data["server"].get("server_id", "")), str(r.data.get("key", "")))
+	return r
+
+
+## Nur, was sich ändert.
+func update_server(id: String, settings: Dictionary) -> Dictionary:
+	return await _request(HTTPClient.METHOD_PUT, _server_path(id), settings)
+
+
+func delete_server(id: String) -> Dictionary:
+	var r := await _request(HTTPClient.METHOD_DELETE, _server_path(id))
+	if r.ok:
+		_store_hosted_key(id, "")
+	return r
+
+
+## Neuer Schlüssel, der alte gilt sofort nicht mehr.
+func renew_server_key(id: String) -> Dictionary:
+	var r := await _request(HTTPClient.METHOD_POST, _server_path(id, "/key"), {})
+	if r.ok:
+		_store_hosted_key(id, str(r.data.get("key", "")))
+	return r
+
+
+func revoke_server_key(id: String) -> Dictionary:
+	var r := await _request(HTTPClient.METHOD_DELETE, _server_path(id, "/key"))
+	if r.ok:
+		_store_hosted_key(id, "")
+	return r
+
+
+## r.data.invites: [{ id, code, expires_at }]
+func server_invites(id: String) -> Dictionary:
+	return await _request(HTTPClient.METHOD_GET, _server_path(id, "/invites"))
+
+
+func create_invite(id: String, hours: int) -> Dictionary:
+	return await _request(HTTPClient.METHOD_POST, _server_path(id, "/invites"), {"hours": hours})
+
+
+func revoke_invite(id: String, invite: int) -> Dictionary:
+	return await _request(HTTPClient.METHOD_DELETE, _server_path(id, "/invites/%d" % invite))
+
+
+## r.data.bans: [{ player_id, name, at }]
+func server_bans(id: String) -> Dictionary:
+	return await _request(HTTPClient.METHOD_GET, _server_path(id, "/bans"))
+
+
+func unban(id: String, player: String) -> Dictionary:
+	return await _request(HTTPClient.METHOD_DELETE, _server_path(id, "/bans/" + player.uri_encode()))
+
+
+## reason: name, behaviour, cheating, other
+func report_server(id: String, reason: String) -> Dictionary:
+	return await _request(HTTPClient.METHOD_POST, _server_path(id, "/report"), {"reason": reason})
+
+
+func _server_path(id: String, rest := "") -> String:
+	return "/v1/servers/" + id.uri_encode() + rest
+
+
+## Schlüssel eines eigenen Servers auf diesem Rechner, "" = liegt woanders.
+func hosted_key(id: String) -> String:
+	var keys: Variant = _read_hosted_keys().get(base_url)
+	return str(keys.get(id, "")) if keys is Dictionary else ""
+
+
+func _store_hosted_key(id: String, key: String) -> void:
+	if id == "":
+		return
+	var all := _read_hosted_keys()
+	var keys: Dictionary = all.get(base_url) if all.get(base_url) is Dictionary else {}
+	if key != "":
+		keys[id] = key
+	else:
+		keys.erase(id)
+	all[base_url] = keys
+	if not _persist:
+		_test_keys = all
+		return
+	var file := FileAccess.open(HOSTED_KEYS, FileAccess.WRITE)
+	if file:
+		file.store_string(JSON.stringify(all, "\t"))
+
+
+func _read_hosted_keys() -> Dictionary:
+	if not _persist:
+		return _test_keys
+	if not FileAccess.file_exists(HOSTED_KEYS):
+		return {}
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(HOSTED_KEYS))
+	return parsed if parsed is Dictionary else {}
+
+
+## Vor NetworkManager.host_game: mit diesem Schlüssel hosten, "" = wie bisher namenlos. Gilt bis zum Beenden des Servers.
+func use_hosted_key(key: String) -> void:
+	if not _hosted_from_file:
+		_hosted_key = key if key.begins_with(HOSTED_PREFIX) else ""
+
+
+## Nur Server: Läuft er mit einem dauerhaften Schlüssel der Serverliste?
+func is_hosted_server() -> bool:
+	return _hosted_key != ""
+
+
+## Nur Server: Darf hier jemand ohne Konto mitspielen? Namenlose Server wie immer ja, die der Serverliste nur, wenn ihr
+## Besitzer es erlaubt hat (und der Dienst das bestätigt).
+func guests_allowed() -> bool:
+	return _hosted_key == "" or (hosted.get("guests") is bool and hosted["guests"])
+
+
+## Nur eigener Server der Serverliste: Spieler bei uns sperren.
+func ban_on_server(player: String) -> Dictionary:
+	return await _request(HTTPClient.METHOD_POST, "/v1/server/ban", {"player_id": player}, false,
+			PackedStringArray(["X-Server-Key: " + _hosted_key]))
 
 
 ## Nur offizieller Server: Rundenergebnis, Partie-Ende (path "/v1/server/results") oder Ereignis
@@ -436,6 +624,10 @@ func _read_server_key() -> void:
 		push_warning("Konto-Dienst: Server-Schlüssel nicht gefunden: " + path)
 		return
 	_server_key = FileAccess.get_file_as_string(path).strip_edges()
+	if _server_key.begins_with(HOSTED_PREFIX): # keiner von unseren, sondern einer aus der Serverliste
+		_hosted_key = _server_key
+		_hosted_from_file = true
+		_server_key = ""
 
 
 # --- Intern -------------------------------------------------------------------------------------

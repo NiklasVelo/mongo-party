@@ -6,7 +6,7 @@ extends Node
 ##       [--karte ID]  bei modi zusätzlich die Karte dieses Minispiels
 ##       [--lang en] [--server-lang en]  eigene Sprache und Serversprache (docs/sprachen.md)
 ## Namen: abstimmung, finale, warten, ergebnis, zwischenstand, laden, auslosung, mutation, countdown, sieger, pause, menue, lobby,
-## einstellungen, privat, credits, tasten, modi, netz, konto, anmelden, preise. Je Bildschirm mehrere Bilder über die Zeit (NAME_0.png …).
+## einstellungen, privat, server, credits, tasten, modi, netz, konto, anmelden, preise. Je Bildschirm mehrere Bilder über die Zeit (NAME_0.png …).
 
 const CmdLine := preload("res://core/cmdline.gd")
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
@@ -87,6 +87,8 @@ func _ready() -> void:
 			node.queue_free()
 	if _wanted("privat"):
 		await _run_private_round()
+	if _wanted("server"):
+		await _run_server_list()
 	if _wanted("einstellungen"):
 		var panel: Node = load("res://ui/settings_panel.gd").new()
 		add_child(panel)
@@ -179,6 +181,79 @@ func _run_private_round() -> void:
 	await _shoot("privat_lobby", [1.5])
 	lobby.queue_free()
 	NetworkManager.round_code = ""
+
+
+## Serverliste (docs/serverliste.md): Knopf im Hauptmenü, Liste, Passwort, Einladungscode mit Controller, Melden, eigener Server
+## mit seinen Fenstern, Lobby des Betreibers, Spieler verwalten. Die Server kommen aus tools/serverliste_test.gd.
+func _run_server_list() -> void:
+	const Samples := preload("res://tools/serverliste_test.gd")
+	const TextPrompt := preload("res://ui/text_prompt.gd")
+	const OwnWindows := preload("res://ui/server_own_windows.gd")
+	const MenuPad := preload("res://ui/menu_pad.gd")
+	GameManager.phase = GameManager.Phase.LOBBY
+	Account.token = "schau"
+	Account.display_name = NAMES[0]
+	var menu: Control = load("res://ui/main_menu.tscn").instantiate()
+	add_child(menu)
+	await get_tree().create_timer(1.5).timeout
+	menu._servers_button.visible = true # erst jetzt: Der Dienst antwortet hier nicht und blendet ihn aus
+	menu.show_message("")
+	await _shoot("server_menue", [0.3])
+	var panel: Control = menu.open_server_list()
+	await get_tree().create_timer(1.0).timeout
+	panel._servers = [Samples.entry("a", "Annas Keller", { "players": 7 }), Samples.entry("b", "Friday Night Mongos", { "access": "password", "language": "en", "players": 5 }),
+			Samples.entry("c", "Nur Minigolf!", { "mine": true, "players": 2 }), Samples.entry("d", "[b]Böser[/b] [color=red]Name[/color]", { "players": 1 }),
+			Samples.entry("e", "Alte Version", { "version": "3.1.0", "players": 0 }), Samples.entry("f", "Hinter dem Router", { "reachable": false, "players": 0 }),
+			Samples.entry("g", "Ganz neu", { "reachable": null, "players": 1 })]
+	panel._show_servers()
+	panel.say("")
+	await _shoot("server_liste", [0.5])
+	var prompt := TextPrompt.door("server_password_wrong", func(_d: Dictionary) -> void: pass)
+	panel.open_over(prompt)
+	prompt.edit.text = "geheim"
+	await _shoot("server_passwort", [0.6])
+	prompt.on_back()
+	MenuPad.using = true
+	panel.ask_code()
+	(menu.get_child(-1) as Control).edit.text = "K7MQ4-XP"
+	await _shoot("server_code_controller", [0.6])
+	menu.get_child(-1).on_back()
+	MenuPad.using = false
+	panel._report(Samples.entry("d", "[b]Böser[/b] [color=red]Name[/color]"))
+	await _shoot("server_melden", [0.6])
+	menu.get_child(-1).on_back()
+	panel._show_page(1)
+	await get_tree().create_timer(0.6).timeout
+	for servers: Array in [[], [Samples.own({ "online": true, "reachable": true, "guests": true }), Samples.own({ "title": "Friday Night Mongos", "access": "password" })]]:
+		panel.own_page.servers = servers
+		panel.own_page.selected = 0
+		panel.own_page._build()
+		panel.say("")
+		await _shoot("server_eigener%d" % servers.size(), [0.4])
+	for entry: Array in [["einladungen", OwnWindows.Invites], ["gesperrte", OwnWindows.Bans], ["schluessel", OwnWindows.Key]]:
+		var sub: Control = entry[1].new()
+		panel.open_over(sub)
+		await get_tree().create_timer(0.6).timeout
+		if entry[0] == "einladungen":
+			sub.show_invites([{ "id": 2, "code": "K7MQ4-XPTBC", "expires_at": Time.get_unix_time_from_system() + 7 * 86400 },
+					{ "id": 1, "code": "W3HNV-9DKRB", "expires_at": Time.get_unix_time_from_system() + 5000 }])
+		elif entry[0] == "gesperrte":
+			sub.show_bans([{ "player_id": "1", "name": NAMES[2], "at": 0 }, { "player_id": "2", "name": NAMES[3], "at": 0 }])
+		sub.say("")
+		await _shoot("server_" + entry[0], [0.3])
+		sub.on_back()
+	menu.queue_free()
+	Account._hosted_key = "schau"
+	Account.hosted = { "reachable": false }
+	NetworkManager.can_moderate = true
+	var lobby: Node = load("res://lobby/lobby_screen.tscn").instantiate()
+	add_child(lobby)
+	await _shoot("server_lobby", [1.5])
+	lobby.add_child(load("res://ui/moderation_panel.gd").new())
+	await _shoot("server_spieler", [0.6])
+	lobby.queue_free()
+	NetworkManager.can_moderate = false
+	Account._hosted_key = ""
 
 
 func _press(root: Node, text: String) -> void:

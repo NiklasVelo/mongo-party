@@ -12,6 +12,7 @@ const ModeMenu := preload("res://ui/mode_menu.gd")
 const TeamPanel := preload("res://lobby/team_panel.gd")
 const HubBar := preload("res://ui/hub_bar.gd")
 const PrivateRoundPanel := preload("res://ui/private_round_panel.gd")
+const ModerationPanel := preload("res://ui/moderation_panel.gd")
 const MenuPad := preload("res://ui/menu_pad.gd")
 const TitleFont := preload("res://assets/fonts/title_font.tres")
 
@@ -22,6 +23,9 @@ var _background: PartyBackground
 var _bar: HubBar
 var _info_label: Label
 var _unofficial_label: Label
+## Nur auf dem eigenen Server der Serverliste
+var _reach_label: Label
+var _moderate_button: Button
 var _rounds_spin: SpinBox
 var _language_row: Control
 var _language_option: OptionButton
@@ -111,6 +115,17 @@ func _build_side_panel() -> Control:
 	_unofficial_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_unofficial_label.custom_minimum_size.x = 212
 	box.add_child(_unofficial_label)
+	_reach_label = _label("", 13, Color(1.0, 0.8, 0.3))
+	_reach_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_reach_label.custom_minimum_size.x = 212
+	box.add_child(_reach_label)
+	_moderate_button = Button.new()
+	_moderate_button.text = "Spieler verwalten …"
+	_moderate_button.pressed.connect(func() -> void: add_child(ModerationPanel.new()))
+	box.add_child(_moderate_button)
+	NetworkManager.moderation_changed.connect(_update_own_server)
+	Account.hosted_changed.connect(_update_own_server)
+	_update_own_server()
 	var rounds := HBoxContainer.new()
 	box.add_child(rounds)
 	var rounds_label := _label("Runden", 16, Color.WHITE)
@@ -292,6 +307,21 @@ func _update_unofficial() -> void:
 			and not PlayerProfiles.server_official
 	if NetworkManager.joined_as_guest and Account.is_logged_in():
 		_unofficial_label.text = "Inoffizieller Server: Du spielst hier ohne Konto und ohne deine Kosmetik."
+
+
+## Eigener Server der Serverliste: Spieler verwalten; steht er nicht in der Liste, warum.
+func _update_own_server() -> void:
+	_moderate_button.visible = NetworkManager.can_moderate
+	var hosting := NetworkManager.mode == NetworkManager.Mode.HOST and Account.is_hosted_server()
+	_reach_label.visible = hosting and Account.hosted.get("reachable") != true
+	if not hosting:
+		return
+	if Account.hosted.is_empty():
+		_reach_label.text = "Dein Server meldet sich beim Konto-Dienst an …"
+	elif Account.hosted.get("reachable") == false:
+		_reach_label.text = tr("Von außen nicht erreichbar. Gib im Router Port %d (UDP) frei.") % NetworkManager.server_port
+	else:
+		_reach_label.text = "Ob dein Server von außen erreichbar ist, wird noch geprüft."
 
 
 func _refresh_bot_buttons(is_leader: bool) -> void:

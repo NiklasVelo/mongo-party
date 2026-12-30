@@ -126,6 +126,7 @@ automatisch ein Release** an alle Spieler.
 | Battle Pass (40 Stufen, EP, Mongo-Münzen; gespeichert auf dem Server) | `core/battle_pass/battle_pass.gd`, Fenster `ui/battle_pass_panel.gd`, **Anleitung: [`docs/battle_pass.md`](docs/battle_pass.md)** |
 | Sprachen (Übersetzungen als JSON, eigene Sprache, Serversprache) | `locale/<Kennung>/`, `core/languages.gd`, `core/loc.gd`, **Anleitung: [`docs/sprachen.md`](docs/sprachen.md)** |
 | Emotes (Winken, Tanzen …), freischaltbar mit Seltenheit wie Kosmetik, Rad im Spind belegen | `assets/emotes/<id>.json`, Code in `core/emotes/`, gemeinsam mit Kosmetik `core/unlockable.gd`, **Anleitung: [`docs/emotes.md`](docs/emotes.md)** |
+| Serverliste, selbst betriebene Server, Rauswerfen/Sperren (ab Werk aus) | `ui/server_*.gd`, `account_service/src/mongo_konten/hosting.py`, **Anleitung: [`docs/serverliste.md`](docs/serverliste.md)** |
 | Vorschauvideos vom Server (Cache, Download, Dienst, Rendern) | `core/preview_videos.gd` (Autoload `PreviewVideos`), `tools/render_preview.sh`, `tools/vorschau_veroeffentlichen.sh`, **Anleitung: [`docs/release.md`](docs/release.md#vorschauvideos-vom-server)** |
 | Stücke für Klavier-Hero | `assets/klavier/<id>/`, **Anleitung: [`docs/klavier.md`](docs/klavier.md)** |
 | Helden für Mongo Fighters (eine Datei je Held) | `minigames/mongo_fighters/heroes/<id>.tres`, **Anleitung: [`docs/mongo_fighters.md`](docs/mongo_fighters.md)** |

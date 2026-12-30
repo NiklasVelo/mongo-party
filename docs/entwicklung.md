@@ -110,7 +110,7 @@ Nur für den Server (bzw. Host):
 | `--create-round` / `--join-round CODE` | private Runde erstellen (Code steht im Log) bzw. mit Code beitreten, z. B. mit `--test-account` (docs/private-runden.md) |
 | `--join-server ID` | über die Server-ID beitreten; sie steht im Log eines fremden Servers (docs/plan-konten.md, „Server-ID“) |
 | `--allow-bots`      | Server mit Konten: Gäste ohne Konto (Testbots) zulassen. Nie auf dem echten Server. |
-| `--server-key-file PFAD` | Server mit Konten: Schlüssel eines offiziellen Servers (`mongo-konten server-neu NAME ADRESSE…`). Ohne ihn ist der Server inoffiziell und meldet sich selbst beim Konto-Dienst an (aus dem Editor nur mit `--accounts-url`). |
+| `--server-key-file PFAD` | Server mit Konten: Schlüssel eines offiziellen Servers (`mongo-konten server-neu NAME ADRESSE…`). Ein Schlüssel aus der Serverliste (`mongo-server-…`, docs/serverliste.md) macht ihn zu einem selbst betriebenen. Ohne ihn ist der Server inoffiziell und meldet sich selbst beim Konto-Dienst an (aus dem Editor nur mit `--accounts-url`). |
 | `--test-minigames`  | auch Test-Minispiele aus `TEST_MINIGAMES` auswählen (derzeit keine) |
 | `--mutation ID`     | diese Mutation erzwingen, z. B. `--minigame tasten_duell --mutation zufallstasten`; `--mutation aus` = nie eine |
 | `--vote an` / `--vote aus` | vor jeder Runde bzw. nie über das Minispiel abstimmen (sonst 50 %; mit `--quick` oder `--minigame` nie) |

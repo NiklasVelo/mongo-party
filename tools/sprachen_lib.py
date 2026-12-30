@@ -38,6 +38,7 @@ INTERNAL = ("core/emotes/", "core/character/", "core/props/", "core/preview_vide
 AREAS = {
     "einstellungen": ("ui/settings_panel", "ui/keybind_panel", "core/settings.gd", "core/keybinds.gd"),
     "lobby": ("lobby/", "ui/mode_menu", "ui/net_sync_panel", "core/remote_motion.gd"),
+    "serverliste": ("ui/server_", "ui/text_prompt", "ui/pad_keyboard", "ui/moderation_panel"),
     "menue": ("ui/main_menu", "ui/account", "ui/wardrobe", "ui/shop", "ui/battle_pass", "ui/hub_bar", "ui/coin",
               "ui/unlock", "ui/cosmetic", "ui/splash", "core/account/", "core/battle_pass/", "core/cosmetics/",
               "core/unlockable.gd", "core/player_profiles.gd", "core/preview_videos.gd"),
@@ -138,6 +139,7 @@ class Script:
         self.class_name = next((self.tokens[i + 1].value for i, t in enumerate(self.tokens[:-1])
                                 if t.value == "class_name"), "")
         self.aliases = dict(re.findall(r'^const (\w+) := preload\("res://([^"]+\.gd)"\)', source, re.M))
+        self.parents = re.findall(r'\bextends "res://([^"]+\.gd)"', source)  # auch die der inneren Klassen
         self.functions = {}  # Name -> [Parameter, erster Token, letzter Token]
         starts = [i for i, t in enumerate(self.tokens) if t.value == "func" and t.depth == 0
                   and self.tokens[i + 1].kind == "name"]
@@ -288,11 +290,18 @@ class Project:
         if not owner or owner == ["self"]:
             if name in METHODS and name.startswith("draw_"):
                 return {METHODS[name]}
-            return self.text_params.get((script.path, name), set())
+            return self._own_positions(script, name)
         path = script.aliases.get(owner[-1]) or self.classes.get(owner[-1])
         if path:
             return self.text_params.get((path, name), set())
         return self.by_name.get(name, set()) if owner[-1][0].islower() or owner[-1][0] == "_" else set()
+
+    def _own_positions(self, script, name):
+        """Funktion ohne Objekt davor: aus diesem Skript, sonst aus dem, das es erweitert."""
+        if (script.path, name) in self.text_params or name in script.functions:
+            return self.text_params.get((script.path, name), set())
+        parents = [self.scripts[p] for p in script.parents if p in self.scripts]
+        return set().union(*(self._own_positions(parent, name) for parent in parents)) if parents else set()
 
     def _shown_ranges(self, script, a, b):
         for i in range(a, b):
