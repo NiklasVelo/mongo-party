@@ -81,12 +81,12 @@ func _serve() -> void:
 	_game.start()
 	_rpc_task.rpc({ "step": "tippen", "text": _game._text })
 	_check(_game.Texts.load_language("en").has(_game._text), "englischer Text: " + _game._text)
-	for i in 600:
-		# Zeit vorspulen: Der Server soll die schnellen Tasten des Tests annehmen
-		_game._start_msec -= 4000
-		await get_tree().create_timer(0.03).timeout
-		if _arrived.get("tippen", []).size() == 2:
-			break
+	# Zeit vorspulen, und zwar vor jedem Abholen des Netzes: Der Server soll die schnellen Tasten des Tests annehmen. Je Bild
+	# kommt von jedem Client höchstens ein Block an (_type_text), dafür reicht das Guthaben dann immer.
+	var fast_forward := func() -> void: _game._start_msec -= 4000
+	get_tree().process_frame.connect(fast_forward)
+	await _all_clients("tippen")
+	get_tree().process_frame.disconnect(fast_forward)
 	_check(_players.all(func(id: int) -> bool: return _game._referees[id].typist.is_done() and _game._referees[id].epoch == 0),
 			"beide haben den Text beim Server fertig getippt")
 	_rpc_task.rpc({ "step": "ende" })
@@ -151,7 +151,9 @@ func _type_text(language: String) -> void:
 	for i in text.length():
 		_game._press(text[i])
 		if i % 30 == 29:
-			await get_tree().create_timer(0.15).timeout
+			# Erst weiter, wenn der Server den Block hat: Hängt er kurz, kämen sonst mehrere auf einmal an, und das lehnt er ab
+			await _wait_for("Block bis Zeichen %d beim Server" % (i + 1), func() -> bool:
+				return _game._progress[_game.local_id()] >= _game._typist.get_progress())
 	_check(_game._typist.is_done(), "Text fertig getippt")
 	await _wait_for("im Ziel", func() -> bool: return _game._finished_at.has(_game.local_id()))
 	_rpc_arrived.rpc_id(1, "tippen")

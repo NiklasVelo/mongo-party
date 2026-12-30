@@ -388,11 +388,11 @@ func _test_avatar() -> void:
 	var t0 := RemoteMotion.clock()
 	for i in 10:
 		avatar.apply_remote(Vector3(i * 0.3, 0, 0), 0.0, "run", t0 - 0.5 + i * 0.05)
-	await get_tree().create_timer(0.2).timeout
+	await _clock_reaches(t0 + 0.2)
 	_check(not avatar.remote_motion.is_empty() and avatar._snapshots.size() > 0, "Figur füllt nicht beide Puffer")
 	var old_pos := avatar.global_position
 	_configure("hot_potato", { "on": true, "mode": RemoteMotion.Mode.EXTRAPOLATION, "delay": 0.0, "smoothing": 0.0 })
-	await get_tree().create_timer(0.1).timeout
+	await _clock_reaches(RemoteMotion.clock() + 0.1)
 	var expected: Array = avatar.remote_motion.sample(0.0)
 	_check(avatar.global_position.distance_to(expected[0]) < 0.05, "Figur folgt nicht RemoteMotion")
 	_check(avatar.anim == "run", "Animation geht verloren")
@@ -410,6 +410,15 @@ func _test_avatar() -> void:
 	_check(sync.get_avatar(2).global_position != Vector3(5, 0, 0), "Figur springt ungepuffert (Test sinnlos)")
 	sync.queue_free()
 	RemoteMotion.config = RemoteMotion.defaults()
+
+
+## Wartet, bis die Uhr der Netz-Zustände so weit ist und die Figuren danach einmal nachgezogen sind. Kein create_timer: Der
+## zählt die Dauer des vorigen Bilds mit und ist nach einem Hänger zu früh fertig, während die Figur nach dieser Uhr läuft.
+func _clock_reaches(time: float) -> void:
+	while RemoteMotion.clock() < time:
+		await get_tree().process_frame
+	for i in 2: # physics_frame kommt vor dem Schritt der Figuren
+		await get_tree().physics_frame
 
 
 func _find_text(node: Node, text: String) -> bool:
