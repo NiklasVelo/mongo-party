@@ -7,6 +7,10 @@ const ROUNDS := 3
 const PREP_TIME := 4.0
 const ROUND_TIME := 130.0
 const END_TIME := 4.0
+## Team-Modus: Jedes Team stellt einmal die Sniper, zwei Teams mit mehr als TEAM_SNIPERS Leuten zweimal, sonst käme nicht jeder dran.
+## Bei vier Durchgängen sind sie kürzer, damit alles ins Zeitlimit passt.
+const TEAM_SNIPERS := 3
+const TEAM_ROUND_TIME := 100.0
 ## Alle Sniper raus: so lange haben die übrigen Runner noch freie Bahn.
 const FREE_RUN_TIME := 25.0
 ## Alle übrigen Runner sind im Ziel: so lange dauert das Duell mit dem Sniper höchstens.
@@ -61,3 +65,8 @@ const DASH_BUDGET := 5.0
 const AIM_TOLERANCE := 0.35
 ## Spielraum für Zeitprüfungen (Netzwerkschwankungen).
 const TIME_GRACE := 0.15
+
+
+## Durchgänge im Team-Modus für diese Mitgliederzahlen: immer ein Vielfaches der Teams, so spielt jedes beide Rollen gleich oft.
+static func team_rounds(sizes: Array) -> int:
+	return sizes.size() * (2 if sizes.size() == 2 and sizes.max() > TEAM_SNIPERS else 1)

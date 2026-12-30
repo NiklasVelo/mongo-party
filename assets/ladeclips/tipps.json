@@ -59,7 +59,8 @@
 		"uboot_flut": "*Such den sichersten Raum, bevor die Luken zugehen!* Jedes Team hat sein *eigenes Boot*. Das Boot, das *länger dicht* bleibt, gewinnt.",
 		"showdown": "*Team gegen Team:* Warte auf *„ZIEH!“*, dann {jump} ziehen und mit {primary} zuerst treffen. Jedes gewonnene Duell ist *ein Punkt*. ~Zu früh = verloren.~",
 		"ritterturnier": "*Senk die Lanze, wenn der Zeiger in der blauen Mitte steht!* Dazu {primary} oder {jump} drücken. Jedes gewonnene Duell ist *ein Punkt fürs Team*.",
-		"uboot_sonar": "*Versenkt die anderen Teams mit Torpedos* ({primary}), eigene Boote trefft ihr nicht. {jump} pingt für *euer ganzes Team* – ~verrät aber auch dich~."
+		"uboot_sonar": "*Versenkt die anderen Teams mit Torpedos* ({primary}), eigene Boote trefft ihr nicht. {jump} pingt für *euer ganzes Team* – ~verrät aber auch dich~.",
+		"runner_sniper": "*Rollentausch:* Reihum ist ein Team Sniper, die anderen laufen *von Deckung zu Deckung ins Ziel*. Beides zählt, *ein Treffer reicht*."
 	},
 	"mutationen": {
 		"lampenfieber/kleines_feld": "Nur *vier große Lampen* – die Reihenfolge wird aber genauso lang.",

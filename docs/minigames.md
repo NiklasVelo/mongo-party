@@ -2034,7 +2034,7 @@ eines Teams bekommen deshalb dieselben Punkte.
 
 ## Sniper vs Runner
 
-- Ab 3 Spielern, nur solo. 3 Durchgänge à max. 130 s; je Durchgang 1 Sniper (ab 5 Spielern 2, ab 11 drei),
+- Ab 3 Spielern, solo, im Team-Modus in Teams. 3 Durchgänge à max. 130 s; je Durchgang 1 Sniper (ab 5 Spielern 2, ab 11 drei),
   ausgelost. Niemand ist zweimal Sniper, solange andere noch nicht dran waren.
 - **Runner** (Third Person, 1 Leben): vom Start über Markt, Güterbahnhof und Baustelle in den Rohbau laufen (gut 140 m),
   springen, ducken, **Shift = Dash** (alle 5 s). Wer den Rohbau erreicht, bekommt ein Gewehr,
@@ -2081,6 +2081,13 @@ eines Teams bekommen deshalb dieselben Punkte.
 - Punkte je Durchgang: Runner je 1 für Markt, Güterbahnhof, Baustelle und Ziel, dazu 2 für einen
   erschossenen Sniper. Sniper 6 × Anteil der erwischten Runner (wer bei Zeitablauf nicht im
   Ziel ist, zählt halb). Am Ende entscheidet die Summe.
+- **Im Team-Modus** stellt reihum ein Team die Sniper (höchstens 3, `Rules.TEAM_SNIPERS`), alle anderen Teams laufen, bis jedes gleich oft beide
+  Rollen hatte: zwei Durchgänge bei zwei Teams, drei bei drei, vier bei vier. Zwei Teams mit mehr als 3 Leuten spielen vier, dann setzt jeder
+  Überzählige nur einmal aus. Vier Durchgänge dauern höchstens 100 statt 130 s.
+  - Punkte fürs Team: Durchschnitt je Runner in seinen Läufen plus die Punkte seiner Sniper-Durchgänge (auch im Durchschnitt), jede Rolle
+    also höchstens 6. Die Punkte in den Zeilen der Spieler zeigen, wer wie viel beigetragen hat.
+  - Nur mit gleich großen Teams (`team_variant_diff = 0`): Mehr Runner gegen gleich viele Sniper kämen leichter durch. Sonst spielt jeder für sich, und
+    der Durchschnitt zählt.
 - Alle Werte stehen in `rules.gd`, Strecke und Deckungen in `course.gd`. Keine offene Stelle
   ist länger als 1,6 s (prüft der Test). Der Server entscheidet alles und prüft die gemeldete Bewegung auf
   Tempo, Wände und Spielfeld; Unplausibles zählt nicht und wird zurückgesetzt.

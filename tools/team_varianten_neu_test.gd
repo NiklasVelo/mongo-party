@@ -11,7 +11,8 @@ const Flood := preload("res://minigames/uboot_flut/uboot_rules.gd")
 func _tests() -> Array[Callable]:
 	return [_test_flood_sizes, _test_flood_boats, _test_flood_valve, _test_flood_end, _test_flood_leave, _test_flood_view, _test_flood_solo,
 			_test_duel_plan, _test_duel_turns, _test_duel_decider, _test_duel_games, _test_duel_leave, _test_duel_solo,
-			_test_sonar_mates, _test_sonar_score, _test_sonar_look, _test_sonar_sizes, _test_sonar_solo]
+			_test_sonar_mates, _test_sonar_score, _test_sonar_look, _test_sonar_sizes, _test_sonar_solo,
+			_test_sniper_rounds, _test_sniper_score, _test_sniper_leave, _test_sniper_view, _test_sniper_solo]
 
 
 # --- Leck im U-Boot --------------------------------------------------------------------------------------
@@ -463,5 +464,131 @@ func _test_sonar_solo() -> void:
 	_game._update_hud(0.0)
 	_check(_game._board._teams.is_empty(), "Sonar solo: Teams auf der Tafel")
 	_equal([_game._start_place(0), _game._start_place(3)], [0, 3], "Sonar solo: Startplätze")
+	await _end()
+	_done += 1
+
+
+# --- Sniper vs Runner ------------------------------------------------------------------------------------
+
+const SniperRules := preload("res://minigames/runner_sniper/rules.gd")
+
+
+## Jedes Team spielt beide Rollen gleich oft, und alles passt ins Zeitlimit.
+func _test_sniper_rounds() -> void:
+	var info := MinigameRegistry.get_info("runner_sniper")
+	_check(not info.has_team_match_teams([3, 2] as Array[int]) and info.has_team_match_teams([2, 2] as Array[int]), "Sniper: erlaubte Teams")
+	for picks: Array in [[0, 0, 1, 1], [0, 0, 0, 0, 1, 1, 1, 1], [0, 1, 2], [0, 0, 1, 1, 2, 2, 3, 3], [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1]]:
+		await _begin("runner_sniper", picks)
+		var what := "Sniper %s" % [GameManager.teams.map(func(team: Array) -> int: return team.size())]
+		var rounds: int = _game._round_count()
+		_equal(rounds % _game.teams.size(), 0, what + ": Durchgänge")
+		_check(rounds * (SniperRules.PREP_TIME + _game._round_time() + SniperRules.END_TIME) <= info.max_duration, what + ": passt nicht ins Zeitlimit")
+		var sniped := {}
+		var ran := {}
+		for r in rounds:
+			_equal(_game._round, r + 1, what + ": Nummer")
+			var team: int = _game.get_team_of(_game._snipers[0])
+			_check(_game._snipers.all(func(id: int) -> bool: return _game.get_team_of(id) == team), what + ": Sniper aus zwei Teams")
+			_check(_game._runners.all(func(id: int) -> bool: return _game.get_team_of(id) != team), what + ": Mitspieler der Sniper laufen")
+			_equal(_game._snipers.size(), mini(SniperRules.TEAM_SNIPERS, _game.teams[team].size()), what + ": Zahl der Sniper")
+			for id: int in _game._snipers:
+				sniped[id] = sniped.get(id, 0) + 1
+			for id: int in _game._runners:
+				ran[id] = ran.get(id, 0) + 1
+			_game._state = _game.State.FIGHT
+			_game._end_round()
+			if r < rounds - 1:
+				_game._start_round()
+		_equal(sniped.size(), picks.size(), what + ": nicht jeder war Sniper")
+		_equal(ran.values().min(), ran.values().max(), what + ": Läufe je Spieler")
+		await _end()
+	_done += 1
+
+
+## Einen Durchgang spielen: hits = erwischte Runner, points = Punkte je Runner.
+func _sniper_round(points: Dictionary, hits: Array) -> void:
+	_game._state = _game.State.FIGHT
+	for id: int in points:
+		_game._add_points(id, points[id])
+	_game._hits.assign(hits)
+	for id: int in hits:
+		_game._alive.erase(id)
+	for id: int in _game._runners:
+		_game._progress[id] = _game.Section.GOAL
+	_game._end_round()
+
+
+func _test_sniper_score() -> void:
+	await _begin("runner_sniper", [0, 0, 1, 1])
+	_equal(_game.get_team_of(_game._snipers[0]), 0, "Sniper: erstes Team")
+	# Gold erwischt einen von zweien (3 Punkte), Türkis läuft 4 und 1 (Schnitt 2,5)
+	_sniper_round({ 3: 4, 4: 1 }, [4])
+	_equal(_game._team_scores, [3.0, 2.5], "Sniper: nach dem ersten Durchgang")
+	_equal(_game._board._teams.map(func(t: Dictionary) -> String: return t["value"]), ["3,0", "2,5"], "Sniper: Tafel")
+	_game._start_round()
+	_equal(_game.get_team_of(_game._snipers[0]), 1, "Sniper: Rollentausch")
+	# Türkis erwischt niemanden, Gold läuft 4 und 4: Gold 3 + 4, Türkis 2,5 + 0
+	_sniper_round({ 1: 4, 2: 4 }, [])
+	_equal(_game._team_scores, [7.0, 2.5], "Sniper: am Ende")
+	_game._finish_game()
+	_equal(_game._center_label.text, "Team Gold gewinnt!", "Sniper: Siegtext")
+	_equal(_places(), [[1, 2], [3, 4]], "Sniper: Rangliste")
+	_equal(_team_places(), { 0: 1, 1: 2 }, "Sniper: Teamwertung")
+	await _end()
+	# Drei Teams: Läufe zählen im Schnitt, nicht doppelt
+	await _begin("runner_sniper", [0, 1, 2])
+	_sniper_round({ 2: 4, 3: 2 }, [3])
+	_game._start_round()
+	_sniper_round({ 1: 4, 3: 4 }, [])
+	_game._start_round()
+	_sniper_round({ 1: 2, 2: 0 }, [1, 2])
+	_equal(_game._team_scores, [3.0 + 3.0, 2.0 + 0.0, 3.0 + 6.0], "Sniper: drei Teams")
+	await _end()
+	_done += 1
+
+
+func _test_sniper_leave() -> void:
+	# Ein Runner geht: Sein Team wird nach den Übrigen gewertet
+	await _begin("runner_sniper", [0, 0, 1, 1])
+	_game._state = _game.State.FIGHT
+	_leave(4)
+	_sniper_round({ 3: 4 }, [])
+	_equal(_game._team_scores, [0.0, 4.0], "Sniper: nach Weggang")
+	# Jetzt fehlt das ganze Team: Schluss, das andere gewinnt
+	_leave(3)
+	_game._start_round()
+	_equal(_game._state, _game.State.DONE, "Sniper: läuft mit einem Team weiter")
+	_equal(_team_places(), { 0: 1, 1: 0 }, "Sniper: Teamwertung ohne Gegner")
+	await _end()
+	# Drei Teams, das zweite geht in der Vorbereitung seines eigenen Durchgangs: Der fällt aus
+	await _begin("runner_sniper", [0, 1, 2])
+	_sniper_round({ 2: 1, 3: 1 }, [])
+	_game._start_round()
+	_leave(2)
+	_equal([_game._round, _game._state], [3, _game.State.PREP], "Sniper: Durchgang des fehlenden Teams")
+	_equal(_game._snipers, [3] as Array[int], "Sniper: Sniper danach")
+	await _end()
+	_done += 1
+
+
+## Vier gegen vier: Einer aus dem Sniper-Team setzt aus und ist weder zu sehen noch zu treffen.
+func _test_sniper_view() -> void:
+	await _begin("runner_sniper", [0, 0, 0, 0, 1, 1, 1, 1])
+	var bench: Array = range(1, 9).filter(func(id: int) -> bool: return not _game._snipers.has(id) and not _game._runners.has(id))
+	_equal(bench.size(), 1, "Sniper: wie viele aussetzen")
+	_check(_game.get_team_of(bench[0]) == 0 and not _game._avatars.get_avatar(bench[0]).visible and not _game._alive.has(bench[0]), "Sniper: wer aussetzt, steht noch da")
+	_equal((_game._hitboxes[bench[0]] as CollisionObject3D).collision_layer, 0, "Sniper: wer aussetzt, ist zu treffen")
+	_equal(_game._points.size(), 8, "Sniper: Punkte der Aussetzenden")
+	await _end()
+	_done += 1
+
+
+func _test_sniper_solo() -> void:
+	await _begin("runner_sniper", [], 4)
+	_equal([_game._round_count(), _game._round_time(), _game._snipers.size(), _game._runners.size()], [3, SniperRules.ROUND_TIME, 1, 3], "Sniper solo: Ablauf")
+	_game._update_scores()
+	_check(_game._board._teams.is_empty(), "Sniper solo: Teams auf der Tafel")
+	_sniper_round({}, [])
+	_check(_game._team_scores.is_empty(), "Sniper solo: Teampunkte")
 	await _end()
 	_done += 1

@@ -14,7 +14,7 @@ const Bridge := preload("res://minigames/brueckenbauer/bruecken_rules.gd")
 const Bau := preload("res://minigames/brueckenbauer/bruecken_bau.gd")
 const LoadingClip := preload("res://ui/loading_clip.gd")
 
-const VARIANTS: Array[String] = ["brueckenbauer", "hot_potato", "jump_and_run", "ritterturnier", "showdown", "uboot_flut", "uboot_sonar", "woolblock"]
+const VARIANTS: Array[String] = ["brueckenbauer", "hot_potato", "jump_and_run", "ritterturnier", "runner_sniper", "showdown", "uboot_flut", "uboot_sonar", "woolblock"]
 const UNEVEN: Array[String] = ["klavier_hero", "wissensabfrage"]
 
 var _failed := 0
