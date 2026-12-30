@@ -436,9 +436,12 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
   `res://tools/verstecken_karten_test.tscn` (Startplätze für 12, Objekte innerhalb, Figuren am Rand
   laufen/springen/fallen/fliegen nach außen und bleiben drin, zufällige Auswahl und gleiches Layout; Fläche, Objektdichte am Rand,
   jede freie Stelle vom Start aus erreichbar).
-- Ab 4 Spielern, nur solo. Pro Durchgang sucht genau 1 Spieler, der Sucher wechselt
+- Ab 4 Spielern, solo, im Team-Modus in Teams (siehe unten). Pro Durchgang sucht genau 1 Spieler, der Sucher wechselt
   reihum (3 Durchgänge, niemand sucht doppelt).
-- Ablauf: 3 s Vorbereitung, 20 s Verstecken (Sucher sehen nur Schwarz), 90 s Suchen.
+- Ablauf: 3 s Vorbereitung, 20 s Verstecken (Sucher sehen nur Schwarz), 90 s Suchen, 7 s Auflösung.
+- **Auflösung** (`aufloesung.gd`): Die Kamera fliegt über die Karte, an jedem Versteck steht ein Schild: wer, als was, nach wie vielen
+  Sekunden gefunden oder gar nicht. Die Angaben sammelt der Server (`_note_find`, die gemeldete Stelle im Augenblick des Funds) und
+  schickt sie mit dem Ende des Durchgangs, sie sind also überall gleich. `place_tags` hält die Schilder auseinander.
 - Versteckte schauen ein Objekt an und drücken E: Sie verwandeln sich in diese Objektart
   (beliebig oft). Auch in einen der Bäume (Stamm und Krone sind fest) oder in den Hühnerstall, das
   kleinste Haus (`Props.HUT`, steht als Objekt auf dem Hof; als Haus rückt die Kamera weiter weg,
@@ -449,12 +452,22 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
 - Sucher (rotes Stirnband) tippen mit Linksklick aus der Nähe (3,2 m) an. Treffer auf einen
   Versteckten = gefunden, er sucht ab dann mit. Ein echtes Objekt antippen = 2 s Pause.
 - Alle 20 s pfeift jeder Versteckte (hörbar aus seiner Richtung, dazu ein kleines
-  Wölkchen) und bekommt dafür +1.
+  Wölkchen) und bekommt dafür +1. 5 s vorher kündigt es ihm (nur ihm) ein Balken über der Hinweiszeile an, die letzten 3 s ticken.
 - Sucher hören Pfiffe lauter, weiter und mit stärkerer Trennung zwischen links und rechts.
 - Mit F pfeifen Versteckte in der Suchphase selbst, höchstens alle 10 s: +1, aber viel lauter und
   mit gut sichtbarem Rauch (22 Partikel).
 - Punkte: bis zum Ende versteckt +4, je Pfiff +1, gefunden +1 je angefangene 30 s Suchzeit, jeder Fund +2.
-- Nur Solo. Testbots schummeln: Sucher-Bots wissen, wo die Versteckten sind.
+- **Im Team-Modus** suchen die Teams reihum: In jedem Durchgang sucht ein Team, alle anderen verstecken sich. Zwei Teams spielen
+  vier Durchgänge, drei Teams drei, vier Teams vier, jedes sucht also gleich oft. Bei vier Durchgängen dauert die Suche 65 statt 90 s.
+  Wer gefunden wird, ist bis zum nächsten Durchgang raus und schaut den eigenen Leuten zu.
+  - Gewertet wird nur das Verstecken: je Kopf bis zu 10 Punkte für den Anteil der Suchzeit, den man unentdeckt blieb (`TEAM_POINTS`), plus 1 je
+    eigenem Pfiff (der automatische bringt hier nichts). Fürs Team zählt der Durchschnitt je Kopf über alle Durchgänge als Versteckte.
+  - Höchstens ein Spieler Unterschied (`team_variant_diff = 1`), sonst spielt jeder für sich, und der Durchschnitt zählt. Jedes Team stellt nur so viele
+    auf, wie das kleinste hat (`_line_up`), im größeren setzt reihum einer aus: Es suchen also immer gleich viele gleich viele.
+    Gemessen mit Bots, die kein Versteck kennen (`tools/verstecken_messreihe.tscn`): Bei 3 gegen 2 gewann das kleinere Team 31 von 60 Partien, bei
+    4 gegen 3 12 von 30. Spielen im größeren Team alle mit (`--variante alle`), sind es bei 3 gegen 2 nur 8 von 30.
+  - Wer aussetzt oder gefunden ist, sieht nie fremde Versteckte, und das suchende Team sieht beim Verstecken nur Schwarz, auch wer aussetzt.
+- Testbots schummeln: Sucher-Bots wissen, wo die Versteckten sind. Versteckte Bots verwandeln sich in etwas, das um sie herum steht.
 
 ## Malerei-Arena
 
@@ -2045,7 +2058,8 @@ eines Teams bekommen deshalb dieselben Punkte.
 ## Sniper vs Runner
 
 - Ab 3 Spielern, solo, im Team-Modus in Teams. 3 Durchgänge à max. 130 s; je Durchgang 1 Sniper (ab 5 Spielern 2, ab 11 drei),
-  ausgelost. Niemand ist zweimal Sniper, solange andere noch nicht dran waren.
+  ausgelost. Niemand ist zweimal Sniper, solange andere noch nicht dran waren. Zu fünft reicht das im dritten Durchgang nur für einen
+  Neuen, dann ist ein anderer noch einmal dabei.
 - **Runner** (Third Person, 1 Leben): vom Start über Markt, Güterbahnhof und Baustelle in den Rohbau laufen (gut 140 m),
   springen, ducken, **Shift = Dash** (alle 5 s). Wer den Rohbau erreicht, bekommt ein Gewehr,
   wechselt in die Ego-Sicht und kann die Sniper erschießen.
@@ -2061,7 +2075,9 @@ eines Teams bekommen deshalb dieselben Punkte.
   dem, der gerade abspringt, dieses Tempo mit und schleudert ihn weg.
 - **Umland** (`horizont.gd`, nur Bild): Oasenstadt und geschichtete Berge hinter der Strecke, Zeltlager, Wasserturm und Oase hinter dem Turm, Ballons.
   Bewusst blasser als die Strecke, damit Runner davor auffallen; liegt außerhalb von `Course.FIELD` und ändert keine Schusslinie.
-  Anzeigen aus dem HudKit: Uhr mit Durchgang, Köpfe aller Spieler, Punktetafel (Fadenkreuz = Sniper), Magazin mit Patronen.
+  Anzeigen aus dem HudKit: Uhr mit Durchgang, Köpfe aller Spieler, Punktetafel (Fadenkreuz = Sniper), Magazin mit Patronen und unter der Uhr
+  die **Streckenleiste** (`Track`): je lebendem Runner ein Punkt zwischen Start und Ziel, Striche für die Abschnitte. Sniper sehen darauf nur den
+  Abschnitt, nicht die genaue Stelle, und das Ziel links, wie vom Turm aus.
 - **Führung für Neulinge:** Runner sehen den Wegweiser „ZIEL“, bis sie einmal im Rohbau waren. Sniper, die noch nie eine getroffen haben, dürfen
   in den 4 s vor dem Durchgang auf drei Zielscheiben schießen (`zielscheiben.gd`). Der Schießstand läuft nur auf dem eigenen Rechner: Niemand sonst
   sieht Scheiben oder Schüsse, und zum Start ist das Magazin wieder voll. Beides verlängert nichts. Prüfbilder: `tools/schau/runner_sniper.gd`.
@@ -2093,7 +2109,10 @@ eines Teams bekommen deshalb dieselben Punkte.
   Ziel ist, zählt halb). Am Ende entscheidet die Summe.
 - **Im Team-Modus** stellt reihum ein Team die Sniper (höchstens 3, `Rules.TEAM_SNIPERS`), alle anderen Teams laufen, bis jedes gleich oft beide
   Rollen hatte: zwei Durchgänge bei zwei Teams, drei bei drei, vier bei vier. Zwei Teams mit mehr als 3 Leuten spielen vier, dann setzt jeder
-  Überzählige nur einmal aus. Vier Durchgänge dauern höchstens 100 statt 130 s.
+  Überzählige nur einmal aus. Zwei gegen zwei stellt nur einen Sniper (`Rules.team_snipers`) und spielt auch vier: jeder läuft zweimal, ist einmal
+  Sniper und setzt einmal aus. Mit Bots
+  (`tools/runner_sniper_messreihe.tscn`, je 120 Durchgänge) erwischten zwei Sniper 90 % der Runner und in 81 % der Durchgänge alle, einer 84 % und 69 %; in
+  der normalen Runde zu dritt sind es 81 % und 63 %. Die Bots zielen perfekt und weichen Lasern nicht aus: ein Vergleich, kein Maß für echte Spieler. Vier Durchgänge dauern höchstens 100 statt 130 s.
   - Punkte fürs Team: Durchschnitt je Runner in seinen Läufen plus die Punkte seiner Sniper-Durchgänge (auch im Durchschnitt), jede Rolle
     also höchstens 6. Die Punkte in den Zeilen der Spieler zeigen, wer wie viel beigetragen hat.
   - Nur mit gleich großen Teams (`team_variant_diff = 0`): Mehr Runner gegen gleich viele Sniper kämen leichter durch. Sonst spielt jeder für sich, und
@@ -2514,10 +2533,15 @@ wird je Mannschaft, nicht je Schiff.**
   Mannschaft hat ein Schiff in Teamfarbe; **ohne Teams** (2 oder 3 Spieler) segelt jeder allein in seiner
   Spielerfarbe (`schiff_rules.gd`, `make_crews`; mehr Spieler ohne Teams, etwa mit `--mode solo`, teilt
   das Spiel selbst auf drei bzw. vier Schiffe auf). Bei 12 Spielern also z. B. 2 Schiffe zu 6 oder 4 zu 3.
-- **Karte:** Seegebiet mit 150 m + 15 m je Schiff Radius (2 Schiffe: 180 m), Felsen am Rand, große Insel
-  mit Leuchtturm in der Mitte und bis zu sieben kleinere Inseln (feste Saat, nie an einem Startplatz).
+- **Karte:** Seegebiet mit 150 m + 15 m je Schiff Radius (2 Schiffe: 180 m), Felsen am Rand. Die Inseln sind jede Runde anders
+  (`Rules.islands`, Saat ist `GameManager.round_seed` vom Server, also überall dieselbe Karte): eine von vier Karten (`Rules.MAPS`:
+  Archipel, Große Insel, Lagune ohne Insel in der Mitte, Riffe), darauf zufällige Plätze. Jede Insel gibt es so oft wie Schiffe, um die
+  Mitte gedreht: Von jedem Startplatz aus sieht die Karte gleich aus. 40 m um die Startplätze und 30 m zwischen den Inseln bleiben frei.
+  Höchstens zehn Inseln, mehr kennt der Meer-Shader nicht. Der Test prüft 300 Saaten je Schiffszahl.
   Inseln sind Hindernisse und Deckung (Kugeln schlagen ein). **Nebel:** An Deck erkennt man Gegner nur bis
   95 m (Schild mit Name und Rumpf), aus dem Ausguck bis 260 m.
+- **Kompass** (`kompass.gd`, unter der Uhr): Himmelsrichtungen, eigene Schiffe und nur die Gegner, die man gerade auch mit Schild sieht
+  (`_spotted`), mit Entfernung. Verschwindet einer im Nebel, bleibt er 15 s als Ring dort stehen, wo man ihn zuletzt sah.
 - **Schiff:** 22 m lang, ein begehbares Deck (Reling, schmaler Bug, Mast in der Mitte). Man läuft mit
   {move} relativ zur Kamera (Maus dreht die Kamera um die Figur). Die Figuren hängen am Schiff und
   fahren mit. Leben: 50 + 12 je Mann der größten Mannschaft, kleinere Mannschaften je fehlendem Mann

@@ -95,7 +95,7 @@ Die Aufzählung folgt der Reihenfolge in der Registry. „Neu“ heißt: eingeba
 | Jump and Run | ✅ | Bekanntes Genre. |
 | Flieger | 🟡 | Maus-Flug: grüner Punkt und Kreis werden verwechselt. Trefferzonen und Vorhalt sind unsichtbar. Team-Farben sieht man nah nicht, Namen erst ab 180 m. |
 | Sumo-Ring | ✅ | Rempeln, runterfallen. |
-| Verstecken | ✅ | Rollen werden angesagt, die Hinweise passen zur Lage. Kleinigkeiten: 2 s Strafe nach Fehlgriff und Auto-Pfiff kommen ohne Vorwarnung. |
+| Verstecken | ✅ | Rollen werden angesagt, die Hinweise passen zur Lage. Kleinigkeit: 2 s Strafe nach Fehlgriff kommt ohne Vorwarnung. |
 | Malerei-Arena | ✅ | Der Boden färbt sich sofort. Es fehlt nur eine Startmeldung. |
 | Kartrennen | ✅ | Bekanntes Genre. |
 | Bodenlava | ✅ | Eine Regel, sichtbar. |
