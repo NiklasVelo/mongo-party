@@ -1201,7 +1201,7 @@ func _refresh_hud() -> void:
 	else:
 		_hint_label.text = ""
 	if MenuPad.using and _hint_label.text != "" and (playing and bid_open or my_turn):
-		_hint_label.text = tr(_hint_label.text) + "\n" + tr("Controller: Steuerkreuz wählt, A bestätigt")
+		_hint_label.text = tr(_hint_label.text) + "\n" + Keybinds.fill(tr("Controller: Steuerkreuz wählt, {jump} bestätigt"))
 	_hint_label.visible = _hint_label.text != ""
 	_bottom.visible = phase != Phase.DONE and int(_state.get("round", 0)) > 0 # sonst hielte es den Controller fest
 

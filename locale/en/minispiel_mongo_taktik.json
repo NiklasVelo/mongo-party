@@ -119,5 +119,5 @@
 	"Blechschaden": "Fender Bender",
 	"Helden kaufen: %d/%d": "Buy heroes: %d/%d",
 	"Aufs Brett ziehen: %d/%d": "Drag to the board: %d/%d",
-	"Controller: A nimmt den Helden, dann den Platz wählen": "Controller: A picks up the hero, then choose a spot"
+	"Controller: {primary} nimmt den Helden, dann den Platz wählen": "Controller: {primary} picks up the hero, then choose a spot"
 }

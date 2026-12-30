@@ -40,6 +40,8 @@ func _ready() -> void:
 	for id: String in jobs:
 		if only.is_empty() or only.has(id):
 			await jobs[id].call()
+	if only.is_empty() or only.has("playstation"):
+		await _pad_playstation()
 	for id: String in PadPlay.MODES:
 		_check(jobs.has(id), "%s: am Controller nicht geprüft" % id)
 	_check(Keybinds.label(&"interact") == "E" and Keybinds.move_label() == "WASD", "Nach der Runde stehen noch Controller-Knöpfe da")
@@ -851,6 +853,33 @@ func _pad_switch() -> void:
 	await _button(JOY_BUTTON_Y)
 	_contains(game._help.step_text(), ["Wähl ein Teil"], "Mechs Vorführen zurück")
 	await _drop(game)
+
+
+## Am PlayStation-Controller nennen alle Hinweise dessen Knöpfe, sonst die von Xbox; ein Wechsel wirkt sofort.
+func _pad_playstation() -> void:
+	const XBOX := ["A", "B", "X", "Y", "LB", "RB", "LT", "RT"]
+	await _button(JOY_BUTTON_Y)
+	var was := MenuPad.sony
+	var game := Minigame.new()
+	add_child(game)
+	PadPlay.make(game)
+	for step: Array in [[false, "X", "RT", "A"], [true, "Quadrat", "R2", "Kreuz"], [false, "X", "RT", "A"], [true, "Quadrat", "R2", "Kreuz"]]:
+		MenuPad.sony = step[0]
+		await _frames(2)
+		var shown := [Keybinds.label(&"interact"), Keybinds.first_label(&"primary"), Keybinds.fill("{jump}")]
+		_check(shown == step.slice(1), "PlayStation %s: Hinweise nennen %s" % [step[0], shown])
+	_check(Keybinds.label(&"crouch") == "Kreis" and Keybinds.label(&"reload") == "Dreieck" and Keybinds.label(&"dash") == "L1"
+			and Keybinds.label(&"spectate_next") == "R1" and Keybinds.label(&"aim") == "L2", "PlayStation: falsche Namen")
+	for id: String in PadPlay.MODES:
+		var names := PadPlay.names_for(id)
+		_check(names.size() == PadPlay.MODES[id].size(), "PlayStation, %s: Namen fehlen" % id)
+		for action: StringName in names:
+			_check(not names[action] in XBOX, "PlayStation, %s: %s heißt noch %s" % [id, action, names[action]])
+	MenuPad.sony = false
+	_check(PadPlay.names_for("battle_royale") == PadPlay.ROYALE, "Xbox: Namen im Ladescreen verändert")
+	MenuPad.sony = was
+	game.free()
+	await _frames(1)
 
 
 ## Der Ladescreen steht, bevor das Minispiel geladen ist, und nennt trotzdem schon die Knöpfe.

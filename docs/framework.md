@@ -533,7 +533,7 @@ trägt A und B nur ein, solange ein Menü bedient werden kann. Im Minispiel habe
 - Blättern: `MenuPad.switcher(seite, wechsel)` ruft `wechsel.call(-1 | 1)` bei LB/RB (Reiter der Leiste, `hub_bar.gd`), mit `true` als drittem Wert
   bei LT/RT (Bereiche im Spind). Unter einem offenen Fenster wirkt es nicht. Eine Seite mit `first_focus()` bekommt den Fokus gleich beim Öffnen.
 - Hinweise auf Knöpfe: `PadGlyph.hint(&"a", "Kaufen")` (`ui/pad_glyph.gd`), nur mit dem Controller zu sehen, am PlayStation-Controller
-  (`MenuPad.sony`) mit Kreuz, Kreis, L1 … Wer sonst etwas umstellen muss, kommt in die Gruppe `MenuPad.DEVICE` und bekommt `pad_changed()`.
+  (`MenuPad.sony`) mit Kreuz, Kreis, L1 … In den Minispielen übersetzt `PadPlay.SONY` die Namen (Quadrat, L2 …): Hinweise deshalb immer mit Platzhalter (`{interact}`), nie „X“. Wer sonst etwas umstellen muss, kommt in die Gruppe `MenuPad.DEVICE` und bekommt `pad_changed()`.
 - Im Shop ist mit dem Controller jede Karte ein einziger Halt: Hinsteuern probiert an, A kauft nach einer Rückfrage oder zieht an, der rechte Stick
   dreht die Figur. Maus und Tastatur: Klick probiert an, der Knopf in der Karte kauft.
 - Minispiele fragen Controller-Knöpfe über `MenuPad.is_down(MenuPad.pad(), JOY_BUTTON_A)` ab, nicht über `Input`: Was

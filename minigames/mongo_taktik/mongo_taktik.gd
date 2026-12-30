@@ -881,7 +881,7 @@ func _update_guide() -> void:
 			bench = uid
 	# Aufgestellt ist genug, wenn das Brett voll ist oder keiner mehr auf der Bank sitzt
 	_hud.steps.show_steps(mini(units.size(), limit), placed, limit, [_bought_enough, placed >= limit or (placed > 0 and bench == 0), false])
-	_help.step("Controller: A nimmt den Helden, dann den Platz wählen" if MenuPad.pad() >= 0 and _hud.steps.current() == 1 else "") # loc
+	_help.step("Controller: {primary} nimmt den Helden, dann den Platz wählen" if MenuPad.pad() >= 0 and _hud.steps.current() == 1 else "") # loc
 	match _hud.steps.current():
 		0:
 			if card == null or _hud.is_hovering(): # dann steht über dem Laden, was der Held kann

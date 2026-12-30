@@ -1656,7 +1656,7 @@ func _refresh_build_panel() -> void:
 func _update_hud() -> void:
 	_display.update()
 	if _state == State.BUILD:
-		_hint_label.text = ("Klick ein Teil je Zeile an, dann „Fertig!“" if MenuPad.pad() < 0 else "Controller: Steuerkreuz wählt, A bestätigt") if is_participant() else "Die anderen bauen ihre Mechs …"
+		_hint_label.text = ("Klick ein Teil je Zeile an, dann „Fertig!“" if MenuPad.pad() < 0 else Keybinds.fill(tr("Controller: Steuerkreuz wählt, {jump} bestätigt"))) if is_participant() else "Die anderen bauen ihre Mechs …"
 		return
 	if not _own_alive():
 		if _avatars.local_avatar and _state == State.FIGHT:

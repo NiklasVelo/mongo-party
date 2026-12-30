@@ -47,7 +47,7 @@ const MOUSE_MOVE := 3.0
 
 ## Wird gerade der Controller benutzt?
 static var using := false
-## Ist er von PlayStation? Dann heißen die Knöpfe in den Hinweisen anders (ui/pad_glyph.gd).
+## Ist er von PlayStation? Dann heißen die Knöpfe in den Hinweisen anders (ui/pad_glyph.gd, minigames/shared/pad_play.gd).
 static var sony := false
 static var _device := -1
 static var _node: Node = null

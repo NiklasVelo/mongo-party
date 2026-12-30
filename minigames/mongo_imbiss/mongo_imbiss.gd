@@ -702,7 +702,7 @@ func _update_help(mine: PackedFloat32Array) -> void:
 	if mine[Rules.Col.RATS] > 0.0: # jetzt zählt nur der rote Knopf
 		_help.step("")
 	elif _new_serving:
-		_help.step("Klick unten, was dein Kunde will!" if MenuPad.pad() < 0 else "Steuerkreuz und A: Gib deinem Kunden, was er will!") # loc
+		_help.step("Klick unten, was dein Kunde will!" if MenuPad.pad() < 0 else "Steuerkreuz und {primary}: Gib deinem Kunden, was er will!") # loc
 	else:
 		_help.step(SERVE_HINT if _help.elapsed < HELP_STEP_TIME and MenuPad.pad() < 0 else "")
 	if _help.elapsed > 12.0 and _stands.has(local_id()):

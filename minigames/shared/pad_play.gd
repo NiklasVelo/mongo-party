@@ -27,6 +27,12 @@ const NAMES := { # loc
 	&"jump": "A", &"interact": "X", &"crouch": "B", &"dash": "LB", &"primary": "RT", &"aim": "LT",
 	&"reload": "Y", &"drum": "Y", &"spectate_prev": "LB", &"spectate_next": "RB",
 }
+## Am PlayStation-Controller (MenuPad.sony) heißen die Knöpfe in allen Hinweisen so, wie sie dort beschriftet sind (im Menü zeichnet
+## sie ui/pad_glyph.gd). Das Steuerkreuz steht ausgeschrieben, „Kreuz“ allein ist der Knopf.
+const SONY := { # loc
+	"A": "Kreuz", "B": "Kreis", "X": "Quadrat", "Y": "Dreieck", "LB": "L1", "RB": "R1", "LT": "L2", "RT": "R2",
+	"Kreuz hoch": "Steuerkreuz hoch", "Kreuz runter": "Steuerkreuz runter", "Kreuz links": "Steuerkreuz links",
+}
 ## Fahren: Der Stick lenkt nur, Gas und Bremse (bzw. Ducken und Bremsen) liegen auf den Triggern.
 const DRIVE_TRIGGERS := { &"move_forward": JOY_AXIS_TRIGGER_RIGHT, &"move_back": JOY_AXIS_TRIGGER_LEFT }
 const DRIVE_MOVES := { &"move_left": Vector2.LEFT, &"move_right": Vector2.RIGHT }
@@ -87,6 +93,7 @@ var triggers: Dictionary = TRIGGERS
 var moves: Dictionary = MOVES
 
 var _shown := false
+var _shown_sony := false
 var _down: Dictionary = {} # Aktion -> true: von hier gedrückt
 var _captured := false # hat das Minispiel die Maus in dieser Runde schon gefangen?
 var _spent: Dictionary = {} # Trigger, die schon im Menü gehalten wurden
@@ -94,7 +101,17 @@ var _spent: Dictionary = {} # Trigger, die schon im Menü gehalten wurden
 
 ## Namen der Knöpfe für die Hinweise dieses Minispiels, leer, wenn gerade Tasten gelten.
 static func names_for(mode_id: String) -> Dictionary:
-	return MODES.get(mode_id, {}) if MenuPad.pad() >= 0 else {}
+	return _labelled(MODES.get(mode_id, {})) if MenuPad.pad() >= 0 else {}
+
+
+## Die Namen, wie sie auf dem benutzten Controller stehen.
+static func _labelled(xbox: Dictionary) -> Dictionary:
+	if not MenuPad.sony:
+		return xbox
+	var result := {}
+	for action: StringName in xbox:
+		result[action] = SONY.get(xbox[action], xbox[action])
+	return result
 
 
 static func make(game: Minigame, p_drives := true) -> Node:
@@ -203,9 +220,10 @@ func _release_all() -> void:
 
 func _show_names() -> void:
 	var on := MenuPad.pad() >= 0
-	if on == _shown:
+	if on == _shown and (not on or MenuPad.sony == _shown_sony):
 		return
 	_shown = on
-	Keybinds.pad_names = names if on else {}
+	_shown_sony = MenuPad.sony
+	Keybinds.pad_names = _labelled(names) if on else {}
 	changed.emit()
 	get_parent().propagate_call(&"refill_keys") # Hilfen und Tastenkappen, die nur bei Änderungen neu zeichnen
