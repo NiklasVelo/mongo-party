@@ -186,6 +186,7 @@ func _test_score() -> void:
 	_check(_game._hud._message.text == "VERLOREN" and _game._hud._sub.text.begins_with("Zeit um!"), "Staffel: Meldung „%s / %s“" % [_game._hud._message.text, _game._hud._sub.text])
 	_go()
 	_check(_game._finale.is_running() and _game._views[4].cheering and _game._views[5].cheering and not _game._views[1].cheering, "Staffel: Schlussbild")
+	_check_finale("3 gegen 2")
 	_game._finale.finish_now()
 	_equal(_places(), [[4, 5], [1, 2, 3]], "Staffel: Rangliste")
 	_equal(_team_places(), { 1: 1, 0: 2 }, "Staffel: Teamwertung")
@@ -195,6 +196,7 @@ func _test_score() -> void:
 	_go()
 	_equal(_game._hud._message.text, "Unentschieden!", "Staffel: Meldung ohne Treffer")
 	_go()
+	_check_finale("Gleichstand")
 	_game._finale.finish_now()
 	_equal(_places(), [[1, 2]], "Staffel: Gleichstand")
 	await _end()
@@ -212,6 +214,13 @@ func _test_score() -> void:
 
 
 ## Drei und vier Teams: jeder gegen jeden, erst Siege, dann der Abstand.
+## Die Schlusskamera steht vor der Reihe der Sieger, nicht seitlich, sonst verdecken sie einander.
+func _check_finale(what: String) -> void:
+	var finale: Node = _game._finale
+	var way: Vector3 = finale._to.origin - finale._focus
+	_check(finale._camera != null and way.normalized().z > 0.6, "%s: Schlusskamera steht seitlich (%s)" % [what, way])
+
+
 func _test_many_teams() -> void:
 	for count in [3, 4]:
 		var picks := range(count * 2).map(func(i: int) -> int: return i % count)
@@ -230,6 +239,7 @@ func _test_many_teams() -> void:
 				_check(_game._bracket_text().begins_with("Siege"), "%d Teams: Übersicht fehlt" % count)
 				_go()
 				_equal(_game._bracket_text(), "", "%d Teams: Übersicht verdeckt den Kampf" % count)
+		_check_finale("%d Teams" % count)
 		_game._finale.finish_now()
 		_equal(_team_places().values(), range(1, count + 1), "%d Teams: Plätze" % count)
 		_equal(_team_places().keys(), range(count - 1, -1, -1), "%d Teams: Reihenfolge" % count)

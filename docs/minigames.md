@@ -2982,7 +2982,7 @@ immer **1 gegen 1**, solo im K.-o.-Turnier, in Teams als Staffelkampf.
     ihm sind und wann er spätestens dran ist.
   - **Weggang:** Geht der Kämpfende, steht sofort der Nächste da. Hat ein Team niemanden mehr, gewinnt das andere den Kampf, seine übrigen entfallen.
   - **Ungleiche Teams:** jede Größe, auch ein Einzelner (er steht nach einem K.o. selbst wieder auf). Es kämpft immer einer gegen einen mit
-    vollem Leben. Mit Bots gewann das kleinere Team 99 von 200 (3 gegen 2), 107 von 200 (4 gegen 3) und 107 von 200 (5 gegen 1) Kämpfen, je einer unentschieden
+    vollem Leben. Mit Bots gewann das kleinere Team 101 von 200 (3 gegen 2), 107 von 200 (4 gegen 3) und 107 von 200 (5 gegen 1) Kämpfen, je einer unentschieden
     (`tools/mongo_fighters_staffel_messung.gd`).
   - Test: `tools/mongo_fighters_team_test.tscn`.
 - **Steuerung** (über die Tastenbelegung): `move_left`/`move_right` laufen, `jump` oder `move_forward`

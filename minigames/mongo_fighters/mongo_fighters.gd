@@ -1510,8 +1510,7 @@ func _on_teams_over(winners: Array) -> void:
 		if _views.has(winners[i]):
 			var view: FighterView = _views[winners[i]]
 			view.place_at(Arena.origin_of(arena), (i - (winners.size() - 1) / 2.0) * minf(1.2, 12.0 / winners.size()), 1)
-			view.on_guard = false
-			view.cheering = true
+			view.cheer_to_camera()
 	_watch = arena
 	if _hud:
 		_hud.message("") # den Sieger nennt das Schlussbild
