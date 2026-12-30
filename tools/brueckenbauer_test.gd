@@ -4,7 +4,7 @@ extends Node
 ## Endet mit 0 (alles gut) oder 1. Der Weg über das echte Netz: tools/brueckenbauer_lauf.sh AUSGABEORDNER [PORT [BOTS]]
 ## Geprüft: Anmeldung, 16 Karten (Anker, Höhen, Baupläne der Bots, Lösbarkeit, Aussehen, gesperrte Bereiche), Preise und Regeln, Zerlegen gezogener Linien,
 ## Prüfung durch den Server, Statik (allein bricht die Straße, Dreiecke halten, Seile nur auf Zug, Termiten), eine
-## Kolonne (Fahrzeuge, Fahrrad, Rekordname), Rampen (guter und schlechter Sprung, harte Landung, Hinweis, Wertung), ganze Partie bis zur Rangliste, knappes Restgeld, Verlassen, Zeitablauf und 12 Spieler.
+## Kolonne (Fahrzeuge, Fahrrad, Rekordname), Rampen (guter und schlechter Sprung, harte Landung, Hinweis, Wertung), freie Sicht auf Figur und Name, ganze Partie bis zur Rangliste, knappes Restgeld, Verlassen, Zeitablauf und 12 Spieler.
 
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const GameScene := preload("res://minigames/brueckenbauer/brueckenbauer.tscn")
@@ -41,6 +41,7 @@ func _ready() -> void:
 	_test_jumps()
 	_test_jump_drive()
 	await _test_jump_hint()
+	await _test_nothing_hidden()
 	await _test_jump_game()
 	await _test_game()
 	await _test_close_money()
@@ -338,6 +339,63 @@ func _test_jump_hint() -> void:
 		await _physics(1)
 
 
+## Beim Bauen liegt auf keiner Karte und in keinem Bildformat eine Anzeige auf der eigenen Figur, ihrem Namen oder einem Ankerpunkt.
+func _test_nothing_hidden() -> void:
+	var old: String = NetworkManager.players[1]["name"]
+	NetworkManager.players[1]["name"] = "Alexandra Mey 01" # länger darf ein Name nicht sein
+	for language: String in ["de", "en"]:
+		Languages.apply(language)
+		for canvas: Vector2i in [Vector2i(1280, 720), Vector2i(1280, 800), Vector2i(1280, 960), Vector2i(1280, 1024), Vector2i(1720, 720), Vector2i(2560, 720)]:
+			get_window().size = canvas
+			await get_tree().process_frame
+			for map: Dictionary in Rules.MAPS:
+				var game := _start(3, map["id"], "", true) # die eigene Bahn vorn, die anderen sind dahinter zu sehen
+				game.help.clear()
+				await _physics(1)
+				game._place_camera(1.0)
+				game._bau._update_hud()
+				var what := "%s, %s, %dx%d" % [map["id"], language, canvas.x, canvas.y]
+				var screen := get_viewport().get_visible_rect()
+				var boards := { "Geld": game._bau._money, "Baustoffe": game._bau._tools, "Probefahrt": game._bau._test_button, "Kolonne": game._convoy }
+				var names := boards.keys()
+				for i in names.size():
+					var rect: Rect2 = boards[names[i]].get_global_rect()
+					_check(screen.encloses(rect), "%s: %s ragt aus dem Bild" % [what, names[i]])
+					for j in i:
+						_check(not rect.intersects(boards[names[j]].get_global_rect()), "%s: %s liegt auf %s" % [what, names[i], names[j]])
+				for id: int in game.spuren:
+					var shown: bool = game.spuren[id].characters[id].get_node("Model/NameTag").visible
+					_check(shown == (id == 1), "%s: Name an Bahn %d %s" % [what, id, "liegt auf dem eigenen" if shown else "fehlt"])
+				var camera: Camera3D = game.camera()
+				var figure: Character = game.spuren[1].characters[1]
+				var body := Rect2(camera.unproject_position(figure.global_position), Vector2.ZERO)
+				for x: float in [-0.45, 0.45]:
+					body = body.expand(camera.unproject_position(figure.global_position + Vector3(x, 2.0, 0)))
+				var tag: Label3D = figure.get_node("Model/NameTag")
+				var letter := tag.pixel_size * screen.size.y / (2.0 * tan(deg_to_rad(camera.fov / 2.0)))
+				var size := ThemeDB.fallback_font.get_string_size(tag.text, HORIZONTAL_ALIGNMENT_LEFT, -1, tag.font_size) * letter
+				var plate := Rect2(camera.unproject_position(tag.global_position) - size / 2.0 + Vector2(tag.offset.x, -tag.offset.y) * letter, size)
+				_check(screen.encloses(plate) and screen.encloses(body), "%s: Name oder Figur ragt aus dem Bild (%s, %s)" % [what, plate, body])
+				for board: String in boards:
+					var rect: Rect2 = boards[board].get_global_rect()
+					_check(not rect.intersects(plate) and not rect.intersects(body), "%s: %s liegt auf der eigenen Figur" % [what, board])
+					for point: Vector2i in Rules.anchors(map):
+						_check(not rect.has_point(game._bau._screen(Rules.world(point))), "%s: %s liegt auf Anker %s" % [what, board, point])
+				# Die längste Meldung passt in die Tafel
+				if canvas.y == 720 and map["id"] == "wald":
+					for text: String in ["Zieh eine Straße zur anderen Seite!", "Rampe: Sprung ohne Garantie!", "Die Straße ist noch nicht durchgehend",
+							"Hält sich nicht einmal selbst!", "Trägt alles! Jetzt noch sparen"]:
+						var letters: int = game._bau._money.verdict_size(tr(text))
+						var wide := ThemeDB.fallback_font.get_string_size(tr(text), HORIZONTAL_ALIGNMENT_LEFT, -1, letters).x
+						_check(letters >= 13 and wide <= game._bau._money.size.x - 28.0, "%s: „%s“ passt nicht in die Geld-Tafel (Schrift %d, %.0f breit)" % [what, tr(text), letters, wide])
+				game.queue_free()
+				await get_tree().process_frame
+	Languages.apply("de")
+	get_window().size = Vector2i(1280, 720)
+	NetworkManager.players[1]["name"] = old
+	await _physics(1)
+
+
 ## Gewertet wie immer: Der gelungene Sprung gewinnt über das gesparte Geld, der verfehlte verliert gegen jede stehende Brücke.
 func _test_jump_game() -> void:
 	var game := _start(4, "wald")
@@ -357,7 +415,7 @@ func _test_jump_game() -> void:
 	await _physics(2)
 
 
-func _start(count: int, map: String, mutation := "") -> Game:
+func _start(count: int, map: String, mutation := "", own_front := false) -> Game:
 	_ranking = []
 	_finished_count = 0
 	for i in Rules.MAPS.size():
@@ -366,6 +424,8 @@ func _start(count: int, map: String, mutation := "") -> Game:
 	var game: Game = GameScene.instantiate()
 	for id in range(1, count + 1):
 		game.players.append(id)
+	if own_front:
+		game.players.reverse()
 	game.info = MinigameRegistry.get_info("brueckenbauer")
 	game.mutation = mutation
 	add_child(game)

@@ -92,7 +92,14 @@ class Money extends Control:
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		size = Vector2(286, 116)
+		size = Vector2(304, 116)
+
+	## Lange Meldungen etwas kleiner, statt am Rand abgeschnitten.
+	func verdict_size(text: String) -> int:
+		var letters := 15
+		while letters > 11 and ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, letters).x > size.x - 28.0:
+			letters -= 1
+		return letters
 
 	func _process(delta: float) -> void:
 		_time += delta
@@ -111,7 +118,7 @@ class Money extends Control:
 		var share := clampf(_shown / total, 0.0, 1.0)
 		if share > 0.02:
 			draw_style_box(PartyTheme.box(PartyTheme.GOLD, Color.TRANSPARENT, 0, 5), Rect2(bar.position, Vector2(bar.size.x * share, 10)))
-		draw_string(ThemeDB.fallback_font, Vector2(16, 101), verdict, HORIZONTAL_ALIGNMENT_LEFT, size.x - 28, 15, verdict_color)
+		draw_string(ThemeDB.fallback_font, Vector2(16, 101), verdict, HORIZONTAL_ALIGNMENT_LEFT, size.x - 28, verdict_size(verdict), verdict_color)
 		if preview > 0 and not poor: # was der Zug kostet, blinkt am Ende des Balkens
 			var cut := float(preview) / total * bar.size.x
 			draw_rect(Rect2(bar.position + Vector2(bar.size.x * share - cut, 0), Vector2(cut, 10)), Color(1, 1, 1, 0.45 + 0.35 * sin(_time * 9.0)))
@@ -223,10 +230,10 @@ class Convoy extends Control:
 class Board extends Control:
 	## [{ "name", "color", "crossed", "state" (0 fährt, 1 fertig, 2 eingestürzt), "own", "money" }], schon sortiert
 	var rows: Array = []
-	var teams := false # Teamnamen stehen immer ganz da, notfalls kleiner
 	const ROW := 34.0
 	const NAME_WIDTH := 112.0
 
+	## Namen stehen immer ganz da, notfalls kleiner.
 	static func name_size(text: String) -> int:
 		var letters := 15
 		while letters > 10 and ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, letters).x > NAME_WIDTH:
@@ -248,7 +255,7 @@ class Board extends Control:
 			if r["own"]:
 				draw_style_box(PartyTheme.box(Color(1, 1, 1, 0.1), Color(1, 1, 1, 0.6), 1, 7), Rect2(5, y + 1, size.x - 10, ROW - 2))
 			draw_rect(Rect2(12, y + 9, 14, 14), r["color"])
-			draw_string(ThemeDB.fallback_font, Vector2(34, y + 22), r["name"], HORIZONTAL_ALIGNMENT_LEFT, NAME_WIDTH, name_size(r["name"]) if teams else 15, Color.WHITE)
+			draw_string(ThemeDB.fallback_font, Vector2(34, y + 22), r["name"], HORIZONTAL_ALIGNMENT_LEFT, NAME_WIDTH, name_size(r["name"]), Color.WHITE)
 			for v in Rules.CONVOY.size():
 				var tint := Color(1, 1, 1, 0.18)
 				if v < r["crossed"]:

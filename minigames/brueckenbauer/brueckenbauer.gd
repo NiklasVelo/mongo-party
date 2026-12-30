@@ -463,8 +463,12 @@ func _place_camera(weight: float) -> void:
 	for i in lanes.size():
 		if not _is_empty(lanes[i]):
 			spuren[lanes[i]].node.visible = _view < 0 or i <= _view
-			if is_team_mode(): # beim Bauen und im Überblick lägen sie hinter den Anzeigen; dort helfen Zeiger und Teamfarben
+			if is_team_mode(): # beim Bauen und im Überblick lägen sie übereinander; dort helfen Zeiger und Teamfarben
 				spuren[lanes[i]].show_names(phase > Phase.BUILD and _view == i)
+			else: # die Namen der Bahnen dahinter lägen auf dem der gezeigten
+				spuren[lanes[i]].show_names(_view < 0 or _view == i)
+			if i == _view:
+				spuren[lanes[i]].keep_names_in(_camera, screen)
 
 
 func camera() -> Camera3D:
@@ -583,7 +587,6 @@ func _build_hud() -> void:
 	$HUD.add_child(_convoy)
 	_board = Hud.Board.new()
 	_board.visible = false
-	_board.teams = is_team_mode()
 	$HUD.add_child(_board)
 
 

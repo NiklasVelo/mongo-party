@@ -17,6 +17,7 @@ const ROAD_TOP := 0.1
 const STANDS: Array[Vector2] = [Vector2(1.5, -1.95), Vector2(0.6, -2.7), Vector2(2.4, -2.7), Vector2(1.5, -3.4), Vector2(0.6, -4.1), Vector2(2.4, -4.1)]
 const NAME_SIZE := 34 # Schrift der Namen, wenn mehrere an einer Brücke stehen
 const NAME_LINE := 44.0 # und so hoch liegen sie dann übereinander
+const NAME_EDGE := 12.0 # so viel Luft bleibt zum Bildrand (Bildpunkte)
 const AFTER_FALL := 2.2 # so lange dauert ein Absturz, bis die Spur fertig ist
 
 signal started(index: int) # Fahrzeug rollt auf die Brücke zu
@@ -85,6 +86,19 @@ func stagger_names() -> void:
 func show_names(on: bool) -> void:
 	for character: Character in characters.values():
 		character.set_name_visible(on)
+
+
+## Die Figuren stehen auf manchen Karten nah am Bildrand: lange Namen so weit zur Mitte schieben, dass sie ganz zu lesen sind.
+func keep_names_in(camera: Camera3D, screen: Vector2) -> void:
+	for character: Character in characters.values():
+		var tag: Label3D = character.get_node("Model/NameTag")
+		if not tag.is_visible_in_tree():
+			continue
+		var letter := tag.pixel_size * screen.y / (2.0 * tan(deg_to_rad(camera.fov / 2.0))) # Bildpunkte je Schriftpunkt (feste Größe)
+		var font := tag.font if tag.font else ThemeDB.fallback_font
+		var half := font.get_string_size(tag.text, HORIZONTAL_ALIGNMENT_LEFT, -1, tag.font_size).x * letter / 2.0 + NAME_EDGE
+		var x := camera.unproject_position(tag.global_position).x
+		tag.offset.x = (clampf(x, half, maxf(half, screen.x - half)) - x) / letter
 
 
 ## Alle, die an dieser Brücke gebaut haben, jubeln oder ducken sich.

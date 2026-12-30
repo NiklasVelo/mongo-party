@@ -79,7 +79,6 @@ func setup(game: Node, spur, hud: CanvasLayer) -> void:
 	hud.move_child(_overlay, 0)
 	_money.total = _map["budget"]
 	_money.left = _map["budget"]
-	_money.position = Vector2(16, 52)
 	if _team:
 		_money.label = "Geld eures Teams" if game.members(spur.id).size() > 1 else "Geld deines Teams" # loc
 	hud.add_child(_money)
@@ -466,7 +465,9 @@ func _show_stress() -> void:
 
 func _update_hud() -> void:
 	var screen := get_viewport().get_visible_rect().size
-	_tools.position = Vector2((screen.x - _tools.size.x) / 2.0 - 96.0, screen.y - _tools.size.y - 36.0)
+	# Das Geld steht unten neben den Baustoffen: Oben links läge es auf den meisten Karten über der eigenen Figur und ihrem Namen
+	_money.position = Vector2(16.0, screen.y - _money.size.y - 36.0)
+	_tools.position = Vector2(maxf((screen.x - _tools.size.x) / 2.0 - 96.0, _money.position.x + _money.size.x + 18.0), screen.y - _tools.size.y - 36.0)
 	_test_button.position = _tools.position + Vector2(_tools.size.x + 22.0, 16.0)
 	_test_button.text = "Stopp" if _test_time >= 0.0 else "Probefahrt"
 	_test_button.disabled = Rules.count(_plan) == 0

@@ -37,6 +37,7 @@ const HeroRegistry := preload("res://minigames/mongo_fighters/hero_registry.gd")
 const Arena := preload("res://minigames/mongo_fighters/arena.gd")
 const FighterFx := preload("res://minigames/mongo_fighters/fighter_fx.gd")
 const BenchTips := preload("res://minigames/mongo_fighters/bench_tips.gd")
+const BenchNames := preload("res://minigames/mongo_fighters/bench_names.gd")
 const TeamRelay := preload("res://minigames/mongo_fighters/team_relay.gd")
 const Teams := preload("res://core/teams.gd")
 const Finale := preload("res://minigames/shared/finale.gd")
@@ -68,6 +69,7 @@ const MenuPad := preload("res://ui/menu_pad.gd")
 const JOY_DEADZONE := 0.35
 ## So lange bleibt die Kamera nach einem K.o. nah am Verlierer, bevor sie zum Sieger schwenkt
 const KO_LOOK := 1.3
+const TEAM_LIFT := 0.4 # Staffelkampf: Kamera höher, damit die Tribüne unter der Uhr und den Schildern zu sehen ist
 const MOVE_KEYS: Array[String] = ["light", "heavy", "special"]
 
 ## Wodurch ein Kampf endet. Ist nur jemand gegangen, verfallen die Tipps darauf.
@@ -140,6 +142,7 @@ var _cam_pos := Vector3.ZERO
 var _cam_target := Vector3.ZERO
 var _shake := 0.0
 var _select_shown := []
+var _bench_names := BenchNames.new() # nur im Staffelkampf
 
 # Nur Server
 var _alive: Array[int] = []
@@ -1176,20 +1179,17 @@ func _on_round(data: Dictionary) -> void:
 	_team_wins = data.get("wins", []).duplicate()
 	# Alle anderen sitzen auf den Bänken, verteilt auf die Arenen
 	var seat := 0
-	var taken := {} # Arena -> besetzte Plätze (Staffelkampf: man sitzt bei seinem Team)
 	for id: int in players:
 		if _arena_of.has(id) or not _views.has(id):
 			continue
 		_arena_of[id] = -1
 		var arena := seat % maxi(1, _fights.size())
 		var place := seat / maxi(1, _fights.size())
-		if data.has("teams"):
-			arena = maxi(0, _team_fight_of(id))
-			place = taken.get(arena, 0)
-			taken[arena] = place + 1
 		_seats[id] = Arena.origin_of(arena) + Arena.seat(place)
 		(_views[id] as FighterView).sit_at(_seats[id])
 		seat += 1
+	if data.has("teams"):
+		_seat_teams()
 	var mine := _fight_index_of(local_id())
 	if mine >= 0:
 		_watch = mine
@@ -1220,6 +1220,22 @@ func _on_round(data: Dictionary) -> void:
 					(_fights if own < 0 else [_fights[own]]).map(_versus))
 		_hud.message(_round_title, sub, INTRO_TIME)
 		_snap_camera()
+
+
+## Staffelkampf: Man wartet in der Arena seines Teams, auf dessen Seite; wer diesen Durchgang aussetzt, sitzt in der Mitte.
+## except: Sieger, die in der Arena jubeln.
+func _seat_teams(except: Array = []) -> void:
+	for i in _fights.size():
+		var pair: Array = _fights[i]["teams"]
+		var order: Array = [pair[0]] + range(teams.size()).filter(func(team: int) -> bool: return not pair.has(team)) + [pair[1]]
+		var waiting: Array[int] = []
+		for team: int in order:
+			for id: int in teams[team]:
+				if _views.has(id) and not except.has(id) and _arena_of.get(id, 0) < 0 and maxi(0, _team_fight_of(id)) == i:
+					waiting.append(id)
+		for place in waiting.size():
+			_seats[waiting[place]] = Arena.origin_of(i) + Arena.team_seat(place, waiting.size())
+			(_views[waiting[place]] as FighterView).sit_at(_seats[waiting[place]])
 
 
 func _place_fighter(id: int, arena: int, x: float, facing: int) -> void:
@@ -1502,10 +1518,7 @@ func _on_teams_over(winners: Array) -> void:
 	var arena := maxi(0, _team_fight_of(winners[0]) if not winners.is_empty() else 0)
 	for id: int in _views:
 		_arena_of[id] = -1 # ab jetzt bewegt sie niemand mehr
-	for fight: Dictionary in _fights:
-		for id: int in [fight["a"], fight["b"]]:
-			if not winners.has(id) and _views.has(id) and _seats.has(id):
-				(_views[id] as FighterView).sit_at(_seats[id])
+	_seat_teams(winners)
 	for i in winners.size():
 		if _views.has(winners[i]):
 			var view: FighterView = _views[winners[i]]
@@ -1837,6 +1850,8 @@ func _update_camera(delta: float) -> void:
 			var mid := (xs[0] + xs[1]) / 2.0
 			target = Vector3(mid, 1.4, 0)
 			dist = clampf(6.5 + absf(xs[0] - xs[1]) * 0.55, 7.5, 12.5)
+	if is_team_mode() and _phase != Phase.SELECT:
+		target.y += TEAM_LIFT
 	if _hud.tips.visible and _hud.tips.is_open: # die Kämpfer über den Tippzettel heben
 		target.y -= 0.25 + 0.3 * _hud.tips.rows.size()
 		dist += 1.0
@@ -1852,6 +1867,8 @@ func _update_camera(delta: float) -> void:
 	var jitter := Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * _shake * 0.5
 	_camera.global_position = _cam_pos + jitter
 	_camera.look_at(_cam_target + jitter, Vector3.UP)
+	if is_team_mode():
+		_bench_names.update(_views, _camera, _hud.top_rects(), delta)
 	if _phase != Phase.DONE and _watching_others() and _watch < _fights.size() and _watch != _fight_index_of(local_id()):
 		var fight: Dictionary = _fights[_watch]
 		var lead: int = fight["a"] if float(fight["hp"][fight["a"]]) >= float(fight["hp"][fight["b"]]) else fight["b"]

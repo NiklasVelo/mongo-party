@@ -1251,7 +1251,8 @@ einen Crash-Knopf; Niklas wollte es intuitiver (Inbox #3692), daher die radikale
 
 - **Statik** (`bruecken_statik.gd`): ebener Stabwerksrahmen (Verschiebungsmethode) mit Zug, Druck, Knicken und Biegung; schlaffe
   Seile fallen heraus. Rund 10 ms je Brücke, rechnet beim Bauen im Hintergrund. Danach sind die Teile nach Belastung gefärbt
-  (grün, gelb, rot), und oben rechts steht, welche Fahrzeuge hinüberkämen.
+  (grün, gelb, rot), und oben rechts steht, welche Fahrzeuge hinüberkämen. Das Geld steht unten links neben den Baustoffen: Oben links läge es auf den
+  meisten Karten über der eigenen Figur und ihrem Namen; die Namen der Bahnen dahinter sind nur im Überblick zu sehen (`_test_nothing_hidden` prüft alle Karten in sechs Bildformaten).
 - **Rampen** (`Rules.route`, `Rules.flight`): Führt die Straße nicht durch, fliegt jedes Fahrzeug an ihrem Ende geradeaus weiter und landet auf
   dem nächsten Straßenstück oder drüben; mehrere Sprünge hintereinander gehen. Führt sie durch, gibt es nie einen Sprung.
   - **Flug:** eine feste Parabel aus der Steigung des letzten Stücks (`JUMP_DROP`), für alle Fahrzeuge gleich. Auf gleicher Höhe: 1 Raster hoch auf 1,5 m
@@ -1315,7 +1316,8 @@ einen Crash-Knopf; Niklas wollte es intuitiver (Inbox #3692), daher die radikale
 - Bots bauen ein Fachwerk (`Rules.bot_plan`, drei Stufen), im Team alle am selben.
 - Prüfbilder: `tools/bruecken_schau.tscn`. Kürzer testen: `--bauzeit 20`. Test: `godot --headless --path .
   res://tools/brueckenbauer_test.tscn`, über das Netz `tools/brueckenbauer_lauf.sh AUSGABEORDNER [PORT [BOTS [MUTATION [TEAMS]]]]`
-  (alle Rechner kommen auf dasselbe Ergebnis), Team-Modus: `tools/team_varianten_test.tscn`. Sprungbrücke ansehen: `--karten wald --plan tools/bruecken_plaene/sprung_wald.txt`.
+  (alle Rechner kommen auf dasselbe Ergebnis), Team-Modus: `tools/team_varianten_test.tscn`. Sprungbrücke ansehen: `--karten wald --plan tools/bruecken_plaene/sprung_wald.txt`,
+  misslungen mit `fehlsprung_wald.txt`.
 
 ## Pointen-Battle
 
@@ -3058,6 +3060,8 @@ immer **1 gegen 1**, solo im K.-o.-Turnier, in Teams als Staffelkampf.
     (bei vieren zwei Kämpfe gleichzeitig). Platz nach Siegen (unentschieden zählt halb), dann nach dem Punkteabstand.
   - **Anzeige:** Unter den Lebensbalken je Team ein Schild mit Punkten, Restzeit des Einsatzes und den nächsten beiden. Wer wartet, liest unten, wie viele vor
     ihm sind und wann er spätestens dran ist.
+  - **Tribüne** (`bench_names.gd`): Die Wartenden sitzen auf der Seite ihres Teams, bei wenigen weit auseinander. Ihre Namen sind kleiner und nehmen je Bild
+    die erste Zeile, auf der sie weder auf einem anderen Namen noch hinter einer Anzeige liegen; die Kamera steht dafür 40 cm höher als solo.
   - **Weggang:** Geht der Kämpfende, steht sofort der Nächste da. Hat ein Team niemanden mehr, gewinnt das andere den Kampf, seine übrigen entfallen.
   - **Ungleiche Teams:** jede Größe, auch ein Einzelner (er steht nach einem K.o. selbst wieder auf). Es kämpft immer einer gegen einen mit
     vollem Leben. Mit Bots gewann das kleinere Team 101 von 200 (3 gegen 2), 107 von 200 (4 gegen 3) und 107 von 200 (5 gegen 1) Kämpfen, je einer unentschieden

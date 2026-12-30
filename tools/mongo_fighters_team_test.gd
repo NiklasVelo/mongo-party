@@ -9,7 +9,7 @@ const Strip := preload("res://minigames/mongo_fighters/team_strip.gd")
 
 
 func _tests() -> Array[Callable]:
-	return [_test_plan, _test_shift, _test_relief, _test_ko, _test_everyone, _test_score, _test_many_teams, _test_leave, _test_leave_all, _test_wait,
+	return [_test_plan, _test_shift, _test_relief, _test_ko, _test_everyone, _test_score, _test_many_teams, _test_leave, _test_leave_all, _test_wait, _test_bench_names,
 			_test_duration, _test_solo]
 
 
@@ -328,6 +328,44 @@ func _test_wait() -> void:
 		_equal(_game._hud._message.text, "DU BIST DRAN!", "Staffel: Ansage")
 		await _end()
 	Languages.apply("de")
+	_done += 1
+
+
+## Auf der Tribüne liegt kein Name auf einem anderen oder unter einer Anzeige, egal wie die Kämpfer stehen; im Kampf ist er wie sonst.
+func _test_bench_names() -> void:
+	for picks: Array in [[0, 0, 0, 1, 1], [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3], [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2], [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1]]:
+		await _fight(picks)
+		var most := 0
+		for id: int in _game._views:
+			_game._views[id].character.set_display_name("Alexandra Mey %02d" % id) # länger darf ein Name nicht sein
+		for round_of: int in 3:
+			var fight: Dictionary = _game._fights[_game._watch]
+			for spots: Array in [[-1.0, 1.0], [-6.0, -4.5], [4.5, 6.0], [-6.0, 6.0]]:
+				for side in 2:
+					var id: int = fight["b" if side else "a"]
+					_game._views[id].show_at(_game.Arena.origin_of(_game._watch), Vector2(spots[side], 0), 1 - 2 * side, 1)
+				_game._update_hud()
+				_game._snap_camera()
+				var rects: Dictionary = _game._bench_names.rects
+				most = maxi(most, rects.size())
+				var what := "Tribüne %s, Kämpfer bei %s" % [picks, spots]
+				var ids := rects.keys()
+				for i in ids.size():
+					for j in i:
+						_check(not rects[ids[i]].intersects(rects[ids[j]]), "%s: Namen %d und %d übereinander" % [what, ids[i], ids[j]])
+					for board: Rect2 in _game._hud.top_rects():
+						_check(not rects[ids[i]].intersects(board), "%s: Name %d unter einer Anzeige" % [what, ids[i]])
+					for side in 2:
+						var fighter: Rect2 = _game._bench_names.fighter_rect(_game._views[fight["b" if side else "a"]], _game._camera)
+						_check(not rects[ids[i]].intersects(fighter), "%s: Name %d auf dem eines Kämpfers" % [what, ids[i]])
+				for side in 2:
+					var tag: Label3D = _game._views[fight["b" if side else "a"]].character.get_node("Model/NameTag")
+					_check(tag.font_size == 48 and tag.offset == Vector2.ZERO, "%s: Name eines Kämpfers nicht wie sonst" % what)
+				if picks.size() < 6 or picks.max() == 3: # wenige Wartende: von Weitem steht jeder Name wieder über dem Kopf
+					_check(spots != [-6.0, 6.0] or _game._bench_names._line.values().min() >= 0, "%s: Name hängt vor der Figur" % what)
+			_game._relieve(_game._watch, round_of % 2)
+		_equal(most, picks.size() - 2 if picks.max() < 3 else 4, "Tribüne %s: sichtbare Namen" % [picks])
+		await _end()
 	_done += 1
 
 
