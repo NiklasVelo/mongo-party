@@ -29,11 +29,12 @@ func _ready() -> void:
 	await _test_without()
 	await _test_hit_and_miss()
 	await _test_server_checks()
+	await _test_server_hang()
 	await _test_density()
 	await _test_same_everywhere()
 	await _test_cleanup()
 	# Ein Skriptfehler bricht nur die eine Funktion ab, das darf nicht als bestanden gelten
-	_check(_done.size() == 7, "nicht bis zum Ende gekommen: %s" % [_done])
+	_check(_done.size() == 8, "nicht bis zum Ende gekommen: %s" % [_done])
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -227,6 +228,62 @@ func _test_server_checks() -> void:
 	_check(not hits.call(Vector3.ZERO), "Sieger wird noch getroffen")
 	game.free()
 	_done.append("Server")
+
+
+## Hängt der Server, verwirft Godot alles über 8 Physikschritte (0,13 s), und _fight_time geht nach. Bei den Spielern läuft die Zeit
+## weiter: Ein Treffer genau beim Einschlag (nach der Wanduhr) muss gelten und ebenso einer genau nach dem Schutz, früher keiner.
+func _test_server_hang() -> void:
+	var game := _start("schneebaelle")
+	game._snowballs.set_process(false) # sonst meldet die eigene Figur selbst
+	for shield: bool in [false, true]:
+		var refused: Array[int] = []
+		for hang: int in [0, 200, 500, 1000]:
+			game._last_snow.clear()
+			await _put(game, Vector3(0, 0.05, 0))
+			await get_tree().process_frame
+			game._throw_snowball(Vector3.ZERO, 1.25, Vector3.ZERO)
+			var from := Time.get_ticks_msec()
+			# _fight_time zählt die Dauer des laufenden Bilds noch mit, so viel darf der Server zu früh annehmen
+			var opens := from - ceili(get_process_delta_time() * 1000.0)
+			var ends := from + int(Snowballs.FALL_TIME * 1000.0)
+			if shield:
+				game._snow_live[game._snow_id]["lands"] = game._fight_time # schon unten, hier geht es nur um den Schutz
+				_check(_snow_counts(game), "erster Treffer abgelehnt")
+				ends = from + int(Sumo.SNOW_IMMUNE * 1000.0)
+				opens += ends - from
+			else:
+				opens += ends - from - int(Sumo.SNOW_EARLY * 1000.0)
+			await _hang(hang)
+			var early := false
+			while Time.get_ticks_msec() < ends + 5:
+				if Time.get_ticks_msec() < opens - 5:
+					early = _snow_counts(game) or early
+				await get_tree().process_frame
+			_check(not early, "Hänger %d ms: Treffer zu früh angenommen (Schutz: %s)" % [hang, shield])
+			if not early and not _snow_counts(game):
+				refused.append(hang)
+		print("  %s: verworfen nach Hängern von %s ms" % ["Treffer gleich nach dem Schutz" if shield else "Treffer beim Einschlag", refused])
+		_check(refused.is_empty(), "Treffer nach Hängern von %s ms verworfen (Schutz: %s)" % [refused, shield])
+	game.free()
+	_done.append("Hänger")
+
+
+## Meldet einen Treffer des letzten Balls. Zählt er? Derselbe Ball darf es danach noch einmal versuchen.
+func _snow_counts(game: Sumo) -> bool:
+	var own := game._avatars.local_avatar
+	own.teleport(Vector3(0, 0.05, 0), 0.0)
+	own.velocity = Vector3.ZERO
+	game._rpc_snow_hit(game._snow_id, Vector3(0.1, 0, 0))
+	game._snow_live[game._snow_id]["hit"].clear()
+	return own.velocity.length() > 5.0
+
+
+## Der Server hängt, und zwar nach der Arbeit eines Bilds: Was so lange eintrifft, kommt im nächsten Bild dran, bevor das Spiel
+## seine Zeit weiterzählt. Danach geht es genau dort weiter.
+func _hang(msec: int) -> void:
+	await get_tree().create_timer(0.0).timeout
+	OS.delay_msec(msec)
+	await get_tree().process_frame
 
 
 ## Zwölf Spieler, ein ganzer Durchgang im Zeitraffer: wie viele, wohin, wie teuer.
