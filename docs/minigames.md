@@ -3031,18 +3031,35 @@ immer **1 gegen 1 im K.-o.-Turnier**.
   | Überladung | 16 s | 4 s lang 30 % schneller laufen, 60 % schneller schießen |
 
   Module stehen in `mech_modules.gd`; der Server entscheidet über Pause, Treffer, Minen und Drohnenschüsse.
-- **Aussehen** (`mech_look.gd`, Prüfbilder `tools/mech_schau.tscn`): jedes Teil aus Quadern und Zylindern, deutlich verschieden (Knie nach
+- **Aussehen:** Gekämpft wird auf einem Schrottplatz im Abendlicht (`mech_arena.gd`, Boden `schrottplatz_boden.gdshader`).
+  Hinter der Mauer lehnt der Titan, der erste Mech von allen, halb überwuchert: Er schaut langsam hin und her, bei jedem
+  Abschuss flammen seine Augen auf und er blickt dorthin, am Schluss hebt er den Daumen. Immer in Bewegung sind der
+  Magnetkran mit einem Autowrack, das Förderband mit dem Schredder, der Rauch des Schmelzofens und die Scheinwerfer.
+  Auf Containern stehen zwei Tribünen. Treffer machen das Publikum unruhig und die Gasfackeln auf der Mauer größer; bei einem
+  Abschuss jubelt es, die Fackeln schießen hoch (nur dann leuchten vier echte Lampen), die Scheinwerfer schwenken auf das
+  Wrack, der Kampfkreis glimmt und der Kran lässt seine Last fallen. Mauern und Deckungen baut weiter `mongo_mechs.gd` (nur
+  Kollision, `_add_solid`), `dress()` kleidet sie ein: Schrottpresse in der Mitte, Container, Reifenstapel, Schrottsäulen,
+  Gitterboxen, Stromkästen. Der Test hält ihre Lage je Spielerzahl per Prüfsumme fest und lässt nichts ins Spielfeld ragen.
+  Steht die Kamera hinter dem eigenen Mech über der Mauer, blendet die Kulisse diese Seite aus (`_clear_view`), damit weder
+  Publikum noch Titan im Weg sind. Schatten werfen nur grobe Kästen. Auf dem dedizierten Server entsteht nichts davon.
+- **Anzeigen** (`mech_hud.gd`): unten links der eigene Mech als Umriss (Beine und Waffe wie gewählt) mit Lebenspunkten, unten rechts
+  je Teil ein Ring mit Abklingzeit und Taste (Arme, die von selbst wirken, grün und ohne Taste), oben die Uhr, rechts die
+  Punkte mit einem Stern je Abschuss, links die letzten Abschüsse, über Gegnern ein Lebensbalken. Das Fadenkreuz füllt beim
+  Nachladen einen Bogen; Trefferkreuz und Schadensrichtung kommen aus `shared/hit_marker.gd`.
+- **Schlussbild** (`mech_schluss.gd`, Name und Konfetti aus `shared/finale.gd`): 2 s „wer steht noch“, dann 4 s der Sieger nach
+  Punkten vor dem Titanen. War sein Mech Schrott, steht er dafür wieder auf. Längste Runde 126 s von 155 s.
+- **Mechs** (`mech_look.gd`, Prüfbilder `tools/mech_schau.tscn`): jedes Teil aus Quadern und Zylindern, deutlich verschieden (Knie nach
   hinten, vier Spinnenbeine, Ketten mit Laufrollen, Räder, Säulenbeine; Schild, Boxhandschuh, Düse
   mit Flamme, Schraubenschlüssel, Munitionskiste; drehende MG-Läufe, Raketenkasten auf der Schulter …),
   Rumpf in Spielerfarbe, 1,3-mal so groß wie der Bauplan. Zerstörte Mechs bleiben als dunkles Wrack stehen.
 - **Kampf:** Geschosse fliegen waagerecht in Höhe der Mündung (rechts am Mech), das Fadenkreuz zeigt,
-  wohin. Container, Säulen und der Block in der Mitte halten sie auf. Bei 0 LP ist man raus und schaut zu.
+  wohin. Container, Reifenstapel, Säulen und der Block in der Mitte halten sie auf. Bei 0 LP ist man raus und schaut zu.
   Teamkameraden treffen sich nie (auch nicht mit Raketen). Der Kampf endet nach 90 s oder 1,5 s,
   nachdem nur noch eine Gruppe steht.
 - **Wertung:** Punkte = verursachter Schaden + 30 je Abschuss + 1 je überlebter Sekunde (wer bis zum
   Schluss steht, bekommt die vollen 90). Die Punkte stehen oben rechts; daraus macht das Framework die
   Plätze (im Team die Summe).
-- **Arena:** Betonplatz mit Mauern, 14 m + 1,75 m je Spieler halbe Kantenlänge (2 Mechs 35 m, 12 Mechs 70 m
+- **Arena:** Schrottplatz mit Mauern, 14 m + 1,75 m je Spieler halbe Kantenlänge (2 Mechs 35 m, 12 Mechs 70 m
   breit), ab fünf Mechs ein zweiter Ring Deckung, auf allen Rechnern gleich.
   Startplätze auf einem Kreis, Teams nebeneinander.
 - **Netzwerk** (Hybrid wie Lasertag): Laufen ist client-autoritativ (`AvatarSync`, fremde Mechs
@@ -3053,7 +3070,9 @@ immer **1 gegen 1 im K.-o.-Turnier**.
   des Servers übernommen. Reparierte LP schickt der Server viermal je Sekunde.
 - **Bots** (`--bot`): wählen nach ein paar Sekunden zufällig und melden sich fertig, laufen auf den
   nächsten Gegner zu, halten Abstand passend zur Waffe, laufen seitlich, umgehen Deckungen, schießen nur
-  mit freier Bahn (zielen aus der Mündung), schlagen oder sprinten mit dem Arm.
+  mit freier Bahn (zielen aus der Mündung), schlagen oder sprinten mit dem Arm. Mit `--bot-staerke` drehen leichte Bots
+  langsamer, streuen mehr und warten nach jedem Schuss länger; schwere drehen schneller, streuen weniger und halten zum
+  Teil vor. Mittel spielt wie immer.
 - Tests: `godot --headless --path . res://tools/mongo_mechs_test.tscn` (Teile und Werte, Auswahl je
   Partie, Geometrie, alle Kombinationen bauen und bewegen, Bauphase und „Fertig“, Schüsse,
   Abklingzeit, Abschussort, Deckung, Teams, Raketen-Fläche, Hammer, Boxarm, Schild, Düse, Reparatur,
@@ -3062,5 +3081,6 @@ immer **1 gegen 1 im K.-o.-Turnier**.
   Geschosse auf derselben Bahn, dieselben Abschüsse, Lebenspunkte und Endstand) und mit zwölf Bots
   `tools/zwoelf_lauf.sh AUSGABEORDNER PORT mongo_mechs`.
 - **Führung für Neulinge:** Beim Bauen führt der eigene Mech jedes angeklickte Teil vor (Schuss, Schlag, Laufen, Modul) und nennt die Taste. Das ist reine
-  Anzeige auf dem eigenen Rechner. Im Kampf stehen die Tasten der eigenen Teile da, bis jede einmal benutzt ist. Prüfbilder: `tools/schau/mongo_mechs.gd`.
+  Anzeige auf dem eigenen Rechner. Im Kampf stehen die Tasten der eigenen Teile da, bis jede einmal benutzt ist. Prüfbilder dafür, für Arena, Anzeigen und
+  Schlussbild sowie die Vorlagen für Menübild und Lade-Clip: Lagen in `tools/schau/mongo_mechs.gd`.
 - **Controller:** Bauen mit Steuerkreuz und A, im Kampf RT Waffe, LT Arm, X Modul.
