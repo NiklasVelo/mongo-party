@@ -53,10 +53,16 @@ class Package(unittest.TestCase):
             path.read_bytes().decode("ascii")  # sonst zeigt die Konsole vor chcp Buchstabensalat
 
     def test_never_with_secrets(self):
-        for text in ("mongo-server-" + "a1B2" * 10, "password = kuchen", "x\nkey_file=server-key.txt", "-----BEGIN PRIVATE KEY-----"):
+        for text in ("mongo-server-" + "a1B2" * 10, "password = kuchen", "Password = kuchen", " \tpassword=kuchen", "\ufeffpassword = kuchen", "x\nkey_file=server-key.txt", "-----BEGIN PRIVATE KEY-----"):
             (self.build / "CREDITS-UND-LIZENZEN.txt").write_text(text)
             with self.assertRaises(SystemExit, msg=text):
                 self.pack()
+
+    def test_never_with_a_key_in_the_program(self):
+        path = self.build / "windows/MongoParty-Server.pck"
+        path.write_bytes(b"\0\1" + b"mongo-server-" + b"a1B2" * 10 + b"\0")
+        with self.assertRaises(SystemExit):
+            self.pack()
 
     def test_same_settings_everywhere(self):
         code = (ROOT / "core/server_config.gd").read_text(encoding="utf-8")

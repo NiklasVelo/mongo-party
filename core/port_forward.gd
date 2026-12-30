@@ -14,6 +14,8 @@ const DESCRIPTION := "Mongo Party"
 const PROTOCOL := "UDP"
 const DISCOVER_MSEC := 3000
 const LEASE := 3600
+## So lange darf das Zumachen des Spiels auf den Router warten.
+const EXIT_MSEC := 10000
 
 var state := State.OFF
 var problem := Problem.NONE
@@ -26,6 +28,10 @@ var permanent := false
 ## Tests stellen hier einen nachgestellten Router hin.
 var make_router: Callable = func() -> Object: return UPNP.new()
 var renew_msec := LEASE * 1000 / 2
+var lease_msec := LEASE * 1000
+var exit_msec := EXIT_MSEC
+## Ein Gerät im Heimnetz, das seine Antwort endlos hinauszögert, lässt sich nicht abbrechen. Dann lieber hart beenden als hängen.
+var give_up: Callable = func() -> void: OS.kill(OS.get_process_id())
 var _job: Job = null
 var _next_port := 0
 
@@ -35,6 +41,7 @@ class Job extends RefCounted:
 	var thread := Thread.new()
 	var port := 0
 	var renew_msec := 0
+	var lease_msec := 0
 	var _stop := Semaphore.new()
 	var _stopping := false
 
@@ -50,10 +57,12 @@ class Job extends RefCounted:
 		var lease := LEASE
 		var mapped := false
 		var problem := Problem.NONE
-		var found: bool = router.discover(DISCOVER_MSEC, 2, "InternetGatewayDevice") == UPNP.UPNP_RESULT_SUCCESS \
-				and router.get_gateway() != null and router.get_gateway().is_valid_gateway()
+		var found: bool = router.discover(DISCOVER_MSEC, 2, "InternetGatewayDevice") == UPNP.UPNP_RESULT_SUCCESS
+		var gateway: Object = router.get_gateway() if found else null
 		if not _wants_stop():
-			if not found:
+			if gateway == null or not gateway.is_valid_gateway():
+				problem = _why_no_gateway(router)
+			elif not is_local_url(gateway.igd_control_url):
 				problem = Problem.NO_ROUTER
 			else:
 				var code: int = router.add_port_mapping(port, port, DESCRIPTION, PROTOCOL, lease)
@@ -63,20 +72,41 @@ class Job extends RefCounted:
 				mapped = code == UPNP.UPNP_RESULT_SUCCESS
 				problem = _problem(code)
 			var outside: String = router.query_external_address() if mapped else ""
-			if mapped and outside.is_valid_ip_address() and not _is_public(outside):
+			if not outside.is_valid_ip_address():
+				outside = "" # kommt vom Router und steht sonst ungeprüft im Log
+			if outside != "" and not _is_public(outside):
 				problem = Problem.NO_PUBLIC_ADDRESS
 			report.call_deferred(self, problem, outside, mapped and lease == 0)
-			var renew_at := Time.get_ticks_msec() + renew_msec
+			var confirmed := Time.get_ticks_msec()
+			var taken := false
+			var renew_at := confirmed + renew_msec
 			while mapped and not _wants_stop():
 				OS.delay_msec(50)
 				if lease > 0 and Time.get_ticks_msec() >= renew_at:
 					renew_at = Time.get_ticks_msec() + renew_msec
 					var again := _problem(router.add_port_mapping(port, port, DESCRIPTION, PROTOCOL, lease))
+					taken = again == Problem.TAKEN
+					if again == Problem.NONE:
+						confirmed = Time.get_ticks_msec()
 					if problem != Problem.NO_PUBLIC_ADDRESS: # daran ändert das Erneuern nichts
 						report.call_deferred(self, again, outside, false)
-		if mapped: # nur, was wir selbst freigegeben haben
-			router.delete_port_mapping(port, PROTOCOL)
+			# Nur, was wir selbst freigegeben haben. Ist die Frist abgelaufen, kann der Port längst einem anderen Gerät gehören.
+			if mapped and not taken and (lease == 0 or Time.get_ticks_msec() - confirmed < lease_msec):
+				router.delete_port_mapping(port, PROTOCOL)
 		finished.call_deferred(self)
+
+	## Godot nimmt keinen Router, der keine öffentliche Adresse hat oder nicht verbunden ist (IGD_STATUS_DISCONNECTED).
+	static func _why_no_gateway(router: Object) -> Problem:
+		for i: int in router.get_device_count():
+			if router.get_device(i).igd_status == UPNPDevice.IGD_STATUS_DISCONNECTED:
+				return Problem.NO_PUBLIC_ADDRESS
+		return Problem.NO_ROUTER
+
+	## Der Router muss im Heimnetz stehen; seine Beschreibung könnte auch eine Adresse im Internet nennen.
+	static func is_local_url(url: String) -> bool:
+		var host := url.get_slice("://", 1).get_slice("/", 0).get_slice(":", 0)
+		var ip := host if host.is_valid_ip_address() else IP.resolve_hostname(host, IP.TYPE_IPV4)
+		return ip.is_valid_ip_address() and not _is_public(ip)
 
 	static func _problem(code: int) -> Problem:
 		match code:
@@ -122,6 +152,7 @@ func _begin(new_port: int) -> void:
 	_job = Job.new()
 	_job.port = new_port
 	_job.renew_msec = renew_msec
+	_job.lease_msec = lease_msec
 	_job.thread.start(_job.run.bind(make_router.call(), _on_report, _on_finished))
 
 
@@ -155,6 +186,12 @@ func _set_state(new_state: State, new_problem: Problem) -> void:
 func _exit_tree() -> void:
 	if _job:
 		_job.stop()
+		var until := Time.get_ticks_msec() + exit_msec
+		while _job.thread.is_alive():
+			if Time.get_ticks_msec() >= until:
+				give_up.call()
+				return
+			OS.delay_msec(10)
 		_job.thread.wait_to_finish()
 		_job = null
 

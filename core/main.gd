@@ -151,8 +151,10 @@ func _check_config(config: ServerConfig) -> bool:
 ## Sauber beenden, ohne dass jemand am Rechner etwas drücken muss: Godot kennt kein Signal dafür (Strg+C und systemd beenden es
 ## sofort). Das Startskript legt stattdessen diese Datei an.
 func _watch_stop_file(path: String) -> void:
-	if FileAccess.file_exists(path):
-		DirAccess.remove_absolute(path) # vom letzten Mal
+	# Eine vom letzten Mal zählt nicht, eine während des Starts angelegte schon.
+	var started := int(Time.get_unix_time_from_system() - Time.get_ticks_msec() / 1000.0)
+	if FileAccess.file_exists(path) and FileAccess.get_modified_time(path) < started:
+		DirAccess.remove_absolute(path)
 	var timer := Timer.new()
 	timer.wait_time = 0.5
 	timer.autostart = true

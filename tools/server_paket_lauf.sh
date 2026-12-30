@@ -10,7 +10,7 @@ mkdir -p "${1:?Ausgabeordner fehlt}"
 O=$(realpath "$1"); PORT=${2:-auto}; PCK=${3:-}; fails=0
 lauf_port
 export no_proxy=127.0.0.1
-G=$(command -v "${GODOT:-godot}"); P="$O/paket"
+G=$(command -v "${GODOT:-godot}"); P="$O/Mein Sörver & Paket"
 rm -rf "${O:?}"/*.log "${O:?}"/konten.db* "$P"; mkdir -p "$P"
 KPORT=$((PORT + 1000)); URL="http://127.0.0.1:$KPORT"; export MONGO_KONTEN_DB="$O/konten.db"
 LAUF_GODOT=(timeout -k 10 120 "$G" --headless --max-fps 60 --path .)
@@ -57,6 +57,13 @@ kill -TERM "$(pgrep -P $lauf | head -1)"; wait $lauf; rc=$?
 check "Signal beendet sauber (Ergebnis $rc)" '[ $rc = 0 ] && grep -q "wird beendet" "$O/mit_schluessel.log"'
 check "und nimmt ihn aus der Liste" '[ "$(db "SELECT last_seen_at FROM servers WHERE id = (SELECT server_id FROM hosted)")" = 0 ]'
 check "kein Programm bleibt übrig" '! pgrep -f -- "--main-pack $PCK" > /dev/null'
+
+# Strg+C, während der Server noch startet, geht nicht verloren
+begin=$SECONDS
+NAME=gleich_beendet; starten & lauf=$!
+warte 10 'pgrep -f -- "--main-pack $PCK" > /dev/null'
+kill -TERM "$(pgrep -P $lauf | head -1)"; wait $lauf; rc=$?
+check "beim Start beendet: sauber, nicht erst abgeschossen ($rc, $((SECONDS - begin)) s)" '[ $rc = 0 ] && grep -q "wird beendet" "$O/gleich_beendet.log"'
 
 # 3. Vorlage ohne Schlüssel, nur Port und Plätze geändert: zwei Gäste, der dritte nicht
 sed "s/^port = .*/port = $PORT/; s/^max_players = .*/max_players = 2/" "$P/server-settings.template.cfg" > "$P/server-settings.cfg"

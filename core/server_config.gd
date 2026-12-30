@@ -15,6 +15,7 @@ const MIN_PLAYERS := 2 # wie hosting.MIN_PLAYERS im Konto-Dienst
 const MAX_PLAYERS := 12 # wie NetworkManager.MAX_PLAYERS
 const MIN_PORT := 1024 # darunter prüft der Konto-Dienst die Erreichbarkeit nicht, und Linux verlangt root
 const MAX_SIZE := 64 * 1024
+const BOM: PackedByteArray = [0xEF, 0xBB, 0xBF]
 
 var title := ""
 var access := "" # "" = wie im Spiel eingestellt
@@ -62,12 +63,17 @@ func read(path: String) -> void:
 	if file == null:
 		errors.append(Loc.msg("Die Einstellungsdatei lässt sich nicht öffnen: %s", [path]))
 		return
+	if file.get_length() > MAX_SIZE: # abgeschnitten könnte gerade das Passwort fehlen
+		errors.append(Loc.msg("Die Einstellungsdatei ist zu groß (höchstens %d KB).", [MAX_SIZE / 1024]))
+		return
 	var bytes := file.get_buffer(MAX_SIZE)
 	# Der Windows-Editor kann auch UTF-16 speichern: Dazwischen stehen Nullbytes, das ergäbe lauter unbekannte Zeilen.
-	if bytes.has(0) or bytes.slice(0, 2) in [PackedByteArray([0xFF, 0xFE]), PackedByteArray([0xFE, 0xFF])]:
+	# Beim alten „ANSI“ wären Umlaute in Name und Passwort still andere Zeichen.
+	var text := bytes.get_string_from_utf8()
+	if bytes.has(0) or text.to_utf8_buffer() != (bytes.slice(3) if bytes.slice(0, 3) == BOM else bytes):
 		errors.append(Loc.msg("Bitte speichere die Einstellungsdatei als Text mit der Codierung UTF-8."))
 		return
-	parse(bytes.get_string_from_utf8(), path.get_base_dir())
+	parse(text, path.get_base_dir())
 
 
 func parse(text: String, folder: String) -> void:
@@ -150,6 +156,10 @@ func _check_key() -> void:
 	if key_file == "":
 		if title != "" or password != "" or guests != null or access in ["password", "invite"]:
 			errors.append(Loc.msg("name, access, password und guests brauchen einen Schlüssel (key_file). Du bekommst ihn im Spiel unter „Mein Server“."))
+		return
+	if key_file.to_lower().contains(KEY_PREFIX): # der Schlüssel selbst statt der Datei: nicht als „Datei fehlt“ ins Log
+		key_file = ""
+		errors.append(Loc.msg("Bei key_file steht der Schlüssel selbst. Speichere ihn in eine eigene Datei, z. B. server-key.txt, und trag deren Namen ein."))
 		return
 	if not FileAccess.file_exists(key_file):
 		errors.append(Loc.msg("Die Schlüsseldatei fehlt: %s", [key_file]))

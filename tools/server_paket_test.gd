@@ -27,6 +27,9 @@ class FakeRouter extends RefCounted:
 	var code := 0
 	var permanent_code := 0
 	var outside := "93.184.216.34"
+	var valid := true
+	var igd_status := 0
+	var igd_control_url := "http://192.168.178.1:49000/ctl"
 	var slow_msec := 0
 	var open := {} # Port -> Frist
 	var log: Array[String] = []
@@ -38,10 +41,16 @@ class FakeRouter extends RefCounted:
 		return UPNP.UPNP_RESULT_SUCCESS if found else UPNP.UPNP_RESULT_NO_DEVICES
 
 	func get_gateway() -> Object:
-		return self if found else null
+		return self if found and valid else null
+
+	func get_device_count() -> int:
+		return 1 if found else 0
+
+	func get_device(_index: int) -> Object:
+		return self
 
 	func is_valid_gateway() -> bool:
-		return true
+		return valid
 
 	func add_port_mapping(port: int, inside: int, _name: String, protocol: String, duration: int) -> int:
 		log.append("auf %d %d %s %d" % [port, inside, protocol, duration])
@@ -138,6 +147,13 @@ func _test_bad_files() -> void:
 	_check(config.errors.size() == 7 and not _errors(config).contains("geheim99"), "Meldungen verraten nichts: " + _errors(config))
 	_write("falsch.txt", "geheim99".to_utf8_buffer())
 	_check(not _errors(_config("key_file = falsch.txt")).contains("geheim99"), "auch nicht aus der Schlüsseldatei")
+	config = _config("key_file = " + KEY)
+	_check(config.errors.size() == 1 and not _errors(config).contains("nur-zum-testen") and config.key_file == "", "Schlüssel statt Datei eingetragen: " + _errors(config))
+	config = _config("#" + "x".repeat(70000) + "\nkey_file = schluessel.txt\naccess = password\npassword = geheim99")
+	_check(_errors(config).contains("zu groß"), "zu große Datei wird nicht still abgeschnitten: " + _errors(config))
+	config = ServerConfig.new()
+	config.read(_write("ansi.cfg", "port = 8000\nname = K".to_utf8_buffer() + PackedByteArray([0xE4]) + "the".to_utf8_buffer()))
+	_check(_errors(config).contains("UTF-8"), "ANSI-Datei mit Umlaut: " + _errors(config))
 	config = ServerConfig.new()
 	config.read(_dir.path_join("fehlt.cfg"))
 	_check(_errors(config).contains("fehlt.cfg"), "Datei fehlt")
@@ -250,6 +266,28 @@ func _test_forward() -> void:
 	router.code = 0
 	await _until(func() -> bool: return forward.state == PortForward.State.OPEN)
 	_check(forward.state == PortForward.State.OPEN, "und erholt sich")
+	# Die Frist ist abgelaufen, und ein anderes Gerät hat den Port bekommen: Dessen Freigabe bleibt stehen.
+	router.log.clear()
+	router.code = UPNP.UPNP_RESULT_CONFLICT_WITH_OTHER_MAPPING
+	await _until(func() -> bool: return forward.state == PortForward.State.FAILED)
+	_check(forward.problem == PortForward.Problem.TAKEN, "Erneuern: Port gehört jetzt einem anderen Gerät")
+	forward.stop()
+	await _until(func() -> bool: return not forward.busy())
+	_check(not router.log.has("zu 7777 UDP"), "die fremde Freigabe wird nicht gelöscht")
+	router.code = 0
+	forward.lease_msec = 400
+	forward.start(7777)
+	await _until(func() -> bool: return forward.state == PortForward.State.OPEN)
+	router.code = UPNP.UPNP_RESULT_ACTION_FAILED
+	await _until(func() -> bool: return forward.state == PortForward.State.FAILED)
+	await _wait(0.5)
+	forward.stop()
+	await _until(func() -> bool: return not forward.busy())
+	_check(not router.log.has("zu 7777 UDP"), "länger als die Frist nicht erneuert: auch nichts mehr löschen")
+	router.code = 0
+	forward.lease_msec = PortForward.LEASE * 1000
+	forward.start(7777)
+	await _until(func() -> bool: return forward.state == PortForward.State.OPEN)
 	# Neustart auf anderem Port, während die alte Freigabe noch läuft
 	forward.start(7778)
 	await _until(func() -> bool: return forward.state == PortForward.State.OPEN)
@@ -269,6 +307,20 @@ func _test_forward() -> void:
 	await _until(func() -> bool: return forward.state == PortForward.State.OPEN)
 	forward.free()
 	_check(router.open.is_empty(), "Spiel geschlossen: Freigabe ist zurück")
+	# Ein Gerät im Heimnetz antwortet endlos nicht: Das Schließen hängt nicht mit
+	router = FakeRouter.new()
+	router.slow_msec = 3000
+	forward = _forward(router)
+	forward.exit_msec = 200
+	var gave_up := []
+	forward.give_up = func() -> void: gave_up.append(true)
+	forward.start(7781)
+	var job := forward._job
+	begin = Time.get_ticks_msec()
+	forward.free()
+	_check(gave_up.size() == 1 and Time.get_ticks_msec() - begin < 2000, "Router hängt: Schließen wartet nur kurz")
+	job.thread.wait_to_finish()
+	_check(router.log.is_empty(), "und danach wird nichts mehr freigegeben")
 
 
 func _test_forward_problems() -> void:
@@ -279,7 +331,12 @@ func _test_forward_problems() -> void:
 			[{ "code": UPNP.UPNP_RESULT_NOT_AUTHORIZED }, state.FAILED, problem.REFUSED, "von Hand", 1],
 			[{ "code": UPNP.UPNP_RESULT_CONFLICT_WITH_OTHER_MAPPING }, state.FAILED, problem.TAKEN, "anderes Gerät", 1],
 			[{ "outside": "100.72.1.9" }, state.FAILED, problem.NO_PUBLIC_ADDRESS, "IPv4", 1],
+			[{ "valid": false, "igd_status": UPNPDevice.IGD_STATUS_DISCONNECTED }, state.FAILED, problem.NO_PUBLIC_ADDRESS, "IPv4", 0],
+			[{ "valid": false, "igd_status": UPNPDevice.IGD_STATUS_UNKNOWN_ERROR }, state.FAILED, problem.NO_ROUTER, "von Hand", 0],
+			[{ "igd_control_url": "http://93.184.216.34:80/ctl" }, state.FAILED, problem.NO_ROUTER, "von Hand", 0],
+			[{ "igd_control_url": "http://192.168.1.1@93.184.216.34/ctl" }, state.FAILED, problem.NO_ROUTER, "von Hand", 0],
 			[{ "outside": "" }, state.OPEN, problem.NONE, "freigegeben", 1],
+			[{ "outside": "1.2.3.4\nFEHLER: [b]x" }, state.OPEN, problem.NONE, "freigegeben", 1],
 			[{ "code": UPNP.UPNP_RESULT_ONLY_PERMANENT_LEASE_SUPPORTED }, state.OPEN, problem.NONE, "keine Frist", 2]]:
 		var router := FakeRouter.new()
 		for field: String in case[0]:
@@ -290,6 +347,7 @@ func _test_forward_problems() -> void:
 		_check(forward.state == case[1] and forward.problem == case[2] and Loc.german(forward.message()).contains(case[3]),
 				"%s: %s" % [case[0], Loc.german(forward.message())])
 		_check(router.log.size() == case[4], "Anfragen: %s" % [router.log])
+		_check(forward.address == "" or forward.address.is_valid_ip_address(), "Adresse vom Router geprüft: " + forward.address)
 		var was_open := not router.open.is_empty()
 		forward.stop()
 		await _until(func() -> bool: return not forward.busy())

@@ -84,7 +84,10 @@ nie an eine genannte. Nur öffentliche Adressen, Ports ab 1024, je Ziel höchste
 
 - Eigener Thread: Der Router antwortet erst nach Sekunden oder gar nicht, der Server startet sofort.
 - Frist eine Stunde, zur Hälfte erneuert. Beenden gibt die Freigabe zurück, nach einem Absturz läuft sie aus. Router ohne Fristen: dauerhaft, die Meldung sagt es.
-- Belegt ein anderes Gerät den Port, bleibt dessen Freigabe unangetastet.
+- Belegt ein anderes Gerät den Port, bleibt dessen Freigabe unangetastet, auch wenn es ihn erst nach Ablauf unserer Frist bekommen hat. Das hängt daran,
+  dass der Router den Konflikt meldet, wie UPnP es verlangt: Nachsehen, wem ein Port gehört, kann Godot nicht.
+- Der Router ist fremde Eingabe: Seine Steueradresse muss im Heimnetz liegen, eine unsinnige Internet-Adresse wird verworfen. Zögert ein Gerät seine Antwort
+  endlos hinaus, bricht Godot nicht ab; das Spiel bleibt bedienbar, und beim Beenden wartet es höchstens 10 s.
 - Die Internet-Adresse des Routers steht nur im Log eines eigenen Servers, nie im Bild (Streams). Ist sie nicht öffentlich (DS-Lite, CGNAT), sagt die
   Meldung, dass eine Freigabe nicht hilft.
 - Die Erreichbarkeit prüft der Dienst höchstens einmal je Minute, sie kann nach dem Freigeben also kurz noch „nicht erreichbar“ zeigen.

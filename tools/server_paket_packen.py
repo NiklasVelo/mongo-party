@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Packt das Serverpaket (Aufruf aus tools/server_paket.sh): server_paket_packen.py BAUORDNER AUSGABEORDNER VERSION
 
-FILES nennt jede Datei, sonst kommt nichts hinein. Vor dem Schreiben wird jede Textdatei auf Schlüssel geprüft."""
+FILES nennt jede Datei, sonst kommt nichts hinein. Vor dem Schreiben wird jede Datei auf Schlüssel geprüft, Textdateien auch auf Passwörter."""
 import hashlib, pathlib, re, stat, sys, zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -23,7 +23,8 @@ FILES = {
 }
 PROGRAM = (".x86_64", ".sh")               # nach dem Entpacken gleich ausführbar
 BINARY = (".x86_64", ".exe", ".pck")
-SECRET = re.compile(rb"mongo-server-[A-Za-z0-9_-]{20,}|PRIVATE KEY|^(?:password|key_file)[ \t]*=[ \t]*\S", re.M)
+KEY = re.compile(rb"mongo-server-[A-Za-z0-9_-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY")
+SECRET = re.compile(rb"PRIVATE KEY|^(?:\xef\xbb\xbf)?[ \t]*(?:password|key_file)[ \t]*=[ \t]*[^\s]", re.M | re.I)  # wie ServerConfig liest
 
 
 def content(source, name, platform, build):
@@ -31,10 +32,10 @@ def content(source, name, platform, build):
     data = path.read_bytes()
     if not data:
         raise SystemExit(f"FEHLER: {path} ist leer")
+    if KEY.search(data) or (not name.endswith(BINARY) and SECRET.search(data)):
+        raise SystemExit(f"FEHLER: In {path} steht ein Schlüssel oder ein Passwort")
     if name.endswith(BINARY):
         return data
-    if SECRET.search(data):
-        raise SystemExit(f"FEHLER: In {path} steht ein Schlüssel oder ein Passwort")
     data = data.replace(b"\r\n", b"\n")
     return data.replace(b"\n", b"\r\n") if platform == "windows" else data
 

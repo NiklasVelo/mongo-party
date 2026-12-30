@@ -442,6 +442,8 @@ func _announce() -> void:
 			NetworkManager.log_info("Von außen nicht erreichbar: Port %d (UDP) im Router freigeben" % _foreign_port)
 		hosted = answer
 		hosted_changed.emit()
+	elif _hosted_key != "" and hosted.is_empty():
+		_log_service_away(r)
 
 
 ## Name, Zugang, Passwort und Gäste aus der Einstellungsdatei an den Dienst, einmal je Start und vor der ersten Meldung: Sonst
@@ -463,8 +465,12 @@ func _send_settings() -> bool:
 	elif r.status in [400, 403, 409, 422]:
 		settings_refused.emit(Loc.msg("Der Konto-Dienst lehnt die Einstellungen ab: %s", [r.reason]))
 	else:
-		NetworkManager.log_info("Konto-Dienst nicht erreichbar, bis dahin kommt niemand herein: %s" % Loc.german(r.reason))
+		_log_service_away(r)
 	return r.ok
+
+
+func _log_service_away(r: Dictionary) -> void:
+	NetworkManager.log_info("Konto-Dienst nicht erreichbar, bis dahin kommt niemand herein: %s" % Loc.german(r.reason))
 
 
 ## Eigener Server aus der Serverliste hört auf: sofort aus der Liste, nicht erst nach 100 s.

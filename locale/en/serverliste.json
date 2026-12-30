@@ -151,6 +151,8 @@
 	"Der Router hat Port %d nicht freigegeben. Gib ihn (UDP) im Router von Hand frei.": "The router didn't open port %d. Forward it (UDP) on the router by hand.",
 	"Die Einstellungsdatei fehlt: %s": "The settings file is missing: %s",
 	"Die Einstellungsdatei lässt sich nicht öffnen: %s": "The settings file can't be opened: %s",
+	"Die Einstellungsdatei ist zu groß (höchstens %d KB).": "The settings file is too large (at most %d KB).",
+	"Bei key_file steht der Schlüssel selbst. Speichere ihn in eine eigene Datei, z. B. server-key.txt, und trag deren Namen ein.": "key_file contains the key itself. Save the key in a file of its own, e.g. server-key.txt, and enter the name of that file.",
 	"Bitte speichere die Einstellungsdatei als Text mit der Codierung UTF-8.": "Please save the settings file as text with UTF-8 encoding.",
 	"Zeile %d: Hier fehlt das Gleichheitszeichen, z. B. port = 7777.": "Line %d: The equals sign is missing, e.g. port = 7777.",
 	"Zeile %d: Diese Einstellung gibt es nicht. Möglich sind: %s": "Line %d: This setting doesn't exist. Possible settings: %s",

@@ -610,3 +610,62 @@ def test_max_players_is_shown(client, on, anna, bert):
     for told, shown in [(None, 12), (6, 6), (0, 2), (900, 12)]:
         host.announce(**({} if told is None else {"max_players": told}))
         assert listed(client, bert["session_token"])[0]["max_players"] == shown
+
+
+def test_settings_change_only_the_own_four_values(client, on, anna, bert, tmp_path):
+    """Der Schlüssel setzt Name, Zugang, Passwort und Gäste seines Servers, sonst nichts, auch nicht mit weiteren Feldern."""
+    host, other = Hosted(client, anna), Hosted(client, bert["session_token"], ip=EVIL)
+    before = dump(tmp_path, "audit", "hosted")
+    rows = {r["server_id"]: r for r in hosted_rows(tmp_path)}
+    assert put_settings(client, host.key, title="Neuer Name", access="public", guests=True, server_id=other.id, owner_id=2, hidden_at=1,
+                        max_players=3, players=9, server_key="mongo-server-" + "y" * 43, official=True).status_code == 200
+    assert dump(tmp_path, "audit", "hosted") == before
+    changed = [(r["public_id"], k) for r in hosted_rows(tmp_path) for k in r if r[k] != rows[r["server_id"]][k]]
+    assert sorted(changed) == [(host.id, "guests"), (host.id, "title")]
+
+
+def hosted_rows(tmp_path):
+    conn = db.connect(tmp_path / "konten.db")
+    rows = [dict(r) for r in conn.execute("SELECT h.*, s.public_id FROM hosted h JOIN servers s ON s.id = h.server_id")]
+    conn.close()
+    return rows
+
+
+def test_settings_of_blocked_servers_and_limit(client, on, anna, bert, tmp_path):
+    host, token = Hosted(client, anna), bert["session_token"]
+    conn = db.connect(tmp_path / "konten.db")
+    hosting.hide(conn, host.id, True, "test")
+    assert put_settings(client, host.key, title="Anderer Name").status_code == 200
+    assert listed(client, token) == []                           # ausgeblendet bleibt ausgeblendet
+    hosting.hide(conn, host.id, False, "test")
+    codes = [put_settings(client, host.key, title=f"Name {i:03}").status_code for i in range(throttle.LIMITS["edit"] + 5)]
+    assert codes[0] == 200 and codes[-1] == 429
+    conn.execute("UPDATE accounts SET status = 'banned' WHERE id = (SELECT owner_id FROM hosted)")
+    conn.commit()
+    conn.close()
+    assert error(put_settings(client, host.key, title="Gesperrt")) == (403, "bad_server_key")
+    assert put_settings(client, "", title="x" * 201).status_code == 422 and "xxx" not in put_settings(client, "", title="x" * 201).text
+
+
+def test_migration_018_with_existing_servers(tmp_path, monkeypatch, clock):
+    """Datenbank vom Stand davor, mit einem Server: bekommt zwölf Plätze, und der ältere Dienst kann weiter anlegen."""
+    old = tmp_path / "alt"
+    old.mkdir()
+    for f in db.MIGRATIONS.glob("*.sql"):
+        if int(f.name[:3]) < 18:
+            (old / f.name).write_text(f.read_text(encoding="utf-8"), encoding="utf-8")
+    path, now = tmp_path / "bestand.db", db.MIGRATIONS
+    monkeypatch.setattr(db, "MIGRATIONS", old)
+    assert db.migrate(path) == 17
+    insert = "INSERT INTO hosted (server_id, owner_id, title, access, pw_hash, guests, created_at) VALUES (?, 1, 'Alter Keller', 'password', 'h', 0, 5)"
+    conn = sqlite3.connect(path)
+    conn.execute("INSERT INTO accounts (id, number, display_name, created_at, status) VALUES (1, '1111222233334444', 'Anna', 0, 'active')")
+    for i in (7, 8):
+        conn.execute("INSERT INTO servers (id, name, key_hash, addresses, official, created_at) VALUES (?, ?, ?, '[]', 0, 0)", (i, f"s{i}", f"k{i}"))
+    conn.execute(insert, (7,))
+    conn.commit()
+    monkeypatch.setattr(db, "MIGRATIONS", now)
+    assert db.migrate(path) >= 18 and db.migrate(path) >= 18
+    conn.execute(insert, (8,))
+    assert conn.execute("SELECT title, access, pw_hash, max_players FROM hosted").fetchall() == [("Alter Keller", "password", "h", 12)] * 2
+    conn.close()
