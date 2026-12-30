@@ -937,7 +937,7 @@ func _line_up(lineup: Array, winners: int) -> void:
 		_karts[id].transform = _podium[id]
 		_karts[id].animate(1.0, 0.0, 0.0, 0, false)
 		_karts[id].character.anim = "cheer" if i < winners else "sit"
-		_karts[id].character.set_name_visible(i < winners)
+		_karts[id].character.set_name_visible(i < mini(winners, 3)) # dahinter lägen die Namen übereinander
 
 
 func _on_player_left(id: int) -> void:
@@ -1179,8 +1179,12 @@ func _build_hud() -> void:
 	_hud.add_child(_center_label)
 	_hint_label = _label(20, Color(1, 1, 1, 0.9))
 	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_hint_label.position = Vector2(-600, -40)
-	_hint_label.custom_minimum_size = Vector2(1200, 0)
+	_hint_label.offset_left = -400.0 # zwischen Minikarte und Tempo, notfalls in zwei Zeilen
+	_hint_label.offset_right = 400.0
+	_hint_label.offset_top = -72.0
+	_hint_label.offset_bottom = -12.0
+	_hint_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hud.add_child(_hint_label)
 	_board = HudKit.Board.new()
 	_board.title = "Rennen"

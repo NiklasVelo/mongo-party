@@ -1,6 +1,6 @@
 extends RefCounted
 ## Besondere Lagen des Kartrennens für tools/modus_schau.tscn, mit --ohne-bot:
-## ampel: letzte Sekunde im Countdown · ampel_hinten: dasselbe aus der letzten Startreihe · gruen: der Start
+## ampel: letzte Sekunde im Countdown (nach 0.2 s ansehen) · ampel_hinten: dasselbe aus der letzten Startreihe · gruen: der Start
 ## zuschauen: selbst im Ziel, die Kamera folgt den anderen (ab 3 s) · sieg: Schlussbild (nach 2 bis 3 s ansehen)
 
 const StartLight := preload("res://minigames/kartrennen/startampel.gd")
