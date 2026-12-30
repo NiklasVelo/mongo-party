@@ -4,6 +4,9 @@ extends Minigame
 ## Gewehr (Ego-Sicht) und kann die Sniper erschießen. Alle Zahlen stehen in rules.gd,
 ## die Strecke in course.gd.
 ##
+## Team-Modus der Partie (team_match_variant): Reihum stellt ein Team die Sniper, die anderen Teams laufen, bis jedes gleich oft
+## beide Rollen hatte. Fürs Team zählt der Durchschnitt je Runner in seinen Läufen plus die Punkte seiner Sniper, siehe _score_teams.
+##
 ## Zeitfenster für die Runner: Repetieren nach jedem Schuss, Patronen einzeln nachladen,
 ## sichtbarer Laser vor jedem Schuss (nur begrenzt am Stück), Rauchwolken, fahrende Deckung,
 ## Dash. Sniper und Runner im Ziel haben dasselbe Gewehr (Kar98k, minigames/shared/).
@@ -16,6 +19,7 @@ extends Minigame
 const Rules := preload("res://minigames/runner_sniper/rules.gd")
 const Course := preload("res://minigames/runner_sniper/course.gd")
 const Horizon := preload("res://minigames/runner_sniper/horizont.gd")
+const Teams := preload("res://core/teams.gd")
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const BoltAction := preload("res://minigames/shared/bolt_action.gd")
 const Kar98k := preload("res://minigames/shared/kar98k.gd")
@@ -72,6 +76,7 @@ var _runners: Array[int] = [] # Runner dieses Durchgangs
 var _alive: Array[int] = []
 var _progress: Dictionary = {} # Runner -> Section
 var _points: Dictionary = {}
+var _team_scores: Array = [] # Team-Modus: Punkte je Team aus den fertigen Durchgängen
 ## Bewaffnete (Sniper und Runner im Ziel) -> Zustand des Gewehrs, siehe _new_gun()
 var _guns: Dictionary = {}
 var _smokes: Array = [] # [Position, Ende (_elapsed)]
@@ -126,6 +131,8 @@ var _targets: Targets # Schießstand, nur vor dem Durchgang
 var _timer := 0.0
 var _sniper_turns: Dictionary = {} # Spieler -> wie oft schon Sniper
 var _hits: Array[int] = [] # getroffene Runner
+var _team_log: Array = [] # Team-Modus: je Team [Punkte je Runner der Läufe, Punkte der Sniper-Durchgänge]
+var _points_before: Dictionary = {} # Punkte zu Beginn des Durchgangs
 var _sniper_hit_bonus: Array[int] = []
 var _move: Dictionary = {} # Spieler -> { pos, budget, warned }
 var _dash_ready: Dictionary = {} # Runner -> Zeitpunkt (_elapsed)
@@ -154,6 +161,9 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		_map_root.add_child(horizon)
 		horizon.build(Course.TOWER)
 	SmokeCloud.make_material(true)
+	for team in teams:
+		_team_log.append([[], []])
+		_team_scores.append(0.0)
 	var positions: Array[Vector3] = []
 	var facings: Array[float] = []
 	for i in p_players.size():
@@ -330,6 +340,16 @@ func _aim_dir(yaw: float, pitch: float) -> Vector3:
 	return Basis.from_euler(Vector3(pitch, yaw, 0)) * Vector3.FORWARD
 
 
+# --- Durchgänge --------------------------------------------------------------------
+
+func _round_count() -> int:
+	return Rules.team_rounds(teams.map(func(team: Array) -> int: return team.size())) if is_team_mode() else Rules.ROUNDS
+
+
+func _round_time() -> float:
+	return Rules.TEAM_ROUND_TIME if is_team_mode() and _round_count() > Rules.ROUNDS else Rules.ROUND_TIME
+
+
 # --- Server: Ablauf ----------------------------------------------------------------
 
 func _present() -> Array[int]:
@@ -353,19 +373,31 @@ func _start_round() -> void:
 		_finish_game()
 		return
 	_round += 1
+	if is_team_mode():
+		# Ein Team, das ganz gegangen ist, überspringen; ohne zweites Team oder nach dem letzten Durchgang ist Schluss
+		while _round <= _round_count() and not present.any(func(id: int) -> bool: return get_team_of(id) == _sniper_team()):
+			_round += 1
+		if is_last_party() or _round > _round_count():
+			_finish_game()
+			return
+	_points_before = _points.duplicate()
 	# Sniper auslosen: niemand zweimal, solange andere noch nicht dran waren
-	var order := present.duplicate()
+	var order: Array[int] = present.duplicate()
+	var most: int = Rules.SNIPERS[clampi(present.size(), 0, Rules.SNIPERS.size() - 1)]
+	if is_team_mode():
+		order = present.filter(func(id: int) -> bool: return get_team_of(id) == _sniper_team())
+		most = Rules.TEAM_SNIPERS
 	order.shuffle()
 	order.sort_custom(func(a: int, b: int) -> bool:
 		return int(_sniper_turns.get(a, 0)) < int(_sniper_turns.get(b, 0)))
 	var fewest := int(_sniper_turns.get(order[0], 0))
 	var snipers: Array[int] = []
 	for id: int in order:
-		if snipers.size() < Rules.SNIPERS[clampi(present.size(), 0, Rules.SNIPERS.size() - 1)] \
-				and int(_sniper_turns.get(id, 0)) == fewest:
+		if snipers.size() < most and (int(_sniper_turns.get(id, 0)) == fewest or is_team_mode()):
 			snipers.append(id)
-			_sniper_turns[id] = fewest + 1
-	var runners := present.filter(func(id: int) -> bool: return not snipers.has(id))
+			_sniper_turns[id] = int(_sniper_turns.get(id, 0)) + 1
+	# Im Team-Modus setzt aus, wer im Sniper-Team keinen Platz auf dem Turm hat
+	var runners := present.filter(func(id: int) -> bool: return not (order if is_team_mode() else snipers).has(id))
 	runners.shuffle()
 	var spawn := {}
 	for i in snipers.size():
@@ -387,7 +419,7 @@ func _start_round() -> void:
 	NetworkManager.log_info("Sniper vs Runner: Durchgang %d – Sniper: %s" % [_round,
 			", ".join(snipers.map(func(id: int) -> String: return get_player_name(id)))])
 	var data := { "round": _round, "snipers": snipers, "runners": runners, "spawn": spawn,
-			"points": _points.duplicate() }
+			"points": _points.duplicate(), "team_scores": _team_scores.duplicate() }
 	_on_prepare(data)
 	rpc_clients(&"_rpc_prepare", data)
 
@@ -416,13 +448,13 @@ func _server_tick(delta: float) -> void:
 		return
 	match _state:
 		State.PREP:
-			_timer = Rules.ROUND_TIME
+			_timer = _round_time()
 			_on_fight()
 			rpc_clients(&"_rpc_fight")
 		State.FIGHT:
 			_end_round()
 		State.END:
-			if _round >= Rules.ROUNDS:
+			if _round >= _round_count():
 				_finish_game()
 			else:
 				_start_round()
@@ -469,24 +501,46 @@ func _end_round() -> void:
 		sniper_points = roundi(Rules.POINTS_SNIPER_MAX * stopped / _runners.size())
 	for id in _snipers:
 		_add_points(id, sniper_points)
+	if is_team_mode():
+		_score_teams(sniper_points)
 	var names := _hits.map(func(id: int) -> String: return get_player_name(id))
 	NetworkManager.log_info("Sniper vs Runner: Durchgang %d – getroffen: %s, Sniper +%d" % [_round, ", ".join(names), sniper_points])
 	_timer = Rules.END_TIME
 	var text := Loc.msg("%d von %d Runnern erwischt · Sniper +%d", [_hits.size(), _runners.size(), sniper_points])
-	_on_round_end(text, _points.duplicate())
-	rpc_clients(&"_rpc_round_end", text, _points.duplicate())
+	_on_round_end(text, _points.duplicate(), _team_scores)
+	rpc_clients(&"_rpc_round_end", text, _points.duplicate(), _team_scores)
+
+
+## Team, das in diesem Durchgang die Sniper stellt.
+func _sniper_team() -> int:
+	return (_round - 1) % teams.size()
+
+
+## Punkte je Team: im Schnitt je Lauf und Runner plus im Schnitt je Durchgang als Sniper (beides höchstens 6). So zählt weder, wie
+## viele laufen, noch, ob es zwei, drei oder vier Teams sind.
+func _score_teams(sniper_points: int) -> void:
+	_team_log[_sniper_team()][1].append(float(sniper_points))
+	for team in teams.size():
+		var ran := _runners.filter(func(id: int) -> bool: return get_team_of(id) == team)
+		if not ran.is_empty():
+			_team_log[team][0].append(ran.reduce(func(sum: float, id: int) -> float: return sum + int(_points[id]) - int(_points_before.get(id, 0)), 0.0) / ran.size())
+	_team_scores = _team_log.map(func(roles: Array) -> float: return _mean(roles[0]) + _mean(roles[1]))
+
+
+static func _mean(values: Array) -> float:
+	return values.reduce(func(sum: float, value: float) -> float: return sum + value, 0.0) / maxi(1, values.size())
 
 
 func _finish_game() -> void:
 	if _state == State.DONE or not is_server():
 		return
-	var ranking := make_ranking(_points)
+	var ranking := make_team_ranking(_team_scores) if is_team_mode() else make_ranking(_points)
 	var best: Array = []
 	for group: Array in ranking: # bester Platz mit noch anwesenden Spielern
 		best = group.filter(func(id: int) -> bool: return NetworkManager.players.has(id))
 		if not best.is_empty():
 			break
-	var text := winner_message(best.map(get_player_name))
+	var text := winner_message(winner_labels(best))
 	_on_game_over(text, best)
 	rpc_clients(&"_rpc_game_over", text, best)
 	finish(ranking)
@@ -837,8 +891,8 @@ func _rpc_notice(text: Variant) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_round_end(text: Variant, points: Dictionary) -> void:
-	_on_round_end(text, points)
+func _rpc_round_end(text: Variant, points: Dictionary, team_scores: Array) -> void:
+	_on_round_end(text, points, team_scores)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -857,9 +911,10 @@ func _on_prepare(data: Dictionary) -> void:
 	_snipers.assign(data["snipers"])
 	_runners.assign(data["runners"])
 	_points = data["points"]
+	_team_scores = data["team_scores"]
 	_elapsed = 0.0
 	_course_time = 0.0
-	_time_left = Rules.ROUND_TIME
+	_time_left = _round_time()
 	_alive.clear()
 	_progress.clear()
 	_guns.clear()
@@ -874,6 +929,12 @@ func _on_prepare(data: Dictionary) -> void:
 		_guns[id] = _new_gun()
 	var sniper_view := _snipers.has(local_id())
 	var spawn: Dictionary = data["spawn"]
+	for id: int in _avatars.avatars: # wer aussetzt, ist weder zu sehen noch zu treffen
+		if not spawn.has(id):
+			_avatars.get_avatar(id).visible = false
+			_avatars.get_avatar(id).controls_enabled = false
+			_set_hitbox(id, false)
+			_set_armed(id, false)
 	for id: int in spawn:
 		var avatar := _avatars.get_avatar(id)
 		if avatar == null:
@@ -899,11 +960,13 @@ func _on_prepare(data: Dictionary) -> void:
 			_bot_wait = randf_range(0.0, 2.0)
 	if _center_label:
 		if sniper_view:
-			_center_label.text = tr("Durchgang %d / %d\nDu bist SNIPER – lass keinen durch!") % [_round, Rules.ROUNDS]
+			_center_label.text = tr("Durchgang %d / %d\nDu bist SNIPER – lass keinen durch!") % [_round, _round_count()]
 		elif _runners.has(local_id()):
-			_center_label.text = tr("Durchgang %d / %d\nDu bist RUNNER – ab ins Ziel!") % [_round, Rules.ROUNDS]
+			_center_label.text = tr("Durchgang %d / %d\nDu bist RUNNER – ab ins Ziel!") % [_round, _round_count()]
 		else:
-			_center_label.text = tr("Durchgang %d / %d") % [_round, Rules.ROUNDS]
+			_center_label.text = tr("Durchgang %d / %d") % [_round, _round_count()]
+			if is_participant():
+				_center_label.text += "\n" + tr("Du setzt einmal aus")
 		_alert_label.text = ""
 		_update_scores()
 	_close_range()
@@ -918,7 +981,7 @@ func _on_fight() -> void:
 	_state = State.FIGHT
 	_elapsed = 0.0
 	_course_time = 0.0
-	_time_left = Rules.ROUND_TIME
+	_time_left = _round_time()
 	var own := _avatars.local_avatar
 	if own and _alive.has(own.player_id):
 		own.controls_enabled = true
@@ -1061,8 +1124,9 @@ func _on_notice(text: Variant) -> void:
 	_flash(Loc.render(text), 2.0)
 
 
-func _on_round_end(text: Variant, points: Dictionary) -> void:
+func _on_round_end(text: Variant, points: Dictionary, team_scores: Array = []) -> void:
 	_state = State.END
+	_team_scores = team_scores
 	_scoped = false
 	_points = points
 	for gun: Dictionary in _guns.values():
@@ -1593,6 +1657,9 @@ func _build_hud() -> void:
 	_center_label = _make_label(40, Color(1, 0.85, 0.35), Control.PRESET_CENTER, Vector2(-450, -170), 900)
 	PartyTheme.make_title(_center_label, 40)
 	_center_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if is_team_mode(): # breitere Tafel für die Namen der Teams, dafür rückt der Text etwas nach links
+		_board.width = 264.0
+		_center_label.position.x -= 30.0
 	_ammo_label = _make_label(22, Color.WHITE, Control.PRESET_BOTTOM_RIGHT, Vector2(-340, -122), 320)
 	_ammo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_hint_label = _make_label(20, Color(0.9, 0.9, 0.9), Control.PRESET_CENTER_BOTTOM, Vector2(-450, -40), 900)
@@ -1638,7 +1705,7 @@ func _update_glare() -> void:
 func _update_hud() -> void:
 	_update_glare()
 	var gun := _own_gun()
-	_clock_widget.set_caption(tr("Durchgang %d / %d") % [maxi(1, _round), Rules.ROUNDS])
+	_clock_widget.set_caption(tr("Durchgang %d / %d") % [maxi(1, _round), _round_count()])
 	_clock_widget.set_time(_time_left)
 	_heads.show_players(self, _points.keys().filter(func(id: int) -> bool: return not _alive.has(id)))
 	_rounds.visible = (_state == State.FIGHT or _targets != null) and not gun.is_empty()
@@ -1667,6 +1734,8 @@ func _update_hud() -> void:
 			_hint_label.text = Keybinds.fill(tr("Du bist raus  ·  {jump}: Rauch für %s  ·  {spectate_prev} / {spectate_next}: wechseln")) % get_player_name(_spectated)
 		else:
 			_hint_label.text = Keybinds.fill(tr("Du bist raus  ·  {spectate_prev} / {spectate_next}: wechseln"))
+	elif _avatars.local_avatar and not _snipers.has(local_id()) and is_team_mode():
+		_hint_label.text = Keybinds.fill(tr("Du setzt diesen Durchgang aus  ·  {spectate_prev} / {spectate_next}: wechseln"))
 	elif _avatars.local_avatar:
 		_hint_label.text = Keybinds.fill(tr("Du bist raus  ·  {spectate_prev} / {spectate_next}: wechseln"))
 	else:
@@ -1722,7 +1791,14 @@ func _update_scores() -> void:
 	for id: int in _points:
 		if _snipers.has(id): # Fadenkreuz hinter dem Namen: Sniper in diesem Durchgang
 			extra[id] = { "marks": [[_draw_sniper_mark, Color(1.0, 0.45, 0.35)]] }
-	_board.show_scores(self, _points, true, extra)
+	if not is_team_mode():
+		_board.show_scores(self, _points, true, extra)
+		return
+	var rows: Array = range(teams.size()).map(func(i: int) -> Dictionary:
+		return { "team": i, "name": Teams.team_name(i), "color": Teams.team_color(i), "score": _team_scores[i],
+				"value": Loc.decimal("%.1f" % _team_scores[i]) })
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["score"] > b["score"] if a["score"] != b["score"] else a["team"] < b["team"])
+	_board.set_rows(HudKit.Scores.rows(self, _points, true, extra), rows)
 
 
 static func _draw_sniper_mark(node: CanvasItem, at: Vector2, radius: float, color: Color) -> void:

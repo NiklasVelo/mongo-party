@@ -111,7 +111,7 @@ eingeschalteter Modus passt (`GameManager.start_block()`), sonst steht der Grund
 | Minispiel | im Team-Modus |
 |---|---|
 | kann Teams (`supports_teams`) | immer als Teamspiel mit den festen Teams, nie solo. Passt Anzahl oder Größe nicht, wird es übersprungen: verlangt sind gleich große Teams (mit `uneven_teams` höchstens ein Spieler Unterschied) mit mindestens 2 Spielern, dazu `max_teams`, `team_size`, `team_sizes`, `single_teams` |
-| Solo mit Team-Variante (`team_match_variant`: Woolblock, Jump and Run, Heiße Kartoffel, Brückenbauer) | immer als Teamspiel mit den festen Teams, egal wie groß, auch ein Team mit nur einem Spieler. Ohne Team-Modus bleibt es ein reines Solo-Minispiel |
+| Solo mit Team-Variante (`team_match_variant`: Woolblock, Jump and Run, Heiße Kartoffel, Brückenbauer, Showdown, Ritterturnier, Leck im U-Boot, U-Boot im Dunkeln, Sniper vs Runner) | als Teamspiel mit den festen Teams, egal wie groß, auch ein Team mit nur einem Spieler. Mit `team_variant_diff` nur bis zu diesem Unterschied (Leck im U-Boot: 1, U-Boot im Dunkeln und Sniper vs Runner: 0), sonst jeder für sich und der Durchschnitt zählt. Ohne Team-Modus bleibt es ein reines Solo-Minispiel |
 | kann keine Teams | immer (wenn die Spielerzahl passt): jeder für sich, das Team zählt im Durchschnitt |
 
 **Ungleich große Teams:** `uneven_teams` gilt in jeder Partie und verlangt, dass das Minispiel selbst ausgleicht. `uneven_team_match`
@@ -127,7 +127,8 @@ gleichmäßig genug und bleiben deshalb gesperrt. Gemessen am 29.12.2026 mit Bot
 | Liga der Mongos | 0 von 32 | 2 von 32 | `tools/liga_messreihe.tscn` |
 
 **Eigene Team-Variante:** `team_match_variant = true` in der `info.tres`, Kurztext für den Ladescreen in `assets/ladeclips/tipps.json`
-unter „teams“. Im Minispiel gilt dann `is_team_mode()`; die Wertung muss mit jeder Teamgröße zurechtkommen (`make_team_ranking`).
+unter „teams“. Im Minispiel gilt dann `is_team_mode()`; die Wertung muss mit jeder Teamgröße zurechtkommen (`make_team_ranking`). Ist
+großer Unterschied unfair, begrenzt ihn `team_variant_diff`; außerhalb davon läuft die Runde solo wie bisher.
 
 Es gibt keine Auslosung (`TEAM_DRAW` entfällt), und die letzte Runde ist nicht zwingend solo. Leere Teams zählen nicht mit: `teams` enthält nur die
 besetzten, `round_slots` sagt, welches feste Team dahintersteht. Namen und Farben im Minispiel sind die des festen Teams, außer das Minispiel
@@ -150,7 +151,7 @@ erzählen (`Awards.RANK_AWARDS`), gibt es nicht.
 **Kommen und gehen:** Wer mit demselben Namen zurückkommt, ist wieder in seinem Team. Neue kommen ins kleinste Team, das beim Start besetzt war.
 Ändert sich dadurch die Größe, fallen Minispiele weg oder kommen dazu. Hat nur noch ein Team Spieler, endet die Partie nach der Runde mit der Siegerehrung.
 
-Zum Testen: `--team-match N`. Prüfen: `tools/team_modus_test.tscn`, Team-Varianten und ungleiche Teams: `tools/team_varianten_test.tscn`, Bilder: `tools/ui_schau.tscn -- --teams 4 [--ungleich] --spieler 8`.
+Zum Testen: `--team-match N`. Prüfen: `tools/team_modus_test.tscn`, Team-Varianten und ungleiche Teams: `tools/team_varianten_test.tscn` und `tools/team_varianten_neu_test.tscn`, Bilder: `tools/ui_schau.tscn -- --teams 4 [--ungleich] --spieler 8`.
 
 ### Siegerbild vor der Ergebnistafel
 

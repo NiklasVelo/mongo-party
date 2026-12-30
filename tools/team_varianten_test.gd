@@ -14,7 +14,7 @@ const Bridge := preload("res://minigames/brueckenbauer/bruecken_rules.gd")
 const Bau := preload("res://minigames/brueckenbauer/bruecken_bau.gd")
 const LoadingClip := preload("res://ui/loading_clip.gd")
 
-const VARIANTS: Array[String] = ["brueckenbauer", "hot_potato", "jump_and_run", "woolblock"]
+const VARIANTS: Array[String] = ["brueckenbauer", "hot_potato", "jump_and_run", "ritterturnier", "runner_sniper", "showdown", "uboot_flut", "uboot_sonar", "woolblock"]
 const UNEVEN: Array[String] = ["klavier_hero", "wissensabfrage"]
 
 var _failed := 0
@@ -38,17 +38,22 @@ func _ready() -> void:
 	GameManager.set_process(false) # die Phasen schaltet der Test weiter
 	for id in VARIANTS + UNEVEN:
 		load(MinigameRegistry.get_info(id).scene_path)
-	var tests: Array[Callable] = [_test_infos, _test_round_setup, _test_woolblock_rules, _test_woolblock, _test_woolblock_ties,
-			_test_woolblock_leave, _test_woolblock_solo, _test_potato_pass, _test_potato_end, _test_potato_layout, _test_potato_leave, _test_potato_double,
-			_test_potato_practice, _test_potato_solo, _test_jump_average, _test_jump_leave, _test_jump_solo,
-			_test_bridge_edits, _test_bridge_together, _test_bridge_race, _test_bridge_mates, _test_bridge_score, _test_bridge_end, _test_bridge_leave, _test_bridge_bots,
-			_test_bridge_solo, _test_uneven]
+	var tests := _tests()
 	for test in tests:
 		await test.call()
 	# Ein Skriptfehler bricht nur die eine Funktion ab, das darf nicht als bestanden gelten
 	_check(_done == tests.size(), "nur %d von %d Prüfungen bis zum Ende gekommen" % [_done, tests.size()])
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
+
+
+## Alle Prüfungen; tools/team_varianten_neu_test.gd ersetzt sie durch seine eigenen.
+func _tests() -> Array[Callable]:
+	return [_test_infos, _test_round_setup, _test_woolblock_rules, _test_woolblock, _test_woolblock_ties,
+			_test_woolblock_leave, _test_woolblock_solo, _test_potato_pass, _test_potato_end, _test_potato_layout, _test_potato_leave, _test_potato_double,
+			_test_potato_practice, _test_potato_solo, _test_jump_average, _test_jump_leave, _test_jump_solo,
+			_test_bridge_edits, _test_bridge_together, _test_bridge_race, _test_bridge_mates, _test_bridge_score, _test_bridge_end, _test_bridge_leave, _test_bridge_bots,
+			_test_bridge_solo, _test_uneven]
 
 
 # --- Hilfen -------------------------------------------------------------------------------------------
@@ -110,9 +115,16 @@ func _end() -> void:
 	await _frames(2)
 
 
-## Figur eines Spielers; im Brückenbauer steht sie neben ihrer Brücke.
+## Figur eines Spielers; im Brückenbauer steht sie neben ihrer Brücke, in Duellen auf der Tribüne, im Sonar-Boot in der Kuppel.
 func _character(id: int) -> Character:
-	return _game.spuren[_game.lane_of(id)].characters[id] if GameManager.minigame_id == "brueckenbauer" else _game._avatars.get_avatar(id).character
+	match GameManager.minigame_id:
+		"brueckenbauer":
+			return _game.spuren[_game.lane_of(id)].characters[id]
+		"showdown", "ritterturnier":
+			return _game._characters[id]
+		"uboot_sonar":
+			return _game._subs[id]["character"]
+	return _game._avatars.get_avatar(id).character
 
 
 func _leave(id: int) -> void:
@@ -149,6 +161,8 @@ func _test_infos() -> void:
 			for count in range(1, 13):
 				_check(info.team_counts_for(count).is_empty(), "%s: Teams ohne Team-Modus bei %d Spielern" % [info.id, count])
 			_check(info.fits_teams([1, 5] as Array[int]) and info.fits_teams([4, 1, 1] as Array[int]), info.id + " lehnt ungleiche Teams ab")
+			_check(info.has_team_match_teams([3, 3] as Array[int]) and info.has_team_match_teams([1, 1, 1] as Array[int]), info.id + ": gleich große Teams spielen einzeln")
+			_equal(info.has_team_match_teams([5, 1] as Array[int]), info.team_variant_diff >= MinigameInfo.MAX_DIFF, info.id + ": 5 gegen 1")
 			_check(LoadingClip.team_tip_source(info.id) != "", info.id + ": kein Kurztext für Teams")
 		if info.uneven_team_match:
 			uneven.append(info.id)
@@ -168,9 +182,10 @@ func _test_infos() -> void:
 func _test_round_setup() -> void:
 	for id in VARIANTS:
 		var info := MinigameRegistry.get_info(id)
-		# Feste Teams 0, 2 und 3, eines davon mit nur einem Spieler
-		await _begin(id, [0, 0, 0, 2, 3, 3])
-		_equal(GameManager.teams.map(func(team: Array) -> int: return team.size()), [3, 1, 2], id + ": Teams")
+		# Feste Teams 0, 2 und 3, eines davon mit nur einem Spieler; wo das nicht fair wäre, gleich große
+		var any := info.team_variant_diff >= MinigameInfo.MAX_DIFF
+		await _begin(id, [0, 0, 0, 2, 3, 3] if any else [0, 0, 2, 2, 3, 3])
+		_equal(GameManager.teams.map(func(team: Array) -> int: return team.size()), [3, 1, 2] if any else [2, 2, 2], id + ": Teams")
 		_check(_game.is_team_mode() and not GameManager.is_average_round(), id + ": zählt noch im Durchschnitt")
 		_equal(Teams.team_name(1), "Team Violett", id + ": Name des zweiten Teams")
 		for player in range(1, 7):

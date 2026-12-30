@@ -4,6 +4,8 @@ extends Resource
 
 const Teams := preload("res://core/teams.gd")
 
+const MAX_DIFF := 11
+
 enum Record { NONE, HIGHEST, FASTEST }
 
 ## Eindeutige ID, z. B. "plattform_fallen".
@@ -37,6 +39,9 @@ enum Record { NONE, HIGHEST, FASTEST }
 ## egal wie groß (auch ein Team mit nur einem Spieler). Ohne Team-Modus bleibt es ein reines Solo-Minispiel.
 ## Kurztext dazu in assets/ladeclips/tipps.json unter „teams“.
 @export var team_match_variant := false
+## So viele Spieler Unterschied verträgt die Team-Variante (MAX_DIFF = beliebig, auch ein Team mit nur einem Spieler). Sind die
+## festen Teams ungleicher, oder hat bei ungleichen Teams eines nur einen Spieler, spielt jeder für sich, und der Durchschnitt zählt.
+@export_range(0, 11) var team_variant_diff := MAX_DIFF
 ## Reichen die Spieler nicht für richtige Teams (2 oder 3), bildet jeder ein eigenes Team
 ## (1 gegen 1 bzw. 1 gegen 1 gegen 1).
 @export var single_teams := false
@@ -117,7 +122,7 @@ func _team_counts(player_count: int, uneven: bool) -> Array[int]:
 
 
 ## Team-Modus der Partie: Geht das Minispiel mit genau diesen festen Teams (Mitgliederzahl je Team)? Reine Solo-Minispiele
-## gehen immer: mit team_match_variant als Teamspiel, sonst zählt der Durchschnitt. Alle anderen nur als echtes Teamspiel, nach
+## gehen immer: mit team_match_variant als Teamspiel (has_team_match_teams), sonst zählt der Durchschnitt. Alle anderen nur als echtes Teamspiel, nach
 ## denselben Regeln wie team_counts_for: gleich große Teams, mit uneven_teams oder uneven_team_match höchstens ein Spieler Unterschied.
 func fits_teams(sizes: Array[int]) -> bool:
 	if sizes.size() < 2:
@@ -130,9 +135,13 @@ func fits_teams(sizes: Array[int]) -> bool:
 	return sizes.max() - sizes.min() <= 1 and _team_counts(total, uneven_teams or uneven_team_match).has(sizes.size())
 
 
-## Wird es im Team-Modus der Partie mit den festen Teams gespielt? (sonst jeder für sich, und der Durchschnitt zählt)
-func has_team_match_teams() -> bool:
-	return supports_teams or team_match_variant
+## Wird es im Team-Modus der Partie mit genau diesen festen Teams als Teamspiel gespielt? (sonst jeder für sich, und der
+## Durchschnitt zählt) sizes: Mitgliederzahl je Team.
+func has_team_match_teams(sizes: Array[int]) -> bool:
+	if supports_teams or not team_match_variant or sizes.is_empty():
+		return supports_teams
+	var diff: int = sizes.max() - sizes.min()
+	return team_variant_diff >= MAX_DIFF or diff == 0 or diff <= team_variant_diff and sizes.min() >= Teams.MIN_TEAM_SIZE
 
 
 ## Team-Anzahlen, mit denen Tests und Prüfbilder es zeigen: wie team_counts_for, dazu die Team-Variante des Team-Modus.

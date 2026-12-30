@@ -54,5 +54,15 @@
 	"Trocken! Je nasser ein Raum, desto gefährlicher.": "Dry! The wetter a room, the more dangerous.",
 	"PROBEALARM! Ab in einen Raum!": "DRILL! Get into a room!",
 	"Probealarm": "Drill",
-	"Schau in mehrere Räume: Trocken ist gut!": "Look into several rooms: dry is good!"
+	"Schau in mehrere Räume: Trocken ist gut!": "Look into several rooms: dry is good!",
+	"Das dichteste Boot – nach %d Runde": {
+		"plural": "Das dichteste Boot – nach %d Runden",
+		"forms": [
+			"The driest boat – after %d round",
+			"The driest boat – after %d rounds"
+		]
+	},
+	"Runde %d · %d von %d Booten dicht": "Round %d · %d of %d boats still dry",
+	"Du bist raus, dein Boot ist noch dicht!": "You're out, but your boat is still dry!",
+	"Jedes Team hat sein eigenes Boot. Wer im gefluteten Raum oder im Gang steht, ist raus. Das Boot, in dem am längsten jemand trocken bleibt, gewinnt.": "Each team has its own boat. Anyone in the flooded room or in the corridor is out. The boat where someone stays dry the longest wins."
 }

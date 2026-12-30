@@ -80,5 +80,9 @@
 	"Kreuz hoch": "D-pad up",
 	"Kreuz links": "D-pad left",
 	"Kreuz runter": "D-pad down",
-	"Steuerkreuz": "D-pad"
+	"Steuerkreuz": "D-pad",
+	"Duell %d von %d": "Duel %d of %d",
+	"Stechen um den Sieg!": "Tiebreaker for the win!",
+	"%s Duelle": "%s duels",
+	"Ein Punkt für %s!": "A point for %s!"
 }

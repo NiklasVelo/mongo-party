@@ -617,7 +617,7 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
 
 ## Showdown
 
-- Western-Duelle im K.-o.-Turnier (`minigames/showdown/`), nur solo, 2–12 Spieler. Die
+- Western-Duelle im K.-o.-Turnier (`minigames/showdown/`), solo, im Team-Modus Team gegen Team, 2–12 Spieler. Die
   Paarungen lost der Server; bei ungerader Zahl gibt es ein Freilos (steht in der Ansage des nächsten Duells). Ein zweites bekommt nur, wer
   keinen Mitspieler mit weniger Freilosen in der Runde hat (`minigames/shared/tournament_bye.gd`,
   Test `tools/freilos_test.tscn`). Der Turnierbaum steht rechts oben.
@@ -639,6 +639,14 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
   in Ego-Sicht ihren Revolver; die anderen sehen Figuren mit Hut, Holster und Revolver.
 - Wertung: wer weiter kommt, ist besser; Verlierer derselben Turnierrunde teilen sich den
   Platz. Bots reagieren nach 0,3–0,7 s und zielen mit kleinem Fehler.
+- **Im Team-Modus** kein Turnier, sondern Duelle Team gegen Team (`minigames/shared/team_duels.gd`, ebenso im Ritterturnier): Aus jedem Team tritt
+  reihum einer an, jedes gewonnene Duell ist ein Punkt fürs Team, die meisten Punkte gewinnen.
+  - Jede Paarung von Teams kommt gleich oft dran, also hat jedes Team gleich viele Duelle, egal wie groß es ist. Bei ungleichen Teams (jede Größe
+    erlaubt, auch ein Einzelner) sind die Leute des kleineren nur öfter dran. Ein Größenvorteil entsteht so nicht, deshalb ohne Messung erlaubt.
+  - Zahl der Duelle: so viele, dass jeder mindestens einmal dran ist, bei zwei Teams ungerade (2 gegen 2: 3, 6 gegen 6: 7), höchstens 12. Ist bei zwei
+    Teams alles entschieden und war jeder dran, ist Schluss. Teilen sich genau zwei Teams den ersten Platz, gibt es ein Stechen.
+  - Wer im eigenen Duell geht, verliert es. Hat ein Team niemanden mehr, bekommen die anderen ihre Punkte kampflos.
+  - Das Blatt oben zeigt die Punkte der Teams und das laufende Duell. Am Ende steht das ganze Siegerteam vorn.
 - Neue Figuren-Animationen dafür: `"aim"` (Arm nach vorn) und `"draw_ready"`.
 - **Mutation „Zu Pferd“ (20 %):** Beide reiten von selbst auf einem Kreis (Radius 4,8 m, 7,4 s je
   Umlauf, Richtung zufällig) einander gegenüber, mal schneller, mal langsamer, immer spiegelgleich:
@@ -937,7 +945,7 @@ Kennung `pferderennen`. Glücksspiel, alle gegen alle (nur solo, 1 bis 12 Spiele
 
 ## Ritterturnier
 
-Kennung `ritterturnier`. Lanzenstechen im K.-o.-Turnier wie beim Showdown (nur solo, 2 bis 12
+Kennung `ritterturnier`. Lanzenstechen im K.-o.-Turnier wie beim Showdown (solo, im Team-Modus Team gegen Team, 2 bis 12
 Spieler, kein Rekord). Paarungen lost der Server, bei ungerader Zahl gibt es ein Freilos (nie zweimal
 an denselben, solange ein anderer noch keins hatte; steht in der Ansage des nächsten Duells); der
 Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
@@ -962,6 +970,7 @@ Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
   getroffen hat (`HIT_SHOW`), dann der Sieger. Jeder Ritt macht den
   Zeiger schneller (0,7 → 0,85 → 1,0 … höchstens 1,3 Pendel je Sekunde).
 - **Turnier:** Wer weiter kommt, ist besser; Verlierer derselben Runde teilen sich den Platz.
+- **Im Team-Modus** Duelle Team gegen Team wie beim [Showdown](#showdown), jedes gewonnene ist ein Punkt. Jedes Duell beginnt mit den breitesten Zonen.
 - **Netzwerk:** Bahn und Zeiger sind Funktionen der Serverzeit (`ritter_rules.gd`); der Server
   schickt je Ritt nur Startzeit, Phasen und Tempo, die Uhr gleichen die Clients wie beim Showdown
   ab (`minigames/shared/server_clock.gd`, ebenso das Pferd `horse.gd`). Beim Senken schickt der
@@ -1120,8 +1129,16 @@ bitte ebenso selbst erfinden, nichts aus vorhandenen Kartenspielen nachbauen.
 - **Balance** (1000 gewürfelte Partien je Größe, `_test_balance`): Wer auf die Anzeichen achtet wie ein Bot, gewinnt 1,4- bis 1,7-mal so
   oft wie jemand, der blind läuft. Keine Partie dauert über 270 s, dafür laufen ab Runde 7 und 10 mehr Räume voll.
 - Sieg: Der Letzte gewinnt. Erwischt es alle Übrigen zugleich, gewinnen alle, die vor dieser
-  Runde noch dabei waren (wie Woolblock). Wer in derselben Runde ausscheidet, teilt den Platz. Nur
-  solo, 2 bis 12 Spieler; Zeitlimit 300 s, danach gewinnen alle Übrigen gemeinsam.
+  Runde noch dabei waren (wie Woolblock). Wer in derselben Runde ausscheidet, teilt den Platz. Solo, im Team-Modus
+  in Teams, 2 bis 12 Spieler; Zeitlimit 300 s, danach gewinnen alle Übrigen gemeinsam.
+- **Im Team-Modus** hat jedes Team sein eigenes Boot. Das Boot, in dem zuletzt noch jemand im Trockenen steht, gewinnt; erwischt es alle übrigen Boote in
+  derselben Runde, gewinnen sie gemeinsam. Platziert wird nach der Runde, in der es den Letzten im Boot erwischt hat.
+  - Alle Boote beginnen jede Runde mit demselben Druck und bekommen dieselben Lose, auseinander laufen sie nur durch die Ventile. So
+    entscheidet nicht, wer das ruhigere Boot erwischt.
+  - Die Boote liegen in der Welt an derselben Stelle; jeder Rechner zeigt nur eines und blendet die anderen Besatzungen aus. Wer raus ist,
+    schaut zuerst den eigenen Leuten zu, danach dem nächsten Boot.
+  - Ungleiche Teams: ein Spieler Unterschied (ab 2 je Team, `team_variant_diff = 1`). Mit Bots gewinnt das kleinere Boot 44 % (3 gegen 2) bzw. 41 % (4
+    gegen 3) der entschiedenen Partien (je 500 Partien). Bei größerem Unterschied spielt jeder für sich, und der Durchschnitt zählt.
 - Regeln ohne Szene in `uboot_rules.gd` (Grundriss, wer wo steht, Countdown, Auslosung, Siegregel),
   Aussehen in `uboot_look.gd` (alles aus Code; das Wasser ist immer sichtbar und liegt trocken unter
   dem Boden, damit sein Shader schon beim Laden kompiliert).
@@ -1786,8 +1803,14 @@ fährt jeder sein eigenes.
   es taucht 3 s später am Startplatz wieder auf, der am weitesten von allen anderen liegt, und ist
   dann 2 s geschützt (blinkt). Ganz nah (9 m) sieht man fremde Boote auch ohne Sonar.
 - **Wertung:** nach 150 s: wer die meisten versenkt hat, gewinnt; bei Gleichstand, wer seltener
-  versenkt wurde (sonst geteilter Platz). Nur solo, 2 bis 12 Spieler. Rekord: meiste Versenkte in einer
+  versenkt wurde (sonst geteilter Platz). Solo, im Team-Modus in Teams, 2 bis 12 Spieler. Rekord: meiste Versenkte in einer
   Runde.
+- **Im Team-Modus** zählen die Versenkten des ganzen Teams zusammen (bei Gleichstand: wer seltener versenkt wurde).
+  - **Eigene Boote** sind immer zu sehen, ihre Bullaugen leuchten, und darüber steht der Name in Teamfarbe; außer Sicht zeigt ein Pfeil am
+    Bildrand hin. Torpedos laufen durch eigene Boote hindurch, versenken kann man sich also nicht, auch nicht aus Versehen.
+  - Was der Ping eines Mitspielers trifft, sieht das ganze Team. Die Gegner sehen wie immer, wer gepingt hat.
+  - Teams starten nebeneinander auf dem Ring. Mit gleich vielen Spielern je Team; bei ungleichen Teams spielt jeder für sich, und der Durchschnitt zählt
+    (`team_variant_diff = 0`): In nachgerechneten Partien mit Bots gewann das kleinere Team bei 3 gegen 2 nur 10 von 60, bei 4 gegen 3 12 von 60.
 - **Netzwerk:** Der Server rechnet Boote, Torpedos, Treffer und Wertung. Clients schicken Fahrt und
   Ruder (`_rpc_helm`, unzuverlässig) sowie Ping- und Torpedo-Wunsch (`_rpc_want_ping`,
   `_rpc_want_fire`; der Server prüft die Abklingzeit). Der Server schickt 20-mal pro Sekunde die Lage
@@ -2011,7 +2034,7 @@ eines Teams bekommen deshalb dieselben Punkte.
 
 ## Sniper vs Runner
 
-- Ab 3 Spielern, nur solo. 3 Durchgänge à max. 130 s; je Durchgang 1 Sniper (ab 5 Spielern 2, ab 11 drei),
+- Ab 3 Spielern, solo, im Team-Modus in Teams. 3 Durchgänge à max. 130 s; je Durchgang 1 Sniper (ab 5 Spielern 2, ab 11 drei),
   ausgelost. Niemand ist zweimal Sniper, solange andere noch nicht dran waren.
 - **Runner** (Third Person, 1 Leben): vom Start über Markt, Güterbahnhof und Baustelle in den Rohbau laufen (gut 140 m),
   springen, ducken, **Shift = Dash** (alle 5 s). Wer den Rohbau erreicht, bekommt ein Gewehr,
@@ -2058,6 +2081,13 @@ eines Teams bekommen deshalb dieselben Punkte.
 - Punkte je Durchgang: Runner je 1 für Markt, Güterbahnhof, Baustelle und Ziel, dazu 2 für einen
   erschossenen Sniper. Sniper 6 × Anteil der erwischten Runner (wer bei Zeitablauf nicht im
   Ziel ist, zählt halb). Am Ende entscheidet die Summe.
+- **Im Team-Modus** stellt reihum ein Team die Sniper (höchstens 3, `Rules.TEAM_SNIPERS`), alle anderen Teams laufen, bis jedes gleich oft beide
+  Rollen hatte: zwei Durchgänge bei zwei Teams, drei bei drei, vier bei vier. Zwei Teams mit mehr als 3 Leuten spielen vier, dann setzt jeder
+  Überzählige nur einmal aus. Vier Durchgänge dauern höchstens 100 statt 130 s.
+  - Punkte fürs Team: Durchschnitt je Runner in seinen Läufen plus die Punkte seiner Sniper-Durchgänge (auch im Durchschnitt), jede Rolle
+    also höchstens 6. Die Punkte in den Zeilen der Spieler zeigen, wer wie viel beigetragen hat.
+  - Nur mit gleich großen Teams (`team_variant_diff = 0`): Mehr Runner gegen gleich viele Sniper kämen leichter durch. Sonst spielt jeder für sich, und
+    der Durchschnitt zählt.
 - Alle Werte stehen in `rules.gd`, Strecke und Deckungen in `course.gd`. Keine offene Stelle
   ist länger als 1,6 s (prüft der Test). Der Server entscheidet alles und prüft die gemeldete Bewegung auf
   Tempo, Wände und Spielfeld; Unplausibles zählt nicht und wird zurückgesetzt.
