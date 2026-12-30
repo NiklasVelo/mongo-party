@@ -111,6 +111,13 @@ func _ready() -> void:
 		spans.append(1 if info.mutations.is_empty() else 2)
 	for i in CardGrid.arrange(spans, COLUMNS):
 		grid.add_card(_make_card(infos[i]), spans[i] == 2)
+	# Am Controller geht es nach links und rechts der Reihe nach von Karte zu Karte. Allein nach der Lage gesucht, überspringt
+	# Godot zwischen den doppelt hohen Karten je nach Zahl der Modi eine normale.
+	for i in range(1, _cards.size()):
+		var before: Control = _cards[i - 1]["on"]
+		var after: Control = _cards[i]["only"]
+		before.focus_neighbor_right = before.get_path_to(after)
+		after.focus_neighbor_left = after.get_path_to(before)
 
 	_hint = _label("", 16, GRAY)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

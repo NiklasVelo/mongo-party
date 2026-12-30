@@ -526,6 +526,7 @@ trägt A und B nur ein, solange ein Menü bedient werden kann. Im Minispiel habe
 - `MenuPad.first(knopf)`: Hier liegt der Fokus beim Öffnen (ohne: das erste Element, oder was das Fenster selbst wählt).
 - Statt `focus_mode = FOCUS_NONE`: `MenuPad.reach(knopf)`. Maus und Tastatur geben ihm weiter keinen Fokus, der
   Controller schon. Eigene Karten ohne `Button` reagieren in `_gui_input` zusätzlich auf `ui_accept`.
+- Im Menü „Modi & Mutationen“ führen links und rechts der Reihe nach von Karte zu Karte (`ui/mode_menu.gd`), damit keine zwischen doppelt hohen Karten übersprungen wird.
 - Liegt ein Knopf in einem anderen oder weit weg, braucht er `focus_neighbor_…`, sonst findet ihn das Steuerkreuz nicht. Ebenso Karten
   verschiedener Größe: Godot nimmt das nächstgelegene Element, oft das falsche. Der Shop setzt mit dem Controller alle vier Wege selbst
   (`_link_cards`), am Rand auf die Karte selbst, dann bleibt der Fokus dort stehen.
