@@ -13,6 +13,9 @@ const BallPhysics := preload("res://minigames/rocket_mongos/ball_physics.gd")
 const CarPhysics := preload("res://minigames/rocket_mongos/car_physics.gd")
 const RocketBot := preload("res://minigames/rocket_mongos/bot.gd")
 const RamPhysics := preload("res://minigames/shared/ram_physics.gd")
+const Plays := preload("res://minigames/rocket_mongos/spielzuege.gd")
+const BallMarks := preload("res://minigames/rocket_mongos/ball_anzeige.gd")
+const BotLevel := preload("res://core/bot_level.gd")
 const GameScene := preload("res://minigames/rocket_mongos/rocket_mongos.tscn")
 const GameScript := preload("res://minigames/rocket_mongos/rocket_mongos.gd")
 const KartScene := preload("res://minigames/kartrennen/kartrennen.tscn")
@@ -42,6 +45,10 @@ func _ready() -> void:
 	_test_checks()
 	_test_bot_match()
 	_test_bot_reaches_ball()
+	_test_bot_levels()
+	_test_plays()
+	_test_marks()
+	await _test_plays_in_game()
 	await _test_flow()
 	await _test_overtime_and_draw()
 	await _test_leave()
@@ -486,6 +493,192 @@ func _test_bot_reaches_ball() -> void:
 		_check(late.is_empty(), "Bot kommt in 12 s nicht an den Ball bei %s, %d Anfahrten: %s" % [spot, late.size(), late.slice(0, 3)])
 
 
+## Stärke der Bots: Leicht verliert klar gegen Mittel, Schwer gewinnt gegen Mittel, und Mittel ist auch ohne Angabe gemeint.
+func _test_bot_levels() -> void:
+	_check(RocketBot.new(1)._level == BotLevel.Level.MITTEL, "ohne --bot-staerke nicht mittel")
+	var weak := _duel(BotLevel.Level.LEICHT, 6)
+	_check(weak[1] >= weak[0] * 2, "leicht gegen mittel: %d zu %d Tore" % weak)
+	var strong := _duel(BotLevel.Level.SCHWER, 12)
+	_check(strong[0] > strong[1] * 1.1, "schwer gegen mittel: %d zu %d Tore" % strong)
+	print("Bots 1 gegen 1: leicht – mittel %d:%d, schwer – mittel %d:%d" % (weak + strong))
+
+
+## Partien zu zweit ohne Netz, level gegen Mittel, abwechselnd auf beiden Seiten: [Tore von level, Tore von Mittel].
+func _duel(level: int, matches: int) -> Array:
+	var result := [0, 0]
+	var arena := Arena.new()
+	arena.setup(2)
+	for match_index in matches:
+		var mine := match_index % 2
+		var cars: Array = [CarPhysics.new(), CarPhysics.new()]
+		var bots: Array = []
+		for team in 2:
+			bots.append(RocketBot.new((team + 1) * 7919 + match_index * 104729, level if team == mine else BotLevel.Level.MITTEL))
+		var ball := BallPhysics.new()
+		var rams := RamPhysics.new()
+		var kickoff := true
+		for step in roundi(180.0 / DT):
+			if kickoff:
+				kickoff = false
+				ball.reset()
+				for team in 2:
+					var spot: Array = arena.kickoff_spots(team, 1)[0]
+					cars[team].place(spot[0], spot[1])
+			for team in 2:
+				cars[team].step(bots[team].think(cars[team], ball.pos, ball.vel, team, arena, [], [cars[1 - team].pos], DT), DT, arena)
+				ball.hit_by_car(cars[team].pos, cars[team].basis, cars[team].vel)
+			ball.step(DT, arena)
+			for hit in rams.step([_body(0, cars[0].pos, cars[0].vel), _body(1, cars[1].pos, cars[1].vel)], DT):
+				cars[hit["a"]].push(hit["dv_a"])
+				cars[hit["b"]].push(hit["dv_b"])
+			var side := arena.goal_side(ball.pos, ball.radius)
+			if side != 0:
+				kickoff = true
+				result[0 if 1 - Arena.defender_of_side(side) == mine else 1] += 1
+	return result
+
+
+# --- Paraden, Vorlagen, Ball-Anzeigen ---------------------------------------------------------------
+
+func _ball(pos: Vector3, vel: Vector3) -> BallPhysics:
+	var ball := BallPhysics.new()
+	ball.pos = pos
+	ball.vel = vel
+	return ball
+
+
+func _test_plays() -> void:
+	var arena := Arena.new()
+	arena.setup(4)
+	# Team 0 verteidigt bei +z. Schuss aus 15 m mit 25 m/s aufs Tor, danach weg vom Tor
+	var near := arena.length * 0.5 - 15.0
+	var shot := _ball(Vector3(2, 3, near), Vector3(0, 3, 25))
+	var away := _ball(Vector3(2, 3, near), Vector3(6, 4, -15))
+	var wide := _ball(Vector3(arena.width * 0.5 - 5.0, 3, near), Vector3(0, 3, 25))
+	var slow := _ball(Vector3(2, BallPhysics.RADIUS, near), Vector3(0, 0, 4))
+	var high := _ball(Vector3(2, 14, near), Vector3(0, 9, 25))
+	var plays := Plays.new()
+	plays.touch(3, 1, 10.0, _ball(Vector3.ZERO, Vector3.ZERO), shot, arena)
+	_check(plays.touch(1, 0, 10.4, shot, away, arena), "Parade nicht erkannt")
+	_check(not plays.touch(1, 0, 10.5, shot, away, arena), "derselbe Schuss zählt zweimal als Parade")
+	# [vorher am Ball (Spieler, Team), Ball vorher, Ball nachher, was es ist]
+	for wrong: Array in [
+		[3, 1, wide, away, "Schuss neben das Tor"], [3, 1, high, away, "Schuss über das Tor"], [3, 1, slow, away, "Ball, der liegen bleibt"],
+		[3, 1, shot, _ball(shot.pos, Vector3(0, 2, 20)), "Ball geht trotzdem ins Tor"],
+		[2, 0, shot, away, "Schuss vom eigenen Mitspieler"], [1, 0, shot, away, "eigener Schuss"],
+		[3, 1, _ball(Vector3(2, 3, -near), Vector3(0, 3, -25)), away, "Ball vor dem anderen Tor"]]:
+		plays = Plays.new()
+		plays.touch(wrong[0], wrong[1], 10.0, _ball(Vector3.ZERO, Vector3.ZERO), wrong[2], arena)
+		_check(not plays.touch(1, 0, 10.4, wrong[2], wrong[3], arena), "fälschlich eine Parade: %s" % wrong[4])
+	plays = Plays.new()
+	_check(not plays.touch(1, 0, 10.4, shot, away, arena), "fälschlich eine Parade: niemand hat geschossen")
+	# Vorlagen: [Ballkontakte (Spieler, Team, wann), Schütze, Tor wann, wer vorbereitet hat]
+	for case: Array in [
+		[[[1, 0, 1.0], [2, 0, 3.0]], 2, 4.0, 1, "Pass und Tor"],
+		[[[1, 0, 1.0], [2, 0, 3.0], [2, 0, 3.5]], 2, 4.0, 1, "Schütze zweimal am Ball"],
+		[[[1, 0, 1.0], [3, 1, 2.0], [2, 0, 3.0]], 2, 4.0, 0, "Gegner dazwischen"],
+		[[[3, 1, 1.0], [2, 0, 3.0]], 2, 4.0, 0, "Ball vom Gegner"],
+		[[[2, 0, 3.0]], 2, 4.0, 0, "Alleingang"],
+		[[[1, 0, 1.0], [2, 0, 3.0]], 2, 1.5 + Plays.ASSIST_TIME, 0, "Pass zu lange her"]]:
+		plays = Plays.new()
+		for t: Array in case[0]:
+			plays.touch(t[0], t[1], t[2], away, away, arena)
+		_check(plays.assist_for(case[1], 0, case[2]) == case[3], "Vorlage falsch: %s" % case[4])
+		plays.clear()
+		_check(plays.assist_for(case[1], 0, case[2]) == 0, "Vorlage über den Anstoß hinweg: %s" % case[4])
+	# Spieler des Spiels: ein Tor wiegt mehr als Vorlage und Parade zusammen
+	_check(GameScript.best_player([1, 2], { 1: 1 }, { 2: 1 }, { 2: 1 }) == 1, "Tore zählen nicht am meisten")
+	_check(GameScript.best_player([1, 2], { 1: 1, 2: 1 }, { 2: 1 }, {}) == 2, "Vorlage zählt nicht")
+	_check(GameScript.best_player([1, 2], { 1: 1, 2: 1 }, {}, {}) == 0 and GameScript.best_player([1], { 1: 4 }, {}, {}) == 0,
+			"Spieler des Spiels bei Gleichstand oder allein")
+	# Schlussbild: finale.gd zeigt nur Gruppen, die höchstens 6 m um ihre Mitte stehen
+	for count in range(1, 13):
+		var spots: Array[Vector2] = GameScript.podium_spots(count)
+		var middle: Vector2 = spots.reduce(func(sum: Vector2, at: Vector2) -> Vector2: return sum + at / count, Vector2.ZERO)
+		for i in count:
+			_check(spots[i].distance_to(middle) < 6.0, "%d im Schlussbild: Platz %d zu weit außen (%.1f m)" % [count, i, spots[i].distance_to(middle)])
+			for j in i:
+				_check(spots[i].distance_to(spots[j]) > 2.6, "%d im Schlussbild: Plätze %d und %d ineinander" % [count, i, j])
+
+
+## Landering: genau dort, wo der Ball aufkommt. Pfeil: nur, wenn der Ball nicht im Bild ist, und auf der richtigen Seite.
+func _test_marks() -> void:
+	var arena := Arena.new()
+	arena.setup(4)
+	for vel: Vector3 in [Vector3(5, 12, -8), Vector3(-30, 6, 4), Vector3(0, 0, 0)]:
+		var ball := _ball(Vector3(3, 6, 2), vel)
+		var found := BallMarks.landing(ball, arena)
+		_check(found.size() == 2 and ball.pos == Vector3(3, 6, 2), "keine Landestelle, oder der Ball wurde bewegt")
+		var time := 0.0
+		while ball.pos.y > ball.radius + 0.06 and time < 5.0:
+			ball.step(DT, arena)
+			time += DT
+		_check(found[0].distance_to(Vector3(ball.pos.x, 0, ball.pos.z)) < 0.2 and absf(found[1] - time) < 0.05,
+				"Landering bei %s, Ball bei %s" % [found, ball.pos])
+	var screen := Vector2(1280, 720)
+	_check(BallMarks.Arrow.place(Vector3(0, 0, -20), Vector2(640, 360), screen, 1.9).is_empty(), "Pfeil, obwohl der Ball im Bild ist")
+	var right := BallMarks.Arrow.place(Vector3(20, 0, -5), Vector2(3000, 360), screen, 1.9)
+	var left := BallMarks.Arrow.place(Vector3(-20, 0, 5), Vector2(3000, 360), screen, 1.9)
+	_check(right[0].x > 800.0 and right[1].x > 0.9 and left[0].x < 200.0 and left[1].x < -0.9, "Pfeil auf der falschen Seite: %s %s" % [right, left])
+	for local: Vector3 in [Vector3(0, 30, -5), Vector3(0, -3, 20), Vector3(9, 9, 9), Vector3(-1, 0.1, 0.0)]:
+		var spot: Array = BallMarks.Arrow.place(local, Vector2(-9999, -9999), screen, 1.9)
+		_check(Rect2(60, 180, 880, 340).has_point(spot[0]), "Pfeil liegt auf anderen Anzeigen: %s" % [spot])
+
+
+## Über den echten Weg (_rpc_touch): Der Server erkennt Parade und Vorlage, die Tafel zeigt sie, die Wertung bleibt gleich.
+func _test_plays_in_game() -> void:
+	var game := _start(4, [[1, 2], [3, 4]])
+	_tick(game, GameScript.KICKOFF_TIME + 0.1)
+	var near: float = game._arena.length * 0.5 - 15.0
+	var hit := func(id: int, ball_pos: Vector3, before: Vector3, after: Vector3) -> void:
+		game._balls[0].pos = ball_pos
+		game._balls[0].vel = after if id == 1 else before # beim Gastgeber wirkt der eigene Stoß schon
+		game._server_clock += 1.0
+		game._net[id]["pos"] = ball_pos + Vector3(0, -ball_pos.y, -2.0 * signf(after.z))
+		game._net[id]["vel"] = after
+		if id == 1:
+			game._rpc_touch(0, 1, ball_pos, after, game._net[id]["pos"], 5.0, 0.0, after - before)
+		else: # wie _rpc_touch von einem anderen Rechner, der Absender ist hier immer der Gastgeber
+			var ball: BallPhysics = Plays.copy_of(game._balls[0])
+			game._balls[0].vel = after
+			game._last_touch[0] = id
+			if game._plays.touch(id, game._team_of[id], game._server_clock, ball, game._balls[0], game._arena):
+				game._on_save(id, game._saves[id] + 1)
+	hit.call(3, Vector3(0, 3, 0), Vector3.ZERO, Vector3(0, 3, 25))
+	hit.call(1, Vector3(0, 3, near), Vector3(0, 3, 25), Vector3(4, 4, -15))
+	_check(game._saves[1] == 1 and game._saves[2] + game._saves[3] + game._saves[4] == 0, "Parade im Spiel: %s" % [game._saves])
+	_check(game._play_label.visible and game._play_label.text == "DEINE PARADE!", "Parade nicht angesagt: %s" % game._play_label.text)
+	game._update_hud(DT)
+	_check(game._board.text.contains("P 1"), "Parade nicht in der Tafel")
+	# Pass auf Spieler 2, der trifft
+	hit.call(2, Vector3(0, 3, -near), Vector3(4, 4, -15), Vector3(0, 3, -25))
+	game._balls[0].pos = Vector3(0, 2, -game._arena.length * 0.5 - 3.0)
+	_tick(game, DT * 2)
+	_check(game._goals[2] == 1 and game._assists[1] == 1 and game._assists[2] == 0, "Vorlage im Spiel: Tore %s, Vorlagen %s" % [game._goals, game._assists])
+	_check(game._scores == [1, 0], "Parade oder Vorlage verändert den Spielstand: %s" % [game._scores])
+	game._update_hud(DT)
+	_check(game._board.text.contains("V 1") and game._board.text.contains("⚽ 1"), "Vorlage nicht in der Tafel: %s" % game._board.text)
+	game.force_finish()
+	_check(_rankings == [[[1, 2], [3, 4]]], "Wertung nach Zeitablauf: %s" % [_rankings])
+	game.queue_free()
+	await _frames(1)
+
+
+## Schlussbild: Sieger vorn am Mittelkreis, niemand steht im anderen, der Beste vorn.
+func _test_podium(game: Minigame, winner: int) -> void:
+	_check(game._podium.size() == game._cars.size(), "nicht alle im Schlussbild")
+	var middle := Vector3.ZERO
+	var front: Array = game._split[winner] if winner >= 0 else game.players
+	for id: int in front:
+		middle += game._cars[id].position / front.size()
+	for id: int in game._cars:
+		var at: Vector3 = game._cars[id].position
+		_check((at.distance_to(middle) < 6.0) == front.has(id), "Schlussbild: Spieler %d steht falsch (%s)" % [id, at])
+		_check((game._cars[id].character.anim == "cheer") == (winner >= 0 and front.has(id)), "Schlussbild: Falsche jubeln (%d)" % id)
+		for other: int in game._cars:
+			_check(other == id or at.distance_to(game._cars[other].position) > 2.6, "Schlussbild: %d und %d ineinander" % [id, other])
+
+
 # --- Ablauf im Spiel --------------------------------------------------------------------------
 
 func _start(count: int, teams: Array) -> Minigame:
@@ -571,6 +764,9 @@ func _test_flow() -> void:
 	# Zeit um mit Vorsprung: Sieger
 	game._time_left = 0.05
 	_tick(game, 0.1)
+	_check(_rankings.is_empty() and game.is_ending(), "Ergebnistafel verdeckt sofort das Schlussbild")
+	_test_podium(game, 0)
+	game.finish_now()
 	_check(_rankings.size() == 1 and _rankings[0].size() == 2 and _rankings[0][0] == game._split[0],
 			"Sieg nicht gewertet: %s" % [_rankings])
 	game.queue_free()
@@ -591,6 +787,8 @@ func _test_overtime_and_draw() -> void:
 	_tick(game, DT * 2)
 	_check(game._scores == [0, 1], "Golden Goal nicht gezählt")
 	_tick(game, GameScript.GOAL_PAUSE + 0.1)
+	_test_podium(game, 1)
+	game.finish_now()
 	_check(_rankings.size() == 1 and _rankings[0][0] == game._split[1], "Golden Goal beendet das Spiel nicht: %s" % [_rankings])
 	game.queue_free()
 	await _frames(1)
@@ -602,6 +800,8 @@ func _test_overtime_and_draw() -> void:
 	_tick(game, GameScript.KICKOFF_TIME + 0.1)
 	game._time_left = 0.05
 	_tick(game, 0.1)
+	_test_podium(game, -1)
+	game.finish_now()
 	_check(_rankings.size() == 1 and _rankings[0].size() == 1 and _rankings[0][0].size() == 2, "Unentschieden falsch: %s" % [_rankings])
 	game.queue_free()
 	await _frames(1)
@@ -612,6 +812,7 @@ func _test_leave() -> void:
 	_tick(game, GameScript.KICKOFF_TIME + 0.1)
 	var lonely: int = 0 if game._split[0].size() == 1 else 1
 	game.on_player_left(game._split[lonely][0])
+	game.finish_now()
 	_check(_rankings.size() == 1 and _rankings[0][0] == game._split[1 - lonely], "Team ohne Spieler: kein Sieg für die anderen")
 	_check(not game._cars.has(game._split[lonely][0]), "Auto bleibt nach dem Weggang")
 	game.queue_free()

@@ -11,7 +11,9 @@ const CmdLine := preload("res://core/cmdline.gd")
 const Highscores := preload("res://core/highscores.gd")
 const PATH := "user://rekorde_siegerbild_test.json"
 
-## Minispiel -> [Funktion, die es regulär beendet, längste Dauer ohne Siegerbild (rechnerisch, s)]
+## Minispiel -> [Funktion, die es regulär beendet, längste Dauer ohne Siegerbild (rechnerisch, s), Siegerbild (s), falls nicht
+## WINNER_TIME]. Rocket Mongos: 0,2 + 180 + 3,5 + 3 + 60 + 3,5 s und je Tor 3 s Anstoß (Bots schaffen gut 12), hier mit 25 Toren.
+## Mongo-Imbiss: 4 s Kassensturz und 3,5 s Sieger. Tasten-Duell: „Marathon“. Lampenfieber: alle 15 Stufen ohne Fehler.
 const GAMES := {
 	"plattform_fallen": ["_end_game", 186.0], "hot_potato": ["_end_game", 212.0], "wissensabfrage": ["_finish_game", 391.0],
 	"sumo_ring": ["_finish_game", 246.0], "kritzel_raten": ["_finish_game", 325.0], "malerei": ["_finish_game", 38.0],
@@ -19,6 +21,8 @@ const GAMES := {
 	"pointen_battle": ["_server_end", 345.0], "mongo_panzer": ["_finish_game", 201.0], "lasertag": ["_finish_game", 150.0],
 	"ritterturnier": ["_finish_tournament", 458.0], "showdown": ["_finish_tournament", 0.0],
 	"mongo_mechs": ["_finish_game", 122.0],
+	"rocket_mongos": ["_finish_by_score", 325.2, 4.0], "mongo_imbiss": ["_server_end", 60.0, 7.5],
+	"tasten_duell": ["_end_game", 90.0], "lampenfieber": ["_finish_game", 327.0],
 }
 
 var _failed := 0
@@ -101,7 +105,8 @@ func _start(info: MinigameInfo) -> Minigame:
 
 func _test_game(id: String) -> void:
 	var info := MinigameRegistry.get_info(id)
-	_check(float(GAMES[id][1]) + Minigame.WINNER_TIME <= info.max_duration, "%s: Siegerbild passt nicht in max_duration" % id)
+	var picture: float = GAMES[id][2] if GAMES[id].size() > 2 else Minigame.WINNER_TIME
+	_check(float(GAMES[id][1]) + picture <= info.max_duration, "%s: Siegerbild passt nicht in max_duration" % id)
 	GameManager.phase = GameManager.Phase.PLAYING
 	var game := await _start(info)
 	game.call(GAMES[id][0])

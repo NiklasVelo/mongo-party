@@ -373,11 +373,14 @@ func _test_platforms() -> void:
 	_done += 1
 
 
-## Imbiss im Team: Das Siegerteam jubelt, nicht die vollste einzelne Kasse.
+## Imbiss im Team: Nach dem Kassensturz (vorher niemand) jubelt das Siegerteam, nicht die vollste einzelne Kasse.
 func _test_imbiss_team() -> void:
 	var game := _start("mongo_imbiss", 4, [[1, 2], [3, 4]])
-	game._on_game_over({ 1: 100.0, 2: 0.0, 3: 70.0, 4: 60.0 })
-	var cheering: Array = game._characters.keys().filter(func(id: int) -> bool: return game._characters[id].anim == "cheer")
+	game._on_game_over({ 1: [100.0, 0.0, 0.0, 100.0], 2: [0.0, 0.0, 0.0, 0.0], 3: [70.0, 0.0, 0.0, 70.0], 4: [60.0, 0.0, 0.0, 60.0] })
+	var jubilant := func(id: int) -> bool: return game._characters[id].anim == "cheer"
+	_check(not game._characters.keys().any(jubilant), "Jubel vor dem Ende des Kassensturzes")
+	game._count._process(game._count.TIME)
+	var cheering: Array = game._characters.keys().filter(jubilant)
 	cheering.sort()
 	_check(cheering == [3, 4], "Es jubeln %s" % [cheering])
 	await _stop(game)

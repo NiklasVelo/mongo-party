@@ -321,4 +321,5 @@ func _finish_round(counts: Dictionary) -> void:
 	game.set("_counts", counts)
 	game.set("_time_left", 0.0)
 	game.call("_process", 0.01)
+	game.finish_now() # ohne das Schlussbild abzuwarten
 	_check(GameManager.phase == GameManager.Phase.ROUND_RESULTS, "Runde endet nicht")

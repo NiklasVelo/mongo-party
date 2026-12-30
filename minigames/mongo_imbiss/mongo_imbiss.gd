@@ -17,6 +17,10 @@ extends Minigame
 ## Mutation „rattenplage“: Ratten kosten nur PLAGUE_RAT_COST, und alle PLAGUE_EVERY Sekunden läuft von
 ## selbst ein Rudel zur Bude mit der längsten Schlange (was es klaut, ist weg).
 ##
+## Die Handgriffe gehen auch mit der Tastatur (imbiss_hud.gd, press_key: dieselben Knöpfe, dieselben Regeln). Die Figuren
+## zeigen, was sie ausgeben (imbiss_arbeit.gd). Am Ende zählt der Kassensturz (kassensturz.gd) alle Kassen auf, dann kommt der
+## Sieger ins Bild (finale.gd) und erst danach die Ergebnistafel.
+##
 ## Hilfen (minigames/shared/game_help.gd): Startmeldung mit Bude bzw. Team, Schild
 ## „Deine Bude“, unten die Hinweiszeile in den ersten Sekunden, Erklärungen beim ersten Trinkgeld, beim ersten Fehler, beim
 ## ersten Gehen eines Kunden, bei den ersten Ratten, sobald man sich Ratten leisten kann, beim Ansturm
@@ -36,11 +40,16 @@ const GameHelp := preload("res://minigames/shared/game_help.gd")
 const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const MenuPad := preload("res://ui/menu_pad.gd")
 const Teams := preload("res://core/teams.gd")
+const Work := preload("res://minigames/mongo_imbiss/imbiss_arbeit.gd")
+const CashCount := preload("res://minigames/mongo_imbiss/kassensturz.gd")
+const Finale := preload("res://minigames/shared/finale.gd")
 
 const Action := ImbissHud.Action
 
 const MARKET_TIME := 60.0
 const TICK := 0.1
+## Nach dem Kassensturz (CashCount.TIME) steht so lange der Sieger im Bild (finale.gd).
+const FINALE_TIME := 3.5
 ## Höchstens so viele Klicks pro Sekunde und Spieler.
 const ACTIONS_PER_SECOND := 10.0
 ## Buden stehen auf einem Bogen um den Platz.
@@ -57,7 +66,7 @@ const HELP_LAST_SECONDS := 10.0
 const SERVE_KEY := "mongo_imbiss_bedienen"
 const RATS_KEY := "mongo_imbiss_ratten"
 ## Hinweiszeile unten in den ersten Sekunden.
-const SERVE_HINT := "Klick, was der vorderste Kunde will  ·  grün bedient = Trinkgeld  ·  falsch: er geht" # loc
+const SERVE_HINT := "Klick oder {move_left.1}/{move_back.1}/{move_right.1}, was der vorderste Kunde will  ·  grün bedient = Trinkgeld  ·  falsch: er geht" # loc
 
 @onready var _hud_layer: CanvasLayer = $HUD
 @onready var _world: Node3D = $World
@@ -71,6 +80,10 @@ var _running := false
 var _plague := false
 var _stands: Dictionary = {} # Peer-ID -> Stand
 var _characters: Dictionary = {} # Peer-ID -> Character
+var _works: Dictionary = {} # Peer-ID -> Work
+var _worked: Dictionary = {} # Peer-ID -> [Kunden-ID, schon gereicht]: was die Figur schon gezeigt hat
+var _count: CashCount
+var _finale: Finale
 var _cheer_left: Dictionary = {} # Peer-ID -> Sekunden Jubel
 var _customers: Dictionary = {} # Kunden-ID -> Customer
 var _departed: Dictionary = {} # Kunden-ID -> true: ist gegangen (ein verspäteter Stand holt ihn nicht zurück)
@@ -113,6 +126,7 @@ func setup(p_players: Array[int], p_teams: Array) -> void:
 	_hud_layer.add_child(_hud)
 	_hud.action_pressed.connect(_request_action)
 	_hud.visible = false # erst nach dem Countdown, sonst liegt es über dem Intro
+	_finale = Finale.make(self)
 	_help = GameHelp.make(self, "mongo_imbiss")
 	_help.step_bottom = 268.0 # über der Bestellung und der Rattenwarnung
 	_help.intro_center = 0.4
@@ -152,7 +166,21 @@ func on_player_left(id: int) -> void:
 
 
 func force_finish() -> void:
-	finish(make_ranking(_rules.moneys()))
+	if not finish_now(): # Zeit ist um: kein Schlussbild mehr, bzw. das laufende beenden
+		finish(make_ranking(_rules.moneys()))
+
+
+## Tastatur-Kürzel. In _input, weil die Leertaste sonst den zuletzt angeklickten Knopf drückt.
+func _input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key == null or not _running or not is_participant() or _hud == null or not can_use_keys():
+		return
+	if _hud.press_key(key):
+		get_viewport().set_input_as_handled()
+
+
+func can_use_keys() -> bool:
+	return GameManager.phase == GameManager.Phase.PLAYING and not GameManager.local_menu_open
 
 
 func _process(delta: float) -> void:
@@ -219,9 +247,23 @@ func _server_end() -> void:
 		text.append("%s %d (%d bedient, %d verloren, %d Klicks)" % [get_player_name(id), roundi(money[id]),
 				_rules.served[id], _rules.lost[id], _actions.get(id, 0)])
 	NetworkManager.log_info("Mongo-Imbiss: Endstand " + ", ".join(text))
-	_on_game_over(money)
-	rpc_clients(&"_rpc_game_over", money)
-	finish(make_ranking(money))
+	var sheet := _rules.sheet()
+	_on_game_over(sheet)
+	rpc_clients(&"_rpc_game_over", sheet)
+	# finish_after hält die Wertung fest (Weggang, Zeitlimit), so lange laufen Kassensturz und Schlussbild
+	var ranking := make_ranking(money)
+	finish_after(ranking, CashCount.TIME + FINALE_TIME)
+	get_tree().create_timer(CashCount.TIME).timeout.connect(_show_winner.bind(ranking, money))
+
+
+func _show_winner(ranking: Array, money: Dictionary) -> void:
+	if not is_ending() or GameManager.get_phase_time_left() <= Finale.RESERVE + Finale.PHASE_CHECK: # play() würde sofort beenden
+		return
+	var cash := 0.0
+	var group: Array = teams[get_team_of(ranking[0][0])] if is_team_mode() else [ranking[0][0]]
+	for id: int in group:
+		cash += float(money.get(id, 0.0))
+	_finale.play(ranking, Loc.msg("mit %d T in der Kasse", [roundi(cash)]), FINALE_TIME)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -280,6 +322,7 @@ func _request_action(kind: int, arg: int) -> void:
 		if done[arg] < order[arg]:
 			done[arg] += 1
 			_pending = { "cid": cid, "done": done }
+			_show_work(local_id(), cid, done)
 			Sfx.play("druck", -12.0, 0.08, self)
 		_refresh()
 	else:
@@ -298,6 +341,10 @@ func _apply_state(elapsed: float, books: Dictionary) -> void:
 	_elapsed = elapsed
 	_books = books
 	_sync_customers()
+	for id: int in _works:
+		var line := Rules.line_of(_books[id]) if _books.has(id) else []
+		if not line.is_empty() and line[0]["done"] != PackedInt32Array([0, 0, 0]):
+			_show_work(id, line[0]["cid"], line[0]["done"])
 	_refresh()
 
 
@@ -313,10 +360,12 @@ func _on_events(events: Array) -> void:
 		var id: int = event.get("id", 0)
 		match event["type"]:
 			"served":
+				if _worked.get(id, [0])[0] != event["cid"] or not _worked[id][2]:
+					_show_last(id, event["cid"])
 				_customer_leaves(event["cid"], "served") # noloc
 				if _stands.has(id):
 					_stands[id].pop()
-					_cheer_left[id] = 0.5
+					_cheer_left[id] = 0.8
 					_update_figure(id)
 				if id == me:
 					var tip: float = event["tip"]
@@ -357,6 +406,8 @@ func _on_events(events: Array) -> void:
 			"rats_arrive":
 				var from: int = event["from"]
 				_loot[id] = 0.0
+				if _works.has(id):
+					_works[id].rest()
 				if from == me:
 					Sfx.play("jubel", -16.0, 0.1, self)
 					_hud.feedback("Ratten angekommen!", Color(1, 0.9, 0.4))
@@ -373,6 +424,8 @@ func _on_events(events: Array) -> void:
 					_help.float_text(_stands[id], "−%d T" % roundi(event["amount"]), Rules.PATIENCE_COLORS[2], 2.2)
 			"chase":
 				_spawn_escape(id)
+				if _works.has(id):
+					_works[id].swat()
 				if id == me:
 					Sfx.play("pieps", -14.0, 0.2, self)
 			"rats_gone":
@@ -403,31 +456,30 @@ func _on_news(text: Variant, tone: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_game_over(money: Dictionary) -> void:
-	_on_game_over(money)
+func _rpc_game_over(sheet: Dictionary) -> void:
+	_on_game_over(sheet)
 
 
-func _on_game_over(money: Dictionary) -> void:
+## Feierabend: erst der Kassensturz, dann (finale.gd) der Sieger.
+func _on_game_over(sheet: Dictionary) -> void:
 	_running = false
 	_help.clear()
 	_elapsed = MARKET_TIME
 	Sfx.play("gong", -8.0, 0.0, self)
-	# Im Team zählt die Summe (wie in der Rangliste), nicht die vollste einzelne Kasse
-	var total := {}
-	for id: int in money:
-		var group: Array = teams[get_team_of(id)] if is_team_mode() else [id]
-		total[id] = group.reduce(func(sum: float, other: int) -> float: return sum + float(money.get(other, 0.0)), 0.0)
-	var best := -INF
-	for id: int in total:
-		best = maxf(best, total[id])
-	for id: int in _characters:
-		var won: bool = total.has(id) and is_equal_approx(total[id], best)
-		_characters[id].anim = "cheer" if won else "idle"
+	for id: int in _characters: # wer jubelt, entscheidet erst der Kassensturz
+		_characters[id].anim = "idle"
+		_works[id].rest()
 	for cid: int in _customers.keys():
 		_customer_leaves(cid, "flee") # noloc
-	if money.has(local_id()):
-		_hud.add_news(tr("Feierabend! In deiner Kasse: %s") % ImbissHud.money(money[local_id()]), Color.WHITE)
 	_refresh()
+	if not NetworkManager.is_dedicated_server():
+		_hud.visible = false
+		_count = CashCount.new()
+		_hud_layer.add_child(_count)
+		_count.begin(self, sheet)
+		_count.counted.connect(func(winners: Array) -> void:
+			for id: int in winners: # alle Sieger, auch die, die finale.gd nicht zeigt
+				_characters[id].anim = "cheer")
 
 
 # --- Darstellung -----------------------------------------------------------------------
@@ -485,11 +537,34 @@ func _refresh() -> void:
 	_update_help(mine)
 
 
+## Die Figur reicht das Gericht, das im Stand neu abgehakt ist. done: was der Kunde schon hat.
+func _show_work(id: int, cid: int, done: PackedInt32Array) -> void:
+	if NetworkManager.is_dedicated_server() or not _works.has(id):
+		return
+	var shown: Array = _worked.get(id, [0, PackedInt32Array([0, 0, 0]), false])
+	var before: PackedInt32Array = shown[1] if shown[0] == cid else PackedInt32Array([0, 0, 0])
+	var most := before.duplicate()
+	for item in 3:
+		if done[item] > before[item]: # der eigene Klick ist dem Stand des Servers voraus: nie zweimal
+			most[item] = done[item]
+			_works[id].serve(item)
+	var customer: Customer = _customers.get(cid)
+	_worked[id] = [cid, most, customer != null and customer.is_complete(most)]
+
+
+## Das letzte Gericht einer Bestellung steht in keinem Stand mehr: Der Kunde ist da schon bezahlt weg.
+func _show_last(id: int, cid: int) -> void:
+	var customer: Customer = _customers.get(cid)
+	if customer == null or not _works.has(id):
+		return
+	_show_work(id, cid, customer.order)
+
+
 func _update_figure(id: int) -> void:
 	if not _running or not _characters.has(id) or not _books.has(id):
 		return
 	var rats: bool = _books[id][Rules.Col.RATS] > 0.0
-	_characters[id].anim = "crouch" if rats else ("cheer" if _cheer_left.has(id) else "idle")
+	_characters[id].anim = "crouch" if rats else ("cheer" if _cheer_left.has(id) and not _works[id].is_busy() else "idle")
 
 
 ## Kunden folgen den Schlangen: neue laufen herbei, alle stellen sich auf ihren Platz, nur der
@@ -700,6 +775,10 @@ func _build_market(ids: Array[int]) -> void:
 		character.position = Vector3(0, 0, -0.35)
 		character.rotation.y = PI # Figur blickt nach -Z, die Theke der Bude liegt bei +Z
 		_characters[id] = character
+		var work := Work.new()
+		stand.add_child(work)
+		work.build(character)
+		_works[id] = work
 	_place_camera(count)
 	# Wimpelketten zwischen den Buden
 	var flag_colors: Array[Color] = [Color(0.95, 0.3, 0.25), Color(1, 0.85, 0.2), Color(0.3, 0.6, 1), Color(0.4, 0.85, 0.4)]
