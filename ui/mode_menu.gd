@@ -109,8 +109,10 @@ func _ready() -> void:
 	var spans: Array[int] = []
 	for info in infos:
 		spans.append(1 if info.mutations.is_empty() else 2)
-	for i in CardGrid.arrange(spans, COLUMNS):
+	var order := CardGrid.arrange(spans, COLUMNS)
+	for i in order:
 		grid.add_card(_make_card(infos[i]), spans[i] == 2)
+	_link_down(order.map(func(i: int) -> int: return spans[i]))
 
 	_hint = _label("", 16, GRAY)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -128,6 +130,25 @@ func _ready() -> void:
 ## Abdunkeln (gezeichnet statt als Kind, damit es jeder Fenstergröße folgt).
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.7))
+
+
+## Controller: „Runter“ führt vom Ende einer Karte auf die Karte darunter. Von selbst nimmt Godot das nächstgelegene Element,
+## oft in der Nachbarspalte, und je nach Zahl der Modi war dann eine Karte gar nicht zu erreichen. heights: Felder je Karte,
+## in der Reihenfolge von _cards.
+func _link_down(heights: Array) -> void:
+	var spans: Array[int] = []
+	spans.assign(heights)
+	var cells := CardGrid.place(spans, COLUMNS)
+	for i in cells.size():
+		var below := cells.find(cells[i] + Vector2i.DOWN * spans[i])
+		if below < 0:
+			continue
+		if spans[i] == 1:
+			for part: String in ["on", "only"]:
+				_cards[i][part].focus_neighbor_bottom = _cards[i][part].get_path_to(_cards[below][part])
+		else: # unten steht die Chance der letzten Mutation
+			var last: Control = _cards[i]["card"].find_children("*", "HSlider", true, false).back()
+			last.focus_neighbor_bottom = last.get_path_to(_cards[below]["on"])
 
 
 # --- Karten --------------------------------------------------------------------

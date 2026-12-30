@@ -34,7 +34,7 @@ func _ready() -> void:
 		"hot_potato": _pad_potato, "stichfest": _pad_stichfest, "mongo_kueche": _pad_kitchen, "piratenschiffe": _pad_pirates,
 		"kaiju_alarm": _pad_kaiju, "runner_sniper": _pad_sniper, "tung_sahur": _pad_tung, "mongo_imbiss": _pad_imbiss, "mongo_taktik": _pad_taktik,
 		"kissenschlacht": _pad_pillow, "rocket_mongos": _pad_rocket, "schwerkraft_billard": _pad_billiard, "mongo_mechs": _pad_mechs, "brueckenbauer": _pad_bridge,
-		"battle_royale": _pad_royale, "seifenkiste": _pad_soapbox, "jump_and_run": _pad_jump, "wechsel": _pad_switch, "menue": _pad_menu, "ladescreen": _pad_loading_screen,
+		"battle_royale": _pad_royale, "seifenkiste": _pad_soapbox, "jump_and_run": _pad_jump, "oinkspiel": _pad_oink, "wechsel": _pad_switch, "menue": _pad_menu, "ladescreen": _pad_loading_screen,
 	}
 	var only := CmdLine.get_value("nur").split(",", false)
 	for id: String in jobs:
@@ -799,6 +799,46 @@ func _pad_jump() -> void:
 	await _check_walk(game._avatars.local_avatar, "Jump and Run")
 	await _check_look("Jump and Run")
 	await _drop(game)
+
+
+## Ersatz für das Mikrofon, das es ohne Fenster nicht gibt.
+class SilentMic extends RefCounted:
+	var active := false
+
+	func activate(on: bool) -> Error:
+		active = on
+		return OK
+
+	func rate() -> float:
+		return 16000.0
+
+	func read() -> PackedVector2Array:
+		var frames := PackedVector2Array()
+		frames.resize(100)
+		frames.fill(Vector2(0.001, 0.001))
+		return frames
+
+
+## A erlaubt das Mikrofon, X schaltet es aus, danach oinkt A.
+func _pad_oink() -> void:
+	const Mikro := preload("res://minigames/oinkspiel/oink_mikro.gd")
+	var mic := SilentMic.new()
+	Mikro.test_driver = mic
+	var game := _start("oinkspiel")
+	await _until(func() -> bool: return game._voice_time > game.ASK_LOCK, 5.0)
+	_names(Keybinds.fill(" ".join(game._hud.board._choices)), ["A: Mikrofon an", "X: lieber mit Taste"], "Oinkspiel")
+	await _button(JOY_BUTTON_A)
+	_check(mic.active, "Oinkspiel: A erlaubt das Mikrofon nicht")
+	_names(Keybinds.fill(game._hud.meter.hint), ["X: Mikrofon aus"], "Oinkspiel")
+	await _button(JOY_BUTTON_X)
+	_check(not mic.active, "Oinkspiel: X schaltet das Mikrofon nicht aus")
+	_names(Keybinds.fill(game._hud.meter.status), ["mit A"], "Oinkspiel")
+	await _until(func() -> bool: return game._breath >= game.BREATH, 3.0)
+	var before: int = game._total
+	await _button(JOY_BUTTON_A)
+	_check(game._total == before + 1, "Oinkspiel: A oinkt nicht")
+	await _drop(game)
+	Mikro.test_driver = null
 
 
 ## Was nur einmal gesetzt wird (Karte, Mitteilung, Hinweiszeile, Tastenkappe), wechselt mit dem Gerät.
