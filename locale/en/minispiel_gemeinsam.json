@@ -107,5 +107,6 @@
 	"{primary} ziehen: bauen · {aim}: abreißen · {spectate_prev} / {spectate_next}: Baustoff · {reload}: Probefahrt": "{primary} drag: build · {aim}: remove · {spectate_prev} / {spectate_next}: material · {reload}: test drive",
 	"Unten einen Baustoff wählen ({spectate_prev} / {spectate_next}), dann mit {primary} von Punkt zu Punkt ziehen. {aim} reißt ab.": "Pick a material below ({spectate_prev} / {spectate_next}), then drag from point to point with {primary}. {aim} tears down.",
 	"View": "View",
-	"Share/Create": "Share/Create"
+	"Share/Create": "Share/Create",
+	"{jump} abspringen (im Flugzeug: {emote_menu} Emote) · {move} lenken/laufen · {crouch} ducken · {primary} schießen/benutzen/zustechen · Granate: {primary} halten zeigt die Flugbahn, loslassen wirft · {aim} zielen · {reload} nachladen · {melee} Messer, {spectate_prev}/{spectate_next} Platz · {interact} aufheben/öffnen, gedrückt halten: wiederbeleben · {drop} ablegen": "{jump} jump out (in the plane: {emote_menu} emote) · {move} steer/move · {crouch} crouch · {primary} shoot/use/stab · grenade: hold {primary} to see its path, release to throw · {aim} aim · {reload} reload · {melee} knife, {spectate_prev}/{spectate_next} slot · {interact} pick up/open, hold: revive · {drop} drop"
 }
