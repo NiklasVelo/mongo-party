@@ -111,7 +111,7 @@ eingeschalteter Modus passt (`GameManager.start_block()`), sonst steht der Grund
 | Minispiel | im Team-Modus |
 |---|---|
 | kann Teams (`supports_teams`) | immer als Teamspiel mit den festen Teams, nie solo. Passt Anzahl oder Größe nicht, wird es übersprungen: verlangt sind gleich große Teams (mit `uneven_teams` höchstens ein Spieler Unterschied) mit mindestens 2 Spielern, dazu `max_teams`, `team_size`, `team_sizes`, `single_teams` |
-| Solo mit Team-Variante (`team_match_variant`: Woolblock, Jump and Run, Heiße Kartoffel, Brückenbauer, Showdown, Ritterturnier, Mongo Fighters, Leck im U-Boot, U-Boot im Dunkeln, Sniper vs Runner) | als Teamspiel mit den festen Teams, egal wie groß, auch ein Team mit nur einem Spieler. Mit `team_variant_diff` nur bis zu diesem Unterschied (Leck im U-Boot: 1, U-Boot im Dunkeln und Sniper vs Runner: 0), sonst jeder für sich und der Durchschnitt zählt. Ohne Team-Modus bleibt es ein reines Solo-Minispiel |
+| Solo mit Team-Variante (`team_match_variant`: Woolblock, Jump and Run, Heiße Kartoffel, Brückenbauer, Showdown, Ritterturnier, Mongo Fighters, Leck im U-Boot, U-Boot im Dunkeln, Sniper vs Runner, Verstecken) | als Teamspiel mit den festen Teams, egal wie groß, auch ein Team mit nur einem Spieler. Mit `team_variant_diff` nur bis zu diesem Unterschied (Leck im U-Boot und Verstecken: 1, U-Boot im Dunkeln und Sniper vs Runner: 0), sonst jeder für sich und der Durchschnitt zählt. Ohne Team-Modus bleibt es ein reines Solo-Minispiel |
 | kann keine Teams | immer (wenn die Spielerzahl passt): jeder für sich, das Team zählt im Durchschnitt |
 
 **Ungleich große Teams:** `uneven_teams` gilt in jeder Partie und verlangt, dass das Minispiel selbst ausgleicht. `uneven_team_match`

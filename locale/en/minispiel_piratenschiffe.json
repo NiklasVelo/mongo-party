@@ -110,5 +110,10 @@
 	"Platsch! Im Kampf wärst du jetzt tot.": "Splash! In battle you'd be dead now.",
 	"{look} zielen, {primary} feuern: Triff ein Floß!": "{look} aims, {primary} fires: Hit a raft!",
 	"An die Kanone: {interact}": "Man the cannon: {interact}",
-	"Lauf zu einer Kanone: {move}": "Run to a cannon: {move}"
+	"Lauf zu einer Kanone: {move}": "Run to a cannon: {move}",
+	"Kein Gegner in Sicht. Vom Mast siehst du weiter.": "No enemy in sight. You can see farther from the mast.",
+	"Nord": { "contexts": { "Himmelsrichtung": "North" } },
+	"West": { "contexts": { "Himmelsrichtung": "West" } },
+	"Süd": { "contexts": { "Himmelsrichtung": "South" } },
+	"Ost": { "contexts": { "Himmelsrichtung": "East" } }
 }

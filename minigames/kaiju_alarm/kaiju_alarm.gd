@@ -27,6 +27,7 @@ const Schluss := preload("res://minigames/kaiju_alarm/kaiju_schluss.gd")
 const Rules := preload("res://minigames/kaiju_alarm/kaiju_rules.gd")
 const Beam := preload("res://minigames/kaiju_alarm/kaiju_strahl.gd")
 const Look := preload("res://minigames/kaiju_alarm/kaiju_look.gd")
+const Ruins := preload("res://minigames/kaiju_alarm/kaiju_schaden.gd")
 const TankScene := preload("res://minigames/shared/tank/tank_vehicle.tscn")
 const TankVehicle := preload("res://minigames/shared/tank/tank_vehicle.gd")
 const TankDrive := preload("res://minigames/shared/tank/tank_drive.gd")
@@ -130,6 +131,7 @@ var _beam: MeshInstance3D
 var _beam_fx: Beam # Ankündigung: Laterne glüht, Linie, Streifen am Boden
 var _ring: MeshInstance3D
 var _dust: Array[CPUParticles3D] = []
+var _ruins: Node3D # Schadensstufen, Brände und Einstürze (kaiju_schaden.gd), nicht auf dem dedizierten Server
 var _dust_next := 0
 var _camera: ThirdPersonCamera
 var _camera_mode := -2
@@ -871,6 +873,10 @@ func _apply_buildings(data: PackedInt32Array) -> void:
 			_collapse(index)
 		elif _hp[index] < was:
 			_shake_building(index)
+		if _ruins:
+			_ruins.set_hp(index, _hp[index])
+	if _ruins:
+		_ruins.refresh()
 
 
 func _shot(id: int, u: int, from: Vector3, to: Vector3, hit: bool, new_hp: float) -> void:
@@ -1096,6 +1102,7 @@ func _build_world() -> void:
 	_parked_labels["mecha"] = _vehicle_label("Mecha", _mecha_node, 14.0)
 	if NetworkManager.is_dedicated_server():
 		return
+	_ruins = Ruins.make(self, _city, _building_nodes)
 	# Effekte einmal beim Laden anlegen (keine neuen Material-Varianten im Spiel)
 	var tracer_mesh := BoxMesh.new()
 	tracer_mesh.size = Vector3(0.12, 0.12, 1.0)
@@ -1188,7 +1195,7 @@ func _make_dust() -> CPUParticles3D:
 	return p
 
 
-## Haus stürzt ein: versinkt mit Staubwolke, Trümmer bleiben liegen. Kollision sofort weg.
+## Haus stürzt ein (Bild und Ton: kaiju_schaden.gd). Kollision sofort weg.
 func _collapse(index: int) -> void:
 	var node := _building_nodes[index]
 	var body := node.get_node_or_null("Body") as StaticBody3D
@@ -1196,22 +1203,8 @@ func _collapse(index: int) -> void:
 		body.collision_layer = 0
 	if NetworkManager.is_dedicated_server():
 		node.visible = false
-		return
-	var b := _city[index]
-	var size: Vector3 = b["size"]
-	var tween := node.create_tween()
-	tween.set_parallel(true)
-	tween.tween_property(node, "position:y", -size.y - 0.5, 1.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tween.tween_property(node, "rotation:z", 0.12 if index % 2 == 0 else -0.12, 1.6)
-	tween.chain().tween_callback(node.hide)
-	var rubble := Look.make_rubble(b)
-	_world.add_child(rubble)
-	var dust := _dust[_dust_next % _dust.size()]
-	_dust_next += 1
-	dust.global_position = (b["pos"] as Vector3) + Vector3(0, 1.5, 0)
-	dust.restart()
-	Sfx.play_at("broeckeln", b["pos"], 6.0, 90.0)
-	Sfx.play_at("faellt", b["pos"], 0.0, 70.0)
+	elif _camera and _camera.target and _camera.target.global_position.distance_to(node.position) < 40.0:
+		_camera.kick(0.25)
 
 
 func _shake_building(index: int) -> void:

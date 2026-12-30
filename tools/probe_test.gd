@@ -677,7 +677,8 @@ func _test_pirates() -> void:
 		for i in ships:
 			var spawn := PirateRules.spawn(i, ships)
 			for k in range(i * 6, i * 6 + 6):
-				_check(not PirateRules.island_between(spawn[0], targets.spot(k), PirateRules.islands(ships)), "Piraten: Insel zwischen Schiff und Floß")
+				for saat in 40:
+					_check(not PirateRules.island_between(spawn[0], targets.spot(k), PirateRules.islands(ships, saat)), "Piraten: Insel zwischen Schiff und Floß (Saat %d)" % saat)
 			for station in range(2, 8):
 				var hits := 0
 				for step in range(-12, 13):

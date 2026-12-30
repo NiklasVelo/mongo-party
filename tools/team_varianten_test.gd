@@ -14,7 +14,7 @@ const Bridge := preload("res://minigames/brueckenbauer/bruecken_rules.gd")
 const Bau := preload("res://minigames/brueckenbauer/bruecken_bau.gd")
 const LoadingClip := preload("res://ui/loading_clip.gd")
 
-const VARIANTS: Array[String] = ["brueckenbauer", "hot_potato", "jump_and_run", "mongo_fighters", "ritterturnier", "runner_sniper", "showdown", "uboot_flut", "uboot_sonar", "woolblock"]
+const VARIANTS: Array[String] = ["brueckenbauer", "hot_potato", "jump_and_run", "mongo_fighters", "ritterturnier", "runner_sniper", "showdown", "uboot_flut", "uboot_sonar", "verstecken", "woolblock"]
 const UNEVEN: Array[String] = ["klavier_hero", "wissensabfrage"]
 
 var _failed := 0
@@ -201,7 +201,9 @@ func _test_round_setup() -> void:
 		# Ohne Team-Modus: solo, wie immer
 		await _begin(id, [], 6)
 		_check(GameManager.teams.is_empty() and not _game.is_team_mode() and not GameManager.team_drawn, id + ": Teams ohne Team-Modus")
-		_check(_character(2).get_node_or_null("Model/Head/Headband") == null, id + ": Stirnband ohne Teams")
+		# (im Verstecken trägt der Sucher ein rotes)
+		var plain: MeshInstance3D = _character(2).get_node_or_null("Model/Head/Headband")
+		_check(plain == null or not plain.visible or id == "verstecken" and _game._seekers == [2], id + ": Stirnband ohne Teams")
 		await _end()
 	_done += 1
 

@@ -84,7 +84,7 @@ automatisch ein Release** an alle Spieler.
 - Intro/Ergebnis/Zwischenstand laufen automatisch weiter; Ergebnis 4 s, Zwischenstand/Endstand je 5 s.
 - Fragen der Wissensabfrage: `assets/fragen/wissensabfrage.json`. **Format stabil halten**
   (der Nutzer füllt sie per KI auf).
-- Verstecken (Prop Hunt): genau 1 Sucher, mindestens 4 Spieler, nur solo.
+- Verstecken (Prop Hunt): genau 1 Sucher, mindestens 4 Spieler, nur solo; im Team-Modus suchen die Teams abwechselnd.
 - Heiße Kartoffel: mindestens 5 Spieler, nur solo. Kritzel-Raten: Team nur 2er-Teams,
   mindestens 4 Spieler, höchstens 5 Durchgänge, niemand zeichnet doppelt.
 - Flugzeuge abschießen (`flugabwehr`): ab 2 Spielern, nur Team (zu zweit/dritt jeder sein eigenes, `single_teams`), ungleiche Teams erlaubt (`uneven_teams`), je Team
