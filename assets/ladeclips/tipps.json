@@ -61,7 +61,8 @@
 		"ritterturnier": "*Senk die Lanze, wenn der Zeiger in der blauen Mitte steht!* Dazu {primary} oder {jump} drücken. Jedes gewonnene Duell ist *ein Punkt fürs Team*.",
 		"uboot_sonar": "*Versenkt die anderen Teams mit Torpedos* ({primary}), eigene Boote trefft ihr nicht. {jump} pingt für *euer ganzes Team* – ~verrät aber auch dich~.",
 		"runner_sniper": "*Rollentausch:* Reihum ist ein Team Sniper, die anderen laufen *von Deckung zu Deckung ins Ziel*. Beides zählt, *ein Treffer reicht*.",
-		"mongo_fighters": "*Staffelkampf:* Einer kämpft, die anderen *lösen ihn ab*, nach einem K.o. oder nach Zeit. Das Team, das *mehr Leben abzieht*, gewinnt."
+		"mongo_fighters": "*Staffelkampf:* Einer kämpft, die anderen *lösen ihn ab*, nach einem K.o. oder nach Zeit. Das Team, das *mehr Leben abzieht*, gewinnt.",
+		"verstecken": "*Ein Team sucht, die anderen verstecken sich*, reihum. Verwandle dich mit {interact} und *bleib lange unentdeckt*. ~Wer gefunden wird, ist raus.~"
 	},
 	"mutationen": {
 		"lampenfieber/kleines_feld": "Nur *vier große Lampen* – die Reihenfolge wird aber genauso lang.",

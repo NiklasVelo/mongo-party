@@ -13,25 +13,41 @@ extends Minigame
 ## Punkte: Bis zum Schluss versteckt +4, je Pfiff +1, gefunden +1 pro angefangene 30 s im Versteck,
 ## jeder Fund +2 für den Finder. Die Sucher wechseln jeden Durchgang.
 ##
+## Nach jedem Durchgang kommt die Auflösung (aufloesung.gd): die Karte von oben, wer wo als was steckte.
+##
+## Team-Modus der Partie (team_match_variant): In jedem Durchgang sucht ein Team, alle anderen verstecken sich, reihum, jedes
+## gleich oft. Wer gefunden ist, schaut zu. Gewertet wird nur das Verstecken: je Kopf bis zu TEAM_POINTS für den Anteil der
+## Suchzeit, den man unentdeckt blieb, plus 1 je eigenem Pfiff, fürs Team der Durchschnitt. Damit die Teamgröße nichts ausmacht,
+## stellt jedes Team nur so viele auf, wie das kleinste hat (_line_up); im größeren setzt immer ein anderer aus.
+##
 ## Netzwerk: Bewegung ist client-autoritativ (AvatarSync). Verwandeln und Fangen fragen
 ## beim Server an; der prüft und schickt das Ergebnis an alle.
 
 const Props := preload("res://minigames/verstecken/props.gd")
 const Maps := preload("res://minigames/verstecken/maps.gd")
 const Umland := preload("res://minigames/verstecken/umland.gd")
+const Reveal := preload("res://minigames/verstecken/aufloesung.gd")
+const Teams := preload("res://core/teams.gd")
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const CmdLine := preload("res://core/cmdline.gd")
 
 const PREP_TIME := 3.0
 const HIDE_TIME := 20.0
 const SEEK_TIME := 90.0
-const END_TIME := 4.0
+const END_TIME := 7.0 # so lange steht die Auflösung
 const HINT_INTERVAL := 20.0
+## So lange vorher sieht ein Versteckter seinen nächsten automatischen Pfiff kommen
+const HINT_WARNING := 5.0
 ## Bonus für jeden Versteckten pro Pfiff
 const HINT_POINTS := 1
 ## Selbst pfeifen (F)
 const WHISTLE_COOLDOWN := 10.0
 const WHISTLE_POINTS := 1
+## Team-Modus: Punkte für einen, der die ganze Suchzeit unentdeckt blieb, Durchgänge bei zwei Teams (sonst einer je Team) und
+## Suchzeit, wenn es mehr als drei Durchgänge sind (damit alles ins Zeitlimit passt)
+const TEAM_POINTS := 10.0
+const TEAM_ROUNDS_OF_TWO := 4
+const TEAM_SEEK_TIME := 65.0
 ## Reichweite fürs Antippen (vom Sucher aus) und fürs Verwandeln (vom Versteckten aus)
 const TAP_RANGE := 3.2
 ## So viel weiter darf der Sucher auf dem Server weg sein (Laufzeit, beide bewegen sich)
@@ -57,12 +73,17 @@ var _disguise: Dictionary = {} # Peer-ID -> Objektart (nur Versteckte)
 var _points: Dictionary = {}
 var _time_left := 0.0
 var _order: Array[int] = [] # Reihenfolge, in der gesucht wird
+var _team_scores: Array = [] # Team-Modus: Punkte je Team aus den fertigen Durchgängen
 
 # Server
 var _timer := 0.0
 var _hint_timer := 0.0
 var _seek_clock := 0.0
 var _whistle_at: Dictionary = {} # Peer-ID -> Zeitpunkt (ms) des letzten eigenen Pfiffs
+var _finds: Array = [] # für die Auflösung: { "id", "kind", "pos", "by" (-1 = nicht gefunden), "time" }
+var _hide_points: Dictionary = {} # Team-Modus: wer sich in diesem Durchgang versteckt -> seine Punkte daraus
+var _role_turns: Dictionary = {} # Team-Modus: Spieler -> [wie oft gesucht, wie oft versteckt]
+var _team_log: Array = [] # Team-Modus: je Team die Durchschnitte seiner Durchgänge als Versteckte
 
 # Lokal
 var _camera: ThirdPersonCamera
@@ -71,6 +92,11 @@ var _want_tap := false
 var _want_disguise := false
 var _aim_kind := -1
 var _whistle_left := 0.0 # bis zum nächsten eigenen Pfiff
+var _hint_left := 0.0 # bis zum nächsten automatischen Pfiff
+var _spectate := 0
+var _was_hiding := false # in diesem Durchgang versteckt gewesen (und gefunden worden)
+var _reveal: Reveal
+var _warning: WhistleWarning
 var _clock: HudKit.Clock
 var _heads: HudKit.Heads
 var _center_label: Label
@@ -96,7 +122,10 @@ var _map_name := "Bauernhof" # noloc
 func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_build_map(_choose_map())
 	NetworkManager.log_info("Verstecken: Karte %s" % _map_name)
-	_rounds_total = mini(p_players.size(), 3)
+	_rounds_total = team_rounds(teams.size()) if is_team_mode() else mini(p_players.size(), 3)
+	for team in teams:
+		_team_log.append([])
+		_team_scores.append(0.0)
 	for id in p_players:
 		_points[id] = 0
 	var positions: Array[Vector3] = []
@@ -144,11 +173,13 @@ func _process(delta: float) -> void:
 		_time_left = maxf(0.0, _time_left - delta)
 	_tap_cooldown = maxf(0.0, _tap_cooldown - delta)
 	_whistle_left = maxf(0.0, _whistle_left - delta)
+	_hint_left = maxf(0.0, _hint_left - delta)
 	_update_disguise_transforms()
 	if _camera:
 		var own := _avatars.local_avatar
 		if own:
 			own.camera_yaw = _camera.yaw
+		_update_spectating()
 		_update_hud()
 	if is_server() and GameManager.phase == GameManager.Phase.PLAYING \
 			and _state not in [State.WAITING, State.DONE]:
@@ -184,8 +215,9 @@ func _server_tick(delta: float) -> void:
 		_hint_timer -= delta
 		if _hint_timer <= 0.0:
 			_hint_timer = HINT_INTERVAL
-			for id in _hiders:
-				_points[id] = int(_points.get(id, 0)) + HINT_POINTS
+			if not is_team_mode(): # dort zählt die Zeit im Versteck schon selbst
+				for id in _hiders:
+					_add_points(id, HINT_POINTS)
 			var spots := _whistle_spots(_hiders)
 			_on_hint(_points.duplicate(), spots)
 			rpc_clients(&"_rpc_hint", _points.duplicate(), spots)
@@ -202,7 +234,7 @@ func _server_tick(delta: float) -> void:
 			_hint_timer = HINT_INTERVAL
 			_seek_clock = 0.0
 			_whistle_at.clear()
-			_set_state(State.SEEK, SEEK_TIME)
+			_set_state(State.SEEK, _seek_time())
 		State.SEEK:
 			_end_round()
 		State.END:
@@ -224,20 +256,100 @@ func _start_round() -> void:
 	for id in _order:
 		if NetworkManager.players.has(id) and players.has(id):
 			present.append(id)
-	var seekers: Array[int] = [present[(_round - 1) % present.size()]]
+	var seekers: Array[int] = []
+	if is_team_mode():
+		# Ein Team, das ganz gegangen ist, überspringen; ohne zweites Team oder nach dem letzten Durchgang ist Schluss
+		while _round <= _rounds_total and not present.any(func(id: int) -> bool: return get_team_of(id) == _seeking_team()):
+			_round += 1
+		if is_last_party() or _round > _rounds_total:
+			_finish_game()
+			return
+		present = _line_up(present)
+		seekers.assign(present.filter(func(id: int) -> bool: return get_team_of(id) == _seeking_team()))
+	else:
+		seekers.append(present[(_round - 1) % present.size()])
 	var others := present.filter(func(id: int) -> bool: return not seekers.has(id))
 	var spawn := _spawn_places(seekers, others)
-	var data := { "round": _round, "seekers": seekers, "spawn": spawn, "points": _points.duplicate() }
+	_finds.clear()
+	_hide_points.clear()
+	for id: int in others:
+		_hide_points[id] = 0.0
+	var data := { "round": _round, "seekers": seekers, "spawn": spawn, "points": _points.duplicate(),
+			"team_scores": _team_scores.duplicate() }
 	_timer = PREP_TIME
 	_on_prepare(data)
 	rpc_clients(&"_rpc_prepare", data)
 
 
-## Startplätze: Sucher in der Mitte, die anderen im Kreis drumherum.
+# --- Team-Modus: Durchgänge, Aufstellung und Wertung ----------------------------------
+
+## Durchgänge bei so vielen Teams: immer ein Vielfaches davon, so sucht jedes gleich oft.
+static func team_rounds(team_count: int) -> int:
+	return TEAM_ROUNDS_OF_TWO if team_count == 2 else team_count
+
+
+## Team, das in diesem Durchgang sucht.
+func _seeking_team() -> int:
+	return (_round - 1) % teams.size()
+
+
+func _seek_time() -> float:
+	return TEAM_SEEK_TIME if is_team_mode() and _rounds_total > 3 else SEEK_TIME
+
+
+## Nur Server: wer in diesem Durchgang mitspielt, aus jedem Team gleich viele. Aus einem größeren zuerst, wer in dieser Rolle am
+## seltensten dran war, dann, wer überhaupt am seltensten gespielt hat; der Rest setzt aus.
+func _line_up(present: Array[int]) -> Array[int]:
+	var groups := teams.map(func(team: Array) -> Array: return present.filter(func(id: int) -> bool: return team.has(id)))
+	var size: int = groups.map(func(group: Array) -> int: return group.size()).filter(func(count: int) -> bool: return count > 0).min()
+	var result: Array[int] = []
+	for team in groups.size():
+		var role := 0 if team == _seeking_team() else 1
+		var group: Array = groups[team] # schon gemischt (_order), das entscheidet bei Gleichstand
+		for id: int in group:
+			if not _role_turns.has(id):
+				_role_turns[id] = [0, 0]
+		var rank := func(id: int) -> int: return _role_turns[id][role] * 100 + _role_turns[id][0] + _role_turns[id][1]
+		group.sort_custom(func(a: int, b: int) -> bool:
+			return rank.call(a) < rank.call(b) if rank.call(a) != rank.call(b) else _order.find(a) < _order.find(b))
+		for id: int in group.slice(0, size):
+			_role_turns[id][role] += 1
+			result.append(id)
+	return result
+
+
+## Nur Server.
+func _add_points(id: int, amount: Variant) -> void:
+	_points[id] = _points.get(id, 0) + amount
+	if _hide_points.has(id):
+		_hide_points[id] += amount
+
+
+## Punkte je Team: Durchschnitt je Kopf in diesem Durchgang, darüber der Durchschnitt aller Durchgänge, in denen es sich versteckt hat
+## (auf eine Stelle, wie auf der Tafel). Wer gegangen ist, zählt nicht mit.
+func _score_teams() -> void:
+	for team in teams.size():
+		var hid: Array = _hide_points.keys().filter(func(id: int) -> bool: return get_team_of(id) == team)
+		if not hid.is_empty():
+			_team_log[team].append(_mean(hid.map(func(id: int) -> float: return _hide_points[id])))
+	_team_scores = _team_log.map(func(values: Array) -> float: return snappedf(_mean(values), 0.1))
+
+
+static func _mean(values: Array) -> float:
+	return values.reduce(func(sum: float, value: float) -> float: return sum + value, 0.0) / maxi(1, values.size())
+
+
+## Für die Auflösung merken, wo und als was id gerade steckt.
+func _note_find(id: int, by: int) -> void:
+	_finds.append({ "id": id, "kind": _disguise.get(id, -1), "pos": _avatars.get_raw_position(id), "by": by, "time": _seek_clock })
+
+
+## Startplätze: Sucher in der Mitte (mehrere in einem kleinen Kreis), die anderen im Kreis drumherum.
 func _spawn_places(seekers: Array, others: Array) -> Dictionary:
 	var spawn := {}
 	for i in seekers.size():
-		spawn[seekers[i]] = [Vector3(i * 1.2 - 0.6 * (seekers.size() - 1), 0.05, 0), PI]
+		var turn := TAU * i / seekers.size()
+		spawn[seekers[i]] = [Vector3(sin(turn), 0, cos(turn)) * (0.0 if seekers.size() == 1 else 1.4) + Vector3(0, 0.05, 0), PI + turn]
 	for i in others.size():
 		var angle := TAU * i / maxi(1, others.size())
 		spawn[others[i]] = [Vector3(cos(angle) * 3.5, 0.05, sin(angle) * 3.5), -angle - PI / 2.0]
@@ -259,6 +371,7 @@ func _drop_player(id: int) -> void:
 	_seekers.erase(id)
 	_hiders.erase(id)
 	_disguise.erase(id)
+	_hide_points.erase(id)
 	_avatars.remove(id)
 
 
@@ -284,7 +397,7 @@ func _rpc_whistle_request() -> void:
 	if now - int(_whistle_at.get(id, -100000)) < int((WHISTLE_COOLDOWN - 0.3) * 1000.0):
 		return
 	_whistle_at[id] = now
-	_points[id] = int(_points.get(id, 0)) + WHISTLE_POINTS
+	_add_points(id, WHISTLE_POINTS)
 	var spots := _whistle_spots([id])
 	_on_whistle(id, _points.duplicate(), spots)
 	rpc_clients(&"_rpc_whistle", id, _points.duplicate(), spots)
@@ -300,8 +413,12 @@ func _rpc_tap(victim: int) -> void:
 	var v := _avatars.get_avatar(victim)
 	if a == null or v == null or _tap_distance(a.global_position, victim, v) > TAP_RANGE + TAP_SLACK:
 		return
-	_points[catcher] = int(_points.get(catcher, 0)) + 2
-	_points[victim] = int(_points.get(victim, 0)) + ceili(_seek_clock / 30.0)
+	if is_team_mode():
+		_add_points(victim, TEAM_POINTS * clampf(_seek_clock / _seek_time(), 0.0, 1.0))
+	else:
+		_add_points(catcher, 2)
+		_add_points(victim, ceili(_seek_clock / 30.0))
+	_note_find(victim, catcher)
 	NetworkManager.log_info("Verstecken: %s findet %s" % [get_player_name(catcher), get_player_name(victim)])
 	_on_caught(victim, catcher, _points.duplicate())
 	rpc_clients(&"_rpc_caught", victim, catcher, _points.duplicate())
@@ -309,8 +426,12 @@ func _rpc_tap(victim: int) -> void:
 
 func _end_round() -> void:
 	for id in _hiders:
-		_points[id] = int(_points.get(id, 0)) + 4
-	var result := { "round": _round, "survivors": _hiders.duplicate(), "points": _points.duplicate() }
+		_add_points(id, TEAM_POINTS if is_team_mode() else 4)
+		_note_find(id, -1)
+	if is_team_mode():
+		_score_teams()
+	var result := { "round": _round, "survivors": _hiders.duplicate(), "points": _points.duplicate(), "finds": _finds.duplicate(true),
+			"team_scores": _team_scores.duplicate() }
 	NetworkManager.log_info("Verstecken: Durchgang %d – nicht gefunden: %s" % [_round,
 			", ".join(_hiders.map(func(id: int) -> String: return get_player_name(id)))])
 	_timer = END_TIME
@@ -321,9 +442,14 @@ func _end_round() -> void:
 func _finish_game() -> void:
 	if _state == State.DONE or not is_server():
 		return
-	var ranking := make_ranking(_points)
+	var ranking := make_team_ranking(_team_scores) if is_team_mode() else make_ranking(_points)
 	var best: Array = ranking[0] if not ranking.is_empty() else []
-	var text := winner_message(best.map(get_player_name))
+	if is_team_mode(): # bester Platz, auf dem noch jemand da ist
+		for group: Array in ranking:
+			if group.any(func(id: int) -> bool: return NetworkManager.players.has(id)):
+				best = group.filter(func(id: int) -> bool: return NetworkManager.players.has(id))
+				break
+	var text := winner_message(winner_labels(best))
 	_on_game_over(text, best)
 	rpc_clients(&"_rpc_game_over", text, best)
 	finish(ranking)
@@ -380,7 +506,9 @@ func _on_prepare(data: Dictionary) -> void:
 	_state = State.PREP
 	_round = data["round"]
 	_seekers.assign(data["seekers"])
+	_team_scores = data["team_scores"]
 	_hiders.clear()
+	_end_reveal()
 	for id: int in data["spawn"]:
 		if not _seekers.has(id):
 			_hiders.append(id)
@@ -388,14 +516,20 @@ func _on_prepare(data: Dictionary) -> void:
 		_set_disguise_visual(id, -1)
 	_disguise.clear()
 	var spawn: Dictionary = data["spawn"]
+	for id: int in _avatars.avatars: # wer aussetzt, steht nicht herum
+		if not spawn.has(id):
+			_avatars.get_avatar(id).visible = false
+			_avatars.get_avatar(id).controls_enabled = false
 	for id: int in spawn:
 		var avatar := _avatars.get_avatar(id)
 		if avatar == null:
 			continue
 		avatar.controls_enabled = false
+		avatar.visible = true
 		avatar.forced_anim = ""
 		avatar.speed_factor = 1.0
-		avatar.character.set_team_color(SEEKER_COLOR if _seekers.has(id) else Color.TRANSPARENT)
+		if not is_team_mode(): # dort trägt jeder das Stirnband seines Teams
+			avatar.character.set_team_color(SEEKER_COLOR if _seekers.has(id) else Color.TRANSPARENT)
 		if avatar.is_local:
 			avatar.teleport(spawn[id][0], spawn[id][1])
 			if _camera:
@@ -404,6 +538,7 @@ func _on_prepare(data: Dictionary) -> void:
 				_camera.snap_to_target()
 	_points = data["points"]
 	_time_left = HIDE_TIME
+	_was_hiding = _hiders.has(local_id())
 	_bot_wait = randf_range(0.5, 2.0)
 	_bot_goal = _prop_spots.pick_random() if not _prop_spots.is_empty() else Vector3.ZERO
 	if _center_label:
@@ -414,6 +549,11 @@ func _on_prepare(data: Dictionary) -> void:
 			_center_label.text = tr("Durchgang %d / %d – Versteck dich!") % [_round, _rounds_total]
 		else:
 			_center_label.text = tr("Durchgang %d / %d") % [_round, _rounds_total]
+		if is_team_mode() and not _seekers.has(own):
+			_center_label.text += "\n" + (tr("Dein Team sucht.") if get_team_of(own) == _seeking_team()
+					else tr("%s sucht.") % tr(Teams.team_name(_seeking_team())))
+			if is_participant() and not spawn.has(own):
+				_center_label.text += " " + tr("Du setzt einmal aus")
 		if _round == 1:
 			_center_label.text += "\n" + tr("Karte: %s") % tr(_map_name)
 		_update_scores()
@@ -428,7 +568,7 @@ func _on_state(state: int, duration: float) -> void:
 			State.HIDE:
 				own.controls_enabled = _hiders.has(own.player_id)
 			State.SEEK:
-				own.controls_enabled = true
+				own.controls_enabled = _seekers.has(own.player_id) or _hiders.has(own.player_id)
 	if _center_label == null:
 		return
 	if _state == State.HIDE:
@@ -438,6 +578,7 @@ func _on_state(state: int, duration: float) -> void:
 				_center_label.text = "")
 	elif _state == State.SEEK:
 		_whistle_left = 0.0
+		_hint_left = HINT_INTERVAL
 		Sfx.play("suche", -20.0, 0.0, self)
 		_center_label.text = "Die Suche beginnt!"
 		_after(1.5, func() -> void:
@@ -469,14 +610,19 @@ func _set_disguise_visual(id: int, kind: int) -> void:
 	if old:
 		old.free()
 	avatar.hide_model = kind >= 0
-	if avatar.is_local and _camera: # als Haus weiter weg, sonst steckt die Kamera in der Wand
-		var s: Vector3 = Props.info(kind)["size"] if kind >= 0 else Vector3.ONE
-		_camera.distance = minf(4.5 + maxf(0.0, maxf(s.x, s.z) - 1.5) * 1.5, 20.0)
+	if avatar.is_local and _camera:
+		_set_camera_distance(kind)
 	if kind >= 0:
 		var visual := Props.build_visual(kind)
 		visual.name = "Disguise"
 		avatar.add_child(visual)
 		avatar.speed_factor = 0.85
+
+
+## Als Haus rückt die Kamera weiter weg, sonst steckt sie in der Wand.
+func _set_camera_distance(kind: int) -> void:
+	var s: Vector3 = Props.info(kind)["size"] if kind >= 0 else Vector3.ONE
+	_camera.distance = minf(4.5 + maxf(0.0, maxf(s.x, s.z) - 1.5) * 1.5, 20.0)
 
 
 func _update_disguise_transforms() -> void:
@@ -493,12 +639,16 @@ func _on_caught(victim: int, catcher: int, points: Dictionary) -> void:
 	_hiders.erase(victim)
 	_disguise.erase(victim)
 	_set_disguise_visual(victim, -1)
-	if not _seekers.has(victim):
+	if not _seekers.has(victim) and not is_team_mode():
 		_seekers.append(victim)
 	var avatar := _avatars.get_avatar(victim)
 	if avatar:
 		avatar.speed_factor = 1.0
-		avatar.character.set_team_color(SEEKER_COLOR)
+		if is_team_mode(): # raus für diesen Durchgang: Er suchte sonst die eigenen Leute
+			avatar.controls_enabled = false
+			avatar.visible = false
+		else:
+			avatar.character.set_team_color(SEEKER_COLOR)
 		if _camera:
 			_burst(avatar.global_position + Vector3(0, 1.0, 0), 30, Color(1.0, 0.85, 0.3), 0.16)
 			Sfx.play("fund", -11.0, 0.0, self)
@@ -506,7 +656,7 @@ func _on_caught(victim: int, catcher: int, points: Dictionary) -> void:
 		_add_feed(tr("%s hat %s gefunden!") % [get_player_name(catcher), get_player_name(victim)])
 		_update_scores()
 		if victim == local_id():
-			_center_label.text = "Gefunden! Jetzt suchst du mit."
+			_center_label.text = "Gefunden! Du schaust bis zum nächsten Durchgang zu." if is_team_mode() else "Gefunden! Jetzt suchst du mit."
 			_after(2.0, func() -> void:
 				if _center_label.text.begins_with("Gefunden"): # noloc
 					_center_label.text = "")
@@ -514,6 +664,7 @@ func _on_caught(victim: int, catcher: int, points: Dictionary) -> void:
 
 func _on_hint(points: Dictionary, spots: Dictionary) -> void:
 	_points = points
+	_hint_left = HINT_INTERVAL
 	if _camera == null:
 		return
 	for id: int in spots:
@@ -525,7 +676,7 @@ func _on_hint(points: Dictionary, spots: Dictionary) -> void:
 	if _hint_label and _seekers.has(local_id()):
 		_add_feed("Horch! Die Versteckten pfeifen.")
 	elif _hint_label and _hiders.has(local_id()):
-		_add_feed(tr("Du hast gepfiffen: +%d") % HINT_POINTS)
+		_add_feed(tr("Du hast von selbst gepfiffen") if is_team_mode() else tr("Du hast gepfiffen: +%d") % HINT_POINTS)
 
 
 ## Sucher hören Pfiffe lauter, weiter und deutlicher aus ihrer Richtung.
@@ -555,6 +706,7 @@ func _on_whistle(id: int, points: Dictionary, spots: Dictionary) -> void:
 func _on_round_end(result: Dictionary) -> void:
 	_state = State.END
 	_points = result["points"]
+	_team_scores = result["team_scores"]
 	var survivors: Array = result["survivors"]
 	for avatar: PlayerAvatar in _avatars.avatars.values():
 		avatar.controls_enabled = false
@@ -566,18 +718,67 @@ func _on_round_end(result: Dictionary) -> void:
 	_disguise.clear()
 	if _center_label == null:
 		return
-	if survivors.is_empty():
-		_center_label.text = tr("Durchgang %d: Alle gefunden!") % result["round"]
-	else:
-		var names: Array = survivors.map(func(id: int) -> String: return get_player_name(id))
-		_center_label.text = tr("Nicht gefunden: %s (+4)") % ", ".join(names)
+	_center_label.text = ""
+	_show_reveal(result["finds"], survivors.size())
 	_update_scores()
+
+
+## Auflösung: die Karte von oben mit einem Schild je Versteck. Überall aus denselben Angaben des Servers.
+func _show_reveal(finds: Array, left: int) -> void:
+	var headline := tr("Alle gefunden!") if left == 0 else (tr("%d von %d nicht gefunden") if is_team_mode()
+			else tr("%d von %d nicht gefunden (+4)")) % [left, finds.size()]
+	if finds.is_empty(): # alle Versteckten sind gegangen
+		headline = tr("Niemand mehr versteckt")
+	var tags: Array = []
+	for find: Dictionary in finds:
+		var id: int = find["id"]
+		var what := tr(Props.info(find["kind"])["name"]) if int(find["kind"]) >= 0 else tr("nicht verwandelt")
+		tags.append({ "name": get_player_name(id), "what": what, "pos": find["pos"], "own": id == local_id(), "found": int(find["by"]) >= 0,
+				"note": tr("nach %d s") % ceili(find["time"]) if int(find["by"]) >= 0 else tr("unentdeckt"),
+				"color": Teams.team_color(get_team_of(id)) if is_team_mode() else NetworkManager.get_player_color(id) })
+	_feed.visible = false # stünde über der Karte
+	if _reveal == null:
+		_reveal = Reveal.new()
+		add_child(_reveal)
+	var world := get_node_or_null("WorldEnvironment") as WorldEnvironment
+	_reveal.start(_camera.camera, Maps.HALF_SIZE, world.environment if world else null, _board.width + 32.0,
+			tr("Durchgang %d: %s") % [_round, headline], tags)
+
+
+func _end_reveal() -> void:
+	if _reveal and _camera:
+		_reveal.stop()
+		_feed.visible = true
+		_camera.camera.make_current()
+
+
+## Team-Modus: Wer gefunden ist oder aussetzt, folgt den eigenen Leuten, sonst den Suchern. Nie fremden Versteckten: Er könnte sie verraten.
+func _update_spectating() -> void:
+	var own := _avatars.local_avatar
+	if not is_team_mode() or not _state in [State.HIDE, State.SEEK] or own == null or _hiders.has(own.player_id) or _seekers.has(own.player_id):
+		return
+	var team := get_team_of(own.player_id)
+	var list: Array = _hiders.filter(func(id: int) -> bool: return get_team_of(id) == team)
+	if list.is_empty():
+		list = _seekers
+	if list.is_empty():
+		return
+	if Input.is_action_just_pressed("spectate_next"):
+		_spectate += 1
+	if Input.is_action_just_pressed("spectate_prev"):
+		_spectate -= 1
+	var id: int = list[posmod(_spectate, list.size())]
+	_camera.target = _avatars.get_avatar(id)
+	_set_camera_distance(_disguise.get(id, -1))
+	show_spectating(id)
 
 
 func _on_game_over(text: Variant, winners: Array) -> void:
 	_state = State.DONE
+	_end_reveal()
 	for avatar: PlayerAvatar in _avatars.avatars.values():
 		avatar.controls_enabled = false
+		avatar.visible = true
 		avatar.forced_anim = "cheer" if winners.has(avatar.player_id) else "idle"
 	if _center_label:
 		_center_label.text = Loc.render(text)
@@ -709,7 +910,7 @@ func _bot_brain(pos: Vector3) -> Vector2:
 		if _disguise.has(own.player_id) or _state == State.SEEK:
 			if not _disguise.has(own.player_id) and _bot_wait <= 0.0:
 				_bot_wait = 2.0
-				rpc_server(&"_rpc_disguise_request", randi() % Props.count())
+				rpc_server(&"_rpc_disguise_request", _bot_kind(pos))
 			elif _state == State.SEEK and _whistle_left <= 0.0:
 				_whistle_left = randf_range(10.0, 25.0)
 				rpc_server(&"_rpc_whistle_request")
@@ -718,7 +919,7 @@ func _bot_brain(pos: Vector3) -> Vector2:
 		if to.length() < 1.6:
 			if _bot_wait <= 0.0:
 				_bot_wait = 2.0
-				rpc_server(&"_rpc_disguise_request", randi() % Props.count())
+				rpc_server(&"_rpc_disguise_request", _bot_kind(pos))
 			return Vector2.ZERO
 		return to.normalized()
 	if not _seekers.has(own.player_id) or _state != State.SEEK:
@@ -738,6 +939,27 @@ func _bot_brain(pos: Vector3) -> Vector2:
 		rpc_server(&"_rpc_tap", target.player_id)
 	var dir := Vector2(target.global_position.x - pos.x, target.global_position.z - pos.z)
 	return dir.normalized() if dir.length() > 1.2 else Vector2.ZERO
+
+
+## Worin sich ein Bot bei pos verwandelt: wie ein Spieler nur in etwas, das hier herumsteht (in Reichweite, sonst das Nächste).
+## Keine Häuser und anderen großen Hindernisse, die gibt es auf der Karte nur einmal.
+func _bot_kind(pos: Vector3) -> int:
+	var near: Array[int] = []
+	var closest := 0
+	var best := INF
+	for body: Node3D in _world.get_children():
+		if not body.has_meta("prop_kind"):
+			continue
+		var kind: int = body.get_meta("prop_kind")
+		if kind >= Props.KINDS.size() or kind == Props.HUT:
+			continue
+		var distance := body.position.distance_to(pos)
+		if distance < DISGUISE_RANGE:
+			near.append(kind)
+		if distance < best:
+			best = distance
+			closest = kind
+	return closest if near.is_empty() else near.pick_random()
 
 
 # --- Karte -------------------------------------------------------------------------
@@ -863,7 +1085,7 @@ func _build_hud() -> void:
 
 	_feed = VBoxContainer.new()
 	_feed.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	_feed.position = Vector2(16, 48)
+	_feed.position = Vector2(16, HudKit.BELOW_ROUND)
 	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(_feed)
 
@@ -876,8 +1098,10 @@ func _build_hud() -> void:
 	kit.add(_heads, HudKit.TOP, Vector2(0, 80))
 	_board = HudKit.Board.new()
 	_board.title = "Punkte"
-	_board.width = 240.0
+	_board.width = 264.0 if is_team_mode() else 240.0 # „Team Turquoise“ ist breit
 	kit.add(_board, HudKit.TOP_RIGHT)
+	_warning = WhistleWarning.new()
+	kit.add(_warning, HudKit.BOTTOM, Vector2(0, -46)) # über der Hinweiszeile
 	_update_scores()
 
 
@@ -888,7 +1112,16 @@ func _update_scores() -> void:
 	var extra := {}
 	for id in players:
 		extra[id] = { "marks": [[_draw_lens, SEEKER_COLOR.lightened(0.3)]] if _seekers.has(id) else [] }
-	_board.show_scores(self, _points, true, extra)
+	if is_team_mode():
+		for id in players:
+			extra[id]["value"] = Loc.decimal("%.1f" % _points.get(id, 0))
+		var rows: Array = range(teams.size()).map(func(i: int) -> Dictionary:
+			return { "team": i, "name": Teams.team_name(i), "color": Teams.team_color(i), "score": _team_scores[i],
+					"value": Loc.decimal("%.1f" % _team_scores[i]) })
+		rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["score"] > b["score"] if a["score"] != b["score"] else a["team"] < b["team"])
+		_board.set_rows(HudKit.Scores.rows(self, _points, true, extra), rows)
+	else:
+		_board.show_scores(self, _points, true, extra)
 	_heads.show_players(self, players.filter(func(id: int) -> bool: return not _hiders.has(id)))
 
 
@@ -909,14 +1142,16 @@ func _update_hud() -> void:
 	_clock.set_time(_time_left)
 	_clock.set_caption(phase)
 	_board.title = tr("Durchgang %d von %d") % [maxi(1, _round), _rounds_total]
-	var blind := _state == State.HIDE and _seekers.has(own)
+	var blind := _state == State.HIDE and (_seekers.has(own) or is_team_mode() and get_team_of(own) == _seeking_team())
 	_blind.visible = blind
 	if blind:
 		_blind_label.text = tr("Augen zu!\nDie anderen verstecken sich …  %d") % ceili(_time_left)
-	_crosshair.visible = _state in [State.HIDE, State.SEEK] and not blind
+	var playing := _hiders.has(own) or _seekers.has(own)
+	_warning.set_left(_hint_left, _state == State.SEEK and _hiders.has(own) and _hint_left <= HINT_WARNING and _hint_left < _time_left)
+	_crosshair.visible = _state in [State.HIDE, State.SEEK] and not blind and (playing or not is_team_mode())
 	_crosshair.add_theme_color_override("font_color",
 			Color(1, 0.4, 0.35) if _seekers.has(own) and _tap_cooldown > TAP_COOLDOWN else Color(1, 1, 1, 0.85))
-	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and _state in [State.PREP, State.HIDE, State.SEEK]:
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and _state in [State.PREP, State.HIDE, State.SEEK] and (playing or not is_team_mode()):
 		_hint_label.text = "Klicken, um zu spielen"
 	elif _hiders.has(own) and _state in [State.PREP, State.HIDE, State.SEEK]:
 		if _aim_kind >= 0:
@@ -930,6 +1165,9 @@ func _update_hud() -> void:
 					else tr("Pfeifen in %d s") % ceili(_whistle_left))
 	elif _seekers.has(own) and _state == State.SEEK:
 		_hint_label.text = Keybinds.fill(tr("{primary}: verdächtiges Objekt antippen (aus der Nähe)"))
+	elif _state in [State.HIDE, State.SEEK] and is_team_mode() and is_participant() and not blind:
+		_hint_label.text = Keybinds.fill(tr("Du bist raus  ·  {spectate_prev} / {spectate_next}: wechseln") if _was_hiding
+				else tr("Du setzt diesen Durchgang aus  ·  {spectate_prev} / {spectate_next}: wechseln"))
 	else:
 		_hint_label.text = ""
 
@@ -963,3 +1201,32 @@ func _make_label(font_size: int, color: Color) -> Label:
 	label.add_theme_color_override("font_outline_color", Color.BLACK)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label
+
+
+## Vorwarnung für Versteckte: Gleich pfeift man von selbst. Der Balken läuft ab, die letzten drei Sekunden ticken.
+class WhistleWarning extends HudKit.Widget:
+	var _left := 0.0
+
+	func _init() -> void:
+		super()
+		size = Vector2(250, 50)
+		visible = false
+
+	func set_left(left: float, shown: bool) -> void:
+		if shown and visible and ceili(left) < ceili(_left) and ceili(left) in [1, 2, 3]:
+			Sfx.play("lampe_tick", -14.0, 0.0, self)
+		_left = left
+		visible = shown
+		touch()
+
+	func text() -> String:
+		return Loc.t("Du pfeifst gleich: %d s") % maxi(1, ceili(_left))
+
+	func _draw() -> void:
+		var hot := HudKit.RED if _left <= 2.0 else PartyTheme.GOLD
+		draw_style_box(HudKit.Draw.panel(Color(hot, 0.9)), Rect2(Vector2.ZERO, size))
+		HudKit.Draw.title(self, Vector2(8, 27), text(), 19, hot, size.x - 16, HORIZONTAL_ALIGNMENT_CENTER)
+		draw_style_box(HudKit.Draw.flat(Color(1, 1, 1, 0.15), 3), Rect2(14, 36, size.x - 28, 6))
+		var share := clampf(_left / HINT_WARNING, 0.0, 1.0)
+		if share > 0.02:
+			draw_style_box(HudKit.Draw.flat(hot, 3), Rect2(14, 36, (size.x - 28) * share, 6))

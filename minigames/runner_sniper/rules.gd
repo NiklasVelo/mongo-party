@@ -7,7 +7,8 @@ const ROUNDS := 3
 const PREP_TIME := 4.0
 const ROUND_TIME := 130.0
 const END_TIME := 4.0
-## Team-Modus: Jedes Team stellt einmal die Sniper, zwei Teams mit mehr als TEAM_SNIPERS Leuten zweimal, sonst käme nicht jeder dran.
+## Team-Modus: Jedes Team stellt einmal die Sniper (höchstens so viele). Zwei Teams, in denen nicht alle zugleich auf den Turm
+## dürfen, stellen sie zweimal, sonst käme nicht jeder dran.
 ## Bei vier Durchgängen sind sie kürzer, damit alles ins Zeitlimit passt.
 const TEAM_SNIPERS := 3
 const TEAM_ROUND_TIME := 100.0
@@ -67,6 +68,12 @@ const AIM_TOLERANCE := 0.35
 const TIME_GRACE := 0.15
 
 
+## So viele Sniper stellt ein Team höchstens. Zwei gegen zwei nur einen, wie sonst bei vier Spielern: Gegen zwei kam kaum ein Runner
+## durch (docs/minigames.md).
+static func team_snipers(sizes: Array) -> int:
+	return 1 if sizes.size() == 2 and sizes.max() == 2 else TEAM_SNIPERS
+
+
 ## Durchgänge im Team-Modus für diese Mitgliederzahlen: immer ein Vielfaches der Teams, so spielt jedes beide Rollen gleich oft.
 static func team_rounds(sizes: Array) -> int:
-	return sizes.size() * (2 if sizes.size() == 2 and sizes.max() > TEAM_SNIPERS else 1)
+	return sizes.size() * (2 if sizes.size() == 2 and sizes.max() > team_snipers(sizes) else 1)
