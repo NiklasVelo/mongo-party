@@ -109,6 +109,18 @@ func is_shown() -> bool:
 	return _shown
 
 
+## Kamera des Schlussbilds (null = keine eigene) und die Stellen, die es verdeckt: für Minispiele, die Namen selbst platzieren.
+func view_camera() -> Camera3D:
+	return _camera
+
+
+func taken() -> Array[Rect2]:
+	var places: Array[Rect2] = []
+	if _banner and _banner.is_visible_in_tree():
+		places.assign(_banner.taken())
+	return places
+
+
 @rpc("authority", "call_remote", "reliable")
 func _rpc_show(winners: Array, text: Variant) -> void:
 	_show(winners, text)
@@ -303,6 +315,7 @@ func _process(delta: float) -> void:
 ## Name des Siegers groß im unteren Drittel, dahinter ein Band in seiner Farbe. Ohne Figur kommt das Konfetti von hier.
 class Banner extends Control:
 	const Draw := HudKit.Draw
+	const BAR := 54.0 # Kinobalken
 	var big := ""
 	var small := ""
 	var note := ""
@@ -319,15 +332,21 @@ class Banner extends Control:
 		_age += delta
 		queue_redraw()
 
+	## Balken oben und Band mit dem Namen, so groß wie am Ende.
+	func taken() -> Array[Rect2]:
+		return [Rect2(0, 0, size.x, BAR), _band()]
+
+	func _band() -> Rect2:
+		return Rect2(0, size.y * 0.76 - 66.0, size.x, 150.0 if note != "" else 122.0)
+
 	func _draw() -> void:
 		var screen := size
 		var slide := 1.0 - pow(1.0 - minf(_age / 0.45, 1.0), 3.0)
-		var bar := 54.0 * slide # Kinobalken
+		var bar := BAR * slide
 		draw_rect(Rect2(0, 0, screen.x, bar), Color(PartyTheme.INK, 0.9))
 		draw_rect(Rect2(0, screen.y - bar, screen.x, bar), Color(PartyTheme.INK, 0.9))
 		var middle := Vector2(screen.x / 2.0, screen.y * 0.76)
-		var height := 150.0 if note != "" else 122.0
-		var band := Rect2(0, middle.y - 66.0, screen.x, height)
+		var band := _band()
 		# Band läuft zu den Seiten aus
 		var fill := Color(0.11, 0.06, 0.19, 0.86 * slide)
 		var clear := Color(fill, 0.0)

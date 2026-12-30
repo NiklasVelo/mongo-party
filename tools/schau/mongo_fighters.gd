@@ -7,6 +7,8 @@ extends RefCounted
 ## ko         der letzte Schlag trifft gerade
 ## ring       der Spezialangriff wird in 0,2 s wieder bereit
 ## tipp       ausgeschieden, die nächste Runde wird angesagt; tippklein: Annahmeschluss vorbei, ein Kampf entschieden
+## tribuene   ausgeschieden, das Finale läuft (Bots), hinten sitzen alle Ausgeschiedenen; endsieg: der Kampf ist gerade entschieden
+## rundensieg dasselbe im Halbfinale (ab 7 Spielern), der Rundenname steht über dem Sieger
 ## sieg       Schlussbild, der eigene Held hat das Turnier gewonnen, mit „Bester Riecher“
 
 const FighterBot := preload("res://minigames/mongo_fighters/fighter_bot.gd")
@@ -46,6 +48,16 @@ static func lage(game: Minigame, name: String) -> void:
 			puppets.brains = true
 			await _wait(game, 6.5)
 			game._end_fight(0, game._fights[0]["a"], game._fights[0]["b"], "K.O.!")
+		return
+	if parts[0] in ["tribuene", "rundensieg", "endsieg"]:
+		while game._alive.size() > (4 if parts[0] == "rundensieg" else 2):
+			_finish_round(game, false)
+			_next_round(game)
+		_go(game)
+		puppets.brains = true
+		await _until(game, func() -> bool: return not game._hud.tips.is_open) # so früh endet kein echter Kampf
+		if parts[0] != "tribuene":
+			_finish_round(game, false)
 		return
 	if parts[0] == "sieg":
 		while game._alive.size() > 2:
