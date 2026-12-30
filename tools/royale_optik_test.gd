@@ -85,6 +85,8 @@ func _test_signs(root: Node3D) -> void:
 			var board := 8.6 if sign[3] > 0.9 else 6.3 * 0.72 - 0.1 if sign[3] > 0.4 else 2.88
 			var wide := label.font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.font_size).x * label.pixel_size
 			_check(wide <= board and wide > board * 0.3, "%s: „%s“ ist %.2f m breit, die Tafel %.2f m" % [language, label.text, wide, board])
+			if sign[3] < 0.4: # Türschild: Wand 3,0 m hoch, darüber ragt das Dach vor
+				_check(label.position.y + float(sign[3]) / 2.0 < BrMap.WALL_H, "%s: „%s“ steckt unter dem Dach" % [language, label.text])
 			_check(label.pixel_size * 96.0 >= float(sign[3]) * 0.6, "%s: „%s“ winzig" % [language, label.text])
 		holder.free()
 	Languages.apply(Languages.ORIGINAL)

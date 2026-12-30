@@ -597,10 +597,10 @@ func _door(part: Mesher.Part, frame: Transform3D, x: float, wide: float, tall: f
 		_on(part, frame, Vector2(x + s * (wide / 2.0 + 0.42), 2.02), Vector3(0.05, 0.05, 0.2), IRON, Kind.PLAIN)
 		_on(part, frame, Vector2(x + s * (wide / 2.0 + 0.42), 1.86), Vector3(0.15, 0.22, 0.15), LAMP, Kind.GLOW, 0.0, 0.1)
 		_on(part, frame, Vector2(x + s * (wide / 2.0 + 0.42), 2.0), Vector3(0.2, 0.05, 0.2), IRON, Kind.PLAIN, 0.0, 0.07)
-	if biome == TOWN: # Aushängeschild über der Tür
-		_on(part, frame, Vector2(x, tall + 0.5), Vector3(minf(3.2, wide + 1.4), 0.5, 0.1), SHUTTERS[(index + 1) % 4].darkened(0.1), Kind.PLAIN)
-		_on(part, frame, Vector2(x, tall + 0.5), Vector3(minf(3.2, wide + 1.4) - 0.12, 0.4, 0.12), Color(0.96, 0.92, 0.82), Kind.PLAIN)
-		_signs.append([TOWN_SIGNS[index % TOWN_SIGNS.size()], frame * Transform3D(Basis.IDENTITY, Vector3(x, tall + 0.5, 0.14)), Color(0.32, 0.12, 0.1), 0.3, 40.0])
+	if biome == TOWN: # Aushängeschild zwischen Türrahmen und Dachüberstand (3,0 m), sonst schneidet der die Schrift ab
+		_on(part, frame, Vector2(x, tall + 0.4), Vector3(minf(3.2, wide + 1.4), 0.36, 0.1), SHUTTERS[(index + 1) % 4].darkened(0.1), Kind.PLAIN)
+		_on(part, frame, Vector2(x, tall + 0.4), Vector3(minf(3.2, wide + 1.4) - 0.12, 0.29, 0.12), Color(0.96, 0.92, 0.82), Kind.PLAIN)
+		_signs.append([TOWN_SIGNS[index % TOWN_SIGNS.size()], frame * Transform3D(Basis.IDENTITY, Vector3(x, tall + 0.4, 0.14)), Color(0.32, 0.12, 0.1), 0.27, 40.0])
 	elif biome == SNOW: # Klotür-Herz über jeder Hütte
 		_on(part, frame, Vector2(x, tall + 0.44), Vector3(0.42, 0.42, 0.08), GOLD, Kind.METAL, PI / 4.0)
 		for s: float in [-1.0, 1.0]:
