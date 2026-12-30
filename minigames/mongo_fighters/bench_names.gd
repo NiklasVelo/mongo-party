@@ -6,8 +6,8 @@ extends RefCounted
 const FighterView := preload("res://minigames/mongo_fighters/fighter_view.gd")
 
 const FONT_SIZE := 30
-## Zeilen in der Reihenfolge, in der sie versucht werden: über dem Kopf, darüber, notfalls (unter einer Anzeige) davor, zuletzt auf dem Gesicht.
-const LINES: Array[int] = [0, 1, 2, -3, -4, -2, -1, -5]
+## Zeilen in der Reihenfolge, in der sie versucht werden: über dem Kopf, darüber, notfalls (unter einer Anzeige) davor, dann auf dem Gesicht, zuletzt unten vor der Bank.
+const LINES: Array[int] = [0, 1, 2, -3, -4, -2, -1, -5, -6, -7, -8]
 const LINE_GAP := 2.0
 const GAP := 8.0
 ## So viel mehr Platz (Bildpunkte) muss auf einer besseren Zeile sein, damit ein Name zurückkehrt; sonst spränge er hin und her.
