@@ -892,7 +892,12 @@ func _pad_lava() -> void:
 	game._elapsed = 8.0
 	await _until(func() -> bool: return game._hint_label.text.contains("stampfen"), 1.0)
 	_names(game._hint_label.text, ["RT: stampfen"], "Bodenlava")
-	await _until(func() -> bool: return game._avatars.local_avatar.is_on_floor(), 1.0)
+	# Am Start steht man auf dem Kraterboden, stampfen kann man nur auf einem Block
+	var own: PlayerAvatar = game._avatars.local_avatar
+	own.teleport(game._plan.top(0, game._clock) + Vector3(0, 0.05, 0), 0.0)
+	await _frames(3)
+	await _until(func() -> bool: return own.is_on_floor(), 1.0)
+	_check(game._plan.under(own.global_position, game._clock) == 0, "Bodenlava: steht nicht auf dem Block")
 	await _pad_primary("Bodenlava", func() -> bool: return game.stomp_left(1) > 0.0)
 	game._eliminate([1] as Array[int])
 	await _pad_spectate(game, "Bodenlava")
