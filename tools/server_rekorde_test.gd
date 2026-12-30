@@ -324,7 +324,6 @@ func _test_client() -> void:
 	GameManager._rpc_sync_state(state)
 	_check(GameManager.record.is_empty() and GameManager.board["entries"].size() == 1, "Unsinn statt Rekord")
 	GameManager._on_disconnected("")
-	Account.joined_title = ""
 	_check(not GameManager.server_records.shown(), "nach dem Trennen ist alles wie vorher")
 	# Ladescreen
 	NetworkManager.mode = NetworkManager.Mode.SERVER

@@ -181,9 +181,10 @@ func _take_list(raw: Array, more: bool) -> void:
 	list_received.emit(rows, more or raw.size() > MAX_ROWS)
 
 
-## Neue Verbindung oder keine mehr
+## Verbindung beendet: Der Name gilt nicht für den nächsten Server.
 func reset() -> void:
 	announced = false
+	Account.joined_title = ""
 	_asked = false
 
 
