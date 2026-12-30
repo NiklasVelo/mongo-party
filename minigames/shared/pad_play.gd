@@ -8,7 +8,7 @@ extends Node
 ##
 ## Belegung: linker Stick laufen, rechter Stick umschauen und zielen (als Mausbewegung, wenn das Spiel die Maus fängt),
 ## A springen, X benutzen, Y nachladen oder trommeln, RT schießen/Aktion, LT zielen, LB sprinten, B ducken, zuschauen LB/RB.
-## Welches Gerät gilt, entscheidet MenuPad. Bei offenem Pausenmenü und außerhalb der Runde ist nichts gedrückt.
+## View (PlayStation: Share/Create) öffnet das Emote-Rad. Welches Gerät gilt, entscheidet MenuPad. Bei offenem Pausenmenü und außerhalb der Runde ist nichts gedrückt.
 ## Was ohne Controller gedrückt wird, bleibt unberührt.
 
 const MenuPad := preload("res://ui/menu_pad.gd")
@@ -26,6 +26,46 @@ const NAMES := { # loc
 	&"move_left": "Stick links", &"move_right": "Stick rechts", &"move_forward": "Stick hoch", &"move_back": "Stick runter",
 	&"jump": "A", &"interact": "X", &"crouch": "B", &"dash": "LB", &"primary": "RT", &"aim": "LT",
 	&"reload": "Y", &"drum": "Y", &"spectate_prev": "LB", &"spectate_next": "RB",
+}
+## Am PlayStation-Controller (MenuPad.sony) heißen die Knöpfe in allen Hinweisen so, wie sie dort beschriftet sind (im Menü zeichnet
+## sie ui/pad_glyph.gd). Das Steuerkreuz steht ausgeschrieben, „Kreuz“ allein ist der Knopf.
+const SONY := { # loc
+	"A": "Kreuz", "B": "Kreis", "X": "Quadrat", "Y": "Dreieck", "LB": "L1", "RB": "R1", "LT": "L2", "RT": "R2", "View": "Share/Create",
+	"Kreuz hoch": "Steuerkreuz hoch", "Kreuz runter": "Steuerkreuz runter", "Kreuz links": "Steuerkreuz links",
+}
+## Öffnet das Emote-Rad (ui/emote_wheel.gd). Kein Modus belegt ihn, auch die mit eigener Belegung nicht.
+const EMOTE_BUTTON := JOY_BUTTON_BACK
+const EMOTE_NAME := "View" # loc
+## Texte, die nur für Maus und Tastatur stimmen -> dasselbe für den Controller, siehe text()
+const TEXTS := { # loc
+	"Klick oder Taste: weiter":
+		"Beliebiger Knopf: weiter",
+	"Ein Stich: Jeder legt eine Karte, die stärkste gewinnt ihn. Klick deine Zahl an.":
+		"Ein Stich: Jeder legt eine Karte, die stärkste gewinnt ihn. Wähl deine Zahl.",
+	"Spielen: Bedienen ist Pflicht, Trumpf (goldener Rand) sticht. Maus auf eine Karte: ihre Regel. Leuchtende Karten gewinnen gerade.":
+		"Spielen: Bedienen ist Pflicht, Trumpf (goldener Rand) sticht. Zur gewählten Karte steht die Regel da. Leuchtende Karten gewinnen gerade.",
+	"Du bist dran: Klick eine helle Karte an. Graue darfst du gerade nicht spielen.":
+		"Du bist dran: Wähl eine helle Karte. Graue darfst du gerade nicht spielen.",
+	"Klick eine Karte an. Bedienen ist Pflicht, %s ist Trumpf. Karte mit der Maus berühren: Regel.":
+		"Wähl eine Karte. Bedienen ist Pflicht, %s ist Trumpf. Ihre Regel steht daneben.",
+	"Maus: Ansage und Karte anklicken":
+		"Steuerkreuz: Ansage und Karte wählen · {jump} bestätigt",
+	"RATTEN! Klick sie weg!":
+		"RATTEN! Verjag sie!",
+	"Ratten klauen aus deiner Kasse, und keiner kauft etwas! Klick sie weg.":
+		"Ratten klauen aus deiner Kasse, und keiner kauft etwas! Verjag sie.",
+	"Ratten kosten nur 3 Taler, und alle 8 Sekunden rennt von selbst ein Rudel zur längsten Schlange. Schnell wegklicken!":
+		"Ratten kosten nur 3 Taler, und alle 8 Sekunden rennt von selbst ein Rudel zur längsten Schlange. Schnell verjagen!",
+	"{look}: Wurst, Pommes oder Limo ausgeben, Ratten schicken und verjagen · Tastatur: {move_left.1}/{move_back.1}/{move_right.1} ausgeben, {jump} Ratten verjagen, {interact} Ratten schicken":
+		"{look} wählt, {primary} drückt: Wurst, Pommes oder Limo ausgeben, Ratten schicken und verjagen",
+	"*Bediene deine Kunden schneller als die Konkurrenz!* Klick (oder {move_left.1}/{move_back.1}/{move_right.1}), was der Kunde will, und verjag ~Ratten~ schnell.":
+		"*Bediene deine Kunden schneller als die Konkurrenz!* Wähl mit {look} und {primary}, was der Kunde will, und verjag ~Ratten~ schnell.",
+	"~Ratten sind billig und rennen von selbst los~ – *schnell wegklicken*.":
+		"~Ratten sind billig und rennen von selbst los~ – *schnell verjagen*.",
+	"{primary} ziehen: bauen · {aim}: abreißen · Mausrad oder {spectate_prev} / {spectate_next}: Baustoff · {reload}: Probefahrt":
+		"{primary} ziehen: bauen · {aim}: abreißen · {spectate_prev} / {spectate_next}: Baustoff · {reload}: Probefahrt",
+	"Unten einen Baustoff wählen (Mausrad oder {spectate_prev} / {spectate_next}), dann mit {primary} von Punkt zu Punkt ziehen. {aim} reißt ab.":
+		"Unten einen Baustoff wählen ({spectate_prev} / {spectate_next}), dann mit {primary} von Punkt zu Punkt ziehen. {aim} reißt ab.",
 }
 ## Fahren: Der Stick lenkt nur, Gas und Bremse (bzw. Ducken und Bremsen) liegen auf den Triggern.
 const DRIVE_TRIGGERS := { &"move_forward": JOY_AXIS_TRIGGER_RIGHT, &"move_back": JOY_AXIS_TRIGGER_LEFT }
@@ -87,6 +127,7 @@ var triggers: Dictionary = TRIGGERS
 var moves: Dictionary = MOVES
 
 var _shown := false
+var _shown_sony := false
 var _down: Dictionary = {} # Aktion -> true: von hier gedrückt
 var _captured := false # hat das Minispiel die Maus in dieser Runde schon gefangen?
 var _spent: Dictionary = {} # Trigger, die schon im Menü gehalten wurden
@@ -94,7 +135,32 @@ var _spent: Dictionary = {} # Trigger, die schon im Menü gehalten wurden
 
 ## Namen der Knöpfe für die Hinweise dieses Minispiels, leer, wenn gerade Tasten gelten.
 static func names_for(mode_id: String) -> Dictionary:
-	return MODES.get(mode_id, {}) if MenuPad.pad() >= 0 else {}
+	return _labelled(MODES.get(mode_id, {})) if MenuPad.pad() >= 0 else {}
+
+
+## Die Namen, wie sie auf dem benutzten Controller stehen, dazu der Knopf fürs Emote-Rad.
+static func _labelled(xbox: Dictionary) -> Dictionary:
+	var result := {}
+	for action: StringName in xbox:
+		result[action] = button_name(xbox[action])
+	if not result.is_empty():
+		result[&"emote_menu"] = button_name(EMOTE_NAME)
+	return result
+
+
+static func button_name(xbox: String) -> String:
+	return SONY.get(xbox, xbox) if MenuPad.sony else xbox
+
+
+## Deutscher Text passend zum Gerät: am Controller der aus TEXTS, sonst unverändert. Danach erst übersetzen und füllen:
+## Keybinds.fill(tr(PadPlay.text("…"))). GameHelp, Ladescreen und Steuerungszeile tun das selbst.
+static func text(source: String) -> String:
+	return TEXTS.get(source, source) if MenuPad.pad() >= 0 else source
+
+
+## Fertiger Hinweis aufs Emote-Rad: Es geht auch außerhalb der Minispiele auf, wo Keybinds keine Knöpfe nennt.
+static func emote_hint(keys: String, pad: String) -> String:
+	return Loc.t(pad).replace("{emote_menu}", Loc.t(button_name(EMOTE_NAME))) if MenuPad.pad() >= 0 else Keybinds.fill(Loc.t(keys))
 
 
 static func make(game: Minigame, p_drives := true) -> Node:
@@ -130,7 +196,7 @@ func _process(delta: float) -> void:
 	if not drives:
 		return
 	var pad := MenuPad.pad()
-	var playing := GameManager.phase == GameManager.Phase.PLAYING and not GameManager.local_menu_open
+	var playing := GameManager.phase == GameManager.Phase.PLAYING and not GameManager.local_menu_open and not MenuPad.wheel_open
 	if playing and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_captured = true
 	elif playing and pad >= 0 and _captured: # nach dem Pausenmenü, sonst wartet das Spiel auf einen Mausklick
@@ -161,6 +227,8 @@ func _process(delta: float) -> void:
 
 ## Stick ohne tote Zone (auch für Minispiele, die eine Richtung statt einer Mausbewegung brauchen), Länge 0 bis 1.
 static func stick_of(pad: int, x: JoyAxis, y: JoyAxis) -> Vector2:
+	if MenuPad.wheel_open: # zeigt gerade auf ein Emote
+		return Vector2.ZERO
 	var raw := Vector2(Input.get_joy_axis(pad, x), Input.get_joy_axis(pad, y))
 	return raw.normalized() * clampf(inverse_lerp(DEADZONE, 0.95, raw.length()), 0.0, 1.0)
 
@@ -203,9 +271,10 @@ func _release_all() -> void:
 
 func _show_names() -> void:
 	var on := MenuPad.pad() >= 0
-	if on == _shown:
+	if on == _shown and (not on or MenuPad.sony == _shown_sony):
 		return
 	_shown = on
-	Keybinds.pad_names = names if on else {}
+	_shown_sony = MenuPad.sony
+	Keybinds.pad_names = _labelled(names) if on else {}
 	changed.emit()
 	get_parent().propagate_call(&"refill_keys") # Hilfen und Tastenkappen, die nur bei Änderungen neu zeichnen

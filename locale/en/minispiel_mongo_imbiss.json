@@ -64,7 +64,7 @@
 	"Deine Bude ▼": "Your stand ▼",
 	"1 Minute": "1 minute",
 	"Klick unten, was dein Kunde will!": "Click what your customer wants below!",
-	"Steuerkreuz und A: Gib deinem Kunden, was er will!": "D-pad and A: give your customer what they want!",
+	"Steuerkreuz und {primary}: Gib deinem Kunden, was er will!": "D-pad and {primary}: give your customer what they want!",
 	"%d T Trinkgeld, weil du schnell warst!": "%d T tip because you were fast!",
 	"KASSENSTURZ": "COUNTING THE CASH",
 	"Verkauf": "Sales",

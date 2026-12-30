@@ -27,6 +27,8 @@ extends CanvasLayer
 
 const CmdLine := preload("res://core/cmdline.gd")
 const MenuPad := preload("res://ui/menu_pad.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
+const CARD_FOOT := "Klick oder Taste: weiter" # loc
 const SELF_PATH := "res://minigames/shared/game_help.gd"
 
 ## So lange steht die Startmeldung bzw. höchstens die Karte beim ersten Mal.
@@ -96,6 +98,7 @@ var _goal_text := ""
 var _card_texts: Array = [] # Ziel, dann die Schritte
 var _step_source := ""
 var _note_text := ""
+var _card_foot: Label
 var _pointer: Pointer
 var _markers: Array = [] # { "target": Node3D, "label": Label3D, "edge": Label, "text": String, "height": float }
 
@@ -236,7 +239,7 @@ func show_goal(goal: String, team := "", team_color := Color.WHITE, seconds := G
 	if _quiet:
 		return
 	_goal_text = goal
-	_goal_label.text = Keybinds.fill(Loc.t(goal))
+	_goal_label.text = _filled(goal)
 	_team_label.text = team
 	_team_label.visible = team != ""
 	_team_label.add_theme_color_override("font_color", team_color.lightened(0.25))
@@ -268,14 +271,15 @@ func show_card(goal: String, team: String, team_color: Color, steps: Array, seco
 		return
 	end_goal()
 	_card_texts = [goal] + steps
-	_card_title.text = Keybinds.fill(Loc.t(goal))
+	_card_foot.text = _filled(CARD_FOOT)
+	_card_title.text = _filled(goal)
 	_card_team.text = team
 	_card_team.visible = team != ""
 	_card_team.add_theme_color_override("font_color", team_color.lightened(0.25))
 	for i in _card_steps.size():
 		var on := i < steps.size()
 		_card_steps[i].visible = on
-		_card_steps[i].text = "%d.  %s" % [i + 1, Keybinds.fill(Loc.t(str(steps[i])))] if on else ""
+		_card_steps[i].text = "%d.  %s" % [i + 1, _filled(str(steps[i]))] if on else ""
 	_card_left = seconds
 	_card_time = seconds
 	_card_shown = 0.0
@@ -301,7 +305,7 @@ func step(text: String) -> void:
 	if _quiet:
 		return
 	_step_source = text
-	var filled := Keybinds.fill(Loc.t(text)) if text != "" else ""
+	var filled := _filled(text) if text != "" else ""
 	if filled == _step_label.text:
 		return
 	_step_label.text = filled
@@ -343,7 +347,7 @@ func note_text() -> String:
 
 func _show_note(text: String, seconds: float) -> void:
 	_note_text = text
-	_note_label.text = Keybinds.fill(Loc.t(text))
+	_note_label.text = _filled(text)
 	_place_note()
 	_note_label.visible = true
 	_note_label.modulate.a = 1.0
@@ -369,7 +373,7 @@ func _intro_covers(text: String) -> bool:
 		tall += _goal_box.get_theme_constant("separation") + _text_height(_team_label, goal_width)
 	var goal_top := _intro_top(tall, _goal_height()) - NOTE_GAP
 	var top := _screen().y * note_top
-	return top < goal_top + tall + 2.0 * NOTE_GAP and top + _text_height(_note_label, note_width, Keybinds.fill(Loc.t(text))) > goal_top
+	return top < goal_top + tall + 2.0 * NOTE_GAP and top + _text_height(_note_label, note_width, _filled(text)) > goal_top
 
 
 ## Höhe eines Textes in der Schrift dieser Anzeige, umgebrochen auf width ("" = ihr eigener Text).
@@ -389,20 +393,26 @@ func _hold_note() -> void:
 	_note_label.visible = false
 
 
+## Text für das Gerät, das gerade gilt, in der eigenen Sprache und mit dessen Tasten.
+func _filled(text: String) -> String:
+	return Keybinds.fill(Loc.t(PadPlay.text(text)))
+
+
 ## Anderes Eingabegerät (pad_play.gd): was gerade steht, mit dessen Tasten neu füllen.
 func refill_keys() -> void:
 	if _quiet:
 		return
 	if _goal_box.visible:
-		_goal_label.text = Keybinds.fill(Loc.t(_goal_text))
+		_goal_label.text = _filled(_goal_text)
 		_goal_box.reset_size()
 	if _card.visible:
-		_card_title.text = Keybinds.fill(Loc.t(_card_texts[0]))
+		_card_title.text = _filled(_card_texts[0])
+		_card_foot.text = _filled(CARD_FOOT)
 		for i in mini(_card_texts.size() - 1, _card_steps.size()):
-			_card_steps[i].text = "%d.  %s" % [i + 1, Keybinds.fill(Loc.t(str(_card_texts[i + 1])))]
+			_card_steps[i].text = "%d.  %s" % [i + 1, _filled(str(_card_texts[i + 1]))]
 		_card.reset_size()
 	if _note_label.visible:
-		_note_label.text = Keybinds.fill(Loc.t(_note_text))
+		_note_label.text = _filled(_note_text)
 		_note_label.size = Vector2(note_width, 0)
 	step(_step_source)
 
@@ -502,7 +512,7 @@ func _update_markers() -> void:
 func point(to: Vector2, text := "", from := Vector2.INF, along := false) -> void:
 	if _quiet:
 		return
-	_pointer.aim(to, Keybinds.fill(Loc.t(text)) if text != "" else "", from, along)
+	_pointer.aim(to, _filled(text) if text != "" else "", from, along)
 
 
 ## Pfeil auf die Oberkante eines Bedienelements.
@@ -625,7 +635,7 @@ func _build() -> void:
 		box.add_child(line)
 		_card_steps.append(line)
 	var foot := _make_label(15, Color(0.75, 0.75, 0.8))
-	foot.text = "Klick oder Taste: weiter"
+	_card_foot = foot
 	box.add_child(foot)
 	_card_bar = ProgressBar.new()
 	_card_bar.show_percentage = false

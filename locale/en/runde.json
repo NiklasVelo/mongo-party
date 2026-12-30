@@ -224,5 +224,10 @@
 	"Team gegen Team!": "Team against team!",
 	"  ·  jeder für sich, der Schnitt im Team zählt": "  ·  everyone for themselves, the team average counts",
 	"Schnitt %s": "Average %s",
-	"Jeder für sich, der Schnitt im Team zählt": "Everyone for themselves, the team average counts"
+	"Jeder für sich, der Schnitt im Team zählt": "Everyone for themselves, the team average counts",
+	"Braucht Maus und Tastatur": "Needs mouse and keyboard",
+	"Emotes: {emote_menu} öffnet das Rad": "Emotes: {emote_menu} opens the wheel",
+	"{emote_menu}: Emotes": "{emote_menu}: emotes",
+	"Deine Bühne! {emote_menu}: Emote": "Your stage! {emote_menu}: emote",
+	"%s/%s: Seite %d/%d": "%s/%s: page %d/%d"
 }

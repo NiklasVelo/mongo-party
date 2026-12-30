@@ -2,6 +2,7 @@ extends Control
 ## Ansage vor einem Minispiel mit Mutation: groß „MUTATION“, ihr Name und was sie ändert.
 ## Wie lange sie steht, bestimmt der Server (GameManager.PHASE_DURATIONS).
 
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const TITLE_FONT := preload("res://assets/fonts/title_font.tres")
 const GREEN := Color(0.55, 1.0, 0.35)
 const BackShader := preload("res://core/shaders/mutation.gdshader")
@@ -42,7 +43,7 @@ func _ready() -> void:
 	box.add_child(_title)
 	var mutation_name := PartyTheme.title(mutation.title, 60, Color.WHITE)
 	box.add_child(mutation_name)
-	var description := _label(mutation.description, 28, Color(0.9, 0.9, 0.95))
+	var description := _label(PadPlay.text(mutation.description), 28, Color(0.9, 0.9, 0.95))
 	description.custom_minimum_size.x = 900
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(description)

@@ -58,6 +58,7 @@ var _count_shown := -1
 var _count_age := 9.0
 var _load_label: Label
 var _loading_clip: Control = null # Clip und Kurztext im Ladescreen
+var _mouse_note: Label = null # „Braucht Maus und Tastatur“, nur in Modi ohne Controller
 var _team_draw: Control = null
 var _mutation_splash: Control = null
 ## Bildschirm der Phasen FINALE, VOTE und AWARDS, und zu welcher Phase er gehört
@@ -128,6 +129,7 @@ func _ready() -> void:
 	%LeaveButton.add_sibling(_net_sync_button)
 	_net_sync_button.get_parent().move_child(_net_sync_button, %LeaveButton.get_index())
 	MenuPad.page(self, func() -> void: pass) # B öffnet kein Menü, das macht Start
+	add_to_group(MenuPad.DEVICE)
 	MenuPad.window(_pause_menu, _set_menu_open.bind(false))
 	MenuPad.first(%ResumeButton)
 	_refresh()
@@ -366,9 +368,9 @@ func _show_intro(info: MinigameInfo) -> void:
 	var notes: Array[String] = []
 	var controls := mutation.controls if mutation and mutation.controls != "" else info.controls
 	if controls != "":
-		notes.append(tr("Steuerung: %s") % Keybinds.fill(tr(controls)))
+		notes.append(tr("Steuerung: %s") % Keybinds.fill(tr(PadPlay.text(controls))))
 	if info.emotes_while_playing:
-		notes.append(Keybinds.fill(tr("Emotes: {emote_menu} halten oder 1 bis 8")))
+		notes.append(PadPlay.emote_hint("Emotes: {emote_menu} halten oder 1 bis 8", "Emotes: {emote_menu} öffnet das Rad")) # loc
 	# Clip aus einer echten Runde, daneben Kurztext mit markierten Kernpunkten (auch zur Mutation)
 	# und die Steuerung
 	_loading_clip = LoadingClip.create(info, mutation, notes, not GameManager.teams.is_empty())
@@ -381,6 +383,10 @@ func _show_intro(info: MinigameInfo) -> void:
 		if i < GameManager.round_slots.size() and Teams.team_name(i) != Teams.fixed_name(GameManager.round_slots[i]):
 			team = "%s (%s)" % [team, tr(Teams.fixed_name(GameManager.round_slots[i]))]
 		_add_text("%s: %s" % [team, ", ".join(names)], Teams.team_color(i))
+	_mouse_note = null
+	if not PadPlay.MODES.has(info.id):
+		_mouse_note = _add_text("Braucht Maus und Tastatur", PartyTheme.GOLD)
+		_mouse_note.visible = MenuPad.pad() >= 0
 	if GameManager.minigame and not GameManager.minigame.is_participant():
 		_add_text("Du schaust in dieser Runde zu.", Color(1, 0.6, 0.6))
 	var own_records := GameManager.server_records.headline()
@@ -410,6 +416,16 @@ func _show_intro(info: MinigameInfo) -> void:
 	_body.add_child(box)
 	_update_loading()
 	_fit_intro.call_deferred()
+
+
+## Controller übernommen oder weggelegt (Gruppe MenuPad.DEVICE): Den Hinweis sieht nur, wer ihn gerade benutzt.
+func pad_changed() -> void:
+	if not is_instance_valid(_mouse_note) or not is_instance_valid(_loading_clip):
+		return
+	_mouse_note.visible = MenuPad.pad() >= 0
+	if _mouse_note.visible and _panel.get_combined_minimum_size().y > get_viewport_rect().size.y - 16.0:
+		_loading_clip.compact(1.0)
+		_fit_intro.call_deferred()
 
 
 ## Mit vielen Teams, Rekord und Bestenliste wird der Ladescreen hoch: dann Clip und Text verkleinern.

@@ -11,8 +11,8 @@ extends CanvasLayer
 ##
 ## Hier entscheidet sich auch, welches Gerät gilt (Settings.input_device, Einstellung „Steuerung“), für die Menüs und
 ## über pad()/is_down() für die Minispiele. Automatisch: das zuletzt benutzte. Ein Controller, der nur angeschlossen ist oder
-## dessen Stick von selbst schief steht (driftet), gilt nicht als benutzt: Der Stick zählt erst, wenn er vorher in der
-## Mitte war. Auf Mausbewegungen hat der Controller nie Einfluss, sie laufen hier nur durch.
+## dessen Stick von selbst schief steht (driftet), gilt nicht als benutzt: Sticks und Trigger zählen erst, wenn sie vorher in
+## Ruhe waren. Auf Mausbewegungen hat der Controller nie Einfluss, sie laufen hier nur durch.
 
 const PAGE := &"menu_page"
 const WINDOW := &"menu_window"
@@ -35,7 +35,7 @@ const DEADZONE := 0.5
 ## Sonst löst ein Daumen, der an der Schwelle oder schräg zittert, lauter einzelne Schritte aus.
 const RELEASE := 0.35
 const TURN := 1.5
-## So nah an der Mitte gilt der Stick als losgelassen
+## So nah an der Mitte gelten Sticks und Trigger als losgelassen
 const REST := 0.3
 ## Gehaltene Richtung wiederholt sich nach REPEAT_DELAY alle REPEAT_TIME Sekunden
 const REPEAT_DELAY := 0.42
@@ -47,15 +47,20 @@ const MOUSE_MOVE := 3.0
 
 ## Wird gerade der Controller benutzt?
 static var using := false
-## Ist er von PlayStation? Dann heißen die Knöpfe in den Hinweisen anders (ui/pad_glyph.gd).
+## Ist er von PlayStation? Dann heißen die Knöpfe in den Hinweisen anders (ui/pad_glyph.gd, minigames/shared/pad_play.gd).
 static var sony := false
 static var _device := -1
 static var _node: Node = null
-## Controller (Gerät) -> true: Sein linker Stick war schon in der Mitte, ein Ausschlag ist also gewollt.
+## [Gerät, erste Achse aus PARTS_MOVED] -> true: War schon in Ruhe, ein Ausschlag ist also gewollt.
 static var _rested: Dictionary = {}
 ## Knöpfe (und STICK), die schon in einem Menü gedrückt waren und noch nicht losgelassen sind
 static var _spent: Dictionary = {}
 const STICK := -1
+## Mit dem Controller geöffnetes Emote-Rad (ui/emote_wheel.gd): So lange gehören ihm alle Knöpfe und Sticks.
+static var wheel_open := false
+## Was sich am Controller bewegen lässt, mit den Achsen dazu
+const PARTS_MOVED := [[JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y], [JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y], [JOY_AXIS_TRIGGER_LEFT],
+		[JOY_AXIS_TRIGGER_RIGHT]]
 
 var _active := false # ein Menü lässt sich bedienen
 var _scope: Control = null
@@ -151,6 +156,12 @@ static func is_down(device: int, button: JoyButton) -> bool:
 	return device >= 0 and not ignored() and Input.is_joy_button_pressed(device, button) and not _spent.has(button)
 
 
+## Was jetzt gedrückt ist, zählt fürs Spiel erst nach dem Loslassen. Für alle, die Ereignisse vor diesem Knoten verbrauchen.
+static func spend() -> void:
+	if is_instance_valid(_node):
+		_node._note_held(true)
+
+
 ## Wird der linke Stick noch vom Bedienen eines Menüs gehalten?
 static func stick_spent() -> bool:
 	return _spent.has(STICK)
@@ -186,7 +197,8 @@ func _exit_tree() -> void:
 
 
 func _on_connection_changed(id: int, connected: bool) -> void:
-	_rested.erase(id)
+	for part: Array in PARTS_MOVED:
+		_rested.erase([id, part[0]])
 	if not connected and id == _device:
 		_device = -1
 		_spent.clear()
@@ -211,7 +223,7 @@ func _process(delta: float) -> void:
 	var was_active := _active
 	if using:
 		_sync()
-	_note_held(was_active or _active)
+	_note_held(was_active or _active or wheel_open)
 	if _active and _direction != &"":
 		_repeat -= minf(delta, REPEAT_STEP)
 		if _held_direction() != _direction:
@@ -245,12 +257,13 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled() # sonst bewegt Godots eigene Belegung (ui_up …) den Fokus
 		return
 	_use_device(event.device)
+	var takes := motion != null and not using # rechter Stick und Trigger holen den Controller auch ohne Menü zurück
 	var pull := _pull(motion) if motion else 0
 	var direction := _held_direction()
 	var steers := direction != &"" and direction != _direction
 	if direction == &"":
 		_direction = &""
-	if not steers and pull == 0 and not (button and button.pressed):
+	if not steers and pull == 0 and not takes and not (button and button.pressed):
 		if motion and _active and motion.axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y]:
 			get_viewport().set_input_as_handled()
 		return
@@ -282,7 +295,7 @@ func _input(event: InputEvent) -> void:
 			_go(direction)
 		get_viewport().set_input_as_handled() # erst jetzt: _go schickt selbst ein Ereignis durch
 		return
-	if button == null: # Trigger, und hier gibt es nichts zu blättern
+	if button == null: # Trigger oder rechter Stick, und hier gibt es nichts zu blättern
 		return
 	if woke:
 		get_viewport().set_input_as_handled()
@@ -302,20 +315,33 @@ func _input(event: InputEvent) -> void:
 			(_scope.get_meta(BACK) as Callable).call()
 
 
-## Ist die Bewegung gewollt? Vom gerade benutzten Controller immer. Sonst nur ein Ausschlag des linken Sticks, der
-## vorher in der Mitte war: Ein driftender Stick schaltet nie auf den Controller um.
+## Ist die Bewegung gewollt? Vom gerade benutzten Controller immer. Sonst nur ein deutlicher Ausschlag eines Sticks oder
+## Triggers, der vorher in Ruhe war: Ein driftender Stick oder leicht anliegender Trigger schaltet nie auf den Controller um.
 func _is_meant(motion: InputEventJoypadMotion) -> bool:
 	var id := motion.device
-	var stick := Vector2(Input.get_joy_axis(id, JOY_AXIS_LEFT_X), Input.get_joy_axis(id, JOY_AXIS_LEFT_Y))
-	if stick.length() < REST:
-		_rested[id] = true
+	_note_rest(id)
 	if using and id == _device:
 		return true
-	if not _rested.has(id) or not motion.axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y] \
-			or maxf(absf(stick.x), absf(stick.y)) < DEADZONE:
-		return false
-	_rested.erase(id)
-	return true
+	for part: Array in PARTS_MOVED:
+		if not motion.axis in part:
+			continue
+		var value := _reading(id, part)
+		if not _rested.has([id, part[0]]) or maxf(absf(value.x), absf(value.y)) < DEADZONE:
+			return false
+		_rested.erase([id, part[0]])
+		return true
+	return false
+
+
+## Merken, welche Sticks und Trigger gerade in Ruhe sind.
+static func _note_rest(id: int) -> void:
+	for part: Array in PARTS_MOVED:
+		if _reading(id, part).length() < REST:
+			_rested[[id, part[0]]] = true
+
+
+static func _reading(id: int, part: Array) -> Vector2:
+	return Vector2(Input.get_joy_axis(id, part[0]), Input.get_joy_axis(id, part[1]) if part.size() > 1 else 0.0)
 
 
 ## Trigger gerade durchgedrückt? -1 = LT, 1 = RT, 0 = nein (oder er war es schon).
@@ -364,6 +390,8 @@ func _set_using(on: bool) -> void:
 		return
 	using = on
 	if not on:
+		if _device >= 0:
+			_note_rest(_device)
 		_confine(null) # zuerst, sonst verliert das offene Fenster seinen Fokus
 	if is_inside_tree():
 		for control: Control in get_tree().get_nodes_in_group(REACH):

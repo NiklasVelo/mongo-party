@@ -533,14 +533,14 @@ trägt A und B nur ein, solange ein Menü bedient werden kann. Im Minispiel habe
 - Blättern: `MenuPad.switcher(seite, wechsel)` ruft `wechsel.call(-1 | 1)` bei LB/RB (Reiter der Leiste, `hub_bar.gd`), mit `true` als drittem Wert
   bei LT/RT (Bereiche im Spind). Unter einem offenen Fenster wirkt es nicht. Eine Seite mit `first_focus()` bekommt den Fokus gleich beim Öffnen.
 - Hinweise auf Knöpfe: `PadGlyph.hint(&"a", "Kaufen")` (`ui/pad_glyph.gd`), nur mit dem Controller zu sehen, am PlayStation-Controller
-  (`MenuPad.sony`) mit Kreuz, Kreis, L1 … Wer sonst etwas umstellen muss, kommt in die Gruppe `MenuPad.DEVICE` und bekommt `pad_changed()`.
+  (`MenuPad.sony`) mit Kreuz, Kreis, L1 … In den Minispielen übersetzt `PadPlay.SONY` die Namen (Quadrat, L2 …): Hinweise deshalb immer mit Platzhalter (`{interact}`), nie „X“. Wer sonst etwas umstellen muss, kommt in die Gruppe `MenuPad.DEVICE` und bekommt `pad_changed()`.
 - Im Shop ist mit dem Controller jede Karte ein einziger Halt: Hinsteuern probiert an, A kauft nach einer Rückfrage oder zieht an, der rechte Stick
   dreht die Figur. Maus und Tastatur: Klick probiert an, der Knopf in der Karte kauft.
 - Minispiele fragen Controller-Knöpfe über `MenuPad.is_down(MenuPad.pad(), JOY_BUTTON_A)` ab, nicht über `Input`: Was
   noch vom Bedienen eines Menüs gedrückt ist, zählt dort erst nach dem Loslassen.
 - Welches Gerät gilt, entscheidet allein `MenuPad` (Einstellung „Steuerung“): `MenuPad.pad()` ist -1, solange der
   Controller nicht dran ist, dann zählen nur Maus und Tastatur. „Automatisch“: das zuletzt benutzte Gerät; ein nur
-  angeschlossener oder driftender Controller schaltet nie um (der Stick muss vorher in der Mitte gewesen sein). „Maus und Tastatur“:
+  angeschlossener oder driftender Controller schaltet nie um (Sticks und Trigger zählen ab halbem Ausschlag und nur, wenn sie vorher in Ruhe waren). „Maus und Tastatur“:
   Controller werden überall übergangen. „Controller“: bleibt trotz Mausbewegung an, bis geklickt oder getippt wird. Maus
   und Tastatur gehen in jeder Stellung weiter, auch in Minispielen mit Controller-Steuerung.
 - Wer Controller-Ereignisse selbst in `_input` auswertet, fragt vorher `MenuPad.skips(event)`.
@@ -567,6 +567,11 @@ PadPlay.make(self)      # in setup(), vor der Anzeige; Kennung in PadPlay.MODES 
 - `Keybinds.fill`/`label` nennen dann von selbst den Knopf („X: Kanone bedienen“), sobald der Controller gilt, und wieder die Taste nach dem
   ersten Tastendruck. Statt „Maus zielen“ schreibt man `{look} zielen`. Texte, die nur einmal gesetzt werden, beim Signal `changed` neu füllen.
   `GameHelp` und die Anzeigen aus `HudKit` tun das selbst: `PadPlay` ruft beim Wechsel `refill_keys()` an allem unter dem Minispiel auf.
+- Stimmt ein ganzer Satz nur für die Maus („Klick eine Karte an“), kommt er mit seiner Fassung für den Controller in `PadPlay.TEXTS`; `PadPlay.text("…")`
+  wählt aus, erst danach übersetzen und füllen. `GameHelp`, Ladescreen und `controls` tun das selbst: ihnen den deutschen Text geben, nicht `tr(…)`.
+- View (PlayStation: Share/Create, `PadPlay.EMOTE_BUTTON`) öffnet überall das Emote-Rad und bleibt deshalb in jedem Modus frei. Solange es offen ist
+  (`MenuPad.wheel_open`), bekommt das Minispiel nichts vom Controller.
+- Fehlt ein Modus in `PadPlay.MODES`, sagt der Ladescreen dem, der gerade den Controller benutzt: „Braucht Maus und Tastatur“.
 - Der rechte Stick kommt als `InputEventMouseMotion` an, also mit gefangener Maus wie eine Maus, samt deren Empfindlichkeit.
 - Klickt man Knöpfe (Stichfest, Mongo-Imbiss, Mongo-Taktik), gehören sie als `MenuPad.window` angemeldet; es darf nur sichtbar sein, solange es etwas zu wählen gibt.
 - Eingebaut in Showdown, Woolblock, Leck im U-Boot, Heiße Kartoffel, Stichfest, Mongo-Küche, Piratenschiffe, Kaiju-Alarm, Sniper vs Runner,

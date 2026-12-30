@@ -412,7 +412,7 @@ func _on_events(events: Array) -> void:
 					Sfx.play("jubel", -16.0, 0.1, self)
 					_hud.feedback("Ratten angekommen!", Color(1, 0.9, 0.4))
 				if id == me:
-					_help.explain_once("ratten", tr("Ratten klauen aus deiner Kasse, und keiner kauft etwas! Klick sie weg."))
+					_help.explain_once("ratten", "Ratten klauen aus deiner Kasse, und keiner kauft etwas! Klick sie weg.") # loc
 			"steal":
 				_loot[id] = _loot.get(id, 0.0) + float(event["amount"])
 				if event["from"] == me:
@@ -702,7 +702,7 @@ func _update_help(mine: PackedFloat32Array) -> void:
 	if mine[Rules.Col.RATS] > 0.0: # jetzt zählt nur der rote Knopf
 		_help.step("")
 	elif _new_serving:
-		_help.step("Klick unten, was dein Kunde will!" if MenuPad.pad() < 0 else "Steuerkreuz und A: Gib deinem Kunden, was er will!") # loc
+		_help.step("Klick unten, was dein Kunde will!" if MenuPad.pad() < 0 else "Steuerkreuz und {primary}: Gib deinem Kunden, was er will!") # loc
 	else:
 		_help.step(SERVE_HINT if _help.elapsed < HELP_STEP_TIME and MenuPad.pad() < 0 else "")
 	if _help.elapsed > 12.0 and _stands.has(local_id()):

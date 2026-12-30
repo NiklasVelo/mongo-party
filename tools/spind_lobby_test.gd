@@ -4,6 +4,7 @@ extends Node
 ## - Spind (in der Reiterleiste): Das Fenster und alle Knöpfe liegen in jedem Reiter ganz im Bild und
 ##   keiner überdeckt einen anderen, von 1280×720 bis 32:9, mit wenig und mit allem freigeschaltet, mit
 ##   dreistelligen Zählern, englischen Namen und zwei Reitern mehr; die Figur überdeckt nichts.
+##   Häkchen, Schloss und Seltenheit liegen ganz in ihrer Karte.
 ##   Geprüft wird mit dem Aussehen des Spiels (PartyTheme): main.gd lässt es ohne Fenster weg, und
 ##   genau dessen breitere Knöpfe hatten in 3.4.0 den letzten Reiter aus dem Bild geschoben.
 ## - Spind: Listen nach Seltenheit (seltenste oben, in einer Stufe nach Name), auch bei den Emotes.
@@ -12,6 +13,7 @@ extends Node
 ## - Server: Zwei Kosmetik-Wünsche kurz hintereinander, der zweite gilt (wird nachgeholt).
 ## Endet mit 0 (alles gut) oder 1.
 
+const Wardrobe := preload("res://ui/wardrobe.gd")
 const HubBar := preload("res://ui/hub_bar.gd")
 const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
@@ -30,6 +32,7 @@ const ENGLISH := { "hair": "Hair & Hats", "face": "Face", "beard": "Beards", "bo
 
 var _failed := 0
 var _checks := 0
+var _badges := 0
 
 
 func _ready() -> void:
@@ -41,6 +44,7 @@ func _ready() -> void:
 	CosmeticProgress._persistent = false
 	CosmeticProgress._data = CosmeticStats.normalize(null)
 	await _test_layout("Startstand")
+	_check(_badges > 0, "Kein Häkchen oder Schloss geprüft")
 	for cosmetic in CosmeticRegistry.all():
 		CosmeticProgress._data["unlocked"].append(cosmetic.id)
 	for emote in EmoteRegistry.all():
@@ -142,6 +146,12 @@ func _check_page(wardrobe: Control, panel: Control, screen: Rect2, where: String
 		if wardrobe._scroll.is_ancestor_of(button):
 			_check(rect.position.x >= scroll.position.x and rect.end.x <= scroll.end.x,
 					"Karte ragt seitlich aus der Liste (%s): %s" % [where, rect])
+			for mark: Control in button.get_children(): # Häkchen, Schloss, Seltenheit
+				_check(rect.grow(0.01).encloses(mark.get_global_rect()), "Zeichen ragt aus der Karte (%s): %s in %s" % [where, mark.get_global_rect(), rect])
+				if mark is Wardrobe.Badge:
+					_badges += 1
+					_check(mark.size == Vector2(28, 28) and is_equal_approx(rect.end.x - mark.get_global_rect().end.x, 8.0),
+							"Häkchen oder Schloss sitzt nicht oben rechts (%s): %s in %s" % [where, mark.get_global_rect(), rect])
 			continue
 		var what := "„%s“" % button.text.replace("\n", " ") if button.text else "Farbknopf"
 		_check(screen.encloses(rect), "%s ragt aus dem Bild (%s): %s" % [what, where, rect])

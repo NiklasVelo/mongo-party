@@ -699,7 +699,6 @@ func _make_card(cosmetic: Unlockable, worn: bool, unlocked: bool) -> Button:
 		var badge := Badge.new()
 		badge.locked = not unlocked
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		badge.custom_minimum_size = Vector2(28, 28)
 		card.add_child(badge)
 		badge.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 8)
 	return card
@@ -733,6 +732,10 @@ func _label(text: String, font_size: int, color: Color) -> Label:
 class Badge:
 	extends Control
 	var locked := false
+
+	## Nicht als custom_minimum_size: PRESET_MODE_MINSIZE rechnet ohne sie, das Zeichen wüchse über den Kartenrand.
+	func _get_minimum_size() -> Vector2:
+		return Vector2(28, 28)
 
 	func _draw() -> void:
 		draw_circle(Vector2(14, 14), 14.0, Color(0.05, 0.05, 0.07) if locked else GREEN)

@@ -6,13 +6,15 @@ extends CanvasLayer
 ## acht Plätze (ein Stück mit eigenem Emote legt es auf Platz 1, get_active_wheel); leere Plätze bleiben als blasse Felder stehen, damit die Tasten zu den Plätzen passen.
 ##
 ## Der Knopf in der Lobby öffnet das Rad zum Klicken: Klick wählt, ESC oder Klick in die Mitte
-## schließt. Im Minispiel (nur wo info.emotes_while_playing) gibt das Rad die Maus frei, solange
+## schließt. Am Controller öffnet View (PlayStation: Share/Create) das Rad: Stick oder Steuerkreuz zeigen, A löst aus,
+## B oder View schließt; das Minispiel bekommt solange nichts vom Controller. Im Minispiel (nur wo info.emotes_while_playing) gibt das Rad die Maus frei, solange
 ## es offen ist, und fängt sie danach wieder ein.
 
 const CmdLine := preload("res://core/cmdline.gd")
 const EmoteRegistry := preload("res://core/emotes/emote_registry.gd")
 const Emote := preload("res://core/emotes/emote.gd")
 const MenuPad := preload("res://ui/menu_pad.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 
 const GROUP := &"emote_wheel"
 const PER_PAGE := 8
@@ -32,6 +34,8 @@ var _hovered := -1
 var _held := false
 ## Das Rad hat die eingefangene Maus freigegeben und fängt sie beim Schließen wieder ein.
 var _released_mouse := false
+## Mit dem Controller geöffnet: Die Maus bleibt gefangen.
+var _by_pad := false
 ## Letzte Mausposition aus den Ereignissen (Bildkoordinaten).
 var _mouse := Vector2.ZERO
 
@@ -39,6 +43,7 @@ var _mouse := Vector2.ZERO
 func _ready() -> void:
 	layer = 50 # über den Screens, unter der Freischalt-Meldung
 	add_to_group(GROUP)
+	add_to_group(MenuPad.DEVICE)
 	_wheel = Control.new()
 	_wheel.visible = false
 	_wheel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -57,7 +62,7 @@ func _ready() -> void:
 	empty.set_border_width_all(2)
 	_styles.append(empty)
 	_hint = Label.new()
-	_hint.text = Keybinds.fill(tr("{emote_menu} halten: Emotes"))
+	pad_changed()
 	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hint.add_theme_constant_override("outline_size", 6)
 	_hint.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
@@ -70,6 +75,16 @@ func _ready() -> void:
 	NetworkManager.disconnected.connect(func(_reason: String) -> void: _on_state_changed())
 	if CmdLine.has_flag("auto-emote"):
 		_start_auto_emote()
+
+
+## Controller übernommen oder weggelegt
+func pad_changed() -> void:
+	_hint.text = PadPlay.emote_hint("{emote_menu} halten: Emotes", "{emote_menu}: Emotes") # loc
+
+
+func _exit_tree() -> void:
+	if _by_pad:
+		MenuPad.wheel_open = false
 
 
 func _notification(what: int) -> void:
@@ -98,11 +113,14 @@ func _process(_delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventMouseMotion:
+	if event is InputEventMouseMotion and event.device != MenuPad.STICK_MOUSE:
 		_mouse = event.position
-	if not _wheel.visible:
-		return
 	if MenuPad.skips(event):
+		return
+	if not _wheel.visible:
+		var opener := event as InputEventJoypadButton
+		if opener and opener.pressed and opener.button_index == PadPlay.EMOTE_BUTTON and _is_allowed() and not _is_typing():
+			_open(false, true) # MenuPad bekommt den Druck trotzdem: Der Controller gilt jetzt als benutzt
 		return
 	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
 		_pad_input(event)
@@ -124,6 +142,7 @@ func _input(event: InputEvent) -> void:
 
 ## Offenes Rad am Controller: Stick oder Steuerkreuz zeigen auf ein Emote, A wählt, B schließt, LB/RB blättern.
 func _pad_input(event: InputEvent) -> void:
+	MenuPad.spend()
 	var button := event as InputEventJoypadButton
 	var to := Vector2(Input.get_joy_axis(event.device, JOY_AXIS_LEFT_X), Input.get_joy_axis(event.device, JOY_AXIS_LEFT_Y))
 	if to.length() < 0.5:
@@ -136,7 +155,7 @@ func _pad_input(event: InputEvent) -> void:
 	match button.button_index:
 		JOY_BUTTON_A:
 			_choose_hovered()
-		JOY_BUTTON_B, JOY_BUTTON_START:
+		JOY_BUTTON_B, JOY_BUTTON_START, PadPlay.EMOTE_BUTTON:
 			close()
 		JOY_BUTTON_LEFT_SHOULDER:
 			_turn_page(-1)
@@ -147,8 +166,7 @@ func _pad_input(event: InputEvent) -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not event.is_pressed() or event.is_echo():
 		return
-	var field := get_viewport().gui_get_focus_owner() as LineEdit
-	if field and field.is_editing():
+	if _is_typing():
 		return # tippt gerade, z. B. die Rundenzahl
 	if _wheel.visible and event.is_action_pressed("ui_cancel"):
 		close()
@@ -169,6 +187,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 
+func _is_typing() -> bool:
+	var field := get_viewport().gui_get_focus_owner() as LineEdit
+	return field != null and field.is_editing()
+
+
 ## Für den Knopf in der Lobby: öffnen zum Klicken oder schließen.
 func toggle() -> void:
 	if _wheel.visible:
@@ -181,6 +204,9 @@ func close() -> void:
 	_wheel.visible = false
 	_page = 0
 	_hovered = -1
+	if _by_pad:
+		_by_pad = false
+		MenuPad.wheel_open = false
 	if _released_mouse:
 		_released_mouse = false
 		# Nur, wenn niemand die Maus inzwischen anders gebraucht hat (Menü, Spielende).
@@ -193,12 +219,16 @@ func is_open() -> bool:
 	return _wheel.visible
 
 
-func _open(held: bool) -> void:
+func _open(held: bool, by_pad := false) -> void:
 	_held = held
+	_by_pad = by_pad
+	if by_pad:
+		MenuPad.wheel_open = true
+		_mouse = _wheel.get_global_transform_with_canvas().origin
 	_page = 0
 	_build()
 	_wheel.visible = true
-	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not by_pad:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		_released_mouse = true
 	if held:
@@ -279,7 +309,8 @@ func _build() -> void:
 	_middle = Label.new()
 	var lines := ["Emotes"]
 	if _page_count() > 1:
-		lines.append(tr("Mausrad: Seite %d/%d") % [_page + 1, _page_count()])
+		lines.append(tr("%s/%s: Seite %d/%d") % [PadPlay.button_name("LB"), PadPlay.button_name("RB"), _page + 1, _page_count()]
+				if _by_pad or MenuPad.pad() >= 0 else tr("Mausrad: Seite %d/%d") % [_page + 1, _page_count()])
 	_middle.text = "\n".join(lines)
 	_middle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_middle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

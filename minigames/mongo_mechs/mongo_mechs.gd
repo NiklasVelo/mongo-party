@@ -1615,7 +1615,7 @@ func _fill_build_panel() -> void:
 			var button := Button.new()
 			var p := Parts.part(slot, part_id)
 			button.text = "%s\n%s" % [tr(p["name"]), Parts.card_text(slot, part_id).replace("  ·  ", "\n")]
-			button.tooltip_text = p["text"]
+			button.tooltip_text = Keybinds.fill(tr(p["text"]))
 			button.custom_minimum_size = Vector2(196, 84 if slot != "module" else 66)
 			button.add_theme_font_size_override("font_size", 13)
 			button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1637,6 +1637,14 @@ func _fill_build_panel() -> void:
 	_refresh_build_panel()
 
 
+## Anderes Eingabegerät (pad_play.gd): Die Beschreibung nennt den Knopf für den Arm.
+func refill_keys() -> void:
+	for key: String in _option_buttons:
+		if is_instance_valid(_option_buttons[key]):
+			var parts := key.split(":")
+			_option_buttons[key].tooltip_text = Keybinds.fill(tr(Parts.part(parts[0], parts[1])["text"]))
+
+
 func _refresh_build_panel() -> void:
 	if _build_panel == null or _stats_label == null or not is_instance_valid(_stats_label):
 		return
@@ -1656,7 +1664,7 @@ func _refresh_build_panel() -> void:
 func _update_hud() -> void:
 	_display.update()
 	if _state == State.BUILD:
-		_hint_label.text = ("Klick ein Teil je Zeile an, dann „Fertig!“" if MenuPad.pad() < 0 else "Controller: Steuerkreuz wählt, A bestätigt") if is_participant() else "Die anderen bauen ihre Mechs …"
+		_hint_label.text = ("Klick ein Teil je Zeile an, dann „Fertig!“" if MenuPad.pad() < 0 else Keybinds.fill(tr("Controller: Steuerkreuz wählt, {jump} bestätigt"))) if is_participant() else "Die anderen bauen ihre Mechs …"
 		return
 	if not _own_alive():
 		if _avatars.local_avatar and _state == State.FIGHT:
