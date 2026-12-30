@@ -78,6 +78,7 @@ func _test_flood_valve() -> void:
 			"U-Boot: Ventil im anderen Boot benutzt")
 	_game._send_readings()
 	_equal(_game.reading(0), 2, "U-Boot: Druck aus dem anderen Boot")
+	_equal([_game._told[3], _game._told[1]], [[0, 1, true], [0, 2, false]], "U-Boot: gemeldeter Druck je Boot")
 	await _end()
 	_done += 1
 

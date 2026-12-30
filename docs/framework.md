@@ -151,7 +151,7 @@ erzählen (`Awards.RANK_AWARDS`), gibt es nicht.
 **Kommen und gehen:** Wer mit demselben Namen zurückkommt, ist wieder in seinem Team. Neue kommen ins kleinste Team, das beim Start besetzt war.
 Ändert sich dadurch die Größe, fallen Minispiele weg oder kommen dazu. Hat nur noch ein Team Spieler, endet die Partie nach der Runde mit der Siegerehrung.
 
-Zum Testen: `--team-match N`. Prüfen: `tools/team_modus_test.tscn`, Team-Varianten und ungleiche Teams: `tools/team_varianten_test.tscn`, Bilder: `tools/ui_schau.tscn -- --teams 4 [--ungleich] --spieler 8`.
+Zum Testen: `--team-match N`. Prüfen: `tools/team_modus_test.tscn`, Team-Varianten und ungleiche Teams: `tools/team_varianten_test.tscn` und `tools/team_varianten_neu_test.tscn`, Bilder: `tools/ui_schau.tscn -- --teams 4 [--ungleich] --spieler 8`.
 
 ### Siegerbild vor der Ergebnistafel
 
