@@ -58,7 +58,7 @@ void fragment() {
 			paint = mix(paint, brass.rgb, step(abs(r - 3.12), 0.1) + step(r, 0.42));
 			size = vec2(40.0);
 		}
-		wet = smoothstep(0.52, 0.7, noise(p * 0.33 + 4.0) * 0.75 + noise(p * 1.3) * 0.25);
+		wet = smoothstep(0.56, 0.74, noise(p * 0.4 + 4.0));
 	} else {
 		size = vec2(0.62, 0.31);
 		vec2 q = p;

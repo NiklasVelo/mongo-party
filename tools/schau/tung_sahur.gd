@@ -256,8 +256,8 @@ static func _ride(game: Minigame) -> void:
 	game._time_left = 52.0
 	game._avatars.local_avatar.set_physics_process(false)
 	var ways := {
-		2: [[0.0, -19.0, 0.3, "run"], [5.0, 9.0, 0.6, "run"]],
-		3: [[0.0, -14.5, 1.5, "run"], [5.0, 14.0, 1.6, "run"]],
+		2: [[0.0, -19.0, 1.5, "run"], [1.5, -10.6, 1.4, "run"], [5.0, 9.0, 1.2, "run"]], # um die Bank herum
+		3: [[0.0, -14.5, 1.9, "run"], [5.0, 14.0, 1.6, "run"]],
 		4: [[0.0, -12.5, -1.5, "run"], [5.0, 16.0, -1.4, "run"]],
 		5: [[0.0, -10.0, 0.9, "run"], [5.0, 19.0, 3.8, "run"]],
 		6: [[0.0, -2.0, -4.6, "run"], [3.0, 12.0, -3.6, "run"], [5.0, 20.0, -2.0, "run"]],
@@ -272,7 +272,7 @@ static func _ride(game: Minigame) -> void:
 	var step := func(t: float) -> void:
 		_walk(game, ways, t)
 		var s := smoothstep(-1.5, 5.0, t)
-		camera.look_at_from_position(Vector3(-31.0, 7.0, 4.6).lerp(Vector3(-13.0, 3.6, 0.4), s), Vector3(12.0, 3.4, -1.0).lerp(Vector3(34.0, 5.4, 0.0), s))
+		camera.look_at_from_position(Vector3(-26.0, 3.7, 0.5).lerp(Vector3(-11.0, 2.7, 0.0), s), Vector3(8.0, 2.2, -0.6).lerp(Vector3(30.0, 4.6, 0.0), s))
 	step.call(0.0)
 	game.create_tween().tween_method(step, 0.0, 8.0, 8.0)
 
@@ -284,30 +284,30 @@ static func _strike(game: Minigame) -> void:
 	game._time_left = 9.4
 	game._avatars.local_avatar.set_physics_process(false)
 	var ways := {
-		2: [[0.0, -6.5, -0.6, "run"], [HIT, 0.4, 0.3, "run"], [2.4, 1.6, 0.9, "idle"], [9.0, 1.7, 1.0, "idle"]],
-		3: [[0.0, -2.6, -0.2, "run"], [HIT, 1.9, 1.0, "run"], [9.0, 2.0, 1.1, "idle"]],
-		4: [[0.0, 0.5, -1.6, "run"], [3.5, 14.0, -3.4, "run"], [9.0, 26.0, -3.4, "run"]],
-		5: [[0.0, 3.5, 4.4, "run"], [3.5, 15.0, 4.2, "run"], [9.0, 26.0, 4.2, "run"]],
-		6: [[0.0, 7.0, -0.8, "run"], [3.5, 18.0, 0.8, "run"], [9.0, 22.0, 2.4, "run"]],
+		2: [[0.0, -11.5, -0.6, "run"], [HIT, -4.6, 0.3, "run"], [2.4, -3.4, 0.9, "idle"], [9.0, -3.3, 1.0, "idle"]],
+		3: [[0.0, -7.6, -0.2, "run"], [HIT, -3.1, 1.0, "run"], [9.0, -3.0, 1.1, "idle"]],
+		4: [[0.0, -4.5, -1.6, "run"], [3.5, 9.0, -3.4, "run"], [9.0, 21.0, -3.4, "run"]],
+		5: [[0.0, -1.5, 4.4, "run"], [3.5, 10.0, 4.2, "run"], [9.0, 21.0, 4.2, "run"]],
+		6: [[0.0, 2.0, -0.8, "run"], [3.5, 13.0, 0.8, "run"], [9.0, 17.0, 2.4, "run"]],
 		1: [[0.0, -29.0, -3.0, "idle"], [9.0, -29.1, -3.0, "idle"]],
 	}
 	var camera := Camera3D.new()
 	camera.fov = 64.0
 	game.add_child(camera)
 	camera.make_current()
-	var state := { "hit": false, "aim": Vector3(1.0, 1.4, 1.0) }
+	var state := { "hit": false, "aim": Vector3(-4.0, 1.4, 1.0) }
 	var step := func(t: float) -> void:
 		_walk(game, ways, t)
 		if t > HIT - 0.12 and not state["hit"]:
 			state["hit"] = true
 			game._swing_fx(2, 0.0)
-			game._eliminate(3, Vector3(0.45, 0.0, 1.0))
-		var goal := Vector3(1.0, 1.4, 1.0)
+			game._eliminate(3, Vector3(0.12, 0.0, 1.0))
+		var goal := Vector3(-4.0, 1.4, 1.0)
 		if not game._flights.is_empty():
 			goal = (game._flights[0]["holder"] as Node3D).global_position
-			goal = Vector3(minf(goal.x, 9.0), clampf(goal.y, 1.4, 9.0), minf(goal.z, 16.0))
+			goal = Vector3(goal.x, clampf(goal.y, 1.4, 8.0), minf(goal.z, 16.0))
 		state["aim"] = (state["aim"] as Vector3).lerp(goal, 0.13)
-		camera.look_at_from_position(Vector3(-4.6, 1.9, -4.4), state["aim"])
+		camera.look_at_from_position(Vector3(-6.4, 1.7, -5.4), state["aim"])
 	step.call(0.0)
 	game.create_tween().tween_method(step, 0.0, 9.0, 9.0)
 

@@ -58,7 +58,7 @@ void fragment() {
 	}
 	// Wolken ziehen
 	vec2 drift = dome * 2.1 + vec2(TIME * 0.035, TIME * 0.012);
-	float cloud = smoothstep(0.48, 0.8, noise(drift) * 0.65 + noise(drift * 2.3 + 9.0) * 0.35);
+	float cloud = smoothstep(0.42, 0.85, noise(drift));
 	vec3 veil = mix(vec3(0.07, 0.1, 0.19), pale * 0.34, exp(-d * 3.5));
 	sky = mix(sky, veil + vec3(0.25, 0.3, 0.45) * flash * 1.6, cloud * 0.82);
 	sky += vec3(0.2, 0.25, 0.4) * flash;

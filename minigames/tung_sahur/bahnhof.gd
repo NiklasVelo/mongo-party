@@ -42,6 +42,7 @@ const FLIGHT := 4.5 # so lange kreisen die Tauben
 
 var _tiles: ShaderMaterial
 var _glass: ShaderMaterial
+var _smooth: StandardMaterial3D # Dach und Vorplatz: weit weg, ohne die feine Struktur (SurfaceDetail), das spart Bildzeit
 var _windows: ShaderMaterial
 var _neon: StandardMaterial3D # alles Leuchtende am Strom der Halle
 var _bulb: StandardMaterial3D
@@ -224,8 +225,9 @@ func shatter(pos: Vector3) -> void:
 		return
 	_town_left = 7.0
 	_town.visible = true
-	_fx.splinters(pos, Color(0.75, 0.92, 1.0), 26, 1.7)
-	_fx.ring(pos, Color(0.7, 0.9, 1.0), 2.6, Vector3(signf(pos.x), 0, 0) if absf(pos.x) > Map.WALL_X else Vector3(0, 0.6, signf(pos.z)))
+	for i in 2:
+		_fx.splinters(pos, Color(0.8, 0.95, 1.0), 30, 1.6 + i)
+	_fx.ring(pos, Color(0.7, 0.9, 1.0), 4.5, Vector3(signf(pos.x), 0, 0) if absf(pos.x) > Map.WALL_X else Vector3(0, 0.6, signf(pos.z)))
 	Sfx.play_at("eis_bricht", pos, 0.0, 45.0)
 
 
@@ -359,6 +361,11 @@ func _make_materials() -> void:
 	_tiles.shader = TileShader
 	_glass = ShaderMaterial.new()
 	_glass.shader = GlassShader
+	_smooth = StandardMaterial3D.new() # wie LowPoly.material()
+	_smooth.vertex_color_use_as_albedo = true
+	_smooth.vertex_color_is_srgb = true
+	_smooth.roughness = 0.9
+	_smooth.set_meta(&"glatt", true)
 	_windows = Zug.window_material()
 	_neon = LowPoly.glow_material().duplicate()
 	_bulb = _light_material(Color(2.6, 1.95, 1.05))
@@ -600,8 +607,8 @@ func _build_roof() -> void:
 			var top := _arch(z)
 			steel.block(Vector3(0.06, top - 11.4, 0.06), Vector3(x, (top + 11.4) / 2.0, z), IRON_LIGHT)
 	_add_glass(glass)
-	boards.commit(self, false)
-	steel.commit(self, false)
+	boards.commit(self, false, _smooth)
+	steel.commit(self, false, _smooth)
 
 
 ## Schlafwagenzug auf Gleis 1, die Lok am rechten Ende.
@@ -917,7 +924,7 @@ func _build_town() -> void:
 		# Außenmauer unter den Fenstern
 		_face_quad(poly, Vector3(-Map.WALL_X, Map.GROUND_Y, side * HALL_Z), Vector3(Map.WALL_X, Map.GROUND_Y, side * HALL_Z), Vector3(Map.WALL_X, LEDGE + 0.9, side * HALL_Z),
 				Vector3(-Map.WALL_X, LEDGE + 0.9, side * HALL_Z), Vector3(0, 0, side), Color(0.34, 0.22, 0.2))
-		poly.commit(_town, false)
+		poly.commit(_town, false, _smooth)
 
 
 ## „Ding-dang-dong“ vor einer Durchsage: drei weiche Töne.
