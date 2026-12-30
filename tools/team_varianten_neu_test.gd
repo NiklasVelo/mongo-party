@@ -448,6 +448,20 @@ func _test_sonar_look() -> void:
 	_game._update_visuals(0.0)
 	_equal(_game._subs.keys().filter(func(id: int) -> bool: return (_game._subs[id]["look"]["root"] as Node3D).visible), [1, 3, 5], "Sonar: sichtbare Boote")
 	_equal(_game._help.marker_count(), 2, "Sonar: Schilder über den eigenen Booten")
+	# Rechts außer Sicht, in jeder Höhe: Der Pfeil bleibt neben der Tafel
+	_game._subs[1].merge({ "pos": Vector3.ZERO, "yaw": 0.0 }, true)
+	var shown := 0
+	for z in range(-60, 21, 10):
+		_game._subs[3]["pos"] = Vector3(60, 0, z)
+		_game._subs[5]["pos"] = Vector3(45, 0, z)
+		_game._update_visuals(0.0)
+		_game._place_camera(0.0, true)
+		await _frames(2)
+		for marker: Dictionary in _game._help._markers:
+			var arrow: Label = marker["edge"]
+			shown += int(arrow.visible)
+			_check(not arrow.visible or not arrow.get_global_rect().intersects(_game._board.get_global_rect()), "Sonar: Pfeil auf der Tafel (z = %d)" % z)
+	_check(shown >= 9, "Sonar: kein Pfeil zu Mitspielern außer Sicht")
 	await _end()
 	_done += 1
 

@@ -148,6 +148,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_finale.move_camera = false # die Kamera über Wasser gehört auftauchen.gd
 	if is_team_mode():
 		_help = GameHelp.make(self, "uboot_sonar")
+		_help.edge_right = 282.0 # die Tafel
 	if NetworkManager.is_dedicated_server():
 		return
 	_fx = Fx.of(self)

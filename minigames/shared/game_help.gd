@@ -51,6 +51,8 @@ var mode_id := ""
 var elapsed := 0.0
 ## Abstand der Hinweiszeile vom unteren Rand (Mitte der Zeile), je Spiel einstellbar.
 var step_bottom := 118.0
+## So breit ist rechts eine Tafel, unter die keine Pfeile zu Zielen außer Sicht rutschen sollen.
+var edge_right := 0.0
 ## Höhe (Anteil von oben) der Mitte der Startmeldung und der Karte; 0.5 = Bildschirmmitte.
 var intro_center := 0.42
 ## Höhe (Anteil von oben) der Oberkante der Erklärungen (explain_once).
@@ -403,7 +405,7 @@ func _update_markers() -> void:
 		if camera == null or not (target as Node3D).is_visible_in_tree():
 			continue
 		var spot: Vector3 = label.global_position
-		var size := _screen()
+		var size := _screen() - Vector2(edge_right, 0.0)
 		var behind := camera.is_position_behind(spot)
 		var point := camera.unproject_position(spot)
 		var inside := Rect2(Vector2.ZERO, size).grow(-EDGE_MARGIN).has_point(point)
