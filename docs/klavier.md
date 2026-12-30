@@ -112,8 +112,9 @@ python3 tools/klavier_karten_neu.py [ID ...]     # schreibt nur noten.json, Ton 
   es am Anfang und nach den letzten Fermaten), Sechzehntelläufe zur Hälfte, Bagatelle h-Moll Takt 12 bis 20 zwei von acht Achteln.
 - Griffe wandern mit der Tonhöhe von DF (DFJ) nach JK (FJK). Reichen vier Tasten für einen Lauf nicht, springt er
   einmal zurück und läuft weiter.
-- Nach `klavier_stuecke.py ID` (Ton neu, nur noch Für Elise) immer `klavier_karten_neu.py ID` laufen lassen, sonst steht dort die
-  ausgedünnte Karte. Ändert sich dabei die Melodie, auch `tools/klavier_melodien/<id>.json` anpassen.
+- Nach `klavier_stuecke.py ID` (Ton neu, nur Für Elise und das eigene Country-Stück) immer `klavier_karten_neu.py ID` laufen lassen, sonst steht dort die
+  ausgedünnte Karte. Ändert sich dabei die Melodie, auch `tools/klavier_melodien/<id>.json` anpassen
+  (beim Country-Stück schreibt `klavier_stuecke.py` sie selbst).
 
 ### Abschnitte aus Partituren (`tools/klavier_abschnitte.py`)
 
@@ -133,6 +134,7 @@ stehen dort je Stück. Punktierte Auftakte tippt man vollständig, auch wenn sie
 
 ```bash
 python3 tools/klavier_pruefen.py            # sagt auf Deutsch, was nicht stimmt
+python3 tools/klavier_takt_test.py          # liegt jede Note auf einem Ton der Musik?
 godot --headless --path . --import          # neue Tondateien einlesen (macht auch der Editor)
 godot --headless --path . -- --server --minigame klavier_hero --track mein_lied &
 godot --path . -- --no-intro --join --name Josh --auto-ready --auto-start --track mein_lied
@@ -162,6 +164,9 @@ Im Zweifel weglassen. Notensätze mit „NC“ (nicht kommerziell) gehen nicht, 
 | `bagatelle_h_moll` | Bagatelle h-Moll op. 126 Nr. 4 (Presto), Takt 0–51 mit Wiederholung von Teil A | Ludwig van Beethoven, † 1827 | Ausgabe Breitkopf & Härtel; MEI-Kodierung Werner Goebl, TROMPA-Projekt (github.com/trompamusic-encodings/Beethoven_Op126_BreitkopfHaertel), **CC BY 4.0**; Ton CC0 |
 | `bagatelle_g_dur` | Bagatelle G-Dur op. 126 Nr. 5 (Quasi allegretto), ganz, ohne Wiederholungen | Ludwig van Beethoven, † 1827 | wie Nr. 4, **CC BY 4.0**; Ton CC0 |
 | `appassionata_finale` | Appassionata, 3. Satz, Reprise ab Takt 206 und Presto bis Schluss (f-Moll) | Ludwig van Beethoven, † 1827 | Ausgabe Breitkopf & Härtel, Notensatz Stelios Samelis, Mutopia Project, gemeinfrei; Ton CC0 |
+| `trecker_scheunenfest` | Mit dem Trecker zum Scheunenfest, Country in G-Dur, Schlussrefrain in A-Dur | Mongo Party | eigene Komposition, Noten und Ton berechnet |
 
-Die Bagatellen kommen aus `tools/klavier_aus_partitur.py` (Weg 3), Für Elise aus `tools/klavier_stuecke.py` (von Hand gesetzt),
-alle übrigen aus `tools/klavier_abschnitte.py`. Der Klavierton ist überall berechnet, ohne fremde Aufnahme oder Klangbibliothek.
+Die Bagatellen kommen aus `tools/klavier_aus_partitur.py` (Weg 3), Für Elise und das eigene Country-Stück aus
+`tools/klavier_stuecke.py` (von Hand gesetzt), alle übrigen aus `tools/klavier_abschnitte.py`. Der Klavierton ist überall berechnet, ohne fremde Aufnahme oder Klangbibliothek.
+Das Country-Stück liegt als WAV vor (ohne ffmpeg erzeugt, 22 kHz mono reicht dem berechneten Ton); `klavier_stuecke.py` macht daraus
+OGG, danach die beiden Dateinamen in der `noten.json` prüfen und die WAV-Dateien löschen.

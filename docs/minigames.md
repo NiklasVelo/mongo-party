@@ -554,6 +554,14 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
   Stützpunkt, nur in der Nähe des letzten gesucht). 3 Runden; nach dem ersten Zieleinlauf
   haben die anderen noch 30 s (Anzeige oben), insgesamt höchstens 210 s. Danach zählt kein
   Zieleinlauf mehr.
+- **Startampel** (`startampel.gd`): am Tor über der Linie und groß oben im Bild. Im Countdown des Frameworks geht je Sekunde ein rotes
+  Licht an (mit Ton), mit `start()` werden alle grün, im selben Bild, das das Gas freigibt. Reine Anzeige: Vorher rollt kein Kart,
+  einen Startboost gibt es nicht, und die Rennzeit beginnt wie immer mit `start()`.
+- **Im Ziel:** 2,5 s nach der eigenen Zieldurchfahrt folgt die Kamera dem Führenden der noch Fahrenden, mit Q/E (`spectate_prev/next`)
+  einem anderen. Von selbst wechselt sie erst, wenn ein anderer 12 m vorn liegt. Zuschauer sehen dasselbe von Anfang an.
+- **Schlussbild** (`finish_after` und `shared/finale.gd`, 4 s): Alle stehen hinter der Ziellinie, der Sieger oder das Siegerteam vorn
+  (`siegerplatz.gd`), dazu die Siegerzeit. 210 s + 4 s passen in `max_duration` (250 s).
+- Test für Ampel, Zuschauen, Schlussbild und Bots: `godot --headless --path . res://tools/kart_rennablauf_test.tscn`.
 - Schnellste Runde: Der Server misst jede Runde von Ziellinie zu Ziellinie (`lap_timer.gd`). Es
   zählt nur, wer alle acht Abschnitte der Reihe nach und innerhalb der Begrenzung durchfährt. Die
   erste Runde beginnt an der Linie, nicht am Startplatz. Eigene Zeiten und der Rundenrekord stehen
@@ -561,7 +569,9 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
 - Mausrad gedrückt halten: Kamera schaut nach hinten (springt sofort um).
 - E: Hupe, die alle hören. Ohne Abklingzeit; jedes Hupen fängt neu an.
 - Wertung: Zieleinlauf, danach nach Fortschritt. Team: Platzpunkte der Mitglieder summiert.
-- HUD: Runde, Zeit, Platz, Tempo, Rangliste und Minikarte. Bots fahren der Mittellinie nach.
+- HUD: Runde, Zeit, Platz, Tempo, Rangliste und Minikarte. Bots fahren der Mittellinie nach und driften je nach Stärke
+  (`BOT_DRIFT_…`): leicht nie, mittel in engen Kurven bis zum kleinen Boost, schwer in allen lohnenden bis zum großen. Rundenzeiten und
+  Hänger misst `tools/kartrennen_messreihe.tscn`.
 - Mutation **„Verdrehte Steuerung“** (20 %, `MIXED_UP`): nur eine Runde, dafür sind Gas/Bremse und
   links/rechts vertauscht (nur beim Menschen, Bots fahren normal). Rekord und Bestenliste
   „Schnellste Runde“ zählen dann nicht. Test: Server mit `--minigame kartrennen --mutation verdreht`.
@@ -706,20 +716,26 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
   und Schanzen): einzelne Strohballen, Zweiergruppen mit Lücke in der Mitte, Strohballen-Wand
   mit einer Lücke, Reifen-Schikanen, Schlammpfützen (bremsen stark, rutschig) und
   Boost-Pfeile (+7 m/s). Auf den anderen Strecken sehen sie passend aus (Schneemann, Baumstumpf,
-  Kaktus …), wirken aber gleich.
+  Kaktus …), wirken aber gleich. Der Tastenhinweis warnt vor denen der Strecke (`THEMES`, `avoid`).
+- **Rempler:** Berühren sich zwei Kisten, verliert jede einmal 10 % Tempo (`BUMP_COST`), egal wie lange sie aneinander kleben und wie schnell
+  der Rechner ist. Die nächste Berührung zählt erst, wenn sie eine halbe Sekunde auseinander waren (`BUMP_APART`).
+  Auseinandergeschoben wird nur zur Seite und nach hinten: Von hinten angestoßen kommt man nicht schneller voran, sonst wären Zeiten im Pulk leichter.
 - Start: 3 s anschieben – jeder Druck auf die Leertaste gibt mehr Starttempo.
 - Fahren (client-autoritativ wie im Kartrennen): Tempo aus Hangabtrieb minus Luft- und
-  Rollwiderstand. W duckt (35 % weniger Luftwiderstand, Lenkung träger), S bremst, neben der
+  Rollwiderstand. W duckt (45 % weniger Luftwiderstand, Lenkung träger), S bremst, neben der
   Fahrspur (weiße Linie) bremst der Randstreifen. An der Bande schleift man entlang (wenig
   Tempoverlust); nur harte Einschläge kosten mehr. Schanzen: Abheben fest an der Kante
   (Streckenposition, nicht Höhensprung), Aufwärtstempo = 20 % des Tempos.
 - Unter etwa 10 m/s beschleunigt das Gefälle 30 % stärker (`LOW_SPEED_BOOST`), bis 18 m/s läuft
   das aus. Mausrad gedrückt halten: nach hinten schauen.
 - Kiste (`soapbox.gd`): Holzkiste mit Speichenrädern, bemalter Nase in Spielerfarbe und
-  Fähnchen; Figur sitzt drin. HUD: Platz, Tempo, Rangliste und Höhenprofil mit allen Kisten.
+  Fähnchen; Figur sitzt drin und beugt sich beim Ducken über das Lenkseil, auch bei den Mitspielern (letztes Feld des
+  Zustands, ein `bool`, 8 Bytes je Paket). HUD: Platz, Tempo, Rangliste und Höhenprofil mit allen Kisten.
 - Wertung: Zieleinlauf, danach Fortschritt; nach dem ersten Zieleinlauf noch 20 s,
-  höchstens 180 s. Bots wählen die freie Spur mit dem geringsten Lenkaufwand und ducken
+  höchstens 180 s. Danach das Schlussbild wie im Kartrennen, im Auslauf hinter dem Ziel (4 s, `max_duration` 230 s). Bots wählen die freie Spur mit dem geringsten Lenkaufwand und ducken
   auf freier Strecke (Bot-Zeit ca. 1:20).
+- Tests: `tools/seifenkiste_rennen_test.tscn` (Rempler, Ducken, Hindernistext, Schlussbild); Rennzeiten mit Bots misst
+  `tools/seifenkiste_messreihe.tscn`.
 - **Führung für Neulinge:** Am Start steht die Taste zum Anschieben groß im Bild und geht im schnellen Takt auf und ab (`anschieb_taste.gd`), bis die Kiste rollt.
   Wer mindestens sechsmal gedrückt hat, sieht sie nie wieder.
 - **Controller:** A anschieben, linker Stick lenkt, RT ducken, LT bremsen, RB zurückschauen.
@@ -858,7 +874,8 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
   Anzahl, Taste) und rechnet mit demselben Code (`judge.gd`) die Punkte selbst aus; nur die zählen. Nicht
   zu erkennen ist ein Programm, das im richtigen Moment drückt.
 - Der Start ist bei allen gleichzeitig: Jeder zieht die halbe Paketlaufzeit vom Vorlauf ab.
-- Tests: `godot --headless --path . --script tools/klavier_test.gd`, Stücke: `tools/klavier_pruefen.py`.
+- Tests: `godot --headless --path . --script tools/klavier_test.gd`, Stücke: `tools/klavier_pruefen.py`,
+  Noten auf den Tönen: `tools/klavier_takt_test.py`.
 - Spielkarten der mitgelieferten Stücke: `tools/klavier_karten_neu.py` (Anleitung „Weg 4“ in `docs/klavier.md`).
 
 ## Fast Typers
