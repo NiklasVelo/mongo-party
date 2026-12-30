@@ -5,7 +5,7 @@ import pytest
 from conftest import auth, make_client
 from test_joining import INSTANCE_A, INSTANCE_B, official_key, ticket
 
-from mongo_konten import admin, config, db, limits, rounds
+from mongo_konten import admin, codes, config, db, limits, rounds
 
 
 class Host:
@@ -55,7 +55,7 @@ def test_create_and_join(client, register, host):
     anna, bert = register(name="Anna")["session_token"], register(name="Bert")["session_token"]
     r = create(client, anna)
     code = r.json()["code"]
-    assert r.status_code == 200 and re.fullmatch(f"[{rounds.ALPHABET}]{{4}}-[{rounds.ALPHABET}]{{4}}", code)
+    assert r.status_code == 200 and re.fullmatch(f"[{codes.ALPHABET}]{{4}}-[{codes.ALPHABET}]{{4}}", code)
     assert join(client, anna, code).json() == {"state": "starting", "code": code}
     host.work()
     got = join(client, bert, " " + code.lower().replace("-", " ")).json()  # Schreibweise egal
@@ -229,11 +229,11 @@ def test_nonsense_codes(client, register, host):
 
 
 def test_codes():
-    codes = {rounds.new_code() for _ in range(2000)}
-    assert len(codes) == 2000 and all(rounds.normalize_code(rounds.format_code(c)) == c for c in codes)
-    assert not set(rounds.ALPHABET) & set("AEIOU01258")
-    assert rounds.normalize_code("8bcd 5fg6") == "BBCDSFGG"
-    assert len(rounds.ALPHABET) ** rounds.CODE_LENGTH > 10 ** 11
+    made = {codes.new(rounds.CODE_LENGTH) for _ in range(2000)}
+    assert len(made) == 2000 and all(codes.normalize(codes.pretty(c), rounds.CODE_LENGTH) == c for c in made)
+    assert not set(codes.ALPHABET) & set("AEIOU01258")
+    assert codes.normalize("8bcd 5fg6", rounds.CODE_LENGTH) == "BBCDSFGG"
+    assert len(codes.ALPHABET) ** rounds.CODE_LENGTH > 10 ** 11
 
 
 def test_only_official_servers_manage(client, register):

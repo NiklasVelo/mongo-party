@@ -6,7 +6,7 @@ import os
 
 from fastapi import FastAPI
 
-from . import API_VERSION, accounts, api, beats, config, db, errors, hashing, origins, progress, admin_api
+from . import API_VERSION, accounts, api, beats, config, db, errors, hashing, hosting_api, origins, progress, reach, throttle, admin_api
 
 # Festes Testkonto für tools/konten_dev.sh (nur Testmodus mit MONGO_KONTEN_SEED=1): Benutzername tester.
 TEST_ACCOUNT_NUMBER = "1000000000000001"
@@ -46,6 +46,8 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
     app.state.pepper = config.pepper(settings.db_path)
     app.state.password_queue = hashing.Queue()
     app.state.beats = beats.Beats(settings.db_path)
+    app.state.reach = reach.Reach(settings.db_path, local=settings.test_mode)
+    app.state.throttle = throttle.Throttle()
     app.state.rules = progress.Rules(settings.assets_dir)
     conn = db.connect(settings.db_path)
     try:
@@ -58,6 +60,7 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
         access.addFilter(_not_a_beat)
     app.include_router(api.beat_router)
     app.include_router(api.router)
+    app.include_router(hosting_api.router)
     app.include_router(admin_api.router)
 
     @app.get(f"/{API_VERSION}/health")

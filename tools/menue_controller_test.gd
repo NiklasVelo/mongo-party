@@ -20,6 +20,8 @@ const CosmeticStats := preload("res://core/cosmetics/cosmetic_stats.gd")
 const BattlePass := preload("res://core/battle_pass/battle_pass.gd")
 const CreditsPanel := preload("res://ui/credits_panel.gd")
 const SettingsPanel := preload("res://ui/settings_panel.gd")
+const Samples := preload("res://tools/serverliste_test.gd")
+const TextPrompt := preload("res://ui/text_prompt.gd")
 const ME := 1
 const DPAD := { SIDE_LEFT: JOY_BUTTON_DPAD_LEFT, SIDE_TOP: JOY_BUTTON_DPAD_UP, SIDE_RIGHT: JOY_BUTTON_DPAD_RIGHT,
 		SIDE_BOTTOM: JOY_BUTTON_DPAD_DOWN }
@@ -131,6 +133,7 @@ func _test_main_menu() -> void:
 		_check(not is_instance_valid(settings) and settings_button.has_focus(), "Einstellungen: B führt nicht zurück auf den Knopf")
 	await _test_pages(menu, "Hauptmenü")
 	await _test_private_round(menu)
+	await _test_server_list(menu)
 	menu.queue_free()
 	await _frames(2)
 
@@ -223,6 +226,79 @@ func _test_private_round(menu: Control) -> void:
 	await _press(JOY_BUTTON_B)
 	await _frames(2)
 	_check(not is_instance_valid(panel) and menu._private_button.has_focus(), "Private Runde: B führt nicht zurück auf den Knopf")
+
+
+## Serverliste: finden, Einladungscode tippen, eigener Server; der Dienst antwortet hier nicht, die Server kommen aus dem Test.
+func _test_server_list(menu: Control) -> void:
+	menu._servers_button.visible = true
+	await _frames(2)
+	await _to(menu._servers_button)
+	await _press(JOY_BUTTON_A)
+	await _frames(3)
+	var panel := _panel(menu, load("res://ui/server_list_panel.gd"))
+	_check(panel != null, "A öffnet die Serverliste nicht")
+	if panel == null:
+		return
+	await _wait_idle(panel)
+	panel._servers = range(12).map(func(i: int) -> Dictionary: return Samples.entry(str(i), "Server %d" % i))
+	panel._show_servers()
+	await _frames(3)
+	await _survey("Serverliste", panel)
+	# Nach unten bleibt der Fokus in der Spalte, die Liste rollt mit
+	var join := _button(panel.list.get_child(0), "Beitreten")
+	await _to(join)
+	for i in 3:
+		await _press(JOY_BUTTON_DPAD_DOWN)
+	_check(_focus() == _button(panel.list.get_child(3), "Beitreten"), "Serverliste: dreimal nach unten führt zu %s" % _name(_focus()))
+	var code := _button(panel, "Einladungscode …")
+	await _to(code)
+	await _press(JOY_BUTTON_A)
+	await _frames(3)
+	var prompt := _panel(menu, TextPrompt)
+	_check(prompt != null and not panel.visible, "A öffnet die Eingabe des Codes nicht")
+	if prompt:
+		await _survey("Einladungscode", prompt)
+		for key: String in ["K", "7"]:
+			await _to(_button(prompt, key))
+			await _press(JOY_BUTTON_A)
+		_check(prompt.edit.text == "K7", "Code mit dem Controller tippen: %s" % prompt.edit.text)
+		await _press(JOY_BUTTON_B)
+		await _frames(2)
+		_check(panel.visible and code.has_focus(), "Eingabe: B führt nicht zurück auf den Knopf, sondern %s" % _name(_focus()))
+	# Reiter mit RB, eigener Server
+	await _press(JOY_BUTTON_RIGHT_SHOULDER)
+	await _wait_idle(panel)
+	_check(panel.own_page.visible, "RB wechselt nicht zu „Mein Server“")
+	for servers: Array in [[], [Samples.own(), Samples.own({ "access": "password" })]]:
+		panel.own_page.servers = servers
+		panel.own_page.selected = 0
+		panel.own_page._build()
+		await _frames(3)
+		await _survey("Mein Server (%d)" % servers.size(), panel)
+	for text: String in ["Einladungen …", "Gesperrte …", "Schlüssel …"]:
+		var button := _button(panel.own_page, text)
+		await _to(button)
+		await _press(JOY_BUTTON_A)
+		await _frames(3)
+		var sub := menu.get_child(-1) as Control
+		_check(sub != panel and not panel.visible, "A öffnet „%s“ nicht" % text)
+		if sub == panel:
+			continue
+		await _survey(text, sub)
+		await _press(JOY_BUTTON_B)
+		await _frames(2)
+		_check(panel.visible and _focus() != null and panel.is_ancestor_of(_focus()), "„%s“: B führt nicht zurück" % text)
+	await _press(JOY_BUTTON_B)
+	await _frames(2)
+	_check(not is_instance_valid(panel) and menu._servers_button.has_focus(), "Serverliste: B führt nicht zurück auf den Knopf")
+
+
+## Wartet, bis die (hier immer scheiternden) Anfragen an den Dienst beantwortet sind
+func _wait_idle(panel: Control) -> void:
+	for i in 20:
+		await _frames(1)
+	while Account.get_children().any(func(n: Node) -> bool: return n is HTTPRequest) and is_instance_valid(panel):
+		await _frames(1)
 
 
 ## Auswahlfeld (eigenes kleines Fenster): A klappt auf, Steuerkreuz und A wählen, B klappt nur das Feld zu.

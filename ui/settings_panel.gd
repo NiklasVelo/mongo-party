@@ -9,6 +9,7 @@ signal closed
 const KeybindPanel := preload("res://ui/keybind_panel.gd")
 const AccountSettingsPanel := preload("res://ui/account_settings_panel.gd")
 const CreditsPanel := preload("res://ui/credits_panel.gd")
+const ModerationPanel := preload("res://ui/moderation_panel.gd")
 const MenuPad := preload("res://ui/menu_pad.gd")
 
 var _keys_button: Button
@@ -120,6 +121,12 @@ func _ready() -> void:
 		account.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		account.pressed.connect(_open_account.bind(account))
 		row.add_child(account)
+	if NetworkManager.can_moderate: # eigener Server der Serverliste, auch mitten in der Partie
+		var players := Button.new()
+		players.text = "Spieler …"
+		players.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		players.pressed.connect(_open_players.bind(players))
+		row.add_child(players)
 	var credits := Button.new()
 	credits.text = "Credits …"
 	credits.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -192,6 +199,16 @@ func _open_account(button: Button) -> void:
 		if not Account.is_logged_in():
 			_close()
 			return
+		visible = true
+		button.grab_focus())
+	add_sibling(panel)
+
+
+## Spieler verwalten (docs/serverliste.md) statt dieses Fensters zeigen; danach geht es hier weiter.
+func _open_players(button: Button) -> void:
+	var panel := ModerationPanel.new()
+	visible = false
+	panel.closed.connect(func() -> void:
 		visible = true
 		button.grab_focus())
 	add_sibling(panel)

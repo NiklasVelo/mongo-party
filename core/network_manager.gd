@@ -23,6 +23,10 @@ signal player_left(id: int, info: Dictionary)
 signal emote_played(id: int, emote_id: String)
 ## Nur Server: Jemand hat ein Emote gemacht (auch auf dem dedizierten Server, zählt für die Spezialpreise).
 signal server_emote_played(id: int)
+## Dürfen wir hier Spieler rauswerfen? (can_moderate hat sich geändert)
+signal moderation_changed
+## Antwort des Servers aufs Rauswerfen oder Sperren, fertig übersetzt
+signal moderation_note(text: String, is_error: bool)
 
 const DEFAULT_PORT := 7777
 ## Nicht größer als die Farbpalette (PlayerColors), sonst gibt es Farben doppelt.
@@ -31,6 +35,9 @@ const MAX_NAME_LENGTH := 16
 const JOIN_TIMEOUT_SEC := 10.0
 ## So lange darf eine Verbindung ohne Anmeldung einen Platz belegen.
 const REGISTER_TIMEOUT_SEC := 10.0
+
+## Wer rausgeworfen wurde, kommt so lange nicht wieder herein (nur in dieser Sitzung des Servers).
+const KICK_MINUTES := 5
 
 enum Mode { OFFLINE, SERVER, HOST, CLIENT }
 
@@ -64,6 +71,12 @@ var _account_ticket := ""
 var joined_as_guest := false
 ## Wessen Verbindung ist gerade schlecht? (auf allen Instanzen)
 var connection_watch: ConnectionWatch
+## Wir betreiben diesen Server (docs/serverliste.md) und dürfen Spieler rauswerfen und sperren.
+var can_moderate := false
+## Nur Server: Spieler, die laut Konto-Dienst der Besitzer sind (id -> true).
+var _owners: Dictionary = {}
+## Nur Server: rausgeworfene Konten (Spieler-ID -> bis wann, ms).
+var _kicked_until: Dictionary = {}
 
 
 func _ready() -> void:
@@ -107,6 +120,7 @@ func host_game(player_name: String, port: int) -> Error:
 	server_port = port
 	_local_name = player_name
 	joined_as_guest = false
+	_set_moderate(Account.is_hosted_server())
 	log_info("Host läuft auf Port %d" % port)
 	Account.set_serving(port)
 	if Account.is_logged_in():
@@ -166,6 +180,8 @@ func _create_server(port: int) -> Error:
 	_last_requests.clear()
 	_pending_logins.clear()
 	_accounts.clear()
+	_owners.clear()
+	_kicked_until.clear()
 	_next_order = 0
 	return OK
 
@@ -187,6 +203,8 @@ func _end(reason: Variant) -> void:
 	players.clear()
 	_pending_logins.clear()
 	_accounts.clear()
+	_owners.clear()
+	_set_moderate(false)
 	_endless_emotes.clear()
 	_account_ticket = ""
 	round_code = ""
@@ -685,6 +703,9 @@ func _server_guest_login(id: int, player_name: String) -> void:
 	if Account.is_official_server() and not CmdLine.has_flag("allow-bots"):
 		_kick(id, Loc.msg("Dieser Server verlangt ein Konto. Bitte melde dich im Hauptmenü an (aktuelle Spielversion nötig)."))
 		return
+	if not Account.guests_allowed() and not CmdLine.has_flag("allow-bots"):
+		_kick(id, Loc.msg("Auf diesen Server kommst du nur mit Konto. Such ihn in der Serverliste oder lass dich einladen."))
+		return
 	_server_register(id, player_name, "")
 
 
@@ -710,10 +731,17 @@ func _server_account_login(id: int, ticket: String) -> void:
 	if number == "" or old == 1: # 1 = der Host selbst
 		_kick(id, Loc.msg("Dieses Konto spielt schon auf diesem Server."))
 		return
+	var wait := int(_kicked_until.get(number, 0)) - Time.get_ticks_msec()
+	if wait > 0:
+		_kick(id, Loc.msg("Du wurdest gerade rausgeworfen. Versuch es in %d min noch einmal.", [ceili(wait / 60000.0)]))
+		return
 	if old != null:
 		_replace_connection(old)
 	PlayerProfiles.set_account_info(id, r.data) # Getragenes und Freigeschaltetes vom Dienst
 	_server_register(id, String(r.data.get("display_name", "")), number)
+	if r.data.get("owner") == true and Account.is_hosted_server() and players.has(id):
+		_owners[id] = true
+		_rpc_may_moderate.rpc_id(id)
 
 
 ## Nur Server: Dasselbe Konto kommt mit einem gültigen Ticket noch einmal. Der Konto-Dienst gibt es nur heraus,
@@ -725,6 +753,75 @@ func _replace_connection(old: int) -> void:
 		_rpc_kicked.rpc_id(old, Loc.msg("Dein Konto hat sich in einem anderen Fenster angemeldet."))
 	(multiplayer as SceneMultiplayer).disconnect_peer(old)
 	_on_peer_disconnected(old) # disconnect_peer löst das Signal nicht aus
+
+
+# --- Rauswerfen und Sperren (docs/serverliste.md) ---------------------------------------------------
+# Nur auf Servern der Serverliste und nur für ihren Besitzer. Wer das ist, sagt der Konto-Dienst beim Einlösen des Tickets.
+# Sperren merkt sich der Dienst: Er gibt dem Gesperrten für diesen Server kein Ticket mehr.
+
+func _set_moderate(on: bool) -> void:
+	if can_moderate != on:
+		can_moderate = on
+		moderation_changed.emit()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_may_moderate() -> void:
+	_set_moderate(true)
+
+
+## Spieler rauswerfen, mit ban auch dauerhaft sperren. Die Antwort kommt über moderation_note.
+func request_remove_player(id: int, ban: bool) -> void:
+	if is_server():
+		_server_remove_player(local_id(), id, ban)
+	else:
+		_rpc_remove_player.rpc_id(1, id, ban)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_remove_player(id: int, ban: bool) -> void:
+	if is_server():
+		_server_remove_player(multiplayer.get_remote_sender_id(), id, ban)
+
+
+func _server_may_moderate(id: int) -> bool:
+	return Account.is_hosted_server() and players.has(id) and (_owners.has(id) or (mode == Mode.HOST and id == 1))
+
+
+func _server_remove_player(sender: int, id: int, ban: bool) -> void:
+	if not _server_may_moderate(sender) or not players.has(id) or _server_may_moderate(id) or _kicked.has(id):
+		return
+	var account := get_account(id)
+	var player_name := get_player_name(id)
+	var note := Loc.msg("%s ist rausgeworfen.", [player_name])
+	var failed := false
+	if ban and account == "":
+		note = Loc.msg("%s ist rausgeworfen. Gäste ohne Konto lassen sich nicht sperren.", [player_name])
+		failed = true
+	elif ban:
+		var r: Dictionary = await Account.ban_on_server(account)
+		note = Loc.msg("%s ist gesperrt.", [player_name]) if r.ok \
+				else Loc.msg("%s ist rausgeworfen, aber nicht gesperrt: %s", [player_name, r.reason])
+		failed = not r.ok
+		if not is_server():
+			return
+	if account != "":
+		_kicked_until[account] = Time.get_ticks_msec() + KICK_MINUTES * 60000
+	if players.has(id) and get_account(id) == account and not _kicked.has(id):
+		_kick(id, Loc.msg("Du bist auf diesem Server gesperrt.") if ban and not failed else Loc.msg("Du wurdest vom Server geworfen."))
+	if sender == local_id():
+		_show_moderation_note(note, failed)
+	elif is_peer_connected(sender):
+		_rpc_moderation_note.rpc_id(sender, note, failed)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_moderation_note(note: Variant, failed: bool) -> void:
+	_show_moderation_note(note, failed)
+
+
+func _show_moderation_note(note: Variant, failed: bool) -> void:
+	moderation_note.emit(Loc.render(note), failed)
 
 
 ## Nur Server: Kennung des Kontos ("" = Gast/Testbot). Seit dem Benutzernamen-Login die Spieler-ID,
@@ -769,6 +866,7 @@ func _on_peer_disconnected(id: int) -> void:
 	var info: Dictionary = players[id]
 	players.erase(id)
 	_accounts.erase(id)
+	_owners.erase(id)
 	_emote_times.erase(id)
 	log_info("Spieler hat das Spiel verlassen: %s (ID %d)" % [info["name"], id])
 	_broadcast_players()

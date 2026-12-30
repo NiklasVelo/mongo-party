@@ -8,36 +8,17 @@ from __future__ import annotations
 import secrets
 import sqlite3
 
-from . import db, joining, servers
+from . import codes, db, joining, servers
 from .errors import ApiError
 from .messages import text
 
-# Ohne Vokale (keine Wörter) und ohne alles, was sich verwechseln lässt. 24^8 ≈ 1,1 * 10^11 Codes.
-ALPHABET = "BCDFGHJKMNPQRSTVWXYZ3479"
 CODE_LENGTH = 8
-# Falsch abgelesen: kommt im Code nicht vor, sieht aber so aus wie
-LOOKALIKES = str.maketrans({"8": "B", "6": "G", "5": "S", "2": "Z", "0": "Q", "O": "Q", "U": "V", "A": "4", "E": "3"})
-
 MAX_PLAYERS = 12                       # wie NetworkManager.MAX_PLAYERS im Spiel
 HOST_GONE = 20                         # so lange nichts vom Verwalter gehört: nicht erreichbar
 START_SECONDS = 60                     # so lange darf ein Start höchstens dauern
 MAX_LIVE_PER_ACCOUNT = 2
 MAX_PER_HOUR = 12                      # je Konto
 KEEP_ENDED = 24 * 3600                 # so lange heißt es noch „beendet“ statt „gibt es nicht“
-
-
-def new_code() -> str:
-    return "".join(secrets.choice(ALPHABET) for _ in range(CODE_LENGTH))
-
-
-def format_code(code: str) -> str:
-    return code[:4] + "-" + code[4:]
-
-
-def normalize_code(raw: str) -> str | None:
-    """'k7mq 4xpt' -> 'K7MQ4XPT', None = kann kein Code sein."""
-    code = "".join(ch for ch in raw.upper() if ch not in " -–_.").translate(LOOKALIKES)
-    return code if len(code) == CODE_LENGTH and all(ch in ALPHABET for ch in code) else None
 
 
 # --- Für Spieler ----------------------------------------------------------------------------
@@ -57,7 +38,7 @@ def status(conn: sqlite3.Connection, account_id: int) -> dict:
     own = conn.execute("SELECT code FROM rounds WHERE owner_id = ? AND state != 'ended' ORDER BY created_at DESC, rowid DESC",
                        (account_id,)).fetchone()
     return {"available": bool(hosts), "free": sum(max(0, h["free"]) for h in hosts),
-            "code": format_code(own["code"]) if own and hosts else ""}
+            "code": codes.pretty(own["code"]) if own and hosts else ""}
 
 
 def create(conn: sqlite3.Connection, account_id: int, limited: bool = True) -> dict:
@@ -76,16 +57,16 @@ def create(conn: sqlite3.Connection, account_id: int, limited: bool = True) -> d
             raise ApiError(429, "rounds_slow_down", text("rounds_slow_down"))
     if hosts[0]["free"] <= 0:
         raise ApiError(409, "rounds_full", text("rounds_full"))
-    code = new_code()
+    code = codes.new(CODE_LENGTH)
     while conn.execute("SELECT 1 FROM rounds WHERE code = ?", (code,)).fetchone():
-        code = new_code()
+        code = codes.new(CODE_LENGTH)
     conn.execute("INSERT INTO rounds (id, code, server_id, owner_id, state, created_at) VALUES (?, ?, ?, ?, 'requested', ?)",
                  (secrets.token_hex(12), code, hosts[0]["server_id"], account_id, t))
-    return {"code": format_code(code), "state": "starting"}
+    return {"code": codes.pretty(code), "state": "starting"}
 
 
 def find(conn: sqlite3.Connection, raw_code: str) -> sqlite3.Row | None:
-    code = normalize_code(raw_code)
+    code = codes.normalize(raw_code, CODE_LENGTH)
     return conn.execute("SELECT r.*, h.address, h.last_seen_at FROM rounds r JOIN round_hosts h ON h.server_id = r.server_id "
                         "WHERE r.code = ?", (code,)).fetchone() if code else None
 
@@ -99,14 +80,14 @@ def join(conn: sqlite3.Connection, row: sqlite3.Row, account_id: int, instance: 
     if row["last_seen_at"] <= db.now() - HOST_GONE:
         raise ApiError(503, "rounds_offline", text("rounds_offline"))
     if row["state"] != "open":
-        return {"state": "starting", "code": format_code(row["code"])}
+        return {"state": "starting", "code": codes.pretty(row["code"])}
     server = servers.normalize_addr(f"{row['address']}:{row['port']}")
     # Wer nach einem Absturz zurückkommt, belegt seinen Platz noch: den vollen Server darf er trotzdem ansteuern.
     back = conn.execute("SELECT 1 FROM presence WHERE account_id = ? AND server_addr = ?", (account_id, server)).fetchone()
     if row["players"] >= MAX_PLAYERS and not back:
         raise ApiError(409, "round_full", text("round_full", MAX_PLAYERS))
     ticket = joining.new_ticket(conn, account_id, instance, server, row["server_id"], row["id"])
-    return {"state": "open", "code": format_code(row["code"]), "address": row["address"], "port": row["port"], "ticket": ticket,
+    return {"state": "open", "code": codes.pretty(row["code"]), "address": row["address"], "port": row["port"], "ticket": ticket,
             "official": True}
 
 

@@ -14,6 +14,8 @@ const AccountPanel := preload("res://ui/account_panel.gd")
 const ShopPanel := preload("res://ui/shop_panel.gd")
 const HubBar := preload("res://ui/hub_bar.gd")
 const PrivateRoundPanel := preload("res://ui/private_round_panel.gd")
+const ServerListPanel := preload("res://ui/server_list_panel.gd")
+const TextPrompt := preload("res://ui/text_prompt.gd")
 const MenuPad := preload("res://ui/menu_pad.gd")
 const PlayerColors := preload("res://core/player_colors.gd")
 
@@ -34,6 +36,8 @@ var _account_label: Label
 var _account_panel: Control
 ## „Private Runde …“, nur zu sehen, wenn unser Server gerade welche anbietet
 var _private_button: Button
+## „Serverliste …“, nur zu sehen, wenn der Dienst sie eingeschaltet hat (docs/serverliste.md)
+var _servers_button: Button
 
 
 func _ready() -> void:
@@ -81,6 +85,7 @@ func _ready() -> void:
 	_name_edit.text_submitted.connect(func(_t: String) -> void: _on_join_pressed())
 	_name_edit.text_changed.connect(func(_t: String) -> void: _show_self())
 	_add_private_button()
+	_add_servers_button()
 	_load_settings()
 	if Account.enabled():
 		_setup_account()
@@ -140,6 +145,42 @@ func _check_private_rounds() -> void:
 	_private_button.visible = r.ok and r.data.get("available") == true
 	if r.ok and String(r.data.get("code", "")) != "":
 		PrivateRoundPanel.last_code = PrivateRoundPanel.format_code(String(r.data["code"]))
+
+
+func _add_servers_button() -> void:
+	_servers_button = Button.new()
+	_servers_button.text = "Serverliste …"
+	_servers_button.visible = false
+	_servers_button.pressed.connect(func() -> void: open_server_list())
+	_private_button.add_sibling(_servers_button)
+	Account.logged_in.connect(_check_server_list)
+	_check_server_list()
+
+
+func _check_server_list() -> void:
+	if not Account.enabled() or not Account.is_logged_in():
+		return
+	var r: Dictionary = await Account.fetch_servers()
+	_servers_button.visible = r.ok and r.data.get("available") == true
+
+
+func open_server_list() -> ServerListPanel:
+	if not _check_name():
+		return null
+	var panel := ServerListPanel.new()
+	panel.host_requested.connect(func(key: String) -> void:
+		Account.use_hosted_key(key)
+		_on_host_pressed()
+		if NetworkManager.mode != NetworkManager.Mode.HOST:
+			Account.use_hosted_key("")
+			panel.say(_status_label.text, true))
+	add_child(panel)
+	return panel
+
+
+## Mit diesem Port hostet das Menü.
+func host_port() -> int:
+	return int(_port_spin.value)
 
 
 func open_private_round() -> PrivateRoundPanel:
@@ -280,7 +321,8 @@ func apply_cmdline() -> void:
 		_on_join_pressed()
 
 
-func _on_join_pressed() -> void:
+## door: Passwort oder Einladungscode, wenn der Server das verlangt (Account.DOOR_ERRORS)
+func _on_join_pressed(door := {}) -> void:
 	if not _check_name():
 		return
 	var ip := _ip_edit.text.strip_edges()
@@ -295,31 +337,34 @@ func _on_join_pressed() -> void:
 		show_message("Melde beim Konto-Dienst an …")
 		_set_busy(true)
 		target = IP.resolve_hostname(ip)
-		var r: Dictionary = await Account.join_ticket("%s:%d" % [ip, port], target)
+		var r: Dictionary = await Account.join_ticket("%s:%d" % [ip, port], target, door)
 		if r.error == "unknown_server":
 			NetworkManager.log_info("Der Konto-Dienst kennt den Server %s:%d nicht: beitreten ohne Konto" % [ip, port])
 		elif not r.ok:
-			_join_refused(r)
+			_join_refused(r, _on_join_pressed)
 			return
 		ticket = String(r.data.get("ticket", ""))
 	_connect_to(ip, port, ticket, target)
 
 
 ## Über die Server-ID beitreten (--join-server): Adresse und Ticket kommen vom Dienst.
-func _join_server(id: String) -> void:
+func _join_server(id: String, door := {}) -> void:
 	if not _check_name():
 		return
 	show_message("Melde beim Konto-Dienst an …")
 	_set_busy(true)
-	var r: Dictionary = await Account.join_ticket_by_id(id)
+	var r: Dictionary = await Account.join_ticket_by_id(id, door)
 	if not r.ok:
-		_join_refused(r)
+		_join_refused(r, func(answer: Dictionary) -> void: _join_server(id, answer))
 		return
 	_connect_to(String(r.data.get("address", "")), int(r.data.get("port", 0)), String(r.data.get("ticket", "")))
 
 
-func _join_refused(r: Dictionary) -> void:
+## again(door): noch einmal, mit Passwort oder Einladungscode
+func _join_refused(r: Dictionary, again: Callable) -> void:
 	show_message(r.message, true)
+	if r.error in Account.DOOR_ERRORS:
+		add_child(TextPrompt.door(r.error, again))
 	if not Account.is_logged_in():
 		_show_account_panel()
 
@@ -372,6 +417,7 @@ func _set_busy(busy: bool) -> void:
 	_join_button.disabled = busy
 	_host_button.disabled = busy
 	_private_button.disabled = busy
+	_servers_button.disabled = busy
 	_cancel_button.visible = busy
 
 

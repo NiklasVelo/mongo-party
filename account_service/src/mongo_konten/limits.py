@@ -180,6 +180,33 @@ def code_failed(conn: sqlite3.Connection, ip: str, account_id: int) -> None:
     _count(conn, [k for k, _, _ in _code_keys(ip, account_id)], CODE_FORGET)
 
 
+# Einladungscodes selbst betriebener Server: wie bei privaten Runden, mit eigenen Zählern.
+def _invite_keys(net: str, account_id: int) -> list[tuple[str, int, int]]:
+    return [(f"invite:acct:{account_id}", CODE_FREE_ACCOUNT, MAX_DELAY), (f"invite:ip:{net}", CODE_FREE_IP, MAX_DELAY)]
+
+
+def check_invite(conn: sqlite3.Connection, net: str, account_id: int) -> None:
+    _check(conn, _invite_keys(net, account_id), CODE_FORGET)
+
+
+def invite_failed(conn: sqlite3.Connection, net: str, account_id: int) -> None:
+    _count(conn, [k for k, _, _ in _invite_keys(net, account_id)], CODE_FORGET)
+
+
+# Passwort eines selbst betriebenen Servers: je Konto und Server, dazu je Anschluss über alle Konten und Server. Nie je Server
+# allein, sonst sperrte ein Fremder alle anderen aus.
+def start_server_password(conn: sqlite3.Connection, net: str, account_id: int, server_id: int) -> Attempt:
+    """Wie start_login."""
+    keys = [(f"server:{server_id}|acct:{account_id}", FAIL_FREE_ACCOUNT, MAX_DELAY), (f"server:ip:{net}", FAIL_FREE_IP, MAX_DELAY)]
+    _check(conn, keys)
+    return _start(conn, [k for k, _, _ in keys])
+
+
+def server_password_ok(conn: sqlite3.Connection, account_id: int, server_id: int, attempt: Attempt) -> None:
+    _take_back(conn, attempt)
+    conn.execute("DELETE FROM login_fail WHERE key = ?", (f"server:{server_id}|acct:{account_id}",))
+
+
 def cleanup(conn: sqlite3.Connection) -> None:
     """Datenschutz: IP-Spuren nach 7 Tagen löschen."""
     cutoff = db.now() - 7 * DAY

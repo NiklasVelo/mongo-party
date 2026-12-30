@@ -11,6 +11,8 @@ KONTO = Spieler-ID, Benutzername oder (alte) Kontonummer.
   uv run mongo-konten sichern ZIELORDNER [ANZAHL]         (Standard 14 Stände behalten)
   uv run mongo-konten server-neu NAME ADRESSE...          (offizieller Server, z. B. halluzinator.de:7777)
   uv run mongo-konten server-liste | server-entfernen NAME
+  uv run mongo-konten serverliste [an|aus]                (Serverliste im Spiel; ohne Angabe: Schalter, Server, Meldungen)
+  uv run mongo-konten server-ausblenden SERVER-ID | server-einblenden SERVER-ID
   uv run mongo-konten runden                                (private Runden, die gerade laufen)
   uv run mongo-konten fortschritt KONTO                     (Pass, Zähler, Freigeschaltetes anzeigen)
   uv run mongo-konten freischalten KONTO KENNUNG...         (Kosmetik von Hand)
@@ -28,7 +30,7 @@ from pathlib import Path
 
 import json
 
-from . import accounts, config, db, origins, progress, security, servers, shop
+from . import accounts, config, db, hosting, origins, progress, security, servers, shop
 from .rules import stats
 
 
@@ -143,15 +145,40 @@ def cmd_server_neu(conn, args: list[str]) -> None:
 
 def cmd_server_liste(conn, args: list[str]) -> None:
     for r in conn.execute("SELECT * FROM servers ORDER BY official DESC, id"):
-        where = ", ".join(json.loads(r["addresses"])) if r["official"] else "%s:%s" % servers.address_of(r)
+        where = ", ".join(json.loads(r["addresses"])) if r["official"] else "%s:%s" % servers.address_of(r) if r["port"] else "nie gestartet"
         print(f"{r['name']:<16} {'eigener' if r['official'] else 'fremd  '} {r['public_id']}  {where}  zuletzt {_fmt_time(r['last_seen_at'])}")
 
 
 def cmd_server_entfernen(conn, args: list[str]) -> None:
     with db.Tx(conn):
+        # Selbst betriebene mit Besitzer: erst hosted, sonst hält der Trigger hosted_stays die Zeile fest
+        conn.execute("DELETE FROM hosted WHERE server_id = (SELECT id FROM servers WHERE name = ?)", (" ".join(args),))
         n = conn.execute("DELETE FROM servers WHERE name = ?", (" ".join(args),)).rowcount
         db.audit(conn, "admin", "server_remove", " ".join(args))
     print("Entfernt." if n else "Kein Server mit diesem Namen.")
+
+
+def cmd_serverliste(conn, args: list[str]) -> None:
+    if args and args[0] not in ("an", "aus"):
+        raise SystemExit("Aufruf: serverliste [an|aus]")
+    if args:
+        with db.Tx(conn):
+            hosting.switch(conn, args[0] == "an", "admin")
+    view = hosting.admin_view(conn)
+    print(f"Die Serverliste ist {'AN' if view['enabled'] else 'AUS'}.")
+    for s in view["servers"]:
+        flags = [s["access"], "läuft" if s["online"] else "aus", "ausgeblendet" if s["hidden"] else "",
+                 {True: "erreichbar", False: "nicht erreichbar", None: ""}[s["reachable"]] if s["online"] else ""]
+        print(f"{s['server_id']}  {s['title']:<32}  {', '.join(f for f in flags if f)}  {s['players']} Spieler  von {s['owner']} ({s['owner_id']})")
+        for r in s["reports"]:
+            print(f"    gemeldet {_fmt_time(r['at'])} von {r['name']} ({r['player_id']}): {r['reason']}, hieß „{r['title']}“. {r['note']}".rstrip())
+    print(f"{len(view['servers'])} selbst betriebene(r) Server, {sum(len(s['reports']) for s in view['servers'])} Meldung(en)")
+
+
+def _hide(conn, args: list[str], hidden: bool) -> None:
+    with db.Tx(conn):
+        hosting.hide(conn, " ".join(args), hidden, "admin")
+    print("Ausgeblendet." if hidden else "Wieder zu sehen.")
 
 
 def cmd_runden(conn, args: list[str]) -> None:
@@ -230,6 +257,9 @@ COMMANDS = {
     "server-neu": cmd_server_neu,
     "server-liste": cmd_server_liste,
     "server-entfernen": cmd_server_entfernen,
+    "serverliste": cmd_serverliste,
+    "server-ausblenden": lambda c, a: _hide(c, a, True),
+    "server-einblenden": lambda c, a: _hide(c, a, False),
     "runden": cmd_runden,
 }
 

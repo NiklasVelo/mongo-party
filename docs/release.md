@@ -228,6 +228,8 @@ Joshs Server als `systemd --user`-Dienst `mongo-konten` auf `127.0.0.1:8791`, ö
   Tickets nur noch für den neuesten. Dann `mongo-konten sichern ~/mongo-konten/sicherung`, Dienst ausrollen, Spiel-Release. Ältere Spiele und Server
   laufen am neuen Dienst weiter; der Schutz zwischen fremden Servern gilt erst mit neuem Dienst **und** neuem Spiel. Ein paar Wochen später
   `MONGO_KONTEN_ALTE_TICKETS_BIS` in `~/.config/mongo-konten/env` setzen ([`plan-konten.md`](plan-konten.md), „Server-ID“).
+- **Serverliste (Migration 017), einmalig:** `mongo-konten sichern ~/mongo-konten/sicherung`, Dienst ausrollen, Spiel-Release. Die Liste ist danach
+  aus, zu sehen ist nichts. Einschalten erst, wenn das Release bei allen ist: `mongo-konten serverliste an` ([`serverliste.md`](serverliste.md)).
 - Admin: `cd ~/mongo-konten/app/account_service && .venv/bin/mongo-konten` (ohne Angaben zeigt es alle Befehle).
 - Status: `systemctl --user status mongo-konten`, `journalctl --user -u mongo-konten`; Kachel „Mongo Konten“ im Portal.
 
