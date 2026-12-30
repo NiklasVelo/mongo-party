@@ -268,7 +268,7 @@ func _test_lobby() -> void:
 # --- Partie -------------------------------------------------------------------------------------------
 
 func _test_same_teams() -> void:
-	_start([0, 1, 0, 1, 0, 1], ["sumo_ring", "tasten_duell", "rocket_mongos", "malerei", "verstecken"])
+	_start([0, 1, 0, 1, 0, 1], ["sumo_ring", "tasten_duell", "rocket_mongos", "malerei", "lampenfieber"])
 	var picks := GameManager.team_picks.duplicate()
 	var played := {}
 	var orders := {}
