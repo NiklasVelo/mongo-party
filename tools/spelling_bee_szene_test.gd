@@ -32,6 +32,7 @@ func _ready() -> void:
 	await _test_together_alone()
 	await _test_swabian()
 	await _test_symbols()
+	await _test_early_answers()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -344,6 +345,41 @@ func _type_word() -> void:
 
 func _tag(id: int) -> String:
 	return _game._characters[id].get_node("Model/NameTag").text
+
+
+## Wann nimmt der Server eine Antwort an, wenn er selbst beim Vorlesen hängt? Der Rechner des Spielers läuft weiter, für ihn
+## zählt also die Wanduhr: Ab dem Ende des Vorlesens muss jede Antwort gelten, mehr als EARLY davor keine.
+func _test_early_answers() -> void:
+	await _start([ME] as Array[int])
+	Engine.time_scale = 1.0
+	for hang: int in [0, 300, 500, 1000, -1]: # ms; -1: bis nach dem Ende des Vorlesens
+		await _early_answer(hang)
+	await _stop()
+
+
+func _early_answer(hang: int) -> void:
+	var turn: int = _game._turn
+	var before := Time.get_ticks_msec() # der Zug begann nach before und spätestens bei begun
+	while _game._turn == turn or _game._server_state != _game.State.SHOW:
+		before = Time.get_ticks_msec()
+		await get_tree().process_frame
+	var begun := Time.get_ticks_msec()
+	var listen := int((_game.Rules.LEAD + _game._speak_time(_game._word)) * 1000.0)
+	await get_tree().create_timer(0.1).timeout
+	OS.delay_msec(hang if hang >= 0 else listen + 200)
+	var refused := 0 # so lange nach dem Ende des Vorlesens noch abgewiesen (ms)
+	while true:
+		var now := Time.get_ticks_msec()
+		_game._rpc_submit(_game._turn, _game._word)
+		if not _game._answers.is_empty():
+			print("Hänger %5d ms, Vorlesen %d ms: angenommen ab %+d ms" % [hang, listen, now - begun - listen])
+			_check(now - before - listen >= -320, "Hänger %d ms: Antwort %d ms zu früh angenommen" % [hang, begun + listen - now])
+			break
+		refused = maxi(refused, now - begun - listen)
+		if refused > 5000:
+			break
+		await get_tree().process_frame
+	_check(refused == 0, "Hänger %d ms: Antworten bis %d ms nach dem Vorlesen abgewiesen" % [hang, refused])
 
 
 # --- Hilfen -----------------------------------------------------------------------

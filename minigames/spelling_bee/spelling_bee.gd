@@ -31,6 +31,8 @@ const Practice := preload("res://minigames/shared/practice.gd")
 ## So oft (s) geht der getippte Stand an die Zuschauer.
 const TYPING_INTERVAL := 0.1
 const TYPING_LIMIT_MS := 40
+## Beim Tippenden läuft die Uhr etwas anders als auf dem Server: So knapp (s) vor dem Ende des Vorlesens gilt eine Antwort schon.
+const EARLY := 0.3
 ## Probewort: so viel mehr Zeit zum Tippen, und so lange steht das Ergebnis.
 const PRACTICE_EXTRA := 4.0
 const PRACTICE_RESULT := 3.0
@@ -68,6 +70,7 @@ var _done: Dictionary = {} # id -> true, hat schon abgeschickt (nur mit _togethe
 var _rules: Rules
 var _server_state := State.WAITING
 var _timer := 0.0
+var _typing_from := 0 # Wanduhr (ms), wann das Vorlesen beim Tippenden frühestens zu Ende ist
 var _groups: Array = []
 var _answers: Dictionary = {} # id -> { "text": String, "ok": bool, "entered": bool, "ms": int }
 var _last_typing: Dictionary = {} # id -> { "text": String, "ms": int }, letzter gemeldeter Stand
@@ -246,6 +249,7 @@ func _send_turn(data: Dictionary) -> void:
 	_server_state = State.SHOW
 	_timer = Rules.LEAD + _speak_time(data["word"])
 	_on_turn(data)
+	_typing_from = Time.get_ticks_msec() + int(_timer * 1000.0)
 	rpc_clients(&"_rpc_turn", data)
 
 
@@ -257,8 +261,7 @@ func _rpc_submit(turn: int, text: String, entered := true) -> void:
 	var id := get_sender_id()
 	if turn != _turn or not _active.has(id) or _answers.has(id):
 		return
-	# Beim Tippenden läuft die Uhr etwas anders als hier: ganz knapp zu früh ist in Ordnung
-	if _server_state != State.TYPE and not (_server_state == State.SHOW and _timer < 0.3):
+	if _server_state != State.TYPE and not (_server_state == State.SHOW and _heard_out()):
 		return
 	text = Rules.clean(text, _letters)
 	var ms := Time.get_ticks_msec()
@@ -269,6 +272,12 @@ func _rpc_submit(turn: int, text: String, entered := true) -> void:
 		_on_done(id)
 		rpc_clients(&"_rpc_done", _turn, id)
 	_resolve_if_complete()
+
+
+## Ist das Vorlesen beim Tippenden zu Ende (bis auf EARLY)? _timer allein reicht nicht: Hängt der Server, verwirft Godot alles
+## über 8 Physikschritte (0,13 s) und _timer geht nach, während der Spieler schon tippt. Dann zählt die Wanduhr.
+func _heard_out() -> bool:
+	return _timer < EARLY or Time.get_ticks_msec() > _typing_from - int(EARLY * 1000.0)
 
 
 ## Zwischenstand beim Tippen, nur für die Anzeige bei den anderen.

@@ -3,7 +3,10 @@ extends Node
 ##   --server --server-lang en   Server: spielt drei Runden mit englischen Wörtern
 ##   --name N --lang L           Client: tippt mit echten Tastendrücken, was sein Rechner vorliest
 ## Die Sprache der Runde kommt nur über den Zustand des Servers zu den Clients. In der ersten Runde tippt der deutsche
-## alles groß (zählt auf Englisch), in der dritten der englische falsch. Endet mit 0 (alles gut) oder 1.
+## alles groß (zählt auf Englisch), in der dritten der englische falsch.
+##   --haenger MS                nur Server: hängt im zweiten Zug so lange, während vorgelesen wird. Der Client läuft weiter
+##                               und tippt sofort; seine Antwort muss trotzdem gelten.
+## Endet mit 0 (alles gut) oder 1.
 
 const NetzSelbstlauf := preload("res://tools/netz_selbstlauf.gd")
 const CmdLine := preload("res://core/cmdline.gd")
@@ -70,6 +73,9 @@ func _serve() -> void:
 		await _wait_for("nächster Zug nach %d" % turn, func() -> bool: return _game._turn > turn or _game._server_state == _game.State.DONE)
 		if _game._turn > turn:
 			_words.append(_game._word)
+			if turn == 1 and CmdLine.has_flag("haenger"):
+				await get_tree().create_timer(0.3).timeout
+				OS.delay_msec(CmdLine.get_value("haenger").to_int())
 	await _wait_for("Endstand", func() -> bool: return not ranking.is_empty())
 	_check(_words.size() == ROUNDS * 2, "%d Züge: %s" % [_words.size(), _words])
 	for word in _words:
@@ -112,12 +118,14 @@ func _play(port: int) -> void:
 			mine += 1
 			_check(_shown(_game._hint_label) == texts[0], "Hinweis: " + _shown(_game._hint_label))
 			await _wait_for("tippen", _game._can_type)
+			var typing_from := Time.get_ticks_msec()
 			var wrong := language == "en" and mine == ROUNDS
 			for c in (word.to_upper() if language == "de" and mine == 1 else word):
 				await _press(KEY_A, c)
 			if wrong:
 				await _press(KEY_X, "x")
 			await _press(KEY_ENTER)
+			print("Zug %d: %d Zeichen in %d ms getippt" % [turn, word.length(), Time.get_ticks_msec() - typing_from])
 			await _wait_for("Ergebnis", func() -> bool: return _game._state == _game.State.RESULT)
 			_check(_shown(_game._hint_label) == (texts[2] % word if wrong else texts[1]), "Ergebnis: " + _shown(_game._hint_label))
 	_rpc_heard.rpc_id(1, language, heard)
