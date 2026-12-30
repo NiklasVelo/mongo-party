@@ -784,12 +784,13 @@ func _rpc_remove_player(id: int, ban: bool) -> void:
 		_server_remove_player(multiplayer.get_remote_sender_id(), id, ban)
 
 
-func _server_may_moderate(id: int) -> bool:
+## Nur Server: Darf dieser Spieler hier Spieler rauswerfen und Rekorde löschen?
+func server_may_moderate(id: int) -> bool:
 	return Account.is_hosted_server() and players.has(id) and (_owners.has(id) or (mode == Mode.HOST and id == 1))
 
 
 func _server_remove_player(sender: int, id: int, ban: bool) -> void:
-	if not _server_may_moderate(sender) or not players.has(id) or _server_may_moderate(id) or _kicked.has(id):
+	if not server_may_moderate(sender) or not players.has(id) or server_may_moderate(id) or _kicked.has(id):
 		return
 	var account := get_account(id)
 	var player_name := get_player_name(id)

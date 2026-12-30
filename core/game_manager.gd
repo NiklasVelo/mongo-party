@@ -30,6 +30,7 @@ const ModeSettings := preload("res://core/mode_settings.gd")
 const Teams := preload("res://core/teams.gd")
 const TeamMatch := preload("res://core/team_match.gd")
 const Highscores := preload("res://core/highscores.gd")
+const ServerRecords := preload("res://core/server_records.gd")
 const RemoteMotion := preload("res://core/remote_motion.gd")
 const Awards := preload("res://core/awards.gd")
 const VoteDraw := preload("res://core/vote_draw.gd")
@@ -176,6 +177,8 @@ var _phase_time_left := 0.0
 var _played_ids: Array[String] = [] # Minispiele dieser Partie, in Reihenfolge
 var _final_started_msec := 0
 var _highscores: Highscores = null
+## Eigene Rekordliste eines Servers der Serverliste (auf allen Instanzen, docs/serverliste.md)
+var server_records: ServerRecords
 ## Mit Konten: Cache der Rekorde vom Dienst geladen bzw. wird gerade geladen
 var _remote_records_loaded := false
 var _remote_records_loading := false
@@ -199,6 +202,9 @@ var _net_sync_pending: Dictionary = {}
 
 func _ready() -> void:
 	_vote_rng.randomize()
+	server_records = ServerRecords.new()
+	server_records.name = "ServerRecords" # gleicher Pfad auf allen Rechnern (RPC)
+	add_child(server_records)
 	# Standard-Rundenzahl des Servers, z. B. --rounds 5
 	if CmdLine.has_flag("rounds"):
 		rounds_total = clampi(CmdLine.get_value("rounds").to_int(), MIN_ROUNDS, MAX_ROUNDS)
@@ -1345,6 +1351,8 @@ func _build_team_standings(list: Array) -> Array:
 # --- Server: ewige Rekorde (siehe docs/framework.md, „Rekorde“) --------------------------------
 
 func _get_highscores() -> Highscores:
+	if server_records.active():
+		return server_records.store()
 	if _highscores == null:
 		# Rekorde liegen im Konto-Dienst, hier nur ein Cache (docs/plan-konten.md, Etappe 6)
 		_highscores = Highscores.new()
@@ -1404,9 +1412,9 @@ func _record_player(id: int) -> Dictionary:
 	return { "account_number": minigame.get_account_of(id), "name": minigame.get_player_name(id) }
 
 
-## Rekorde zählen nur auf offiziellen Servern; andere zeigen sie nur an.
+## Zentrale Rekorde zählen nur auf offiziellen Servern; andere zeigen sie nur an. Server der Serverliste führen ihre eigenen.
 func _records_count() -> bool:
-	return Account.is_official_server() or test_records_local
+	return server_records.active() or Account.is_official_server() or test_records_local
 
 
 func _record_key() -> String:
@@ -1435,7 +1443,11 @@ func _record_label() -> Dictionary:
 func _show_record() -> void:
 	if minigame == null:
 		return
-	if not _remote_records_loaded:
+	if Account.is_hosted_server():
+		if not server_records.active():
+			return # noch keine Antwort vom Dienst: lieber nichts zeigen als die zentralen
+		server_records.store().set_label(_record_key(), _record_label())
+	elif not _remote_records_loaded:
 		var shown := minigame
 		_get_highscores()
 		if _remote_records_loading:
@@ -1571,6 +1583,7 @@ func _get_state() -> Dictionary:
 		"standings": standings.duplicate(true),
 		"record": record.duplicate(true),
 		"board": board.duplicate(true),
+		"own_records": server_records.active(),
 		"vote": vote.duplicate(true),
 		"awards": awards.duplicate(true),
 		"time_left": _phase_time_left,
@@ -1608,8 +1621,13 @@ func _apply_state(state: Dictionary) -> void:
 	team_standings = state["team_standings"]
 	round_results = state["round_results"]
 	standings = state["standings"]
-	record = state["record"]
-	board = state["board"]
+	server_records.announced = state.get("own_records") is bool and state["own_records"]
+	if NetworkManager.is_server() or (Account.joined_official and not NetworkManager.joined_as_guest):
+		record = state["record"]
+		board = state["board"]
+	else: # fremder Server: nichts ungeprüft übernehmen
+		record = ServerRecords.clean_record(state.get("record"))
+		board = ServerRecords.clean_board(state.get("board"))
 	vote = state.get("vote", {})
 	awards = state.get("awards", [])
 	if phase != old_phase and phase in [Phase.LOBBY, Phase.PLAYING]:
@@ -1619,6 +1637,8 @@ func _apply_state(state: Dictionary) -> void:
 	if phase != old_phase and not NetworkManager.is_server():
 		NetworkManager.log_info("Phase: %s (Runde %d/%d)" % [Phase.keys()[phase], round_index, rounds_total])
 		if phase == Phase.COUNTDOWN and record.has("name"):
+			if server_records.shown(): # gelesen von tools/server_rekorde_lauf.sh
+				NetworkManager.log_info(server_records.headline())
 			NetworkManager.log_info("Bisheriger Rekord: %s" % record["name"])
 		if phase == Phase.ROUND_RESULTS and record.get("broken", false):
 			NetworkManager.log_info("Neuer Rekord: %s" % record["name"])
@@ -1743,6 +1763,7 @@ func _unload_minigame() -> void:
 
 
 func _on_disconnected(_reason: String) -> void:
+	server_records.reset()
 	# Lokalen Zustand komplett zurücksetzen.
 	_unload_minigame()
 	phase = Phase.LOBBY

@@ -1,11 +1,12 @@
 extends RefCounted
 ## Ewige Rekorde der Minispiele: vergleichen, im Speicher halten. Ohne Autoloads. Benutzt wird es
-## nur vom GameManager auf dem Server als Cache des Konto-Dienstes (der entscheidet endgültig); die
-## Clients bekommen das Ergebnis mit dem Rundenzustand. Eine Datei gibt es nur in Tests
-## (tools/highscore_test.gd).
+## nur auf dem Server: vom GameManager als Cache des Konto-Dienstes (der entscheidet endgültig, ohne Datei) und
+## von core/server_records.gd als eigene Liste eines selbst betriebenen Servers (mit Datei). Die Clients bekommen
+## das Ergebnis mit dem Rundenzustand.
 ##
 ## Aufbau (wie GET /v1/records, JSON): { "version": 1, "records": { SCHLÜSSEL: { "value", "name", "date" } },
-##                 "boards": { SCHLÜSSEL: [ { "value", "name", "date" }, … ] } }
+##                 "boards": { SCHLÜSSEL: [ { "value", "name", "date" }, … ] },
+##                 "labels": { SCHLÜSSEL: Variante als Servernachricht (Loc.msg) } }   nur in der eigenen Datei
 ## "boards" sind Bestenlisten (bester Eintrag zuerst, jeder Name nur einmal); ältere Dateien
 ## haben noch keine.
 ## SCHLÜSSEL ist die Minispiel-ID, bei getrennten Wertungen „ID/Variante“.
@@ -21,11 +22,12 @@ const BOARD_SIZE := 10
 var path := ""
 var _records: Dictionary = {}
 var _boards: Dictionary = {}
+var _labels: Dictionary = {}
 ## false: Die vorhandene Datei ist nicht lesbar, dann auch nicht überschreiben.
 var _can_save := true
 
 
-## file_path "": ohne Datei (Normalfall: Cache des Konto-Dienstes). Mit Pfad nur in Tests.
+## file_path "": ohne Datei (Normalfall: Cache des Konto-Dienstes). Mit Pfad: eigene Liste und Tests.
 func _init(file_path: String = "") -> void:
 	path = file_path
 	if path != "":
@@ -50,6 +52,44 @@ func set_record(key: String, entry: Variant) -> void:
 func set_board(key: String, entries: Variant) -> void:
 	if entries is Array:
 		_boards[key] = normalize_boards({key: entries})[key]
+
+
+## Variante zum Anzeigen in der eigenen Liste; gespeichert wird sie mit dem nächsten Eintrag.
+func set_label(key: String, label: Dictionary) -> void:
+	if not label.is_empty():
+		_labels[key] = label
+
+
+## Alles, nach Schlüssel geordnet: { "board", "key", "label", "place", "value", "name", "date" }
+func all_entries() -> Array:
+	var keys := _records.keys()
+	keys.append_array(_boards.keys().filter(func(key: String) -> bool: return not _records.has(key)))
+	keys.sort()
+	var result := []
+	for key: String in keys:
+		var about := { "key": key, "label": _labels.get(key, {}) }
+		if _records.has(key):
+			result.append(get_record(key).merged(about).merged({ "board": false, "place": 1 }))
+		var board := get_board(key)
+		for i in board.size():
+			result.append((board[i] as Dictionary).merged(about).merged({ "board": true, "place": i + 1 }))
+	return result
+
+
+## Löscht den Rekord, mit Name stattdessen dessen Platz in der Bestenliste.
+func remove(key: String, board_name := "") -> void:
+	if board_name == "":
+		_records.erase(key)
+	elif _boards.has(key):
+		_boards[key] = get_board(key).filter(func(entry: Dictionary) -> bool: return entry["name"] != board_name)
+	_save()
+
+
+func clear() -> void:
+	_records.clear()
+	_boards.clear()
+	_labels.clear()
+	_save()
 
 
 static func make_key(minigame_id: String, variant: String) -> String:
@@ -221,11 +261,29 @@ func _load() -> void:
 		_records = normalize(parsed["records"])
 		if parsed.get("boards") is Dictionary:
 			_boards = normalize_boards(parsed["boards"])
+		if parsed.get("labels") is Dictionary:
+			for key: Variant in parsed["labels"]:
+				if key is String and parsed["labels"][key] is Dictionary:
+					_labels[key] = _whole_numbers(parsed["labels"][key])
 		return
 	# Kaputte Datei zur Seite legen und frisch anfangen
 	push_warning("Rekorde sind beschädigt und werden neu angelegt: " + path)
 	if DirAccess.rename_absolute(path, path + ".kaputt") != OK:
 		_can_save = false
+
+
+## JSON kennt nur Kommazahlen; aus „4.0 Spieler“ wird wieder „4 Spieler“.
+static func _whole_numbers(value: Variant) -> Variant:
+	if value is float and is_finite(value) and value == roundf(value) and absf(value) < 1.0e9:
+		return int(value)
+	if value is Array:
+		return value.map(_whole_numbers)
+	if value is Dictionary:
+		var result := {}
+		for key: Variant in value:
+			result[key] = _whole_numbers(value[key])
+		return result
+	return value
 
 
 ## Erst daneben schreiben, dann umbenennen: ein Absturz kann die Datei so nicht zerstören.
@@ -237,7 +295,8 @@ func _save() -> void:
 	if file == null:
 		push_warning("Rekorde können nicht gespeichert werden: " + path)
 		return
-	var ok := file.store_string(JSON.stringify({ "version": 1, "records": _records, "boards": _boards }, "\t"))
+	var ok := file.store_string(JSON.stringify({ "version": 1, "records": _records, "boards": _boards,
+			"labels": _labels }, "\t"))
 	file.flush()
 	ok = ok and file.get_error() == OK
 	file.close()

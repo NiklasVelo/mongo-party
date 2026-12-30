@@ -13,6 +13,7 @@ const TeamPanel := preload("res://lobby/team_panel.gd")
 const HubBar := preload("res://ui/hub_bar.gd")
 const PrivateRoundPanel := preload("res://ui/private_round_panel.gd")
 const ModerationPanel := preload("res://ui/moderation_panel.gd")
+const ServerRecordsPanel := preload("res://ui/server_records_panel.gd")
 const MenuPad := preload("res://ui/menu_pad.gd")
 const TitleFont := preload("res://assets/fonts/title_font.tres")
 
@@ -26,6 +27,8 @@ var _unofficial_label: Label
 ## Nur auf dem eigenen Server der Serverliste
 var _reach_label: Label
 var _moderate_button: Button
+## Auf Servern der Serverliste, für alle: ihre eigene Rekordliste
+var _records_button: Button
 var _rounds_spin: SpinBox
 var _language_row: Control
 var _language_option: OptionButton
@@ -123,6 +126,10 @@ func _build_side_panel() -> Control:
 	_moderate_button.text = "Spieler verwalten …"
 	_moderate_button.pressed.connect(func() -> void: add_child(ModerationPanel.new()))
 	box.add_child(_moderate_button)
+	_records_button = Button.new()
+	_records_button.text = "Rekorde dieses Servers …"
+	_records_button.pressed.connect(func() -> void: add_child(ServerRecordsPanel.new()))
+	box.add_child(_records_button)
 	NetworkManager.moderation_changed.connect(_update_own_server)
 	Account.hosted_changed.connect(_update_own_server)
 	_update_own_server()
@@ -312,6 +319,7 @@ func _update_unofficial() -> void:
 ## Eigener Server der Serverliste: Spieler verwalten; steht er nicht in der Liste, warum.
 func _update_own_server() -> void:
 	_moderate_button.visible = NetworkManager.can_moderate
+	_records_button.visible = GameManager.server_records.shown()
 	var hosting := NetworkManager.mode == NetworkManager.Mode.HOST and Account.is_hosted_server()
 	_reach_label.visible = hosting and Account.hosted.get("reachable") != true
 	if not hosting:
@@ -359,6 +367,7 @@ func _refresh() -> void:
 	_modes_button.disabled = false # Nicht-Spielleiter sehen die Auswahl nur an (ModeMenu prüft selbst)
 	_refresh_teams(is_leader)
 	_refresh_bot_buttons(is_leader)
+	_records_button.visible = GameManager.server_records.shown()
 
 	var total := NetworkManager.players.size()
 	var ready_count := NetworkManager.players.values().filter(func(p: Dictionary) -> bool: return p["ready"]).size()

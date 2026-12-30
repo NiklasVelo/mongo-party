@@ -1,7 +1,7 @@
 # Serverliste und selbst betriebene Server
 
 Spieler können eigene Minispiel-Server betreiben, mit eigenem Namen, Zugang und Sperrliste. Sie stehen in einer Liste im Spiel. **Ab Werk
-ist sie aus**, dann ist im Spiel nichts davon zu sehen. Münzen, Fortschritt, Battle Pass und Rekorde zählen weiter nur auf unseren Servern:
+ist sie aus**, dann ist im Spiel nichts davon zu sehen. Münzen, Fortschritt, Battle Pass und zentrale Rekorde zählen weiter nur auf unseren Servern:
 Ein selbst betriebener ist beim Dienst immer `official = 0` (docs/plan-konten.md, „Server-ID“).
 
 ## Ein- und ausschalten
@@ -62,6 +62,7 @@ nie an eine genannte. Nur öffentliche Adressen, Ports ab 1024, je Ziel höchste
 | „Mein Server“: anlegen, einstellen, hier starten, Einladungen, Gesperrte, Schlüssel | `ui/server_own_page.gd`, `ui/server_own_windows.gd` |
 | Passwort- und Codefeld mit Bildschirmtastatur für den Controller | `ui/text_prompt.gd`, `ui/pad_keyboard.gd` |
 | Rauswerfen und Sperren (Lobby, im Spiel über die Einstellungen) | `ui/moderation_panel.gd`, `NetworkManager.request_remove_player` |
+| Rekordliste des Servers (Lobby) | `ui/server_records_panel.gd`, `core/server_records.gd` |
 | Aufrufe an den Dienst, Server-Schlüssel | `core/account/account_client.gd` |
 
 - **Starten:** „Hier starten“ hostet auf diesem PC (Host-Modus), solange das Spiel offen ist. Dauerhaft auf einem anderen Rechner: Schlüssel in eine Datei,
@@ -73,10 +74,29 @@ nie an eine genannte. Nur öffentliche Adressen, Ports ab 1024, je Ziel höchste
 - Der Schlüssel liegt auf dem PC in `user://server_schluessel.json`, nur für den Benutzer des Rechners, wie die Anmeldung in `konto.json`.
 - „Hosten“ im Hauptmenü und Server ohne Schlüssel sind wie immer: ohne Namen, nicht in der Liste, Gäste erlaubt.
 
-Noch nicht dabei: „Nur Freunde“, eigene Rekordliste je Server, Serverpaket, automatische Portfreigabe.
+## Eigene Rekordliste
+
+Jeder Server der Serverliste führt seine eigenen Rekorde und Bestenlisten (`core/server_records.gd`, gerechnet und gespeichert mit
+`core/highscores.gd` wie die zentralen). Der Konto-Dienst bekommt davon nichts und braucht dafür auch nichts.
+
+- **Datei** auf dem Rechner, auf dem der Server läuft: `user://rekorde_server_<Server-ID>.json`, der volle Pfad steht im Log. Sie übersteht Neustart,
+  Update und einen neuen Schlüssel. Wer seinen Server im Spiel löscht, löscht damit auch die Datei auf diesem PC. Ein Umzug ist eine Kopie der Datei.
+- **Anzeige:** Ladescreen und Ergebnis zeigen auf solchen Servern nur diese Liste, darüber steht „Rekorde auf „NAME““. Den Namen nennt der Konto-Dienst
+  mit dem Beitritts-Ticket (`title`), nicht der Server. Nennt ein älterer Dienst keinen, steht dort „Rekorde dieses Servers“.
+- **Ganze Liste:** in der Lobby „Rekorde dieses Servers …“ (`ui/server_records_panel.gd`), für alle, höchstens 300 Einträge.
+- **Löschen** darf nur der Besitzer, dort einzeln oder alles, jeweils mit Rückfrage. Der Server prüft das bei jeder Anfrage. Steht jemand
+  als Rekord und in der Bestenliste, sind das zwei Einträge. Ohne Spiel: Server beenden, Datei löschen.
+- **Nicht vertrauenswürdig:** Was ein fremder Server schickt, geht beim Spieler durch `ServerRecords.clean_…`: Namen höchstens 40 Zeichen (Teams 160), ohne Steuer-
+  und unsichtbare Zeichen und ohne eckige Klammern, Werte über 0 bis 10⁹, Datum nur als Datum, höchstens 10 Plätze je Bestenliste, nur
+  Minispiele, die es gibt. Angezeigt wird alles in einfachen Labels.
+- Einträge hängen am Namen, nicht am Konto: Der Server braucht so keine Kennungen aufzuheben, und Gäste stehen mit in der Liste.
+- Unsere Server und Server ohne Schlüssel („Hosten“ im Hauptmenü) sind wie bisher: die einen melden zentral, die anderen zeigen die zentralen Rekorde nur an.
+
+Noch nicht dabei: „Nur Freunde“, Serverpaket, automatische Portfreigabe.
 
 ## Prüfen
 
 - Dienst: `account_service/tests/test_hosting.py`, `tests/test_reach.py`. Neue Endpunkte für Server gehören in `test_foreign_server_counts_nothing`.
 - Spiel: `tools/serverliste_test.tscn`, mit dem Controller `tools/menue_controller_test.tscn`, echtes Netz mit echtem Dienst `tools/serverliste_lauf.sh`.
+- Rekordliste: `tools/server_rekorde_test.tscn` (mit Gegenprobe: dieselbe Runde auf einem offiziellen Server), echtes Netz mit Neustart `tools/server_rekorde_lauf.sh`.
 - Bilder: `godot --path . res://tools/ui_schau.tscn -- --nur server --lang en --bilder ORDNER`.

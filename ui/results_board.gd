@@ -287,6 +287,10 @@ func _build_side(info: MinigameInfo) -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
 	margin.add_child(box)
+	var own_records := GameManager.server_records.headline() # Server der Serverliste: nicht die zentralen Rekorde
+	if own_records != "":
+		_line(box, own_records, 15, PartyTheme.SOFT)
+		Loc.raw(box.get_child(-1))
 	var broken: bool = record.get("broken", false)
 	# Neuer erster Platz in der Bestenliste
 	var board_broken: bool = not board.is_empty() and not (board["entries"] as Array).is_empty() \
@@ -309,7 +313,7 @@ func _build_side(info: MinigameInfo) -> Control:
 				_line(box, "Der allererste Rekord hier" if old.is_empty() else tr("Vorher: %s von %s") % [
 						Highscores.format_value(old["value"], fastest, info.record_unit), old["name"]], 14, Color(0.75, 0.72, 0.86))
 	if not board.is_empty():
-		if box.get_child_count() > 0:
+		if not record.is_empty():
 			box.add_child(HSeparator.new())
 		if board_broken:
 			box.add_child(PartyTheme.title("NEUER REKORD!", 28))

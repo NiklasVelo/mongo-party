@@ -383,6 +383,9 @@ func _show_intro(info: MinigameInfo) -> void:
 		_add_text("%s: %s" % [team, ", ".join(names)], Teams.team_color(i))
 	if GameManager.minigame and not GameManager.minigame.is_participant():
 		_add_text("Du schaust in dieser Runde zu.", Color(1, 0.6, 0.6))
+	var own_records := GameManager.server_records.headline()
+	if own_records != "" and not (GameManager.record.is_empty() and GameManager.board.is_empty()):
+		Loc.raw(_add_text(own_records, PartyTheme.SOFT))
 	_add_record(info)
 	_add_board(info, 5, true)
 	# Ladebalken

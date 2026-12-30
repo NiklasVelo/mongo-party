@@ -184,7 +184,7 @@ func _run_private_round() -> void:
 
 
 ## Serverliste (docs/serverliste.md): Knopf im Hauptmenü, Liste, Passwort, Einladungscode mit Controller, Melden, eigener Server
-## mit seinen Fenstern, Lobby des Betreibers, Spieler verwalten. Die Server kommen aus tools/serverliste_test.gd.
+## mit seinen Fenstern, Lobby des Betreibers, Spieler verwalten, eigene Rekordliste (Fenster, Ladescreen, Ergebnis). Die Server kommen aus tools/serverliste_test.gd.
 func _run_server_list() -> void:
 	const Samples := preload("res://tools/serverliste_test.gd")
 	const TextPrompt := preload("res://ui/text_prompt.gd")
@@ -244,15 +244,32 @@ func _run_server_list() -> void:
 		sub.on_back()
 	menu.queue_free()
 	Account._hosted_key = "schau"
-	Account.hosted = { "reachable": false }
+	Account.hosted = { "reachable": false, "title": "Annas Keller" }
+	Account.server_id = "0011223344556677"
 	NetworkManager.can_moderate = true
 	var lobby: Node = load("res://lobby/lobby_screen.tscn").instantiate()
 	add_child(lobby)
 	await _shoot("server_lobby", [1.5])
 	lobby.add_child(load("res://ui/moderation_panel.gd").new())
 	await _shoot("server_spieler", [0.6])
+	lobby.get_child(-1).on_back()
+	var store := GameManager.server_records.store() # nur im Speicher
+	store.path = ""
+	store.submit("tasten_duell", 98.0, "Mika", false, "2026-12-29")
+	store.submit("jump_and_run/Himmelsleiter", 83.42, "[b]Böser Name[/b]", true, "2026-12-27")
+	store.set_label("lasertag/6 Spieler", Loc.msg_n("%d Spieler", "%d Spieler", 6))
+	store.submit("lasertag/6 Spieler", 17.0, "Lena & Tim", false, "2026-12-30")
+	store.submit_board("kartrennen", [{ "value": 27.31, "name": "Nora" }, { "value": 28.05, "name": "Finn" }, { "value": 31.9, "name": "Josh" }], true, "2026-12-28")
+	for part: Array in [["server_rekorde", true], ["server_rekorde_gast", false]]:
+		NetworkManager.can_moderate = part[1]
+		lobby.add_child(load("res://ui/server_records_panel.gd").new())
+		await _shoot(part[0], [0.6])
+		lobby.get_child(-1).on_back()
 	lobby.queue_free()
-	NetworkManager.can_moderate = false
+	_only.append_array(["laden", "ergebnis"])
+	await _run("laden", GameManager.Phase.INTRO, [1.0], "server_rekorde_")
+	await _run("ergebnis", GameManager.Phase.ROUND_RESULTS, [2.6], "server_rekorde_")
+	Account.server_id = ""
 	Account._hosted_key = ""
 
 

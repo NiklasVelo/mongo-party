@@ -2,7 +2,7 @@ extends Node
 ## Ein Rechner im Netztest der Serverliste (tools/serverliste_lauf.sh), nur mit echtem Konto-Dienst und echtem Server:
 ##   godot --headless --path . res://tools/serverliste_netz_test.tscn -- --rolle ROLLE --ordner ORDNER --accounts-url URL --test-account NAME
 ## Rollen: anlegen (Besitzer legt den Server an und schreibt Schlüssel und Einladung in ORDNER), besitzer, bert (Passwort, wird
-## rausgeworfen), carl (Einladung, wird gesperrt), gast. Sie warten über kleine Dateien in ORDNER aufeinander.
+## rausgeworfen), carl (Einladung, wird gesperrt), gast, rekorde (legt einen offenen Server an). Sie warten über kleine Dateien in ORDNER aufeinander.
 
 const CmdLine := preload("res://core/cmdline.gd")
 const PASSWORD := "kekse"
@@ -44,6 +44,14 @@ func _anlegen() -> void:
 	_write("schluessel", Account.hosted_key(id))
 	_write("id", id)
 	_write("einladung", str(invite.data.get("code", "")))
+
+
+## Für tools/server_rekorde_lauf.sh: offener Server, sonst nichts
+func _rekorde() -> void:
+	var r: Dictionary = await Account.create_server({ "title": "Annas Keller", "access": "public" })
+	_check(r.ok, "Server angelegt: %s" % r.message)
+	_write("id", str(r.data["server"]["server_id"]))
+	_write("schluessel", Account.hosted_key(_read("id")))
 
 
 func _besitzer() -> void:

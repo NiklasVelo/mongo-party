@@ -215,7 +215,8 @@ im Konto-Dienst statt in `rekorde.json`: Der Server lädt sie beim ersten Bedarf
 für die sofortige Anzeige lokal und meldet als offizieller Server über die Warteschlange
 (`POST /v1/server/records`); der Dienst entscheidet endgültig. Einträge hängen an der Spieler-ID des Kontos, angezeigt
 wird der aktuelle Name (gelöschte Konten: „gelöschter Spieler“). Der Dienst merkt sich zu jedem Eintrag auch den
-meldenden Server und dessen Spielversion (`game_version`; bei älteren Einträgen unbekannt). Inoffizielle Server zeigen Rekorde nur an.
+meldenden Server und dessen Spielversion (`game_version`; bei älteren Einträgen unbekannt). Inoffizielle Server zeigen Rekorde nur an;
+Server der Serverliste führen stattdessen ihre eigene Liste ([`serverliste.md`](serverliste.md), „Eigene Rekordliste“).
 
 | Minispiel | Rekord | getrennt nach |
 |---|---|---|
