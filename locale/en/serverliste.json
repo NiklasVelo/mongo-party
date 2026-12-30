@@ -144,6 +144,7 @@
 	"Port %d (UDP) wird im Router freigegeben …": "Opening port %d (UDP) on the router …",
 	"Port %d (UDP) ist im Router freigegeben. Dein Router kennt keine Frist: Nach einem Absturz bleibt der Port offen, bis du ihn im Router schließt.": "Port %d (UDP) is open on the router. Your router has no time limit: after a crash the port stays open until you close it there.",
 	"Port %d (UDP) ist im Router freigegeben.": "Port %d (UDP) is open on the router.",
+	"Von außen noch nicht erreichbar, obwohl der Port frei ist. Das wird jede Minute neu geprüft.": "Not reachable from outside yet, even though the port is open. This is checked again every minute.",
 	"Kein Router mit UPnP gefunden. Schalte UPnP im Router ein oder gib Port %d (UDP) dort von Hand frei.": "No router with UPnP found. Turn on UPnP on your router or forward port %d (UDP) there by hand.",
 	"Port %d ist im Router schon für ein anderes Gerät freigegeben. Nimm einen anderen Port oder lösche dort die alte Freigabe.": "Port %d is already forwarded to another device. Use a different port or delete the old rule on the router.",
 	"Dein Router hat keine eigene öffentliche IPv4-Adresse, eine Portfreigabe reicht deshalb nicht. Frag deinen Internetanbieter danach oder nimm einen gemieteten Server.": "Your router has no public IPv4 address of its own, so port forwarding isn't enough. Ask your internet provider for one or use a rented server.",

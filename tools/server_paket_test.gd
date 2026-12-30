@@ -326,6 +326,15 @@ func _test_host() -> void:
 	add_child(lobby)
 	await _until(func() -> bool: return NetworkManager.port_forward.state == PortForward.State.OPEN)
 	_check(lobby._forward_label.visible and lobby._forward_label.text.contains(str(port)), "Lobby sagt, ob es geklappt hat: " + lobby._forward_label.text)
+	# Auf dem eigenen Server der Serverliste kommt der Hinweis zur Erreichbarkeit dazu, aber nie doppelt
+	Account._hosted_key = KEY
+	Account.hosted = { "hosted": true, "reachable": false }
+	lobby._update_own_server()
+	_check(lobby._reach_label.visible and lobby._reach_label.text.contains("obwohl"), "Port frei, Dienst kommt noch nicht durch")
+	NetworkManager.port_forward._set_state(PortForward.State.FAILED, PortForward.Problem.NO_ROUTER)
+	_check(not lobby._reach_label.visible and lobby._forward_label.text.contains("von Hand"), "Freigabe klappt nicht: nur ein Hinweis")
+	Account._hosted_key = ""
+	Account.hosted = {}
 	NetworkManager.leave()
 	await _until(func() -> bool: return not NetworkManager.port_forward.busy())
 	_check(router.open.is_empty() and not lobby._forward_label.visible, "Verlassen gibt den Port zurück")

@@ -331,17 +331,24 @@ func _update_forward() -> void:
 	_forward_label.visible = forward.state != forward.State.OFF
 	_forward_label.text = Loc.render(forward.message())
 	_forward_label.add_theme_color_override("font_color", GREEN if forward.state == forward.State.OPEN else Color(1.0, 0.8, 0.3))
+	if _moderate_button: # beim Aufbau noch nicht da
+		_update_own_server()
 
 
 func _update_own_server() -> void:
 	_moderate_button.visible = NetworkManager.can_moderate
 	_records_button.visible = GameManager.server_records.shown()
 	var hosting := NetworkManager.mode == NetworkManager.Mode.HOST and Account.is_hosted_server()
-	_reach_label.visible = hosting and Account.hosted.get("reachable") != true
+	var forward := NetworkManager.port_forward
+	var forward_open := forward.state == forward.State.OPEN
+	# Sagt schon die Portfreigabe, was zu tun ist, steht es nicht doppelt da.
+	_reach_label.visible = hosting and Account.hosted.get("reachable") != true and (forward_open or forward.state == forward.State.OFF)
 	if not hosting:
 		return
 	if Account.hosted.is_empty():
 		_reach_label.text = "Dein Server meldet sich beim Konto-Dienst an …"
+	elif Account.hosted.get("reachable") == false and forward_open:
+		_reach_label.text = "Von außen noch nicht erreichbar, obwohl der Port frei ist. Das wird jede Minute neu geprüft."
 	elif Account.hosted.get("reachable") == false:
 		_reach_label.text = tr("Von außen nicht erreichbar. Gib im Router Port %d (UDP) frei.") % NetworkManager.server_port
 	else:
