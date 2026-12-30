@@ -1874,11 +1874,17 @@ func _update_camera(delta: float) -> void:
 	var jitter := Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * _shake * 0.5
 	_camera.global_position = _cam_pos + jitter
 	_camera.look_at(_cam_target + jitter, Vector3.UP)
-	_bench_names.update(_views, _camera, _hud.top_rects(), delta)
 	if _phase != Phase.DONE and _watching_others() and _watch < _fights.size() and _watch != _fight_index_of(local_id()):
 		var fight: Dictionary = _fights[_watch]
 		var lead: int = fight["a"] if float(fight["hp"][fight["a"]]) >= float(fight["hp"][fight["b"]]) else fight["b"]
 		show_spectating(lead)
+	if _finale.view_camera(): # Schlussbild: andere Kamera, andere Balken
+		_bench_names.update(_views, _finale.view_camera(), _finale.taken(), delta)
+		return
+	var taken := _hud.top_rects()
+	if _spectate_banner and _spectate_banner.visible:
+		taken.append(_spectate_banner.rect())
+	_bench_names.update(_views, _camera, taken, delta)
 
 
 # Hinweiszeile im Kampf: für Neulinge nur zwei Tasten (Schlag, Spezial). Springen, Ducken,

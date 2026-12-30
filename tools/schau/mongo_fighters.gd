@@ -55,7 +55,7 @@ static func lage(game: Minigame, name: String) -> void:
 			_next_round(game)
 		_go(game)
 		puppets.brains = true
-		await _wait(game, 2.0)
+		await _until(game, func() -> bool: return not game._hud.tips.is_open) # so früh endet kein echter Kampf
 		if parts[0] != "tribuene":
 			_finish_round(game, false)
 		return

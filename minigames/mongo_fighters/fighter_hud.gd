@@ -247,6 +247,11 @@ func top_rects() -> Array[Rect2]:
 	for bar in _bars: # samt dem Namen darüber
 		if bar.is_visible_in_tree():
 			rects.append(bar.get_global_rect().grow_individual(0, 36, 0, 6))
+	for side in 2: # Held und Rolle unter dem Balken: nur so breit wie der Text
+		if _heroes[side].is_visible_in_tree():
+			var line := _heroes[side].get_global_rect()
+			var width := _heroes[side].get_minimum_size().x
+			rects.append(Rect2(line.position.x if side == 0 else line.end.x - width, line.position.y, width, line.size.y))
 	return rects
 
 
