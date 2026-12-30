@@ -25,6 +25,9 @@ const RocketBot := preload("res://minigames/rocket_mongos/bot.gd")
 const RamPhysics := preload("res://minigames/shared/ram_physics.gd")
 const Kart := preload("res://minigames/kartrennen/kart.gd")
 const Scenery := preload("res://minigames/rocket_mongos/startrampe.gd")
+const Plays := preload("res://minigames/rocket_mongos/spielzuege.gd")
+const BallMarks := preload("res://minigames/rocket_mongos/ball_anzeige.gd")
+const Finale := preload("res://minigames/shared/finale.gd")
 const BallShader := preload("res://minigames/rocket_mongos/ball.gdshader")
 const Fx := preload("res://minigames/shared/fx.gd")
 const GameHelp := preload("res://minigames/shared/game_help.gd")
@@ -44,6 +47,10 @@ const OVERTIME := 60.0
 const KICKOFF_TIME := 3.0
 const FIRST_KICKOFF_TIME := 0.2
 const GOAL_PAUSE := 3.5
+## So lange steht das Schlussbild (finale.gd): die Sieger am Mittelkreis
+const FINALE_TIME := 4.0
+## Ansage einer Parade oder Vorlage unter dem Spielstand
+const PLAY_TIME := 2.2
 const SEND_INTERVAL := 0.033
 ## Unterzahl: schwerere Autos (Rempler) und schneller Boost nachfüllen
 const SMALL_TEAM_MASS := 1.35
@@ -81,6 +88,10 @@ var _time_left := GAME_TIME
 var _overtime := false
 var _scores: Array[int] = [0, 0]
 var _goals: Dictionary = {} # id -> Tore
+var _assists: Dictionary = {} # id -> Vorlagen
+var _saves: Dictionary = {} # id -> Paraden
+var _finale: Finale
+var _podium: Dictionary = {} # id -> Transform3D: Aufstellung im Schlussbild
 var _kickoff_serial := 0
 
 # Eigenes Auto
@@ -111,6 +122,7 @@ var _sync_debug: RemoteMotionDebug = null
 
 # Server
 var _rams := RamPhysics.new()
+var _plays := Plays.new()
 var _pad_ready: Array[float] = []
 var _server_clock := 0.0
 var _last_touch: Array[int] = [] # je Ball: wer zuletzt dran war
@@ -143,6 +155,9 @@ var _boost_label: Label
 var _boost_gauge: Control
 var _board: RichTextLabel
 var _message_time := 0.0
+var _play_label: Label
+var _play_time := 0.0
+var _marks: BallMarks
 var _help: CanvasLayer
 var _new_here := false # weiß noch nicht, welches Tor seins ist
 var _goal_mark: Node3D
@@ -173,6 +188,8 @@ func setup(p_players: Array[int], p_teams: Array) -> void:
 	_game_time = maxf(5.0, CmdLine.get_value("rocket-time", str(GAME_TIME)).to_float())
 	_time_left = _game_time
 	_arena.setup(p_players.size())
+	_finale = Finale.make(self)
+	_finale.figure_of = func(id: int) -> Node3D: return _cars[id].character if _cars.has(id) else null
 	var show := not NetworkManager.is_dedicated_server()
 	if show:
 		_arena.build(_world)
@@ -199,6 +216,8 @@ func setup(p_players: Array[int], p_teams: Array) -> void:
 		kart.rotation.y = spot[1]
 		_cars[id] = kart
 		_goals[id] = 0
+		_assists[id] = 0
+		_saves[id] = 0
 		_net[id] = { "pos": spot[0], "quat": Quaternion(Vector3.UP, spot[1]), "vel": Vector3.ZERO, "boost": false,
 				"ground": true, "steer": 0.0, "t": 0.0 }
 	if _cars.has(local_id()):
@@ -223,6 +242,8 @@ func setup(p_players: Array[int], p_teams: Array) -> void:
 		for i in _balls.size():
 			_build_ball()
 		_build_effects()
+		_marks = BallMarks.new()
+		_world.add_child(_marks)
 		_camera = Camera3D.new()
 		_camera.fov = 74.0
 		_camera.far = 500.0
@@ -252,6 +273,7 @@ func on_player_left(id: int) -> void:
 
 func force_finish() -> void:
 	_finish_by_score()
+	finish_now() # Zeit ist um: kein Schlussbild mehr, bzw. das laufende beenden
 
 
 ## Zwei Teams: die des Frameworks, sonst abwechselnd nach Spieler-ID (auf allen Rechnern gleich).
@@ -320,6 +342,7 @@ func _process(delta: float) -> void:
 	if _camera:
 		_update_ball_visual(delta)
 		_update_camera(delta)
+		_update_marks(delta)
 		_update_hud(delta)
 		_update_guide()
 
@@ -348,6 +371,9 @@ func _guide_touch(ball_vel: Vector3) -> void:
 
 func _drive(delta: float) -> void:
 	var kart: Node3D = _cars[local_id()]
+	if _podium.has(local_id()): # Schlussbild
+		kart.animate(delta, 0.0, 0.0, 0, false)
+		return
 	var input := {}
 	var can_drive := (_phase == Phase.PLAY or _phase == Phase.GOAL) and not is_finished()
 	if can_drive and _is_bot:
@@ -526,6 +552,9 @@ func _update_remote(delta: float) -> void:
 	for id: int in _cars:
 		if id == local_id() or not _buffers.has(id):
 			continue
+		if _podium.has(id):
+			_cars[id].animate(delta, 0.0, 0.0, 0, false)
+			continue
 		var sample: Array = _buffers[id].sample(delta)
 		if sample.is_empty():
 			continue
@@ -581,6 +610,10 @@ func _rpc_touch(index: int, seq: int, ball_pos: Vector3, ball_vel: Vector3, car_
 	if not accept_touch(ball.pos, ball.vel, ball_pos, ball_vel, car_pos, _net[id]["pos"], _net[id]["vel"], ball.radius):
 		_touch_rejected += 1
 		return
+	var team: int = _team_of[id]
+	var before := Plays.copy_of(ball)
+	if id == local_id():
+		before.vel = ball_vel - dv # Gastgeber: Der eigene Stoß steckt schon im Ball
 	var duel := _last_touch[index] != 0 and _last_touch[index] != id and _server_clock - _last_touch_at[index] < DUEL_WINDOW
 	if id == local_id():
 		pass # Gastgeber: Der Stoß wirkte schon auf den echten Ball
@@ -596,6 +629,11 @@ func _rpc_touch(index: int, seq: int, ball_pos: Vector3, ball_vel: Vector3, car_
 	_last_touch_at[index] = _server_clock
 	_touch_count += 1
 	_broadcast_ball()
+	if _plays.touch(id, team, _server_clock, before, ball, _arena):
+		_saves[id] += 1
+		NetworkManager.log_info("Rocket Mongos: Parade von %s" % get_player_name(id))
+		_on_save(id, _saves[id])
+		rpc_clients(&"_rpc_save", id, _saves[id])
 	if approach > 3.0:
 		rpc_clients(&"_rpc_ball_hit", id, ball_pos, approach)
 		if id != local_id() and _camera:
@@ -718,6 +756,7 @@ func _server_rams(delta: float) -> void:
 func _begin_kickoff() -> void:
 	_kickoff_serial += 1
 	_rams.clear()
+	_plays.clear()
 	_on_kickoff(_kickoff_serial, _time_left, _overtime)
 	rpc_clients(&"_rpc_kickoff", _kickoff_serial, _time_left, _overtime)
 
@@ -734,13 +773,16 @@ func _score(side: int, index := 0) -> void:
 	_scores[team] += 1
 	var scorer := _last_touch[index] if _cars.has(_last_touch[index]) else 0
 	var own_goal: bool = scorer != 0 and _team_of[scorer] != team
+	var assist := 0
 	if scorer != 0 and not own_goal:
-		_goals[scorer] = _goals.get(scorer, 0) + 1
+		assist = _plays.assist_for(scorer, team, _server_clock)
+		if not _cars.has(assist):
+			assist = 0
 	NetworkManager.log_info("Rocket Mongos: Tor für %s%s (%d:%d)" % [TEAM_NAMES[team],
 			(" (Eigentor von %s)" if own_goal else " von %s") % get_player_name(scorer) if scorer != 0 else "", _scores[0], _scores[1]])
 	var pos: Vector3 = (_balls[index] as BallPhysics).pos
-	_on_goal(team, scorer, own_goal, pos, _scores[0], _scores[1])
-	rpc_clients(&"_rpc_goal", team, scorer, own_goal, pos, _scores[0], _scores[1])
+	_on_goal(team, scorer, assist, own_goal, pos, _scores[0], _scores[1])
+	rpc_clients(&"_rpc_goal", team, scorer, assist, own_goal, pos, _scores[0], _scores[1])
 
 
 func _after_goal() -> void:
@@ -768,9 +810,7 @@ func _finish_by_score() -> void:
 		return
 	if _scores[0] == _scores[1]:
 		_log_status("Rocket Mongos: Unentschieden") # noloc
-		_on_over(-1)
-		rpc_clients(&"_rpc_over", -1)
-		finish([players.duplicate()])
+		_end(-1, [players.duplicate()])
 		return
 	_finish_with(0 if _scores[0] > _scores[1] else 1)
 
@@ -779,9 +819,37 @@ func _finish_with(winner: int) -> void:
 	if _phase == Phase.OVER or is_finished():
 		return
 	_log_status("Rocket Mongos: Sieger %s" % TEAM_NAMES[winner]) # noloc
-	_on_over(winner)
-	rpc_clients(&"_rpc_over", winner)
-	finish([_split[winner].duplicate(), _split[1 - winner].duplicate()])
+	_end(winner, [_split[winner].duplicate(), _split[1 - winner].duplicate()])
+
+
+## Schluss: Die Sieger stehen am Mittelkreis, vorn in der Mitte der beste, danach kommt die Ergebnistafel.
+func _end(winner: int, ranking: Array) -> void:
+	var best := best_player(_split[winner].filter(func(id: int) -> bool: return _cars.has(id)), _goals, _assists, _saves) if winner >= 0 else 0
+	_on_over(winner, best)
+	rpc_clients(&"_rpc_over", winner, best)
+	# finish_after hält die Wertung fest (Weggang, Zeitlimit), finale.gd zeigt so lange die Sieger
+	finish_after(ranking, FINALE_TIME)
+	if GameManager.get_phase_time_left() <= Finale.RESERVE + Finale.PHASE_CHECK: # play() würde sofort beenden
+		return
+	var side := maxi(winner, 0)
+	var text := Loc.msg("Endstand %d:%d", [_scores[side], _scores[1 - side]])
+	if best != 0:
+		text = Loc.msg("Endstand %d:%d  ·  Spieler des Spiels: %s", [_scores[side], _scores[1 - side], get_player_name(best)])
+	_finale.play(ranking, text, FINALE_TIME)
+
+
+## Spieler des Spiels: Tore zählen dreifach, Vorlagen und Paraden einfach. 0, wenn keiner allein vorn liegt.
+static func best_player(ids: Array, goals: Dictionary, assists: Dictionary, saves: Dictionary) -> int:
+	var best := 0
+	var top := 0
+	for id: int in ids:
+		var value := Plays.rating(goals.get(id, 0), assists.get(id, 0), saves.get(id, 0))
+		if value > top:
+			top = value
+			best = id
+		elif value == top:
+			best = 0
+	return best if ids.size() > 1 else 0
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -846,15 +914,17 @@ func _on_play() -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_goal(team: int, scorer: int, own_goal: bool, pos: Vector3, score_a: int, score_b: int) -> void:
+func _rpc_goal(team: int, scorer: int, assist: int, own_goal: bool, pos: Vector3, score_a: int, score_b: int) -> void:
+	NetworkManager.log_info("Rocket Mongos: Tor für %s (%d:%d)" % [TEAM_NAMES[team], score_a, score_b])
+	_on_goal(team, scorer, assist, own_goal, pos, score_a, score_b)
+
+
+func _on_goal(team: int, scorer: int, assist: int, own_goal: bool, pos: Vector3, score_a: int, score_b: int) -> void:
+	_scores = [score_a, score_b]
 	if scorer != 0 and not own_goal:
 		_goals[scorer] = _goals.get(scorer, 0) + 1
-	NetworkManager.log_info("Rocket Mongos: Tor für %s (%d:%d)" % [TEAM_NAMES[team], score_a, score_b])
-	_on_goal(team, scorer, own_goal, pos, score_a, score_b)
-
-
-func _on_goal(team: int, scorer: int, own_goal: bool, pos: Vector3, score_a: int, score_b: int) -> void:
-	_scores = [score_a, score_b]
+	if assist != 0:
+		_assists[assist] = _assists.get(assist, 0) + 1
 	_phase = Phase.GOAL
 	_phase_left = GOAL_PAUSE
 	# Alle Bälle stehen still und verschwinden bis zum Anstoß
@@ -889,6 +959,31 @@ func _on_goal(team: int, scorer: int, own_goal: bool, pos: Vector3, score_a: int
 		if scorer != 0:
 			who = (tr("Eigentor von %s") if own_goal else tr("%s trifft!")) % get_player_name(scorer)
 		_show_message(tr("TOR für %s!") % tr(TEAM_NAMES[team]) + "\n" + who, GOAL_PAUSE - 0.3)
+		if assist != 0:
+			_show_play(assist, tr("DEINE VORLAGE!") if assist == local_id() else tr("Vorlage von %s") % get_player_name(assist))
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_save(id: int, count: int) -> void:
+	_on_save(id, count)
+
+
+## Parade: Der Ball wäre drin gewesen (spielzuege.gd).
+func _on_save(id: int, count: int) -> void:
+	_saves[id] = count
+	if _camera:
+		_show_play(id, tr("DEINE PARADE!") if id == local_id() else tr("Parade von %s!") % get_player_name(id))
+		_fx.ring(_shown_ball(0), TEAM_COLORS[_team_of[id]].lightened(0.3), 5.0)
+
+
+## Kurze Ansage unter dem Spielstand, die eigene größer und mit Ton.
+func _show_play(id: int, text: String) -> void:
+	var mine := id == local_id()
+	PartyTheme.make_title(_play_label, 38 if mine else 28, PartyTheme.GOLD if mine else TEAM_COLORS[_team_of[id]].lightened(0.3))
+	_play_label.text = text
+	_play_label.visible = true
+	_play_time = PLAY_TIME
+	Sfx.play("jubel", -10.0 if mine else -18.0, 0.05)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -921,15 +1016,19 @@ func _on_pad(index: int, id: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_over(winner: int) -> void:
-	_on_over(winner)
+func _rpc_over(winner: int, best: int) -> void:
+	_on_over(winner, best)
 
 
-func _on_over(winner: int) -> void:
+func _on_over(winner: int, best: int) -> void:
 	_phase = Phase.OVER
+	# Ungleich große Teams kennt nur dieses Spiel, für das Framework sind es Einzelspieler
+	_finale.group_name = TEAM_NAMES[winner] if winner >= 0 else ""
+	_line_up(winner, best)
 	if _camera:
 		Sfx.play("gong", -6.0)
 		_show_message("Unentschieden!" if winner < 0 else tr("%s gewinnt!") % tr(TEAM_NAMES[winner]), 6.0)
+		_play_label.visible = false
 	for id: int in _cars:
 		if winner >= 0 and _team_of[id] == winner:
 			_cars[id].character.anim = "cheer"
@@ -951,6 +1050,58 @@ func _on_player_left(id: int) -> void:
 		acks.erase(id)
 	if _sync_debug:
 		_sync_debug.untrack(id)
+
+
+## Aufstellung fürs Schlussbild, auf allen Rechnern gleich: die Sieger am Mittelkreis mit dem Rücken zum eroberten Tor,
+## der beste vorn in der Mitte, die Verlierer in einer Reihe dahinter. Unentschieden: alle zusammen.
+func _line_up(winner: int, best: int) -> void:
+	var team := maxi(winner, 0)
+	var ahead := Arena.attack_sign(team)
+	var front: Array = _split[team].filter(func(id: int) -> bool: return _cars.has(id))
+	var back: Array = _split[1 - team].filter(func(id: int) -> bool: return _cars.has(id))
+	if winner < 0:
+		front.append_array(back)
+		back = []
+	if front.has(best):
+		front.erase(best)
+		front.push_front(best)
+	var yaw := PI if ahead < 0.0 else 0.0
+	var spots := podium_spots(front.size())
+	for i in front.size():
+		_place_for_end(front[i], Vector3(spots[i].x, 0.0, spots[i].y * ahead), yaw)
+	for i in back.size():
+		_place_for_end(back[i], Vector3((i - (back.size() - 1) * 0.5) * 3.4, 0.0, 19.0 * ahead), yaw)
+		_cars[back[i]].character.set_name_visible(false)
+	if winner >= 0 and front.has(local_id()): # den eigenen Namen sieht man sonst nicht
+		_cars[local_id()].character.set_name_visible(true)
+	for ball: BallPhysics in _balls:
+		ball.pos = Vector3(-7.5, ball.radius, 10.0 * ahead)
+		ball.vel = Vector3.ZERO
+	for i in _balls.size():
+		_ball_offsets[i] = Vector3.ZERO
+	for node in _ball_nodes:
+		node.visible = true
+
+
+## Plätze (quer, nach hinten) für count Autos: der erste in der Mitte der vordersten Reihe.
+static func podium_spots(count: int) -> Array[Vector2]:
+	var result: Array[Vector2] = []
+	var wide := count if count <= 3 else (3 if count <= 6 else 4)
+	for i in count:
+		var row := i / wide
+		var column := i % wide
+		var in_row := mini(wide, count - row * wide)
+		var step := (column + 1) / 2 * (1 if column % 2 == 1 else -1) # 0, 1, -1, 2 …
+		# Jede zweite Reihe steht auf Lücke, sonst liegen die Namen übereinander
+		result.append(Vector2((step - (0.5 if in_row % 2 == 0 else 0.0)) * 2.8 + (1.4 if row % 2 == 1 else 0.0), row * 3.4))
+	return result
+
+
+func _place_for_end(id: int, spot: Vector3, yaw: float) -> void:
+	_podium[id] = Transform3D(Basis(Vector3.UP, yaw), spot)
+	_cars[id].transform = _podium[id]
+	if id == local_id() and _own:
+		_car.place(spot, yaw)
 
 
 # --- Optik -----------------------------------------------------------------------------------
@@ -1078,6 +1229,17 @@ func _update_ball_visual(delta: float) -> void:
 		blob.scale = Vector3(s, 1, s)
 
 
+## Landering am Boden und Pfeil zum Ball am Bildrand.
+func _update_marks(delta: float) -> void:
+	var ball: BallPhysics = _balls[0]
+	var on := _phase == Phase.PLAY and _ball_nodes[0].visible
+	_marks.follow(ball, _arena, on, delta)
+	var from := _car.pos if _own else _camera.global_position
+	var owner_team: int = _team_of.get(_last_touch[0], -1)
+	_marks.arrow.aim(_camera, _shown_ball(0), ball.radius, from.distance_to(ball.pos),
+			TEAM_COLORS[owner_team].lightened(0.15) if owner_team >= 0 else PartyTheme.GOLD, on and _own, _message_time > 0.0)
+
+
 func _play_ball_hit(pos: Vector3, approach: float) -> void:
 	Sfx.play_at("rempler", pos, clampf(-16.0 + approach * 0.6, -16.0, -2.0), 20.0, 0.1, 0.75)
 	if approach > 7.0:
@@ -1162,6 +1324,10 @@ func _update_hud(delta: float) -> void:
 	_message_time -= delta
 	if _message_time <= 0.0 and _phase != Phase.OVER:
 		_center_label.text = ""
+	if _play_label.visible:
+		_play_time -= delta
+		_play_label.modulate.a = clampf(_play_time / 0.4, 0.0, 1.0)
+		_play_label.visible = _play_time > 0.0
 	var c0 := TEAM_COLORS[0].lightened(0.2).to_html(false)
 	var c1 := TEAM_COLORS[1].lightened(0.2).to_html(false)
 	var t := ceili(_time_left)
@@ -1174,6 +1340,7 @@ func _update_hud(delta: float) -> void:
 		_boost_label.text = "%d" % roundi(_car.boost)
 		_boost_gauge.queue_redraw()
 	var lines: Array[String] = []
+	var legend := false
 	for team in 2:
 		var color := TEAM_COLORS[team].lightened(0.25).to_html(false)
 		var head := tr(TEAM_NAMES[team])
@@ -1185,7 +1352,15 @@ func _update_hud(delta: float) -> void:
 				continue
 			var mark := "▶ " if id == local_id() else ""
 			var goals: int = _goals.get(id, 0)
-			lines.append("[color=#%s]%s%s%s[/color]" % [color, mark, get_player_name(id), "  ⚽ %d" % goals if goals > 0 else ""])
+			var extra := "  ⚽ %d" % goals if goals > 0 else ""
+			if _assists.get(id, 0) > 0:
+				extra += "  " + tr("V %d") % _assists[id]
+			if _saves.get(id, 0) > 0:
+				extra += "  " + tr("P %d") % _saves[id]
+			legend = legend or _assists.get(id, 0) + _saves.get(id, 0) > 0
+			lines.append("[color=#%s]%s%s%s[/color]" % [color, mark, get_player_name(id), extra])
+	if legend:
+		lines.append("[font_size=14][color=#%s]%s[/color][/font_size]" % [PartyTheme.SOFT.to_html(false), tr("V Vorlage · P Parade")])
 	_board.text = "[right]%s[/right]" % "\n".join(lines)
 	_hint_label.text = Keybinds.fill(tr("{move_forward.1}/{move_back.1} Gas/Bremse (in der Luft: kippen) · {move_left.1}/{move_right.1} lenken · {aim} springen, zweimal: Salto · {dash} Boost · {jump} Ballkamera")) \
 			if _own and (_phase == Phase.KICKOFF and _kickoff_serial <= 1 or _game_time - _time_left < 8.0) else ""
@@ -1213,6 +1388,13 @@ func _build_hud() -> void:
 	_center_label.position = Vector2(-550, -190)
 	_center_label.custom_minimum_size = Vector2(1100, 0)
 	_hud.add_child(_center_label)
+	_play_label = _label(28, PartyTheme.GOLD)
+	_play_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_play_label.position = Vector2(-450, HudKit.BELOW_ROUND + 64.0)
+	_play_label.custom_minimum_size = Vector2(900, 0)
+	_play_label.visible = false
+	_hud.add_child(_play_label)
+	_hud.add_child(_marks.arrow)
 	_hint_label = _label(20, Color(1, 1, 1, 0.9))
 	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_hint_label.position = Vector2(-560, -76)

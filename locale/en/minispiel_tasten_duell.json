@@ -12,5 +12,6 @@
 	"%s! (nicht %s) %d×   –   noch %.1f s": "%s! (not %s) %d×   –   %.1f s left",
 	"%s drücken! %d×   –   noch %.1f s": "PRESS %s! %d×   –   %.1f s left",
 	"Gleich geht's los: drück immer die Taste, die unten erscheint!": "Get ready: always press the key shown below!",
-	"Gleich geht's los: hau dann auf jede Taste, so schnell du kannst!": "Get ready: smash any key as fast as you can!"
+	"Gleich geht's los: hau dann auf jede Taste, so schnell du kannst!": "Get ready: smash any key as fast as you can!",
+	"%d-mal gedrückt": "%d presses"
 }

@@ -650,6 +650,19 @@ func _on_held(id: int, kind: int, rarity: int) -> void:
 		hand.add_child(Models.make_item("knife", rarity))
 	elif kind >= 0:
 		holder.add_child(Models.make_item(Rules.KINDS[kind], rarity))
+		holder.set_meta(&"weapon", Rules.WEAPONS.has(Rules.KINDS[kind]))
+
+
+## Siegerpose: Beide Arme gehen hoch, also kommt die Waffe von der Brust in die rechte Faust und zeigt zum Himmel.
+func raise_weapon(id: int) -> void:
+	var holder: Node3D = _holders.get(id)
+	var avatar := _avatars.get_avatar(id)
+	if holder == null or avatar == null:
+		return
+	holder.reparent(avatar.character.get_node("Model/ArmR"), false)
+	# Waffen am Griff gepackt, Gehäuse und Kolben hinter dem Arm; anderes liegt obenauf
+	holder.position = Vector3(0, -0.6, -0.17) if holder.get_meta(&"weapon", false) else Vector3(0, -0.68, 0)
+	holder.rotation = Vector3(deg_to_rad(-80.0), 0, 0)
 
 
 ## Unzuverlässig, denn nur Optik: Schüsse der letzten 50 ms.

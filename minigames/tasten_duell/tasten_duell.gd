@@ -21,6 +21,7 @@ const CharacterScene := preload("res://core/character/character.tscn")
 const Scenery := preload("res://minigames/tasten_duell/duell_kulisse.gd")
 const TowerShader := preload("res://minigames/tasten_duell/turm.gdshader")
 const PressGuard := preload("res://minigames/tasten_duell/press_guard.gd")
+const Finale := preload("res://minigames/shared/finale.gd")
 const DURATION := 20.0
 ## Mutation „Marathon“: so lange dauert die Runde stattdessen.
 const MARATHON := "marathon"
@@ -64,6 +65,7 @@ var _sparks: Dictionary = {} # id -> CPUParticles3D
 var _heights: Dictionary = {} # id -> angezeigte Höhe
 var _goals: Dictionary = {} # id -> Höhe nach dem letzten Stand
 var _running := false
+var _finale: Finale
 var _duration := DURATION
 var _time_left := DURATION
 var _sync_timer := 0.0
@@ -105,6 +107,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	if _random_keys:
 		_build_sequence()
 		_build_key_display()
+	_finale = Finale.make(self)
 	# Eine Säule pro Teilnehmer nebeneinander aufstellen.
 	# Ab 9 Spielern enger, damit man auch vom Rand aus noch alle sieht.
 	var spacing := 1.6 if p_players.size() <= 8 else 1.25
@@ -183,14 +186,25 @@ func _process(delta: float) -> void:
 			_apply_counts(_counts)
 			rpc_clients(&"_rpc_counts", _counts)
 		if _time_left <= 0.0:
-			_apply_counts(_counts)
-			rpc_clients(&"_rpc_counts", _counts)
-			for id: int in _counts:
-				report_record([id], _counts[id])
-			var ranking := make_ranking(_counts)
-			_on_game_over(ranking[0] if not ranking.is_empty() else [])
-			rpc_clients(&"_rpc_game_over", ranking[0] if not ranking.is_empty() else [])
-			finish(ranking)
+			_end_game()
+
+
+func _end_game() -> void:
+	if not _running or not is_server():
+		return
+	_apply_counts(_counts)
+	rpc_clients(&"_rpc_counts", _counts)
+	for id: int in _counts:
+		report_record([id], _counts[id])
+	var ranking := make_ranking(_counts)
+	var winners: Array = ranking[0] if not ranking.is_empty() else []
+	_on_game_over(winners)
+	rpc_clients(&"_rpc_game_over", winners)
+	# finish_after hält die Wertung fest (Weggang, Zeitlimit), finale.gd zeigt so lange den Sieger
+	finish_after(ranking)
+	if GameManager.get_phase_time_left() > Finale.RESERVE + Finale.PHASE_CHECK: # sonst beendet play() sofort
+		var best: int = _counts.get(winners[0], 0) if not winners.is_empty() else 0
+		_finale.play(ranking, Loc.msg("%d-mal gedrückt", [best]) if not is_team_mode() else "", WINNER_TIME)
 
 
 func _unhandled_input(event: InputEvent) -> void:

@@ -23,10 +23,16 @@ const ORDER_H := 196.0
 const TILE := 64.0
 const RAT_BUTTON_COLOR := Color(0.5, 0.3, 0.2)
 const CHASE_COLOR := Color(0.78, 0.16, 0.12)
+## Tastatur-Kürzel (Aktionen der Tastenbelegung, damit eigene Belegungen gelten): die drei Gerichte liegen auf den Tasten
+## so nebeneinander wie auf dem Bildschirm. T und 1 bis 8 bleiben den Emotes, Esc dem Menü.
+const SERVE_KEYS: Array[StringName] = [&"move_left", &"move_back", &"move_right"]
+const CHASE_KEY := &"jump"
+const RATS_KEY := &"interact"
 
 var serve_buttons: Array[Button] = []
 var chase_button: Button
 var rat_button: Button
+var _caps: Array[KeyCap] = []
 var _title: Label
 var _rush: Label
 var _cash: Label
@@ -65,15 +71,16 @@ func _ready() -> void:
 	_title.offset_top = 6
 	_title.offset_bottom = 46
 
-	_rush = _label(24, HORIZONTAL_ALIGNMENT_CENTER)
-	PartyTheme.make_title(_rush, 24)
+	# Zwischen den Meldungen links (bis x = 516) und der Rangliste rechts
+	_rush = _label(19, HORIZONTAL_ALIGNMENT_CENTER)
+	PartyTheme.make_title(_rush, 19)
 	_rush.add_theme_color_override("font_color", Color(1, 0.8, 0.3))
 	_rush.text = "ANSTURM!  Mehr Kunden, größere Bestellungen"
 	_rush.visible = false
 	add_child(_rush)
 	_rush.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_rush.offset_left = -360
-	_rush.offset_right = 360
+	_rush.offset_left = -118
+	_rush.offset_right = 376
 	_rush.offset_top = 50
 	_rush.offset_bottom = 82
 
@@ -148,6 +155,9 @@ func _build_ranking() -> void:
 		if _rat_target != 0:
 			action_pressed.emit(Action.RATS, _rat_target))
 	box.add_child(rat_button)
+	_add_cap(rat_button, RATS_KEY)
+	for state: String in ["normal", "hover", "pressed", "disabled"]: # Text rechts neben der Tastenkappe
+		(rat_button.get_theme_stylebox(state) as StyleBoxFlat).content_margin_left = 34
 	_rat_hint = _label(12, HORIZONTAL_ALIGNMENT_CENTER)
 	_rat_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_rat_hint.custom_minimum_size.x = RIGHT_W - 16
@@ -250,12 +260,14 @@ func _build_order() -> void:
 		button.pressed.connect(func() -> void: action_pressed.emit(Action.SERVE, index))
 		buttons.add_child(button)
 		serve_buttons.append(button)
+		_add_cap(button, SERVE_KEYS[item], true)
 	chase_button = _button("", ORDER_W - 16, 74, CHASE_COLOR, 28)
 	chase_button.position = Vector2.ZERO
 	chase_button.size = Vector2(ORDER_W - 16, 74)
 	chase_button.visible = false
 	chase_button.pressed.connect(func() -> void: action_pressed.emit(Action.CHASE, 0))
 	buttons.add_child(chase_button)
+	_add_cap(chase_button, CHASE_KEY)
 
 
 func _process(delta: float) -> void:
@@ -283,6 +295,44 @@ func set_pad(on: bool) -> void:
 		MenuPad.window(self, func() -> void: pass)
 	else:
 		remove_from_group(MenuPad.WINDOW)
+
+
+## Tastatur: drückt den Knopf, zu dem die Taste gehört, genau wie ein Klick (gesperrt bleibt gesperrt). true, wenn die Taste
+## hierher gehört; dann darf sie nicht noch den Knopf auslösen, auf dem zuletzt geklickt wurde.
+func press_key(event: InputEventKey) -> bool:
+	var button: Button = null
+	for item in SERVE_KEYS.size():
+		if event.is_action(SERVE_KEYS[item]):
+			button = serve_buttons[item]
+	if event.is_action(CHASE_KEY):
+		button = chase_button
+	elif event.is_action(RATS_KEY):
+		button = rat_button
+	if button == null:
+		return false
+	if event.pressed and not event.echo and button.is_visible_in_tree() and not button.disabled:
+		button.pressed.emit()
+		button.modulate = Color(1.6, 1.6, 1.6)
+		create_tween().tween_property(button, "modulate", Color.WHITE, 0.15)
+	return true
+
+
+## Anderes Eingabegerät (pad_play.gd): Am Controller gelten die Tasten nicht, dort wandert der Rahmen.
+func refill_keys() -> void:
+	for cap in _caps:
+		cap.fill()
+
+
+func _add_cap(button: Button, action: StringName, corner := false) -> void:
+	var cap := KeyCap.new()
+	cap.action = action
+	button.add_child(cap)
+	cap.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT if corner else Control.PRESET_CENTER_LEFT)
+	cap.offset_left = -7.0 if corner else 8.0
+	cap.offset_top = 5.0 if corner else -11.0
+	cap.corner = corner
+	cap.fill()
+	_caps.append(cap)
 
 
 func set_time(seconds: float, open: bool, rush: bool) -> void:
@@ -501,6 +551,34 @@ class ItemIcon extends Control:
 		box.bg_color = color
 		box.set_corner_radius_all(int(radius))
 		draw_style_box(box, rect)
+
+
+## Kleine Tastenkappe auf einem Knopf. Leer am Controller und wenn auf der Aktion keine Taste liegt.
+class KeyCap extends Control:
+	const HEIGHT := 22.0
+	var action := &""
+	var corner := false # rechtsbündig in der Ecke
+	var text := ""
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func fill() -> void:
+		text = ""
+		if MenuPad.pad() < 0:
+			for event: InputEvent in Keybinds.get_events(action):
+				if text == "" and event is InputEventKey:
+					text = Keybinds.event_name(event)
+		queue_redraw()
+
+	func _draw() -> void:
+		if text == "":
+			return
+		var font := ThemeDB.fallback_font
+		var wide := maxf(HEIGHT, font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 12.0)
+		var box := Rect2(-wide if corner else 0.0, 0.0, wide, HEIGHT)
+		draw_style_box(HudKit.Draw.flat(Color(0.93, 0.92, 0.97), 5, Color(0.45, 0.4, 0.58), 1), box)
+		draw_string(font, box.position + Vector2(0, 16), text, HORIZONTAL_ALIGNMENT_CENTER, wide, 14, PartyTheme.INK)
 
 
 ## Die Länge einer Schlange als Kästchen (gefüllt = wartet), rot mit Ratten.

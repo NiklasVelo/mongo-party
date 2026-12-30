@@ -113,6 +113,7 @@ Mutationen: [framework.md](framework.md#mutationen).
 - **Aussehen:** Türme aus leuchtenden Tastenkappen (`turm.gdshader`), sie wachsen weich zum letzten Stand. Der Hintergrund
   (`hoehe.gdshader`) wechselt mit der Höhe von der Abendstadt über Wolken und Polarlicht ins All; Marken alle 5 m
   (`duell_kulisse.gd`).
+- **Schluss:** Die Kamera fährt zum Sieger, sein Name und seine Zahl der Drücke stehen 3 s da (`finale.gd`), dann kommt die Ergebnistafel.
 
 ## Plattform-Fallen
 
@@ -242,6 +243,7 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
   Wand). Die Reihenfolge wächst wie sonst. Kein Rekord (der gilt für das 4×4-Feld).
 - **Aussehen** (`theater.gd`): Theater mit Samtvorhang, Dielenbühne, Lichterrahmen, Scheinwerfern und Publikum. Die Scheinwerfer
   zeigen die Lage: warm = zusehen, blau = du bist dran, grün = richtig, rot = falsch.
+- **Schluss:** Der Siegertext steht 3 s über der Bühne (`finish_after`), dann kommt die Ergebnistafel.
 
 ## Jump and Run
 
@@ -1335,6 +1337,11 @@ Man bedient Kunden, statt einen Preis einzustellen und zu warten.
   Grill mit Rauch und Menütafel; die Figur steht hinter dem Tresen, davor eine **echte Schlange** (bis zu
   4 Kunden). Platz mit Brunnen, Wimpelketten, Fachwerkhäusern und Kirchturm (`marktplatz.gd`, nur Bild); die Kamera ist fest und rückt mit wenigen
   Buden näher heran. Bedienung mit der Maus oder am Controller mit Steuerkreuz und A (`imbiss_hud.gd`).
+- **Tastatur-Kürzel** (`press_key`, stehen als Tastenkappe auf den Knöpfen, folgen der Tastenbelegung): **A/S/D** Wurst, Pommes, Limo
+  (nebeneinander wie die Knöpfe), **Leertaste** Ratten verjagen, **E** Ratten schicken. Sie drücken genau diese Knöpfe, gesperrt bleibt
+  gesperrt; Halten zählt einmal. T und 1 bis 8 (Emotes) und Esc bleiben frei.
+- **Die Figur arbeitet** (`imbiss_arbeit.gd`, nur Bild): Bei jedem Gericht dreht sie sich zu Grill, Pommes oder Limo, greift zu und reicht es
+  dem Kunden; Ratten schlägt sie weg. Bei den anderen liest das jeder Rechner aus dem Stand der Schlangen, ohne neuen Netzverkehr.
 - **Ablauf:** 1 Minute. Der vorderste Kunde zeigt in einer Sprechblase, was er will (Wurst rot, Pommes gelb,
   Limo blau); unten steht dieselbe Bestellung als große Kacheln mit Haken und darunter **drei Knöpfe**.
   Jedes Gericht 2 T, Trinkgeld +3 T, solange die Geduld noch grün ist (+1 T bei gelb). Falsch geklickt: Der
@@ -1362,6 +1369,9 @@ Man bedient Kunden, statt einen Preis einzustellen und zu warten.
   eigenen Bude.
 - **Mutation „Rattenplage“** (20 %): Ratten kosten 3 T, und alle 8 s rennt von selbst ein Rudel zur Bude mit
   der längsten Schlange (was es klaut, ist weg).
+- **Kassensturz** (`kassensturz.gd`): Nach Feierabend zählen alle Buden 2,6 s lang gleich schnell ihr Geld, wer am längsten zählt, hat also
+  gewonnen und bekommt die Krone. Je Spieler stehen da Verkauf, Trinkgeld, Ratten (Beute minus Kosten und Gestohlenes) und Kasse, im Team
+  darüber die Summe (`imbiss_rules.gd`, `sheet()`). Danach 3,5 s der Sieger im Bild (`finale.gd`), dann die Ergebnistafel.
 - **Wertung:** Geld in der Kasse, das meiste gewinnt. Rekord: meiste Taler eines Spielers, eigene Variante
   „1 Minute“ (die alten Rekorde der 2:15-Fassung bleiben getrennt).
 - **Netz:** Den Markt führt nur der Server (`imbiss_rules.gd`). Clients schicken Klicks (`_rpc_action`,
@@ -1373,7 +1383,7 @@ Man bedient Kunden, statt einen Preis einzustellen und zu warten.
 - **Bots:** siehe `docs/bots.md`.
 - Tests: `godot --headless --path . res://tools/mongo_imbiss_test.tscn` (Regeln, Bilanz „schnell schlägt
   langsam, Ratten lohnen sich“, Runde mit Klicks, Mutation, Teams, Abgang und Wertung, Bild mit 12 Spielern),
-  über das Netz `tools/mongo_imbiss_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
+  Kassensturz gegen Wertung, Tastatur gegen Maus, Arbeit der Figuren, über das Netz `tools/mongo_imbiss_lauf.sh AUSGABEORDNER [PORT [BOTS]]`.
 
 ## Mongo-Küche
 
@@ -2830,17 +2840,26 @@ Tor lässt die Arena explodieren und alle fliegen durch die Gegend, dann folgt d
   gewinnt; bei Gleichstand einmal 60 s Verlängerung mit Golden Goal, danach unentschieden (alle
   teilen Platz 1). Geht ein ganzes Team, gewinnt das andere sofort. Wertung: Siegerteam Platz 1,
   das andere Platz 2. Torschützen stehen in der Liste rechts (⚽), Eigentore werden genannt.
+- **Paraden und Vorlagen** (`spielzuege.gd`, nur der Server, alle bekommen dasselbe Ergebnis): *Parade* = ein Gegner war zuletzt dran, der
+  Ball wäre ohne den Stoß in den nächsten 1,6 s ins eigene Tor geflogen (vorausgerechnet mit Boden und Wänden) und tut es danach nicht mehr;
+  derselbe Spieler erst nach 3 s wieder. *Vorlage* = vor dem Torschützen war ein Mitspieler am Ball, höchstens 6 s vor dem Tor, kein Gegner
+  dazwischen. Beide werden unter dem Spielstand angesagt (die eigene groß) und stehen als „P“ und „V“ neben den Toren. **Punkte bringen sie
+  nicht:** Gewertet werden Mannschaften nach Toren. Sie zählen nur beim Spieler des Spiels im Schlussbild (Tor 3, Vorlage 1, Parade 1).
+- **Ball finden** (`ball_anzeige.gd`, nur Bild): Ein goldener Ring am Boden zeigt, wo ein hoher Ball aufkommt, der weiße zieht sich bis dahin
+  zusammen. Ist der Ball nicht im Bild, zeigt am Bildrand ein Pfeil in der Farbe des letzten Teams mit Entfernung zu ihm.
+- **Schluss:** Die Sieger stehen mit ihren Autos am Mittelkreis, vorn der Spieler des Spiels, die Verlierer in einer Reihe dahinter; 4 s mit
+  Endstand (`finale.gd`), dann die Ergebnistafel. Auch mit 25 Toren bleibt die Runde unter `max_duration`.
 - **Bots** (`bot.gd`): Wer im Team am nächsten am Ball ist, fährt hinter den Ball und schiebt ihn aufs
   gegnerische Tor (springt mit Salto bei hohem Ball), der zweite folgt mit Abstand, die anderen
   verteilen sich vor dem eigenen Tor und warten zum Ball gedreht. Ist der Ball weit weg, rammen sie
   gern einen Gegner. Festgefahren setzen sie zurück. Zu einem ruhigen Ball bremsen sie vor engen Kurven, sonst
-  kreisen sie endlos um ihn; auf der Torlinie fahren sie ihm bis in die Toröffnung nach. Ohne `--bot-staerke`.
+  kreisen sie endlos um ihn; auf der Torlinie fahren sie ihm bis in die Toröffnung nach. Stärke: `docs/bots.md`.
 - **Server-Log:** alle 20 s und am Ende „Rocket Mongos: …, Stand a:b, Ballkontakte N (abgelehnt N, Pressschläge N),
   Rempler N, Boostfelder N“, dazu jedes Tor (auch bei den Clients).
 - **Tests:** `godot --headless --path . res://tools/rocket_mongos_test.tscn` (Eintrag, Teams 2–12,
   Arena, Ball, Fahrphysik, Rammphysik, Prüfung gemeldeter Stöße, Bot-Partien ohne Netz, Ablauf mit
-  Tor, Verlängerung, Unentschieden, Weggang, Rempler im Kartrennen) und über das Netz
-  `tools/rocket_mongos_lauf.sh AUSGABE [PORT [BOTS [SPIELZEIT [SEKUNDEN]]]]` (Spielzeit zum Testen
+  Tor, Verlängerung, Unentschieden, Weggang, Rempler im Kartrennen, Paraden und Vorlagen, Landering und Pfeil,
+  Bot-Stärken gegeneinander) und über das Netz `tools/rocket_mongos_lauf.sh AUSGABE [PORT [BOTS [SPIELZEIT [SEKUNDEN]]]]` (Spielzeit zum Testen
   kürzer mit `--rocket-time S`).
 - **Führung für Neulinge:** Wegweiser „HIER REIN“ auf dem gegnerischen Tor, bis man den Ball das erste Mal deutlich in diese Richtung gestoßen hat.
 - **Controller:** RT Gas, LT Bremse, linker Stick lenkt, A springen, B Boost, Y Ballkamera, RB zurückschauen (`PadPlay.BINDINGS`).

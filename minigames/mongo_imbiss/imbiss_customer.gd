@@ -17,6 +17,8 @@ var target := Vector3.ZERO
 var arrive_in := 0.0
 ## Geht er (läuft zum Rand und verschwindet dort)?
 var leaving := false
+## Seine ganze Bestellung (leer, solange er nicht vorn steht)
+var order := PackedInt32Array()
 var _legs: Array[Node3D] = []
 var _body: Node3D
 var _bubble: Node3D
@@ -64,7 +66,8 @@ func build(color: Color, hair: Color, height: float) -> void:
 
 
 ## Bestellung zeigen (nur beim vordersten Kunden) oder ausblenden (order leer).
-func show_order(order: PackedInt32Array, done: PackedInt32Array, patience: float) -> void:
+func show_order(p_order: PackedInt32Array, done: PackedInt32Array, patience: float) -> void:
+	order = p_order
 	_wants_bubble = not order.is_empty() and not leaving
 	if not _wants_bubble:
 		_bubble.visible = false
@@ -90,6 +93,11 @@ func show_order(order: PackedInt32Array, done: PackedInt32Array, patience: float
 	_patience_bar.scale.x = maxf(0.02, fraction)
 	_patience_bar.position.x = -0.48 * (1.0 - fraction)
 	_patience_bar.material_override = _patience_mats[Rules.patience_level(fraction)]
+
+
+## Hat er mit done alles bekommen?
+func is_complete(done: PackedInt32Array) -> bool:
+	return not order.is_empty() and done == order
 
 
 ## Bedient: kleiner Freudensprung, nimmt ein Gericht mit.

@@ -141,6 +141,7 @@ func on_player_left(id: int) -> void:
 
 func force_finish() -> void:
 	_finish_game()
+	finish_now() # Zeit ist um: kein Schlussbild mehr, bzw. das laufende beenden
 
 
 func _process(delta: float) -> void:
@@ -271,7 +272,7 @@ func _finish_game() -> void:
 		text = Loc.msg("Du hast Stufe %d erreicht!", [_stage])
 	_on_game_over(text, _alive.duplicate())
 	rpc_clients(&"_rpc_game_over", text, _alive)
-	finish(make_ranking(_score))
+	finish_after(make_ranking(_score)) # erst der Siegertext über der Wand, dann die Ergebnistafel
 
 
 # --- Ereignisse (Server ruft direkt auf, Clients per RPC) -----------------------------

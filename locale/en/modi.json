@@ -88,7 +88,6 @@
 	"{move_left}/{move_right} laufen · {jump} springen · {move_back} ducken · {dash} blocken · {primary} leicht · {aim} schwer · {interact} Spezial · Gamepad: Stick, A, X, Y, B, LB/RB": "{move_left}/{move_right} move · {jump} jump · {move_back} crouch · {dash} block · {primary} light · {aim} heavy · {interact} special · Gamepad: stick, A, X, Y, B, LB/RB",
 	"Mongo-Imbiss": "Mongo Snack Stand",
 	"Bediene deine Kunden schneller als die Konkurrenz: Klick, was sie wollen, und hetz den anderen Ratten auf den Hals. Wer nach einer Minute am meisten Geld hat, gewinnt.": "Serve your customers faster than the competition: click what they want and sic rats on the others. Whoever has the most money after a minute wins.",
-	"{look}: Wurst, Pommes oder Limo ausgeben, Ratten schicken und verjagen": "{look}: hand out sausages, fries or soda, send rats and chase them off",
 	"Rattenplage": "Rat Plague",
 	"Ratten kosten nur 3 Taler, und alle 8 Sekunden rennt von selbst ein Rudel zur längsten Schlange. Schnell wegklicken!": "Rats cost only 3 thalers, and every 8 seconds a pack runs to the longest line all by itself. Click them away, quick!",
 	"Mongo-Küche": "Mongo Kitchen",
@@ -285,5 +284,6 @@
 			"Einheit": "seconds"
 		}
 	},
-	"{move} laufen · {jump} springen · {look}: Kamera · {spectate_prev}/{spectate_next} zuschauen": "{move} move · {jump} jump · {look}: camera · {spectate_prev}/{spectate_next} spectate"
+	"{move} laufen · {jump} springen · {look}: Kamera · {spectate_prev}/{spectate_next} zuschauen": "{move} move · {jump} jump · {look}: camera · {spectate_prev}/{spectate_next} spectate",
+	"{look}: Wurst, Pommes oder Limo ausgeben, Ratten schicken und verjagen · Tastatur: {move_left.1}/{move_back.1}/{move_right.1} ausgeben, {jump} Ratten verjagen, {interact} Ratten schicken": "{look}: hand out sausages, fries or soda, send rats and chase them off · Keyboard: {move_left.1}/{move_back.1}/{move_right.1} hand out, {jump} chase rats off, {interact} send rats"
 }

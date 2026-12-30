@@ -31,7 +31,6 @@
 	"*Zerstört den gegnerischen Kern!* Rechtsklick läuft und greift an, Q W E R sind Fähigkeiten.": "*Destroy the enemy core!* Right click moves and attacks, Q W E R are your abilities.",
 	"*Hau den Gegner um*, bevor die Zeit abläuft: {primary} leicht, {aim} schwer, {dash} blocken.": "*Knock out your opponent* before time runs out: {primary} light, {aim} heavy, {dash} block.",
 	"*Hau die anderen aus dem Bett!* {primary} zuschlagen, {aim} Kissen werfen.": "*Whack the others out of bed!* {primary} whack, {aim} throw a pillow.",
-	"*Schieb den Ball ins gegnerische Tor!* Boost mit {dash}, springen mit {jump}.": "*Push the ball into the other team's goal!* Boost with {dash}, jump with {jump}.",
 	"*Setz dich an ein Geschütz* ({interact}) und *hol die Bomber herunter* – mit Vorhalt zielen!": "*Man a gun* ({interact}) and *bring down the bombers* – lead your shots!",
 	"Erst *Roboter aus Teilen bauen*, dann *Kampf auf dem Schrottplatz*: {primary} schießen, {aim} Arm, {interact} Modul.": "First *build a robot from parts*, then *fight in the scrapyard*: {primary} shoot, {aim} arm, {interact} module.",
 	"*Lauf über dein Schiff* und nimm mit {interact} Steuer, Mast oder Kanone. An Deck zählt das *Schwert* ({primary}) – ~wer stirbt, ist raus~.": "*Run across your ship* and take the wheel, mast or cannon with {interact}. On deck it's down to your *sword* ({primary}) – ~die and you're out~.",
@@ -40,7 +39,6 @@
 	"*Kauf tief, verkauf hoch!* Grünes Gerücht: *kaufen*, rotes: ~verkaufen~ – alles mit einem Knopf.": "*Buy low, sell high!* Green rumor: *buy*, red one: ~sell~ – all with a single button.",
 	"*Bau eine Brücke, die die ganze Kolonne trägt!* Zieh mit {primary} von Punkt zu Punkt: *Dreiecke halten*, ~rot bricht~.": "*Build a bridge that holds the whole convoy!* Drag with {primary} from point to point: *triangles hold*, ~red breaks~.",
 	"*Füll die Lücke mit der lustigsten Pointe*, dann stimmen alle ab, welche besser ist.": "*Fill the blank with the funniest punchline*, then everyone votes for the better one.",
-	"*Bediene deine Kunden schneller als die Konkurrenz!* Klick, was der Kunde will, und klick ~Ratten~ schnell weg.": "*Serve your customers faster than the competition!* Click what they want, and click ~rats~ away fast.",
 	"*Kocht die Bestellungen links und bringt sie zur Ausgabe!* {interact} nehmen/ablegen, {primary} halten: schneiden.": "*Cook the orders on the left and bring them to the counter!* {interact} pick up/put down, hold {primary}: chop.",
 	"*Kauf Helden und stell sie aufs Brett*, sie kämpfen von selbst. *Drei gleiche verschmelzen.*": "*Buy heroes and put them on the board*, they fight on their own. *Three of a kind merge.*",
 	"{primary} halten, *nach hinten ziehen und loslassen*: Alle Pokale mit möglichst wenigen Schüssen holen!": "Hold {primary}, *pull back and let go*: get all the trophies in as few shots as possible!",
@@ -90,5 +88,7 @@
 	"*Senk die Lanze, wenn der Zeiger in der blauen Mitte steht!* Dazu {primary} oder {jump} drücken. Jedes gewonnene Duell ist *ein Punkt fürs Team*.": "*Lower your lance when the needle is in the blue center!* Press {primary} or {jump}. Every duel you win is *a point for your team*.",
 	"*Versenkt die anderen Teams mit Torpedos* ({primary}), eigene Boote trefft ihr nicht. {jump} pingt für *euer ganzes Team* – ~verrät aber auch dich~.": "*Sink the other teams with torpedoes* ({primary}), you can't hit your own boats. {jump} pings for *your whole team* – ~but gives you away too~.",
 	"*Rollentausch:* Reihum ist ein Team Sniper, die anderen laufen *von Deckung zu Deckung ins Ziel*. Beides zählt, *ein Treffer reicht*.": "*Switching roles:* teams take turns as snipers while the others run *from cover to cover to the finish*. Both count, *one hit is enough*.",
-	"*Staffelkampf:* Einer kämpft, die anderen *lösen ihn ab*, nach einem K.o. oder nach Zeit. Das Team, das *mehr Leben abzieht*, gewinnt.": "*Relay fight:* one of you fights, the others *take over* after a K.O. or when time's up. The team that *takes more health* wins."
+	"*Staffelkampf:* Einer kämpft, die anderen *lösen ihn ab*, nach einem K.o. oder nach Zeit. Das Team, das *mehr Leben abzieht*, gewinnt.": "*Relay fight:* one of you fights, the others *take over* after a K.O. or when time's up. The team that *takes more health* wins.",
+	"*Schieb den Ball ins gegnerische Tor!* Boost mit {dash}, springen mit {aim}.": "*Push the ball into the other team's goal!* Boost with {dash}, jump with {aim}.",
+	"*Bediene deine Kunden schneller als die Konkurrenz!* Klick (oder {move_left.1}/{move_back.1}/{move_right.1}), was der Kunde will, und verjag ~Ratten~ schnell.": "*Serve your customers faster than the competition!* Click (or {move_left.1}/{move_back.1}/{move_right.1}) what they want, and chase ~rats~ away fast."
 }

@@ -605,10 +605,10 @@ _help.intro("Ziel in einem Satz", "Team Gold", farbe, ["Schritt 1", "Schritt 2",
 
 | Baustein | Aufruf | Was man sieht |
 |---|---|---|
-| Startmeldung | `intro(ziel, team, farbe, schritte)` | Ziel groß in der Mitte, darunter Team bzw. Rolle in deren Farbe, 4,5 s. **In `start()` aufrufen**, in `setup()` läuft sie hinter dem Ladescreen ab. |
+| Startmeldung | `intro(ziel, team, farbe, schritte)` | Ziel groß in der Mitte, darunter Team bzw. Rolle in deren Farbe, 4,5 s. **In `start()` aufrufen**, in `setup()` läuft sie hinter dem Ladescreen ab. Höhe `intro_center` (nur für sie: `goal_center`), mit `goal_plate` steht sie auf einer dunklen Tafel, damit keine Namen aus der Welt durchscheinen; `end_goal()` nimmt sie vorzeitig weg. |
 | Erklärung beim ersten Mal | (in `intro`) | Hat der Spieler den Modus auf diesem Rechner noch nie gespielt, wird daraus eine Karte „So geht's“ mit bis zu drei Schritten (12 s, Klick oder Taste schließt). Gemerkt in `user://hilfen.cfg`. Ohne Schritte (z. B. für Zuschauer) nie. |
 | Hinweiszeile | `step(text)` | Eine kurze Zeile unten (`step_bottom`), der nächste Schritt passend zur Lage; `""` blendet sie aus. Wartet, solange die Karte offen ist. |
-| Erklären, wenn es zuschlägt | `explain_once(key, text)` | Mitteilung oben in der Mitte, einmal pro Runde je `key`, weitere warten. |
+| Erklären, wenn es zuschlägt | `explain_once(key, text)` | Mitteilung oben in der Mitte, einmal pro Runde je `key`, weitere warten. Läge sie auf der Karte oder der Startmeldung, wartet sie, bis der Platz frei ist (`tools/hinweistexte_test.tscn`). |
 | Wegweiser | `add_marker(ziel, text, farbe)` | Schild über einem `Node3D` (durch Wände sichtbar, in jeder Entfernung gleich groß; dieselbe Material-Variante wie die Namen über den Figuren), am Bildschirmrand ein Pfeil, wenn das Ziel außer Sicht ist. Verschwindet mit dem Ziel. |
 | Rückmeldung | `float_text(knoten, "+5 T", farbe)` | Text steigt über dem Knoten auf und verblasst. |
 | Zeiger | `point_at(knopf, text, von)`, `point(stelle, text, von, entlang)`, `point_off()` | Hüpfender Pfeil auf ein Bedienelement oder eine Stelle im Bild (Bildschirmkoordinaten), mit `von` dazu eine Punktelinie dorthin („zieh das hierhin“), mit `entlang` liegt der Pfeil in Richtung der Linie („da lang“). Darf jedes Bild aufgerufen werden. |

@@ -48,7 +48,6 @@
 	"+%d T geklaut": "+%d T stolen",
 	"−%d T geklaut!": "−%d T stolen!",
 	"%s hat die Ratten verjagt.": "%s chased off the rats.",
-	"Feierabend! In deiner Kasse: %s": "Closing time! In your register: %s",
 	"Jeder führt eine Imbissbude. Wer am Ende am meisten Geld hat, gewinnt.": "Everyone runs a snack stand. Whoever has the most money at the end wins.",
 	"Deine Bude: %s": "Your stand: %s",
 	"Du spielst für %s (in der Rangliste T%d): Euer Geld zählt zusammen.": "You're playing for %s (T%d in the ranking): your money is added up.",
@@ -56,7 +55,6 @@
 	"Du hast %d T: Schick Ratten (rechts) zu %s, sie klauen dort für dich!": "You have %d T: send rats (right) to %s, they'll steal there for you!",
 	"Ansturm: mehr Kunden, größere Bestellungen. Jetzt schnell sein!": "Rush: more customers, bigger orders. Be quick now!",
 	"Gleich Feierabend: Jeder Kunde zählt noch!": "Closing soon: every customer still counts!",
-	"Klick, was der vorderste Kunde will  ·  grün bedient = Trinkgeld  ·  falsch: er geht": "Click what the front customer wants  ·  served on green = tip  ·  wrong: they leave",
 	"Der Imbiss ist offen! Kunden bedienen, schneller als die anderen.": "The snack stand is open! Serve customers faster than the others.",
 	"Falsch! Kunde weg": "Wrong! Customer gone",
 	"Zu lange gewartet!": "Waited too long!",
@@ -67,5 +65,12 @@
 	"1 Minute": "1 minute",
 	"Klick unten, was dein Kunde will!": "Click what your customer wants below!",
 	"Steuerkreuz und A: Gib deinem Kunden, was er will!": "D-pad and A: give your customer what they want!",
-	"%d T Trinkgeld, weil du schnell warst!": "%d T tip because you were fast!"
+	"%d T Trinkgeld, weil du schnell warst!": "%d T tip because you were fast!",
+	"KASSENSTURZ": "COUNTING THE CASH",
+	"Verkauf": "Sales",
+	"Trinkgeld": "Tips",
+	"Ratten": "Rats",
+	"Kasse": "Cash",
+	"mit %d T in der Kasse": "with %d T in the register",
+	"Klick oder {move_left.1}/{move_back.1}/{move_right.1}, was der vorderste Kunde will  ·  grün bedient = Trinkgeld  ·  falsch: er geht": "Click or press {move_left.1}/{move_back.1}/{move_right.1} for what the front customer wants  ·  served on green = tip  ·  wrong: they leave"
 }

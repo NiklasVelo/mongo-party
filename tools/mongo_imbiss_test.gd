@@ -18,6 +18,7 @@ var _game: Node3D
 var _ranking: Array = []
 var _failed := 0
 var _checks := 0
+var _touched_by_test: Dictionary = {} # Spieler, deren Kasse der Test direkt gesetzt hat
 
 
 func _ready() -> void:
@@ -28,6 +29,8 @@ func _ready() -> void:
 	GameManager._phase_time_left = 1.0e9
 	await _test_round()
 	await _test_teams()
+	await _test_keys()
+	await _test_work()
 	await _test_layout()
 	_game.free()
 	GameManager.phase = GameManager.Phase.LOBBY
@@ -191,6 +194,17 @@ func _test_rules() -> void:
 	_check(Rules.best_rat_target(3, books, {}) == 2, "Rattenziel des Reichsten nicht der Zweite")
 	_check(Rules.best_rat_target(1, books, { 1: 0, 3: 0 }) == 2, "Rattenziel im eigenen Team")
 	_check(Rules.best_rat_target(3, { 3: _row(1, 0, 0) }, {}) == 0, "Rattenziel ohne Gegner")
+	# Kassensturz: Woher das Geld kam, ergibt immer die Kasse (auch mit Ratten)
+	var c := Rules.new([1, 2], 15)
+	c.queue[1].append(_customer(95, [1, 1, 0]))
+	c.serve(1, 95, Rules.Item.WURST)
+	c.serve(1, 95, Rules.Item.POMMES)
+	c.queue[2].append(_customer(96, [3, 0, 0], Rules.PATIENCE * 0.1))
+	for i in 3:
+		c.serve(2, 96, Rules.Item.WURST)
+	c.send_rats(1, 2)
+	_step_quiet(c, Rules.RAT_TRAVEL + 0.1)
+	_check(c.sheet()[1] == [4.0, 3.0, -2.0, 5.0] and c.sheet()[2] == [6.0, 0.0, -3.0, 3.0], "Kassensturz: %s" % [c.sheet()])
 	# Abgang
 	e.remove_player(2)
 	_check(not e.has_player(2) and not e.books().has(2), "Abgang bleibt im Markt")
@@ -340,6 +354,7 @@ func _test_round() -> void:
 	_check(rules.lost[ME] == lost_before + 1 and rules.queue[ME].is_empty(), "falsches Gericht per Knopf angenommen")
 	# Ratten per Knopf an den Reichsten
 	rules.cash[ME] = 50.0
+	_touched_by_test = { 1: true, 2: true, 3: true }
 	rules.cooldown[ME] = 0.0
 	for id: int in [2, 3]:
 		rules.rats[id] = 0
@@ -403,6 +418,9 @@ func _test_round() -> void:
 	_game.on_player_left(3)
 	_check(not rules.has_player(3), "Abgang bleibt im Markt")
 	_tick(_game.MARKET_TIME)
+	_check(_ranking.is_empty() and _game.is_ending(), "Ergebnistafel kommt vor dem Kassensturz")
+	_test_cash_count()
+	_game.finish_now()
 	_check(not _ranking.is_empty() and _ranking.back().has(3), "Wertung fehlt oder Abgang vorn: %s" % [_ranking])
 	var money: Dictionary = rules.moneys()
 	var first: int = _ranking[0][0]
@@ -423,8 +441,138 @@ func _test_teams() -> void:
 	_game._rpc_action(Hud.Action.RATS, 3, 0)
 	_check(not rules.incoming.has(3), "Ratten an Teamkameraden angenommen")
 	rules.cash[1] = 500.0
+	_touched_by_test = { 1: true }
 	_tick(_game.MARKET_TIME)
+	_test_cash_count()
+	_game.finish_now()
 	_check(_ranking.size() == 2 and _ranking[0].has(1) and _ranking[0].has(3), "Team mit mehr Geld nicht vorn: %s" % [_ranking])
+
+
+## Kassensturz: zeigt am Ende genau die Kassen der Wertung, und wer am längsten zählt, ist der Erste der Rangliste.
+func _test_cash_count() -> void:
+	var count: Control = _game._count
+	_check(count != null and not _game._hud.visible, "kein Kassensturz nach Feierabend")
+	var money: Dictionary = _game._rules.moneys()
+	var sheet: Dictionary = _game._rules.sheet()
+	for id: int in sheet:
+		var parts: Array = sheet[id]
+		_check(is_equal_approx(parts[0] + parts[1] + parts[2], money[id]) and is_equal_approx(parts[3], money[id])
+				or _touched_by_test.has(id), "Kassensturz von %d stimmt nicht: %s statt %s" % [id, parts, money[id]])
+	var half: float = count.LEAD + count.COUNT * 0.5
+	var firsts: Array = []
+	for row: Dictionary in count._rows:
+		_check(count.amount_at(row, 3, 0.0) == 0 and count.amount_at(row, 3, count.TIME) == roundi(row["parts"][3]),
+				"%s: Kassensturz zählt nicht von 0 bis %s" % [row["name"], row["parts"][3]])
+		if count.is_first(row):
+			_check(count.share_at(row["group"], half) < 0.51 and count.share_at(row["group"], count.LEAD + count.COUNT - 0.05) < 1.0,
+					"der Erste ist vor dem Ende fertig")
+			firsts.append(row["name"])
+	for id: int in _game._end_ranking[0]:
+		_check(firsts.has(_game.get_player_name(id)), "Erster der Wertung hat im Kassensturz keine Krone: %d, %s" % [id, firsts])
+	var named: Array = _game._end_ranking[0].map(func(id: int) -> String: return _game.get_player_name(id))
+	for first: String in firsts:
+		_check(named.has(first) or first.begins_with("Team"), "Krone für den Falschen: %s" % first)
+	var shown := {}
+	for row: Dictionary in count._rows:
+		if not row["head"]:
+			shown[row["name"]] = row["parts"][3]
+	for id: int in money:
+		_check(is_equal_approx(shown.get(_game.get_player_name(id), -1.0), money[id]), "Kasse von %d fehlt im Kassensturz" % id)
+
+
+func _key(action: StringName, pressed := true, echo := false) -> InputEventKey:
+	var event := InputEventKey.new()
+	event.physical_keycode = (Keybinds.get_events(action)[0] as InputEventKey).physical_keycode
+	event.pressed = pressed
+	event.echo = echo
+	return event
+
+
+## Eine Lage, einmal mit der Maus und einmal mit der Tastatur gespielt: Danach ist im Markt alles gleich.
+func _test_keys() -> void:
+	var results: Array = []
+	for keys: bool in [false, true]:
+		await _start_game([1, 2] as Array[int])
+		var rules: Rules = _game._rules
+		var hud: Control = _game._hud
+		rules.queue[ME].clear()
+		rules.queue[ME].append(_customer(9201, [1, 1, 1], 1.0e6))
+		rules.queue[ME].append(_customer(9202, [0, 1, 0], 1.0e6))
+		_tick(1.0)
+		# Der zuletzt angeklickte Knopf hat den Fokus: Die Leertaste darf ihn nicht drücken
+		hud.serve_buttons[2].grab_focus()
+		var use := func(action: StringName, button: Button) -> void:
+			if keys:
+				get_viewport().push_input(_key(action))
+				get_viewport().push_input(_key(action, true, true)) # gehalten zählt nur einmal
+				get_viewport().push_input(_key(action, false))
+			elif button.is_visible_in_tree() and not button.disabled:
+				button.pressed.emit()
+		var log: Array = []
+		use.call(&"jump", hud.chase_button) # keine Ratten da: nichts passiert
+		log.append(rules.queue[ME][0]["done"].duplicate())
+		for item in 3:
+			use.call(hud.SERVE_KEYS[item], hud.serve_buttons[item])
+			log.append([rules.cash[ME], rules.queue[ME].size()])
+		_tick(1.1)
+		use.call(&"move_left", hud.serve_buttons[0]) # falsches Gericht
+		log.append([rules.lost[ME], rules.cash[ME]])
+		rules.cash[ME] = 20.0
+		_tick(1.2)
+		use.call(&"interact", hud.rat_button)
+		log.append([rules.incoming.has(2), rules.cash[ME]])
+		rules.rats[ME] = Rules.RAT_COUNT
+		_tick(1.3)
+		for i in 2:
+			use.call(&"jump", hud.chase_button)
+		log.append(rules.rats[ME])
+		use.call(&"move_left", hud.serve_buttons[0]) # gesperrt, solange Ratten da sind
+		log.append([rules.rats[ME], rules.lost[ME]])
+		results.append(log)
+	_check(results[0] == results[1], "Tastatur und Maus tun nicht dasselbe:\n%s\n%s" % results)
+	_check(results[1][0] == PackedInt32Array([0, 0, 0]) and results[1][3][1] == 1 and results[1][4][0] == 1 and results[1][5][0] == true
+			and results[1][6] == Rules.RAT_COUNT - 2, "Kürzel wirken nicht: %s" % [results[1]])
+	# Beschriftung wie belegt, und nichts davon liegt auf Tasten für Emotes oder Menü
+	var hud: Control = _game._hud
+	_check(hud._caps.map(func(cap: Control) -> String: return cap.text) == ["E", "A", "S", "D", "Leertaste"],
+			"Tastenkappen: %s" % [hud._caps.map(func(cap: Control) -> String: return cap.text)])
+	for action: StringName in hud.SERVE_KEYS + [hud.CHASE_KEY, hud.RATS_KEY]:
+		_check(not Keybinds.RESERVED_KEYS.has(_key(action).physical_keycode) and not Keybinds.same(_key(action), Keybinds.get_events(&"emote_menu")[0]),
+				"Kürzel %s liegt auf einer vergebenen Taste" % action)
+	# Bei offenem Menü gilt keins
+	_game._rules.rats[ME] = 0
+	_game._rules.queue[ME].clear()
+	_game._rules.queue[ME].append(_customer(9203, [1, 0, 0], 1.0e6))
+	_tick(1.4)
+	GameManager.local_menu_open = true
+	get_viewport().push_input(_key(&"move_left"))
+	_check(_game._rules.queue[ME].size() == 1, "Kürzel wirkt bei offenem Menü")
+	GameManager.local_menu_open = false
+	get_viewport().push_input(_key(&"move_left"))
+	_check(_game._rules.queue[ME].is_empty(), "Kürzel wirkt nach dem Menü nicht mehr")
+
+
+## Die Figuren zeigen jedes ausgegebene Gericht genau einmal, auch bei den anderen und beim letzten der Bestellung.
+func _test_work() -> void:
+	await _start_game([1, 2] as Array[int])
+	var rules: Rules = _game._rules
+	rules.queue[2].clear()
+	rules.queue[2].append(_customer(9301, [2, 0, 1], 1.0e6))
+	_tick(1.0)
+	var work: Node3D = _game._works[2]
+	_check(not work.is_busy(), "Figur arbeitet ohne Klick")
+	rules.serve(2, 9301, Rules.Item.WURST)
+	_tick(1.1)
+	_check(work.is_busy() and work._item == Rules.Item.WURST, "Gericht eines anderen nicht zu sehen")
+	work.rest()
+	_tick(1.2)
+	_check(not work.is_busy(), "dasselbe Gericht zweimal gezeigt")
+	rules.serve(2, 9301, Rules.Item.WURST)
+	rules.serve(2, 9301, Rules.Item.LIMO)
+	_game._flush_events() # wie nach dem Klick eines Spielers: der Kunde ist da schon bezahlt weg
+	_check(work.is_busy() and work._item == Rules.Item.LIMO, "letztes Gericht der Bestellung nicht zu sehen")
+	work._process(1.0)
+	_check(not work.is_busy() and is_equal_approx(_game._characters[2].rotation.y, PI), "Figur dreht sich nicht zurück zu den Kunden")
 
 
 func _test_layout() -> void:
