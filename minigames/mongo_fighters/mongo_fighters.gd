@@ -70,6 +70,7 @@ const JOY_DEADZONE := 0.35
 ## So lange bleibt die Kamera nach einem K.o. nah am Verlierer, bevor sie zum Sieger schwenkt
 const KO_LOOK := 1.3
 const TEAM_LIFT := 0.4 # Staffelkampf: Kamera höher, damit die Tribüne unter der Uhr und den Schildern zu sehen ist
+const WATCH_LIFT := 0.85 # Turnier: dasselbe für Ausgeschiedene; wer selbst kämpft, nimmt TEAM_LIFT, sobald hinter ihm jemand sitzt
 const MOVE_KEYS: Array[String] = ["light", "heavy", "special"]
 
 ## Wodurch ein Kampf endet. Ist nur jemand gegangen, verfallen die Tipps darauf.
@@ -142,7 +143,8 @@ var _cam_pos := Vector3.ZERO
 var _cam_target := Vector3.ZERO
 var _shake := 0.0
 var _select_shown := []
-var _bench_names := BenchNames.new() # nur im Staffelkampf
+var _bench_names := BenchNames.new()
+var _on_benches := 0 # so viele sitzen im Turnier auf den Bänken, der Reihe nach verteilt (der erste in Arena 1)
 
 # Nur Server
 var _alive: Array[int] = []
@@ -1178,16 +1180,18 @@ func _on_round(data: Dictionary) -> void:
 	_shift = data.get("shift", 0.0)
 	_team_wins = data.get("wins", []).duplicate()
 	# Alle anderen sitzen auf den Bänken, verteilt auf die Arenen
-	var seat := 0
+	var waiting: Array[int] = []
 	for id: int in players:
-		if _arena_of.has(id) or not _views.has(id):
-			continue
-		_arena_of[id] = -1
-		var arena := seat % maxi(1, _fights.size())
-		var place := seat / maxi(1, _fights.size())
-		_seats[id] = Arena.origin_of(arena) + Arena.seat(place)
-		(_views[id] as FighterView).sit_at(_seats[id])
-		seat += 1
+		if not _arena_of.has(id) and _views.has(id):
+			_arena_of[id] = -1
+			waiting.append(id)
+	_on_benches = waiting.size()
+	var benches := maxi(1, _fights.size())
+	for i in waiting.size():
+		var arena := i % benches
+		var count := ceili((waiting.size() - arena) / float(benches)) # so viele sitzen auf dieser Bank
+		_seats[waiting[i]] = Arena.origin_of(arena) + Arena.wait_seat(i / benches, count)
+		(_views[waiting[i]] as FighterView).sit_at(_seats[waiting[i]])
 	if data.has("teams"):
 		_seat_teams()
 	var mine := _fight_index_of(local_id())
@@ -1234,7 +1238,7 @@ func _seat_teams(except: Array = []) -> void:
 				if _views.has(id) and not except.has(id) and _arena_of.get(id, 0) < 0 and maxi(0, _team_fight_of(id)) == i:
 					waiting.append(id)
 		for place in waiting.size():
-			_seats[waiting[place]] = Arena.origin_of(i) + Arena.team_seat(place, waiting.size())
+			_seats[waiting[place]] = Arena.origin_of(i) + Arena.wait_seat(place, waiting.size())
 			(_views[waiting[place]] as FighterView).sit_at(_seats[waiting[place]])
 
 
@@ -1850,8 +1854,11 @@ func _update_camera(delta: float) -> void:
 			var mid := (xs[0] + xs[1]) / 2.0
 			target = Vector3(mid, 1.4, 0)
 			dist = clampf(6.5 + absf(xs[0] - xs[1]) * 0.55, 7.5, 12.5)
-	if is_team_mode() and _phase != Phase.SELECT:
-		target.y += TEAM_LIFT
+	if _phase != Phase.SELECT:
+		if is_team_mode():
+			target.y += TEAM_LIFT
+		elif _watch < _on_benches: # die Uhr hängt für Zuschauer tiefer
+			target.y += WATCH_LIFT if _watching_others() else TEAM_LIFT
 	if _hud.tips.visible and _hud.tips.is_open: # die Kämpfer über den Tippzettel heben
 		target.y -= 0.25 + 0.3 * _hud.tips.rows.size()
 		dist += 1.0
@@ -1867,8 +1874,7 @@ func _update_camera(delta: float) -> void:
 	var jitter := Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * _shake * 0.5
 	_camera.global_position = _cam_pos + jitter
 	_camera.look_at(_cam_target + jitter, Vector3.UP)
-	if is_team_mode():
-		_bench_names.update(_views, _camera, _hud.top_rects(), delta)
+	_bench_names.update(_views, _camera, _hud.top_rects(), delta)
 	if _phase != Phase.DONE and _watching_others() and _watch < _fights.size() and _watch != _fight_index_of(local_id()):
 		var fight: Dictionary = _fights[_watch]
 		var lead: int = fight["a"] if float(fight["hp"][fight["a"]]) >= float(fight["hp"][fight["b"]]) else fight["b"]

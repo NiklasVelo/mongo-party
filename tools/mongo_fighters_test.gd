@@ -53,6 +53,7 @@ func _ready() -> void:
 	await _test_server_checks()
 	await _test_player_leaves()
 	await _test_tips()
+	await _test_bench()
 	await _test_hold()
 	_test_tip_count()
 	_test_poses()
@@ -598,6 +599,66 @@ func _test_tips() -> void:
 	_check(points[1] == 3, "Tipps verändern die Platzierung: Platz %d" % points[1])
 	GameManager._server_return_to_lobby()
 	await _frames(2)
+
+
+## Tribüne im Turnier: Kein Name liegt auf einem anderen oder unter einer Anzeige, egal wie die Kämpfer stehen, ob man zuschaut oder
+## selbst kämpft; wenige sitzen weiter auseinander als viele.
+func _test_bench() -> void:
+	var before := get_window().size
+	get_window().size = Vector2i(1280, 720)
+	var gaps := {}
+	for own: bool in [false, true]:
+		for count: int in [3, 4, 8, 12]:
+			var game := await _start_game(count)
+			_advance(game)
+			while game._alive.size() > 2:
+				_check(game._on_benches > 0 or game._camera.global_position.y < 2.4, "%d Spieler: Kamera ohne Zuschauer verstellt" % count)
+				for i in game._fights.size():
+					var fight: Dictionary = game._fights[i]
+					var loser: int = fight["b"]
+					if 1 in [fight["a"], fight["b"]]:
+						loser = game._opponent_of(1) if own else 1
+					game._end_fight(i, game._opponent_of(loser), loser, "K.O.!")
+				_advance(game)
+			for id: int in game._views:
+				(game._views[id] as FighterView).character.set_display_name("Alexandra Mey %02d" % id) # länger darf ein Name nicht sein
+			var fight: Dictionary = game._fights[0]
+			for fighting: bool in [false, true]: # erst die Ansage mit Tippzettel, dann der Kampf
+				if fighting:
+					_advance(game)
+					game._update_tips(99.0)
+				# In der Ansage stehen beide still auf ihren Startplätzen
+				for spots: Array in [[-1.0, 1.0], [-6.0, -4.5], [4.5, 6.0], [-6.0, 6.0]] if fighting else [[-game.START_X, game.START_X]]:
+					for side in 2:
+						(game._views[fight["b" if side else "a"]] as FighterView).show_at(Vector3.ZERO, Vector2(spots[side], 0), 1 - 2 * side, 1)
+					game._update_hud()
+					game._hud._place_tips()
+					game._snap_camera()
+					var what := "Tribüne, %d Spieler, selbst %s, Kampf %s, Kämpfer bei %s" % [count, own, fighting, spots]
+					var rects: Array = game._bench_names.rects.values()
+					_check(rects.size() == count - 2 or absf(spots[0] + spots[1]) > 0.1, what + ": nur %d Namen zu sehen" % rects.size())
+					for i in rects.size():
+						for j in i:
+							_check(not rects[i].intersects(rects[j]), what + ": zwei Namen übereinander")
+						for board: Rect2 in game._hud.top_rects():
+							_check(not rects[i].intersects(board), what + ": Name unter einer Anzeige")
+						for id: int in [fight["a"], fight["b"]]:
+							_check(not rects[i].intersects(game._bench_names.fighter_rect(game._views[id], game._camera)), what + ": Name auf dem eines Kämpfers")
+			game._end_fight(0, fight["a"], fight["b"], "K.O.!") # Ergebnis: ohne Uhr, aber mit dem Namen der Runde
+			game._update_hud()
+			game._snap_camera()
+			var title: Rect2 = game._hud._round.get_global_rect()
+			title = Rect2(title.get_center() - game._hud._round.get_minimum_size() / 2.0, game._hud._round.get_minimum_size())
+			for id: int in game._bench_names.rects:
+				_check(not game._bench_names.rects[id].intersects(title), "Tribüne, %d Spieler: Name %d auf der Runde" % [count, id])
+			var xs: Array = game._out.filter(func(id: int) -> bool: return game._views[id].seated).map(func(id: int) -> float: return game._views[id].position.x)
+			xs.sort()
+			if count > 3:
+				gaps[count] = xs[1] - xs[0]
+			GameManager._server_return_to_lobby()
+			await _frames(2)
+	_check(gaps[4] > gaps[12] + 1.0, "Tribüne: wenige sitzen so eng wie viele %s" % gaps)
+	get_window().size = before
 
 
 func _test_tip_count() -> void:

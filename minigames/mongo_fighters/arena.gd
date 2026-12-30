@@ -16,9 +16,9 @@ const BENCH_Z := -5.0
 const BENCH_TOP := 1.9
 const SEATS := 11
 const SEAT_GAP := 1.2
-## Im Staffelkampf warten oft nur zwei bis vier: so breit verteilen sie sich, höchstens mit diesem Abstand
-const TEAM_BENCH := 7.0
-const TEAM_GAP := 2.4
+## Oft sitzen dort nur zwei bis vier: so breit verteilen sie sich, höchstens mit diesem Abstand
+const WAIT_BENCH := 7.0
+const WAIT_GAP := 2.4
 const CREAM := Color(0.96, 0.92, 0.83)
 const DARK := Color(0.17, 0.16, 0.22)
 const STEEL := Color(0.56, 0.6, 0.68)
@@ -59,9 +59,9 @@ static func seat(seat_index: int) -> Vector3:
 	return Vector3((i - (SEATS - 1) / 2.0) * SEAT_GAP, BENCH_TOP - 0.15, BENCH_Z)
 
 
-## Staffelkampf: count Wartende, mittig und mit so viel Platz dazwischen, wie die Bank hergibt.
-static func team_seat(place: int, count: int) -> Vector3:
-	var gap := clampf(TEAM_BENCH / count, SEAT_GAP, TEAM_GAP)
+## Einer von count Zuschauenden: mittig und mit so viel Platz dazwischen, wie die Bank hergibt.
+static func wait_seat(place: int, count: int) -> Vector3:
+	var gap := clampf(WAIT_BENCH / count, SEAT_GAP, WAIT_GAP)
 	return Vector3((place - (count - 1) / 2.0) * gap, BENCH_TOP - 0.15, BENCH_Z)
 
 

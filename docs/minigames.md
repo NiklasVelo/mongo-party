@@ -3056,6 +3056,9 @@ immer **1 gegen 1**, solo im K.-o.-Turnier, in Teams als Staffelkampf.
   sonst wer den letzten Treffer gelandet hat, sonst Münzwurf des Servers.
 - **Wertung:** nach der Runde des Ausscheidens; wer in derselben Runde verliert, teilt sich den Platz.
   Der Turniersieger ist Erster, der Finalverlierer Zweiter. Wer mitten im Kampf geht, verliert ihn.
+- **Tribüne** (`bench_names.gd`): Die Ausgeschiedenen sitzen bei wenigen weit auseinander, bei vielen enger. Ihre Namen sind kleiner und nehmen je Bild
+  die erste Zeile, auf der sie weder auf einem anderen Namen noch hinter einer Anzeige liegen. Sitzt jemand hinter dem Kampf, steht die Kamera höher:
+  40 cm, wenn man selbst kämpft, 85 cm beim Zuschauen, weil die Uhr dann tiefer hängt.
 - **Im Team-Modus: Staffelkampf** (`team_relay.gd`, `team_strip.gd`). Von jedem Team steht einer in der Arena, die anderen lösen ihn reihum ab: nach einem
   K.o. (1,3 s später) oder wenn seine Zeit um ist. Der Neue kommt auf der Seite seines Balkens herein (steht der Gegner dort, gegenüber), hat volles Leben und ist 1 s geschützt.
   - **Wertung:** Ein Kampf läuft immer bis zum Zeitlimit. Es zählt, wie viel Leben ein Team den Gegnern abnimmt, gemessen am Höchstwert des Getroffenen
@@ -3066,8 +3069,7 @@ immer **1 gegen 1**, solo im K.-o.-Turnier, in Teams als Staffelkampf.
     (bei vieren zwei Kämpfe gleichzeitig). Platz nach Siegen (unentschieden zählt halb), dann nach dem Punkteabstand.
   - **Anzeige:** Unter den Lebensbalken je Team ein Schild mit Punkten, Restzeit des Einsatzes und den nächsten beiden. Wer wartet, liest unten, wie viele vor
     ihm sind und wann er spätestens dran ist.
-  - **Tribüne** (`bench_names.gd`): Die Wartenden sitzen auf der Seite ihres Teams, bei wenigen weit auseinander. Ihre Namen sind kleiner und nehmen je Bild
-    die erste Zeile, auf der sie weder auf einem anderen Namen noch hinter einer Anzeige liegen; die Kamera steht dafür 40 cm höher als solo.
+  - **Tribüne:** Die Wartenden sitzen auf der Seite ihres Teams; Abstand und Namen wie im Turnier, die Kamera steht immer 40 cm höher.
   - **Weggang:** Geht der Kämpfende, steht sofort der Nächste da. Hat ein Team niemanden mehr, gewinnt das andere den Kampf, seine übrigen entfallen.
   - **Ungleiche Teams:** jede Größe, auch ein Einzelner (er steht nach einem K.o. selbst wieder auf). Es kämpft immer einer gegen einen mit
     vollem Leben. Mit Bots gewann das kleinere Team 101 von 200 (3 gegen 2), 107 von 200 (4 gegen 3) und 107 von 200 (5 gegen 1) Kämpfen, je einer unentschieden
