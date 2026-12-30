@@ -6,6 +6,7 @@ extends CanvasLayer
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const FighterHero := preload("res://minigames/mongo_fighters/fighter_hero.gd")
 const FighterMove := preload("res://minigames/mongo_fighters/fighter_move.gd")
+const TeamStrip := preload("res://minigames/mongo_fighters/team_strip.gd")
 const TipPanel := preload("res://minigames/mongo_fighters/tip_panel.gd")
 
 signal hero_clicked(index: int)
@@ -36,6 +37,7 @@ var _ring_left := 0.0
 var _combos: Array[Label] = [] # je Seite „3 Treffer!“
 var _combo_left: Array[float] = [0.0, 0.0]
 var tips: TipPanel
+var _strips: Array = [] # Schilder der Teams, nur im Staffelkampf
 var _message_left := 0.0
 # Heldenauswahl
 var _select: Control
@@ -209,6 +211,30 @@ func reset_bars() -> void:
 	_shown = [1.0, 1.0]
 
 
+func reset_bar(side: int) -> void:
+	_combo_left = [0.0, 0.0]
+	_trail[side] = 1.0
+	_shown[side] = 1.0
+
+
+## Staffelkampf: Schild des Teams unter dem Lebensbalken; Trefferzähler und Übersicht rücken darunter.
+func set_team(side: int, team: String, color: Color, points: int, shift: float, next: Array, own: bool) -> void:
+	if _strips.is_empty():
+		for i in 2:
+			var strip := TeamStrip.new(i)
+			add_child(strip)
+			move_child(strip, 0)
+			_anchor(strip, float(i), 0.0, 25.0 if i == 0 else -25.0 - TeamStrip.SIZE.x, 146, TeamStrip.SIZE.x, TeamStrip.SIZE.y)
+			_strips.append(strip)
+			_combos[i].offset_top = 240.0
+			_combos[i].offset_bottom = 286.0
+			if i == 0:
+				_combos[i].offset_left = 30.0
+				_combos[i].offset_right = 330.0
+				_combos[i].horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_strips[side].set_state(team, color, points, shift, next, own)
+
+
 func set_timer(text: String) -> void:
 	_clock_plate.visible = text != ""
 	_timer.text = text
@@ -246,7 +272,7 @@ func set_bracket(text: String) -> void:
 	if _bracket.text != text:
 		_bracket.text = text
 		var need := _bracket.get_minimum_size()
-		_anchor(_bracket, 1.0, 0.0, -30.0 - need.x, 142, need.x, need.y)
+		_anchor(_bracket, 1.0, 0.0, -30.0 - need.x, 142 if _strips.is_empty() else 244, need.x, need.y)
 
 
 func set_hint(text: String, big: bool = false) -> void:

@@ -14,7 +14,7 @@ const Bridge := preload("res://minigames/brueckenbauer/bruecken_rules.gd")
 const Bau := preload("res://minigames/brueckenbauer/bruecken_bau.gd")
 const LoadingClip := preload("res://ui/loading_clip.gd")
 
-const VARIANTS: Array[String] = ["brueckenbauer", "hot_potato", "jump_and_run", "ritterturnier", "runner_sniper", "showdown", "uboot_flut", "uboot_sonar", "woolblock"]
+const VARIANTS: Array[String] = ["brueckenbauer", "hot_potato", "jump_and_run", "mongo_fighters", "ritterturnier", "runner_sniper", "showdown", "uboot_flut", "uboot_sonar", "woolblock"]
 const UNEVEN: Array[String] = ["klavier_hero", "wissensabfrage"]
 
 var _failed := 0
@@ -122,6 +122,8 @@ func _character(id: int) -> Character:
 			return _game.spuren[_game.lane_of(id)].characters[id]
 		"showdown", "ritterturnier":
 			return _game._characters[id]
+		"mongo_fighters":
+			return _game._views[id].character
 		"uboot_sonar":
 			return _game._subs[id]["character"]
 	return _game._avatars.get_avatar(id).character

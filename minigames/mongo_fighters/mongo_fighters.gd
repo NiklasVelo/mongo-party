@@ -7,6 +7,10 @@ extends Minigame
 ##
 ## Ablauf: Heldenauswahl -> (Übungskampf) -> [Ansage -> Kampf -> Ergebnis] je Turnierrunde -> Schlussbild (finale.gd).
 ##
+## Team-Modus der Partie (team_match_variant): Staffelkampf statt Turnier (team_relay.gd). Von jedem Team steht einer in der Arena,
+## die anderen lösen ihn reihum ab, nach einem K.o. oder wenn seine Zeit um ist. Der Kampf läuft bis zum Zeitlimit, es zählt, wie viel
+## Leben ein Team den Gegnern abnimmt. In _fights stehen als "a" und "b" immer die, die gerade kämpfen (_on_relief tauscht sie aus).
+##
 ## Übungskampf (minigames/shared/practice.gd), nur wenn jemand Mongo Fighters noch nicht kennt: Jeder probiert allein an
 ## einem Sandsack (training.gd) seinen Helden aus. Rechnet nur der eigene Rechner, der Server erfährt nichts davon.
 ##
@@ -33,6 +37,8 @@ const HeroRegistry := preload("res://minigames/mongo_fighters/hero_registry.gd")
 const Arena := preload("res://minigames/mongo_fighters/arena.gd")
 const FighterFx := preload("res://minigames/mongo_fighters/fighter_fx.gd")
 const BenchTips := preload("res://minigames/mongo_fighters/bench_tips.gd")
+const TeamRelay := preload("res://minigames/mongo_fighters/team_relay.gd")
+const Teams := preload("res://core/teams.gd")
 const Finale := preload("res://minigames/shared/finale.gd")
 const Practice := preload("res://minigames/shared/practice.gd")
 const PadPlay := preload("res://minigames/shared/pad_play.gd")
@@ -77,6 +83,8 @@ var _arenas: Array[Node3D] = []
 ## Kämpfe der laufenden Turnierrunde, Index = Arena:
 ## { "a", "b", "hp": {id: Leben}, "max": {id: Leben}, "dealt": {id: Schaden}, "last": id, "over", "winner",
 ## "ko": durch K.o. entschieden, "age": Sekunden seit der Entscheidung (nur Anzeige) }
+## Im Staffelkampf dazu, je Seite: "teams": Team, "points": abgenommene Leben, "shift": Sekunden bis zur Ablösung, "down": so lange
+## liegt der Kämpfer noch, "queue": wer danach kommt
 var _fights: Array = []
 var _bye := -1
 var _round_no := 0
@@ -85,6 +93,9 @@ var _fight_time := 0.0
 var _fight_left := 0.0
 var _arena_of: Dictionary = {} # Spieler-ID -> Arena der laufenden Runde (-1 = Bank)
 var _out: Array[int] = [] # ausgeschieden
+var _seats: Dictionary = {} # Spieler-ID -> Platz auf der Bank (Weltkoordinaten)
+var _shift := 0.0 # Staffelkampf: längster Einsatz (s), alle Rechner
+var _team_wins: Array = [] # Staffelkampf: Siege je Team, alle Rechner
 var _champion := -1 # Turniersieger (nach dem Ende, alle Rechner)
 var _finale: Finale
 var _tips_left := 0.0 # so lange nimmt die Bank noch Tipps an (alle Rechner)
@@ -136,6 +147,7 @@ var _next: Array[int] = []
 var _byes: Dictionary = {}
 var _score: Dictionary = {}
 var _tips := BenchTips.new()
+var _relay: TeamRelay # nur im Team-Modus
 var _timer := 0.0
 var _moves: Dictionary = {} # Spieler-ID -> laufender Angriff (siehe _server_attack)
 var _stun_until: Dictionary = {}
@@ -225,11 +237,20 @@ func start() -> void:
 	if not is_server():
 		return
 	_alive.assign(players)
+	if is_team_mode():
+		_relay = TeamRelay.new(teams, _rng)
 	_timer = SELECT_TIME
 
 
 func on_player_left(id: int) -> void:
 	if not is_server():
+		return
+	if _relay:
+		rpc_clients(&"_rpc_player_left", id)
+		_on_player_left(id)
+		_team_left(id)
+		if _phase == Phase.SELECT and _all_locked():
+			_timer = minf(_timer, 0.5)
 		return
 	_alive.erase(id)
 	_next.erase(id)
@@ -265,6 +286,9 @@ func _process(delta: float) -> void:
 	for fight: Dictionary in _fights:
 		if fight["over"]:
 			fight["age"] += delta
+		elif fight.has("teams") and _phase == Phase.FIGHT and not is_server(): # der Server zählt in _team_process
+			for side in 2:
+				fight["shift"][side] = maxf(0.0, fight["shift"][side] - delta)
 	_update_remote_views(delta)
 	_update_local_view()
 	_update_shots_visual(delta)
@@ -297,11 +321,15 @@ func _server_process(delta: float) -> void:
 				_on_go(_fight_time)
 				rpc_clients(&"_rpc_go", _fight_time)
 		Phase.FIGHT:
+			if _relay:
+				_team_process(delta)
 			if _timer <= 0.0:
 				_time_up()
 		Phase.RESULT:
 			if _timer <= 0.0:
-				if _next.size() <= 1:
+				if _relay:
+					_begin_team_round()
+				elif _next.size() <= 1:
 					_finish_tournament()
 				else:
 					_alive.assign(_next)
@@ -314,6 +342,9 @@ func _all_locked() -> bool:
 
 
 func _begin_round() -> void:
+	if _relay:
+		_begin_team_round()
+		return
 	_alive.assign(_alive.filter(func(id: int) -> bool: return NetworkManager.players.has(id)))
 	if _alive.size() <= 1:
 		_next.assign(_alive)
@@ -329,12 +360,7 @@ func _begin_round() -> void:
 	_tips.new_round()
 	if bye >= 0:
 		_next.append(bye)
-	_moves.clear()
-	_stun_until.clear()
-	_combo.clear()
-	_ready_at.clear()
-	_latest.clear()
-	_pending.clear()
+	_clear_moves()
 	var data := {
 		"round": _round_no,
 		"title": FightRules.round_name(_alive.size(), _round_no),
@@ -350,10 +376,175 @@ func _begin_round() -> void:
 	rpc_clients(&"_rpc_round", data)
 
 
+func _clear_moves() -> void:
+	_moves.clear()
+	_stun_until.clear()
+	_combo.clear()
+	_ready_at.clear()
+	_latest.clear()
+	_pending.clear()
+
+
+# --- Staffelkampf (Server) -----------------------------------------------------------
+
+func _is_here(id: int) -> bool:
+	return NetworkManager.players.has(id)
+
+
+## Nächster Durchgang mit mindestens einem Kampf, an dem noch beide Teams jemanden haben; sonst Schluss.
+func _begin_team_round() -> void:
+	var plan := TeamRelay.rounds(teams.size())
+	var sizes := teams.map(func(team: Array) -> int: return team.size())
+	var pairs: Array = []
+	while pairs.is_empty() and _round_no < plan.size():
+		_round_no += 1
+		for pair: Array in plan[_round_no - 1]:
+			if pair.all(func(team: int) -> bool: return teams[team].any(_is_here)):
+				pairs.append(pair)
+	if pairs.is_empty():
+		_finish_teams()
+		return
+	_clear_moves()
+	_shift = TeamRelay.shift_time(sizes)
+	var fighters: Array = []
+	var queues: Array = []
+	for pair: Array in pairs:
+		var ids := pair.map(func(team: int) -> int: return _relay.enter(team, -1, _is_here))
+		fighters.append(ids)
+		queues.append([_relay.upcoming(pair[0], ids[0], _is_here), _relay.upcoming(pair[1], ids[1], _is_here)])
+	var data := { "round": _round_no, "title": Loc.msg("Staffelkampf") if plan.size() == 1 else Loc.msg("Durchgang %d von %d", [_round_no, plan.size()]),
+			"time": TeamRelay.fight_time(sizes), "fights": fighters, "bye": -1, "heroes": _heroes, "out": [],
+			"teams": pairs, "queues": queues, "shift": _shift, "wins": _relay.wins }
+	_phase = Phase.INTRO
+	_timer = INTRO_TIME
+	_on_round(data)
+	rpc_clients(&"_rpc_round", data)
+
+
+## Einsatzzeiten und Liegezeiten; danach kommt der Nächste.
+func _team_process(delta: float) -> void:
+	for index in _fights.size():
+		var fight: Dictionary = _fights[index]
+		for side in 2:
+			if fight["over"]:
+				break
+			if fight["down"][side] > 0.0:
+				fight["down"][side] -= delta
+				if fight["down"][side] <= 0.0:
+					_relieve(index, side)
+				continue
+			fight["shift"][side] = maxf(0.0, fight["shift"][side] - delta)
+			if fight["shift"][side] <= 0.0 and _timer > TeamRelay.LAST_CALL and not fight["queue"][side].is_empty():
+				_relieve(index, side)
+
+
+## Der Nächste aus dem Team löst den Kämpfer dieser Seite ab (ist er allein, macht er mit vollem Leben weiter).
+func _relieve(index: int, side: int) -> void:
+	var fight: Dictionary = _fights[index]
+	var old: int = fight["b"] if side else fight["a"]
+	var team: int = fight["teams"][side]
+	var id := _relay.enter(team, old, _is_here)
+	if id < 0:
+		_end_team_fight(index, 1 - side, Loc.msg("%s ist weg.", [group_label(team)]), Verdict.LEFT)
+		return
+	for who: int in [old, id]:
+		for memory: Dictionary in [_moves, _stun_until, _combo, _ready_at, _latest, _pending]:
+			memory.erase(who)
+	# Auf der Seite, auf der auch der Lebensbalken steht; nur wenn der Gegner dort steht, gegenüber
+	var other: Vector2 = _server_view(fight["a"] if side else fight["b"])[0]
+	var x := 5.5 if side else -5.5
+	if absf(other.x - x) < TeamRelay.ENTRY_GAP:
+		x = -x
+	_combo[id] = { "guard_until": _now() + TeamRelay.GUARD_TIME }
+	var queue := _relay.upcoming(team, id, _is_here)
+	_on_relief(index, side, id, x, queue)
+	rpc_clients(&"_rpc_relief", index, side, id, x, queue)
+
+
+func _team_ko(index: int, side: int) -> void:
+	var id: int = _fights[index]["b"] if side else _fights[index]["a"]
+	_stun_until[id] = _now() + TeamRelay.DOWN_TIME + 1.0
+	if _moves.has(id): # nur abbrechen: _server_physics geht die Liste gerade durch
+		_moves[id]["canceled"] = true
+	NetworkManager.log_info("Mongo Fighters: %s geht K.o." % get_player_name(id))
+	_on_team_ko(index, side)
+	rpc_clients(&"_rpc_team_ko", index, side)
+
+
+func _team_left(id: int) -> void:
+	for index in _fights.size():
+		var fight: Dictionary = _fights[index]
+		if fight["over"] or _phase not in [Phase.INTRO, Phase.FIGHT]:
+			continue
+		for side in 2:
+			if (fight["b"] if side else fight["a"]) == id:
+				_relieve(index, side)
+			elif fight["queue"][side].has(id):
+				var queue := _relay.upcoming(fight["teams"][side], fight["b"] if side else fight["a"], _is_here)
+				_on_queue(index, side, queue)
+				rpc_clients(&"_rpc_queue", index, side, queue)
+
+
+func _end_team_fight(index: int, side: int, reason: Variant, verdict := Verdict.TIME) -> void:
+	var fight: Dictionary = _fights[index]
+	if fight["over"]:
+		return
+	_relay.settle(fight["teams"], fight["points"], side)
+	NetworkManager.log_info("Mongo Fighters: %s %d : %d %s" % [Loc.german(group_label(fight["teams"][0])), TeamRelay.shown(fight["points"][0]),
+			TeamRelay.shown(fight["points"][1]), Loc.german(group_label(fight["teams"][1]))])
+	_on_team_fight_over(index, side, reason, verdict, _relay.wins)
+	rpc_clients(&"_rpc_team_fight_over", index, side, reason, verdict, _relay.wins)
+	if _fights.all(func(f: Dictionary) -> bool: return f["over"]):
+		_phase = Phase.RESULT
+		_timer = RESULT_TIME if _round_no < TeamRelay.rounds(teams.size()).size() else LAST_RESULT_TIME
+		_on_round_over({})
+		rpc_clients(&"_rpc_round_over", {})
+
+
+## Alle Durchgänge vorbei: erst Siege, dann der Punkteabstand.
+func _finish_teams(at_once := false) -> void:
+	if _phase == Phase.DONE:
+		return
+	_phase = Phase.DONE
+	for fight: Dictionary in _fights: # vorzeitig beendet: was bis jetzt steht, zählt
+		if not fight["over"]:
+			_relay.settle(fight["teams"], fight["points"], _leading_side(fight))
+	var ratings := _relay.ratings(_is_here)
+	var ranking := make_team_ranking(ratings.map(func(value: float) -> int: # Platz statt Zahl, sonst verschwimmen kleine Abstände
+		return ratings.filter(func(other: float) -> bool: return other < value).size()))
+	var winners: Array = ranking[0].filter(_is_here)
+	var best: int = get_team_of(winners[0]) if not winners.is_empty() else -1
+	var note := {}
+	if teams.size() == 2 and not _fights.is_empty():
+		var points: Array = _fights[0]["points"].map(TeamRelay.shown)
+		note = Loc.msg("%d : %d Punkte", [points.max(), points.min()])
+	elif best >= 0:
+		note = Loc.msg_n("%s Sieg", "%s Siege", ceili(_relay.wins[best]), [_wins_text(_relay.wins[best])])
+	_on_teams_over(winners)
+	rpc_clients(&"_rpc_teams_over", winners)
+	if at_once or winners.is_empty():
+		finish(ranking)
+	else:
+		_finale.play(ranking, note, FINALE_TIME)
+
+
+## Seite mit mehr abgenommenem Leben, -1 = gleich.
+static func _leading_side(fight: Dictionary) -> int:
+	var points: Array = fight["points"].map(TeamRelay.shown)
+	return -1 if points[0] == points[1] else (0 if points[0] > points[1] else 1)
+
+
+static func _wins_text(wins: float) -> String:
+	return str(floori(wins)) + ("½" if fmod(wins, 1.0) > 0.1 else "") if wins >= 1.0 or wins == 0.0 else "½"
+
+
 func _time_up() -> void:
 	for i in _fights.size():
 		var fight: Dictionary = _fights[i]
 		if fight["over"]:
+			continue
+		if _relay:
+			_end_team_fight(i, _leading_side(fight), Loc.msg("Zeit um!"))
 			continue
 		var a: int = fight["a"]
 		var b: int = fight["b"]
@@ -393,6 +584,9 @@ func _end_fight(index: int, winner: int, loser: int, reason: Variant, verdict :=
 ## Turnier zu Ende: Schlussbild mit dem Sieger, danach die Ergebnistafel (at_once = ohne Bild).
 func _finish_tournament(at_once := false) -> void:
 	if _phase == Phase.DONE or not is_server():
+		return
+	if _relay:
+		_finish_teams(at_once)
 		return
 	_phase = Phase.DONE
 	var champion := _next[0] if _next.size() == 1 else -1
@@ -544,6 +738,8 @@ func _server_hit(attacker: int, defender: int, move: FighterMove, from: Vector2,
 	var blocked := flags & FighterSim.FLAG_BLOCK != 0 and faces_attacker and not attacking
 	var damage := move.damage * (move.chip if blocked else 1.0)
 	var hp := maxf(0.0, float(fight["hp"][defender]) - damage)
+	if _relay: # nur, was er noch an Leben hatte
+		fight["points"][0 if attacker == fight["a"] else 1] += (float(fight["hp"][defender]) - hp) / float(fight["max"][defender])
 	fight["hp"][defender] = hp
 	fight["dealt"][attacker] = float(fight["dealt"][attacker]) + damage
 	fight["last"] = attacker
@@ -558,9 +754,13 @@ func _server_hit(attacker: int, defender: int, move: FighterMove, from: Vector2,
 		_moves[defender]["canceled"] = true
 	var data := { "arena": index, "a": attacker, "v": defender, "d": damage, "hp": hp, "kb": knockback,
 			"s": stun, "b": blocked, "at": at, "heavy": move.damage >= 12.0, "brk": combo["break"], "n": combo["combo"] }
+	if _relay:
+		data["points"] = fight["points"].duplicate()
 	_on_hit(data)
 	rpc_clients(&"_rpc_hit", data)
-	if hp <= 0.0:
+	if hp <= 0.0 and _relay:
+		_team_ko(index, 0 if defender == fight["a"] else 1)
+	elif hp <= 0.0:
 		_end_fight(index, attacker, defender, Loc.msg("K.O.!"))
 
 
@@ -580,6 +780,9 @@ func _server_end_shot(number: int) -> void:
 
 ## Nach dem Ausbrechen aus einer Kombo gerade unverwundbar? (nur Server)
 func _is_guarded(id: int) -> bool:
+	var index := _fight_index_of(id)
+	if index >= 0 and _fights[index].has("down") and _fights[index]["down"][0 if id == _fights[index]["a"] else 1] > 0.0:
+		return true # liegt K.o.
 	return FightRules.is_guarded(_combo.get(id, {}), _now())
 
 
@@ -964,20 +1167,34 @@ func _on_round(data: Dictionary) -> void:
 			_arena_of[id] = i
 		_fights.append({ "a": a, "b": b, "hp": hp, "max": hp.duplicate(), "dealt": dealt, "last": -1,
 				"over": false, "winner": -1, "ko": false, "age": 0.0 })
+		if data.has("teams"):
+			_fights[i].merge({ "teams": data["teams"][i], "points": [0.0, 0.0], "shift": [data["shift"], data["shift"]], "down": [0.0, 0.0],
+					"queue": (data["queues"][i] as Array).duplicate(true) })
 		_place_fighter(a, i, -START_X, 1)
 		_place_fighter(b, i, START_X, -1)
+	_shift = data.get("shift", 0.0)
+	_team_wins = data.get("wins", []).duplicate()
 	# Alle anderen sitzen auf den Bänken, verteilt auf die Arenen
 	var seat := 0
+	var taken := {} # Arena -> besetzte Plätze (Staffelkampf: man sitzt bei seinem Team)
 	for id: int in players:
 		if _arena_of.has(id) or not _views.has(id):
 			continue
 		_arena_of[id] = -1
 		var arena := seat % maxi(1, _fights.size())
-		(_views[id] as FighterView).sit_at(Arena.origin_of(arena) + Arena.seat(seat / maxi(1, _fights.size())))
+		var place := seat / maxi(1, _fights.size())
+		if data.has("teams"):
+			arena = maxi(0, _team_fight_of(id))
+			place = taken.get(arena, 0)
+			taken[arena] = place + 1
+		_seats[id] = Arena.origin_of(arena) + Arena.seat(place)
+		(_views[id] as FighterView).sit_at(_seats[id])
 		seat += 1
 	var mine := _fight_index_of(local_id())
 	if mine >= 0:
 		_watch = mine
+	elif _team_fight_of(local_id()) >= 0:
+		_watch = _team_fight_of(local_id())
 	elif not _fights.is_empty():
 		_watch = clampi(_watch, 0, _fights.size() - 1)
 	if _sim and mine >= 0:
@@ -997,6 +1214,10 @@ func _on_round(data: Dictionary) -> void:
 			sub = tr("Freilos! Du bist kampflos weiter.")
 		elif _out.has(local_id()):
 			sub = tr("Tippe, wer gewinnt!")
+		if is_team_mode():
+			var own := _team_fight_of(local_id())
+			sub = tr("Dein Team setzt diesen Durchgang aus") if own < 0 and is_participant() else " · ".join(
+					(_fights if own < 0 else [_fights[own]]).map(_versus))
 		_hud.message(_round_title, sub, INTRO_TIME)
 		_snap_camera()
 
@@ -1042,6 +1263,8 @@ func _on_hit(data: Dictionary) -> void:
 	fight["hp"][victim] = data["hp"]
 	fight["dealt"][attacker] = float(fight["dealt"].get(attacker, 0.0)) + float(data["d"])
 	fight["last"] = attacker
+	if data.has("points"):
+		fight["points"] = data["points"]
 	var blocked: bool = data["b"]
 	event_counts["geblockt" if blocked else "treffer"] += 1
 	if victim == local_id() and _sim:
@@ -1112,6 +1335,186 @@ func _on_fight_over(index: int, winner: int, loser: int, reason: Variant, verdic
 		_hud.message("K.O." if verdict == Verdict.KO else "VERLOREN", Loc.render(reason), 3.0, true)
 	elif index == _watch:
 		_hud.message(tr("%s gewinnt") % get_player_name(winner), Loc.render(reason), 2.5, true)
+
+
+## Kampf, in dem das Team dieses Spielers gerade steht (-1 = es setzt aus oder es gibt keine Teams).
+func _team_fight_of(id: int) -> int:
+	var team := get_team_of(id)
+	for i in _fights.size():
+		if team >= 0 and _fights[i].has("teams") and _fights[i]["teams"].has(team):
+			return i
+	return -1
+
+
+func _team_text(team: int) -> String:
+	return tr(Teams.team_name(team))
+
+
+func _versus(fight: Dictionary) -> String:
+	return tr("%s  gegen  %s") % [_team_text(fight["teams"][0]), _team_text(fight["teams"][1])]
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_queue(index: int, side: int, queue: Array) -> void:
+	_on_queue(index, side, queue)
+
+
+func _on_queue(index: int, side: int, queue: Array) -> void:
+	if index >= 0 and index < _fights.size() and _fights[index].has("queue"):
+		_fights[index]["queue"][side] = queue
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_team_ko(index: int, side: int) -> void:
+	_on_team_ko(index, side)
+
+
+## Der Kämpfer dieser Seite liegt; der Kampf geht gleich mit dem Nächsten weiter.
+func _on_team_ko(index: int, side: int) -> void:
+	if index < 0 or index >= _fights.size():
+		return
+	var fight: Dictionary = _fights[index]
+	var id: int = fight["b"] if side else fight["a"]
+	event_counts["ko"] += 1
+	fight["down"][side] = TeamRelay.DOWN_TIME
+	fight["shift"][side] = 0.0
+	if id == local_id() and _sim:
+		_sim.knock_out(1 if _sim.pos.x >= 0.0 else -1)
+		_sim.frozen = true
+	if _views.has(id):
+		(_views[id] as FighterView).on_guard = false
+	if _hud == null:
+		return
+	(_arenas[index] as Arena).cheer(3.0)
+	if index == _watch:
+		_hud.message("K.O.!", get_player_name(id), TeamRelay.DOWN_TIME, true)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_relief(index: int, side: int, id: int, x: float, queue: Array) -> void:
+	_on_relief(index, side, id, x, queue)
+
+
+## Ablösung: id kommt am Rand bei x mit vollem Leben herein, der Bisherige setzt sich auf seinen Platz.
+func _on_relief(index: int, side: int, id: int, x: float, queue: Array) -> void:
+	if index < 0 or index >= _fights.size() or not _views.has(id):
+		return
+	var fight: Dictionary = _fights[index]
+	var key := "b" if side else "a"
+	var old: int = fight[key]
+	event_counts["abloesung"] = event_counts.get("abloesung", 0) + 1
+	fight[key] = id
+	fight["queue"][side] = queue
+	fight["down"][side] = 0.0
+	fight["shift"][side] = _shift
+	for who: int in [old, id]:
+		if _sync_debug and _remote.has(who):
+			_sync_debug.untrack(who)
+		_remote.erase(who)
+		_anim.erase(who)
+	fight["hp"].erase(old)
+	fight["max"].erase(old)
+	fight["hp"][id] = _hero_of(id).max_hp
+	fight["max"][id] = _hero_of(id).max_hp
+	fight["dealt"][id] = 0.0
+	if old != id:
+		_arena_of[old] = -1
+		_seats[old] = _seats.get(id, Arena.origin_of(index) + Arena.seat(0))
+		if _views.has(old):
+			(_views[old] as FighterView).sit_at(_seats[old])
+		if old == local_id() and _sim:
+			_sim.frozen = true
+	_arena_of[id] = index
+	var facing := 1 if x < 0.0 else -1
+	_place_fighter(id, index, x, facing)
+	if id == local_id() and _sim:
+		_sim.hero = _hero_of(id)
+		_sim.reset(x, facing)
+		_sim.frozen = _phase != Phase.FIGHT
+		_watch = index
+	if _hud == null:
+		return
+	_fx.wave(Arena.origin_of(index) + Vector3(x, 0.05, 0.0), Teams.team_color(fight["teams"][side]))
+	if index != _watch:
+		return
+	_hud.reset_bar(side)
+	if id == local_id():
+		_hud.message("DU BIST DRAN!", "", 1.4)
+		Sfx.play("gong", -6.0)
+	elif old != id:
+		_hud.message("", tr("%s löst %s ab") % [get_player_name(id), get_player_name(old)], 1.6, true)
+		Sfx.play("wusch", -10.0)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_team_fight_over(index: int, side: int, reason: Variant, verdict: int, wins: Array) -> void:
+	_on_team_fight_over(index, side, reason, verdict, wins)
+
+
+## Staffelkampf zu Ende. side: Seite, die gewonnen hat, -1 = unentschieden.
+func _on_team_fight_over(index: int, side: int, reason: Variant, verdict: int, wins: Array) -> void:
+	if index < 0 or index >= _fights.size():
+		return
+	var fight: Dictionary = _fights[index]
+	fight["over"] = true
+	fight["winner"] = -1 if side < 0 else (fight["b"] if side else fight["a"])
+	fight["age"] = 0.0
+	_team_wins = wins.duplicate()
+	if verdict == Verdict.TIME:
+		event_counts["zeit"] += 1
+	if _sim and _fight_index_of(local_id()) == index:
+		_sim.frozen = true
+	if _views.has(fight["winner"]):
+		(_views[fight["winner"]] as FighterView).cheering = true
+	if _hud == null:
+		return
+	(_arenas[index] as Arena).cheer(5.0)
+	if index != _watch:
+		return
+	_verdict_left = VERDICT_TIME
+	var points: Array = fight["points"].map(TeamRelay.shown)
+	var text := "%s  %s %d : %d %s" % [Loc.render(reason), _team_text(fight["teams"][0]), points[0], points[1], _team_text(fight["teams"][1])]
+	var own: int = fight["teams"].find(get_team_of(local_id()))
+	if side < 0:
+		_hud.message("Unentschieden!", text, 3.0, true)
+	elif own < 0:
+		_hud.message(tr("%s gewinnt!") % _team_text(fight["teams"][side]), text, 3.0, true)
+	else:
+		_hud.message("SIEG!" if own == side else "VERLOREN", text, 3.0, true)
+		if own == side:
+			Sfx.play("jubel", -6.0)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_teams_over(winners: Array) -> void:
+	_on_teams_over(winners)
+
+
+## Alle Durchgänge vorbei: Die Sieger stehen nebeneinander in der Arena.
+func _on_teams_over(winners: Array) -> void:
+	_phase = Phase.DONE
+	_round_over_text = ""
+	if _sim:
+		_sim.frozen = true
+	for number: int in _shots.keys():
+		_on_shot_end(number)
+	_remote.clear()
+	var arena := maxi(0, _team_fight_of(winners[0]) if not winners.is_empty() else 0)
+	for id: int in _views:
+		_arena_of[id] = -1 # ab jetzt bewegt sie niemand mehr
+	for fight: Dictionary in _fights:
+		for id: int in [fight["a"], fight["b"]]:
+			if not winners.has(id) and _views.has(id) and _seats.has(id):
+				(_views[id] as FighterView).sit_at(_seats[id])
+	for i in winners.size():
+		if _views.has(winners[i]):
+			var view: FighterView = _views[winners[i]]
+			view.place_at(Arena.origin_of(arena), (i - (winners.size() - 1) / 2.0) * minf(1.2, 12.0 / winners.size()), 1)
+			view.cheer_to_camera()
+	_watch = arena
+	if _hud:
+		_hud.message("") # den Sieger nennt das Schlussbild
+		Sfx.play("sieg", -6.0)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -1508,6 +1911,8 @@ func _update_hud() -> void:
 			var hero := _hero_of(id)
 			_hud.set_fighter(side, get_player_name(id), NetworkManager.get_player_color(id) if NetworkManager.players.has(id) else Color.GRAY,
 					tr(hero.title) + " · " + tr(hero.role), float(fight["hp"][id]), float(fight["max"][id]))
+	if is_team_mode() and _watch < _fights.size():
+		_show_teams(_fights[_watch])
 	var shown_time := _fight_left if _phase == Phase.FIGHT else (_fight_time if _phase == Phase.INTRO else 0.0)
 	_hud.set_timer("%d" % ceili(shown_time) if _phase in [Phase.INTRO, Phase.FIGHT] else "")
 	_hud.set_round(tr("%s · Arena %d") % [_round_title, _watch + 1] if _round_title != "" else "")
@@ -1519,6 +1924,9 @@ func _update_hud() -> void:
 		var special := _sim.hero.special
 		if _hud.show_special(_sim.hero, _sim.cooldown_left("special"), maxf(special.cooldown, special.total())):
 			Sfx.play("item_da", -9.0, 0.0, null, 1.25)
+	elif is_team_mode() and is_participant() and _phase in [Phase.INTRO, Phase.FIGHT]:
+		_hud.set_hint(_wait_text(), true)
+		_hud.hide_special()
 	elif _watching_others():
 		_hud.set_hint(Keybinds.fill(tr("{spectate_prev}/{spectate_next}: andere Arena")))
 		_hud.hide_special()
@@ -1544,7 +1952,46 @@ func _refresh_select(force: bool) -> void:
 	_hud.show_select(HeroRegistry.all(), _select_index if is_participant() else -1, locked, title, info)
 
 
+## Schilder der beiden Teams dieses Kampfs.
+func _show_teams(fight: Dictionary) -> void:
+	for side in 2:
+		var team: int = fight["teams"][side]
+		var queue: Array = fight["queue"][side]
+		var share := -1.0
+		if not queue.is_empty() and _phase == Phase.FIGHT and not fight["over"]:
+			share = clampf(fight["shift"][side] / maxf(1.0, _shift), 0.0, 1.0)
+		_hud.set_team(side, _team_text(team), Teams.team_color(team), TeamRelay.shown(fight["points"][side]), share, queue.map(get_player_name),
+				team == get_team_of(local_id()))
+
+
+## Wer auf der Bank sitzt: wann bin ich dran?
+func _wait_text() -> String:
+	var index := _team_fight_of(local_id())
+	if index < 0:
+		return tr("Dein Team kämpft im nächsten Durchgang wieder") if _round_no < TeamRelay.rounds(teams.size()).size() else tr("Dein Team ist fertig, das entscheidet jetzt!")
+	var fight: Dictionary = _fights[index]
+	var side: int = fight["teams"].find(get_team_of(local_id()))
+	var place: int = fight["queue"][side].find(local_id())
+	if place < 0:
+		return ""
+	if fight["down"][side] > 0.0 and place == 0:
+		return tr("Gleich bist du dran!")
+	var seconds := ceili(fight["shift"][side] + place * _shift)
+	if seconds > _fight_left - TeamRelay.LAST_CALL and _phase == Phase.FIGHT: # die Uhr reicht nur noch bei einem K.o.
+		return tr("Du kommst bei einem K.o. dran") if place == 0 else Loc.n("Noch %d vor dir", "Noch %d vor dir", place) % place
+	if place == 0:
+		return tr("Du bist als Nächster dran: spätestens in %d s") % seconds
+	return Loc.n("Noch %d vor dir: spätestens in %d s bist du dran", "Noch %d vor dir: spätestens in %d s bist du dran", place) % [place, seconds]
+
+
 func _bracket_text() -> String:
+	if is_team_mode():
+		# Vor dem ersten Durchgang gibt es nichts zu zeigen, und im Kampf verdeckte sie, wer rechts am Rand steht
+		if teams.size() == 2 or _team_wins.size() < teams.size() or _phase == Phase.FIGHT:
+			return ""
+		var order := range(teams.size())
+		order.sort_custom(func(a: int, b: int) -> bool: return _team_wins[a] > _team_wins[b] if _team_wins[a] != _team_wins[b] else a < b)
+		return tr("Siege") + "\n" + "\n".join(order.map(func(team: int) -> String: return "%s: %s" % [_team_text(team), _wins_text(_team_wins[team])]))
 	var lines: Array[String] = [tr("%s (Runde %d)") % [_round_title, _round_no]]
 	for i in _fights.size():
 		var fight: Dictionary = _fights[i]

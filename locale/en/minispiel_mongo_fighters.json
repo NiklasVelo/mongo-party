@@ -76,5 +76,39 @@
 	"Schlag": "Punch",
 	"Starker Schlag": "Heavy punch",
 	"Spezial": "Special",
-	"Blocken": "Block"
+	"Blocken": "Block",
+	"Staffelkampf": "Relay fight",
+	"%s Sieg": {
+		"plural": "%s Siege",
+		"forms": [
+			"%s win",
+			"%s wins"
+		]
+	},
+	"Dein Team setzt diesen Durchgang aus": "Your team sits this round out",
+	"%s löst %s ab": "%s takes over from %s",
+	"Dein Team kämpft im nächsten Durchgang wieder": "Your team is up again next round",
+	"Dein Team ist fertig, das entscheidet jetzt!": "Your team is done, this one decides it!",
+	"Gleich bist du dran!": "You're up in a moment!",
+	"Du kommst bei einem K.o. dran": "You're up if there's a K.O.",
+	"Noch %d vor dir": {
+		"plural": "Noch %d vor dir",
+		"forms": [
+			"%d ahead of you",
+			"%d ahead of you"
+		]
+	},
+	"Du bist als Nächster dran: spätestens in %d s": "You're next: in %d s at the latest",
+	"Noch %d vor dir: spätestens in %d s bist du dran": {
+		"plural": "Noch %d vor dir: spätestens in %d s bist du dran",
+		"forms": [
+			"%d ahead of you: you're up in %d s at the latest",
+			"%d ahead of you: you're up in %d s at the latest"
+		]
+	},
+	"Siege": "Wins",
+	"DU BIST DRAN!": "YOU'RE UP!",
+	"Kämpft allein": "Fights alone",
+	"Danach: %s": "Next: %s",
+	"Danach: %s, dann %s": "Next: %s, then %s"
 }
