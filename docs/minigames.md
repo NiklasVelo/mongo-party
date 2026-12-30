@@ -617,7 +617,7 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
 
 ## Showdown
 
-- Western-Duelle im K.-o.-Turnier (`minigames/showdown/`), nur solo, 2–12 Spieler. Die
+- Western-Duelle im K.-o.-Turnier (`minigames/showdown/`), solo, im Team-Modus Team gegen Team, 2–12 Spieler. Die
   Paarungen lost der Server; bei ungerader Zahl gibt es ein Freilos (steht in der Ansage des nächsten Duells). Ein zweites bekommt nur, wer
   keinen Mitspieler mit weniger Freilosen in der Runde hat (`minigames/shared/tournament_bye.gd`,
   Test `tools/freilos_test.tscn`). Der Turnierbaum steht rechts oben.
@@ -639,6 +639,14 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
   in Ego-Sicht ihren Revolver; die anderen sehen Figuren mit Hut, Holster und Revolver.
 - Wertung: wer weiter kommt, ist besser; Verlierer derselben Turnierrunde teilen sich den
   Platz. Bots reagieren nach 0,3–0,7 s und zielen mit kleinem Fehler.
+- **Im Team-Modus** kein Turnier, sondern Duelle Team gegen Team (`minigames/shared/team_duels.gd`, ebenso im Ritterturnier): Aus jedem Team tritt
+  reihum einer an, jedes gewonnene Duell ist ein Punkt fürs Team, die meisten Punkte gewinnen.
+  - Jede Paarung von Teams kommt gleich oft dran, also hat jedes Team gleich viele Duelle, egal wie groß es ist. Bei ungleichen Teams (jede Größe
+    erlaubt, auch ein Einzelner) sind die Leute des kleineren nur öfter dran. Ein Größenvorteil entsteht so nicht, deshalb ohne Messung erlaubt.
+  - Zahl der Duelle: so viele, dass jeder mindestens einmal dran ist, bei zwei Teams ungerade (2 gegen 2: 3, 6 gegen 6: 7), höchstens 12. Ist bei zwei
+    Teams alles entschieden und war jeder dran, ist Schluss. Teilen sich genau zwei Teams den ersten Platz, gibt es ein Stechen.
+  - Wer im eigenen Duell geht, verliert es. Hat ein Team niemanden mehr, bekommen die anderen ihre Punkte kampflos.
+  - Das Blatt oben zeigt die Punkte der Teams und das laufende Duell. Am Ende steht das ganze Siegerteam vorn.
 - Neue Figuren-Animationen dafür: `"aim"` (Arm nach vorn) und `"draw_ready"`.
 - **Mutation „Zu Pferd“ (20 %):** Beide reiten von selbst auf einem Kreis (Radius 4,8 m, 7,4 s je
   Umlauf, Richtung zufällig) einander gegenüber, mal schneller, mal langsamer, immer spiegelgleich:

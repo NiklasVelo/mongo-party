@@ -5,7 +5,10 @@ extends Minigame
 ## Rechtsklick), dann zielen und schießen (Linksklick). Wer vor dem Signal zieht, verliert
 ## (Fehlstart). Trifft niemand innerhalb von FIGHT_TIME, wird das Duell wiederholt.
 ## Wertung: wer weiter im Turnier kommt, ist besser; Verlierer derselben Runde teilen sich
-## den Platz. Nur solo.
+## den Platz.
+##
+## Team-Modus der Partie (team_match_variant): Statt des Turniers Duelle Team gegen Team, jedes gewonnene ist ein Punkt fürs Team
+## (minigames/shared/team_duels.gd). Mit jeder Teamgröße fair, weil jedes Team gleich viele Duelle hat.
 ##
 ## Probe (minigames/shared/practice.gd), nur wenn jemand den Showdown noch nicht kennt: Vor dem ersten Duell übt jeder
 ## für sich an einem Holzcowboy (schiessbude.gd): warten, ziehen, treffen. Rechnet nur der eigene Rechner, nichts zählt.
@@ -16,6 +19,7 @@ extends Minigame
 ## Mutation „Zu Pferd“: Die Duellanten reiten im Kreis (ride.gd). _ride ist nur dann gesetzt;
 ## wo jemand ist, sagen _body_position, _eye_position und _center_yaw für beide Varianten.
 
+const TeamDuels := preload("res://minigames/shared/team_duels.gd")
 const TournamentBye := preload("res://minigames/shared/tournament_bye.gd")
 const Scenery := preload("res://minigames/showdown/westernstadt.gd")
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
@@ -77,6 +81,8 @@ var _pair_index := 0
 var _next_round: Array[int] = []
 var _tour_round := 0
 var _score: Dictionary = {} # Peer-ID -> erreichte Turnierrunde
+var _duels: TeamDuels # nur im Team-Modus, statt des Turnierbaums
+var _duel_pair: Array = [] # laufendes Duell der Teams
 var _byes: Dictionary = {} # Peer-ID -> Freilose in diesem Minispiel
 var _bye_note := {} # Freilos, das noch keiner gelesen hat
 var _signal_msec := 0
@@ -170,6 +176,8 @@ func start() -> void:
 	_tour_round = 1
 	_pair_index = 0
 	_next_round.clear()
+	if is_team_mode():
+		_duels = TeamDuels.new(teams)
 	if _practice.wanted():
 		_practice.begin(PRACTICE_TIME, true)
 	else:
@@ -222,6 +230,9 @@ func _process(delta: float) -> void:
 func _next_duel() -> void:
 	if _state == State.DONE:
 		return
+	if _duels:
+		_next_team_duel()
+		return
 	# Nur noch Spieler, die noch da sind. Wer schon dran war, bleibt stehen, sonst verrutschen die Paare
 	var played := _bracket.slice(0, _pair_index * 2)
 	var waiting := _bracket.slice(_pair_index * 2).filter(func(id: int) -> bool: return NetworkManager.players.has(id))
@@ -255,6 +266,16 @@ func _next_duel() -> void:
 		return
 
 
+func _next_team_duel() -> void:
+	_duel_pair = _duels.next(func(id: int) -> bool: return NetworkManager.players.has(id))
+	if _duel_pair.is_empty():
+		_finish_tournament()
+		return
+	_repeats = 0
+	_idle = 0
+	_start_duel(_duel_pair[0], _duel_pair[1], {})
+
+
 ## Niemand getroffen: Duell wiederholen. Zieht zweimal nacheinander keiner (beide abwesend) oder nimmt es
 ## kein Ende, geht es ohne Treffer weiter: Wer als Einziger gezogen hat, gewinnt, sonst entscheidet das Los.
 func _nobody_hit() -> void:
@@ -280,6 +301,8 @@ func _start_duel(a: int, b: int, note: Dictionary) -> void:
 	var data := { "a": a, "b": b, "note": note, "round": _tour_round, "offset": off,
 			"bracket": _bracket_text(), "bye": _bye_note }
 	_bye_note = {}
+	if _duels and note.is_empty():
+		data["title"] = _duels.title()
 	if has_mutation("zu_pferd"):
 		var now := _server_time()
 		var ride: Ride = Ride.create(now)
@@ -374,6 +397,9 @@ func _end_duel(winner: int, loser: int, text: Variant) -> void:
 		return
 	_state = State.RESULT
 	_timer = CROWD_RESULT_TIME if _is_crowd() else RESULT_TIME
+	if _duels:
+		_duels.win(winner)
+		text = Loc.list([text, Loc.msg("Ein Punkt für %s!", [group_label(get_team_of(winner))])], "\n")
 	_next_round.append(winner)
 	_score[winner] = _tour_round
 	_score[loser] = _tour_round - 1
@@ -386,6 +412,9 @@ func _finish_tournament() -> void:
 	if _state == State.DONE or not is_server():
 		return
 	_state = State.DONE
+	if _duels:
+		_finish_teams()
+		return
 	var champion := -1
 	if _next_round.size() == 1 and _pair_index * 2 >= _bracket.size():
 		champion = _next_round[0]
@@ -397,7 +426,21 @@ func _finish_tournament() -> void:
 	finish_after(make_ranking(_score))
 
 
+## Team-Modus: Alle Duelle sind gelaufen (oder die Zeit ist um), das Team mit den meisten gewinnt.
+func _finish_teams() -> void:
+	var ranking := make_team_ranking(range(teams.size()).map(func(team: int) -> int: # wer ganz gegangen ist, kommt hinter alle
+		return _duels.wins[team] if teams[team].any(func(id: int) -> bool: return NetworkManager.players.has(id)) else -1))
+	var winners: Array = ranking[0].filter(func(id: int) -> bool: return NetworkManager.players.has(id))
+	var text := winner_message(winner_labels(winners)) if ranking.size() > 1 and not winners.is_empty() else Loc.msg("Unentschieden!")
+	NetworkManager.log_info("%s: %s (%s)" % [info.title, Loc.german(text), Loc.german(_duels.result_text())])
+	_on_teams_over(text, winners, _duels.result_text())
+	rpc_clients(&"_rpc_teams_over", text, winners, _duels.result_text())
+	finish_after(ranking)
+
+
 func _bracket_text() -> Dictionary:
+	if _duels:
+		return _duels.sheet(range(teams.size()).map(group_label), get_player_name(_duel_pair[0]), get_player_name(_duel_pair[1]))
 	var lines: Array = [Loc.msg("Turnier – Runde %d", [_tour_round])]
 	for i in range(0, _bracket.size(), 2):
 		if i + 1 < _bracket.size():
@@ -496,10 +539,17 @@ func _on_duel(data: Dictionary) -> void:
 	_center_label.text = tr("%s  gegen  %s") % [get_player_name(a), get_player_name(b)]
 	_center_label.modulate = Color.WHITE
 	_sub_label.text = Loc.render(data["note"]) if not data["note"].is_empty() else tr("Runde %d") % data["round"]
+	if data.has("title"):
+		_sub_label.text = "%s\n%s" % [_versus(a, b), Loc.render(data["title"])]
 	if not data["bye"].is_empty():
 		_sub_label.text += "\n" + Loc.render(data["bye"])
 	_sheet.set_sheet(data["bracket"], get_player_name(a), get_player_name(b))
 	_scenery.mood(0.3)
+
+
+## „Team Gold gegen Team Türkis“, in der Reihenfolge der Duellanten.
+func _versus(a: int, b: int) -> String:
+	return tr("%s  gegen  %s") % [Loc.render(group_label(get_team_of(a))), Loc.render(group_label(get_team_of(b)))]
 
 
 func _on_ready() -> void:
@@ -588,18 +638,26 @@ func _on_player_left(id: int) -> void:
 	_characters.erase(id)
 
 
+@rpc("authority", "call_remote", "reliable")
+func _rpc_teams_over(text: Variant, winners: Array, note: Variant) -> void:
+	_on_teams_over(text, winners, note)
+
+
+## Wie _on_game_over, aber das ganze Siegerteam steht vorn, in einer Reihe.
+func _on_teams_over(text: Variant, winners: Array, note: Variant) -> void:
+	_on_game_over(text, -1)
+	for i in winners.size():
+		_show_champion(winners[i], (i - (winners.size() - 1) / 2.0) * minf(1.3, 11.0 / winners.size()))
+	if _sub_label:
+		_sub_label.text = Loc.render(note)
+
+
 func _on_game_over(text: Variant, champion: int) -> void:
 	_state = State.DONE
 	_dismount_all()
 	for id: int in _characters:
 		_seat(id)
-	var c: Character = _characters.get(champion)
-	if c:
-		c.position = Vector3(0, 0, 0)
-		c.rotation = Vector3(0, PI, 0) # Figur blickt nach -Z, Tribüne und Kamera liegen bei +Z
-		c.anim = "cheer"
-		c.visible = true
-		_show_gun(champion, false)
+	var c := _show_champion(champion, 0.0)
 	if _camera == null:
 		return
 	_viewmodel.visible = false
@@ -611,6 +669,18 @@ func _on_game_over(text: Variant, champion: int) -> void:
 	_center_label.text = Loc.render(text)
 	_center_label.modulate = Color(1, 0.85, 0.3)
 	_sub_label.text = ""
+
+
+## Sieger auf der Hauptstraße, x neben der Mitte.
+func _show_champion(id: int, x: float) -> Character:
+	var c: Character = _characters.get(id)
+	if c:
+		c.position = Vector3(x, 0, 0)
+		c.rotation = Vector3(0, PI, 0) # Figur blickt nach -Z, Tribüne und Kamera liegen bei +Z
+		c.anim = "cheer"
+		c.visible = true
+		_show_gun(id, false)
+	return c
 
 
 # --- Probe: jeder für sich an der Schießbude ----------------------------------------------

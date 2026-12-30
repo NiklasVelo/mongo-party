@@ -19,6 +19,7 @@ controls = "{jump}/{aim} ziehen · {look} zielen · {primary} schießen"
 scene_path = "res://minigames/showdown/showdown.tscn"
 supports_solo = true
 supports_teams = false
+team_match_variant = true
 min_players = 2
 max_players = 12
 max_duration = 360.0
