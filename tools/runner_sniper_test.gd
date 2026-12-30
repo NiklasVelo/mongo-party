@@ -34,10 +34,12 @@ func _ready() -> void:
 	_test_player()
 	_test_gun()
 	_test_vest()
+	_test_track()
 	await _test_movers()
 	for way in 3:
 		await _test_way(way)
 	_game.free()
+	_test_sniper_count()
 	# Ein Skriptfehler bricht nur die eine Funktion ab, das darf nicht als bestanden gelten
 	_check(_finished, "nicht bis zum Ende gekommen")
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
@@ -69,6 +71,67 @@ func _start_game() -> void:
 	await get_tree().process_frame
 	_check(_game._snipers == [3] and _game._runners.has(ME), "Rollen falsch: Sniper %s" % [_game._snipers])
 	_game._elapsed = 10.0
+
+
+## In jedem Durchgang so viele Sniper, wie zur Spielerzahl gehören, auch wenn dafür einer ein zweites Mal drankommt (5 Spieler,
+## dritter Durchgang), und niemand zweimal, solange andere noch nicht dran waren.
+func _test_sniper_count() -> void:
+	for count in range(3, 13):
+		var ids: Array[int] = []
+		for id in range(1, count + 1):
+			ids.append(id)
+			NetworkManager.players[id] = { "name": "S%d" % id, "color": id, "ready": true, "order": id, "cosmetics": {} }
+		var game: Node3D = GameScene.instantiate()
+		game.players = ids
+		game.info = Info
+		add_child(game)
+		game.setup(ids, [])
+		game.set_process(false)
+		game.set_physics_process(false)
+		game.start()
+		var turns := {}
+		for r in Rules.ROUNDS:
+			_check(game._snipers.size() == Rules.SNIPERS[count], "%d Spieler, Durchgang %d: %d Sniper statt %d" % [count, r + 1, game._snipers.size(), Rules.SNIPERS[count]])
+			_check(game._runners.size() + game._snipers.size() == count, "%d Spieler: Rollen fehlen" % count)
+			for id: int in game._snipers:
+				turns[id] = turns.get(id, 0) + 1
+			_check(turns.values().max() == 1 or turns.size() == count, "%d Spieler: zweimal Sniper, bevor alle dran waren" % count)
+			if r < Rules.ROUNDS - 1:
+				game._start_round()
+		game.free()
+	for id in range(4, 13):
+		NetworkManager.players.erase(id)
+
+
+## Streckenleiste: Runner sehen die genaue Stelle, Sniper nur den Abschnitt.
+func _test_track() -> void:
+	var track: Object = _game._track
+	_check(is_zero_approx(track.share_of(Course.runner_spawn(0).x, 0)) and track.share_of(Course.GOAL.x, 3) < 1.0 and track.share_of(0.0, 4) == 1.0, "Leiste: Start und Ziel")
+	_check(track.share_of(-40.0, 0) < track.share_of(-20.0, 1) and track.share_of(-20.0, 1) < track.share_of(40.0, 2), "Leiste: Reihenfolge")
+	_game._move[ME]["pos"] = Vector3(-40, 0, 8)
+	_game._avatars.get_avatar(ME).global_position.x = -40.0
+	_game._avatars.get_avatar(2).global_position.x = -60.0
+	_game._update_hud()
+	var dots: Array = track._dots
+	dots.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["at"] > b["at"])
+	_check(track.visible and dots.size() == 2 and dots[0]["at"] > dots[1]["at"] + 0.1 and dots[0]["own"] and not dots[1]["own"] and not track._mirrored, "Leiste: Punkte %s" % [dots])
+	# Als Sniper: beide im ersten Abschnitt, also an derselben Stelle, egal wo sie stehen
+	_game._snipers.assign([ME])
+	_game._runners.assign([2, 3])
+	_game._avatars.get_avatar(3).global_position.x = -75.0
+	_game._update_hud()
+	dots = track._dots
+	_check(track._mirrored, "Leiste: vom Turm aus liegt das Ziel links")
+	_check(dots.size() == 2 and dots[0]["at"] == dots[1]["at"], "Leiste verrät dem Sniper die Stelle: %s" % [dots])
+	_game._avatars.get_avatar(2).global_position.x = -30.0
+	_game._update_hud()
+	_check(track._dots == dots, "Leiste bewegt sich für den Sniper im Abschnitt")
+	_game._progress[2] = 1
+	_game._update_hud()
+	_check(track._dots[0]["at"] > dots[0]["at"], "Leiste: neuer Abschnitt")
+	_game._progress[2] = 0
+	_game._snipers.assign([3])
+	_game._runners.assign([1, 2])
 
 
 ## Was der Server zulässt: ready wächst nur, wenn er den Dash annimmt.

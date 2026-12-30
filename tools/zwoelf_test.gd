@@ -368,12 +368,14 @@ func _check_server_spawns(what: String, game: Minigame) -> void:
 				by_id[game._runners[i]] = [game._course.runner_spawn(i)]
 			if game.is_team_mode(): # wer im Sniper-Team keinen Platz auf dem Turm hat, setzt aus
 				var own: int = game.teams[game.get_team_of(snipers[0])].size()
-				_check(snipers.size() == mini(RunnerRules.TEAM_SNIPERS, own), "%s: %d Sniper" % [what, snipers.size()])
+				var most := RunnerRules.team_snipers(game.teams.map(func(team: Array) -> int: return team.size()))
+				_check(snipers.size() == mini(most, own), "%s: %d Sniper" % [what, snipers.size()])
 				wanted -= own - snipers.size()
 			else:
 				_check(snipers.size() == RunnerRules.SNIPERS[_ids.size()], "%s: %d Sniper" % [what, snipers.size()])
 		"verstecken":
-			by_id = game.call("_spawn_places", _ids.slice(0, 1), _ids.slice(1))
+			var seekers: Array = game.teams[0] if game.is_team_mode() else _ids.slice(0, 1)
+			by_id = game.call("_spawn_places", seekers, _ids.filter(func(id: int) -> bool: return not seekers.has(id)))
 	for id: int in by_id:
 		spots.append(by_id[id][0])
 	_check(spots.size() == wanted, "%s (Server): %d Startplätze" % [what, spots.size()])

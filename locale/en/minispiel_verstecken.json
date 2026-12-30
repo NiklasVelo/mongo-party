@@ -50,8 +50,19 @@
 	"Du bist jetzt: %s": "You are now: %s",
 	"%s hat %s gefunden!": "%s found %s!",
 	"Du hast gepfiffen: +%d": "You whistled: +%d",
-	"Durchgang %d: Alle gefunden!": "Round %d: Everyone found!",
-	"Nicht gefunden: %s (+4)": "Not found: %s (+4)",
+	"Dein Team sucht.": "Your team is seeking.",
+	"%s sucht.": "%s is seeking.",
+	"Du hast von selbst gepfiffen": "You whistled automatically",
+	"Alle gefunden!": "Everyone found!",
+	"%d von %d nicht gefunden": "%d of %d not found",
+	"%d von %d nicht gefunden (+4)": "%d of %d not found (+4)",
+	"Niemand mehr versteckt": "Nobody left hiding",
+	"nicht verwandelt": "not transformed",
+	"nach %d s": "after %d s",
+	"unentdeckt": "not found",
+	"Durchgang %d: %s": "Round %d: %s",
+	"Du pfeifst gleich: %d s": "You're about to whistle: %d s",
+	"Gefunden! Du schaust bis zum nächsten Durchgang zu.": "Found! You're spectating until the next round.",
 	"Verstecken": {
 		"contexts": {
 			"Phase": "Hiding"

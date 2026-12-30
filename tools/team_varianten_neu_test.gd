@@ -1,6 +1,6 @@
 extends "res://tools/team_varianten_test.gd"
 ## Test: Team-Varianten, die es nur im Team-Modus der Partie gibt, zweiter Teil: Leck im U-Boot, Showdown, Ritterturnier,
-## U-Boot im Dunkeln und Sniper vs Runner. Gemeinsame Regeln und die Hilfen stehen in tools/team_varianten_test.gd.
+## U-Boot im Dunkeln, Sniper vs Runner und Verstecken. Gemeinsame Regeln und die Hilfen stehen in tools/team_varianten_test.gd.
 ##   godot --headless --path . res://tools/team_varianten_neu_test.tscn
 ## Wertung, Teamzuordnung, ungleiche Teams, Verlassen mitten in der Runde, Anzeigen, und dass solo alles beim Alten ist.
 
@@ -12,7 +12,8 @@ func _tests() -> Array[Callable]:
 	return [_test_flood_sizes, _test_flood_boats, _test_flood_valve, _test_flood_end, _test_flood_leave, _test_flood_view, _test_flood_solo,
 			_test_duel_plan, _test_duel_turns, _test_duel_decider, _test_duel_games, _test_duel_leave, _test_duel_solo,
 			_test_sonar_mates, _test_sonar_score, _test_sonar_look, _test_sonar_sizes, _test_sonar_solo,
-			_test_sniper_rounds, _test_sniper_score, _test_sniper_leave, _test_sniper_view, _test_sniper_solo]
+			_test_sniper_rounds, _test_sniper_score, _test_sniper_leave, _test_sniper_view, _test_sniper_solo,
+			_test_hide_sizes, _test_hide_rounds, _test_hide_score, _test_hide_whistle, _test_hide_leave, _test_hide_view, _test_hide_bench]
 
 
 # --- Leck im U-Boot --------------------------------------------------------------------------------------
@@ -506,7 +507,7 @@ func _test_sniper_rounds() -> void:
 			var team: int = _game.get_team_of(_game._snipers[0])
 			_check(_game._snipers.all(func(id: int) -> bool: return _game.get_team_of(id) == team), what + ": Sniper aus zwei Teams")
 			_check(_game._runners.all(func(id: int) -> bool: return _game.get_team_of(id) != team), what + ": Mitspieler der Sniper laufen")
-			_equal(_game._snipers.size(), mini(SniperRules.TEAM_SNIPERS, _game.teams[team].size()), what + ": Zahl der Sniper")
+			_equal(_game._snipers.size(), 1 if picks.size() == 4 else mini(3, _game.teams[team].size()), what + ": Zahl der Sniper")
 			for id: int in _game._snipers:
 				sniped[id] = sniped.get(id, 0) + 1
 			for id: int in _game._runners:
@@ -606,5 +607,222 @@ func _test_sniper_solo() -> void:
 	_check(_game._board._teams.is_empty(), "Sniper solo: Teams auf der Tafel")
 	_sniper_round({}, [])
 	_check(_game._team_scores.is_empty(), "Sniper solo: Teampunkte")
+	await _end()
+	_done += 1
+
+
+# --- Verstecken ------------------------------------------------------------------------------------------
+
+const Hide := preload("res://minigames/verstecken/verstecken.gd")
+
+
+func _test_hide_sizes() -> void:
+	var info := MinigameRegistry.get_info("verstecken")
+	for sizes: Array in [[2, 2], [3, 2], [4, 3], [3, 3, 2], [3, 3, 3, 2], [1, 1, 1, 1]]:
+		_check(info.has_team_match_teams(Array(sizes, TYPE_INT, "", null)), "Verstecken: %s spielt einzeln" % [sizes])
+	for sizes: Array in [[3, 1], [4, 2], [2, 1, 1]]:
+		_check(not info.has_team_match_teams(Array(sizes, TYPE_INT, "", null)), "Verstecken: %s spielt als Team" % [sizes])
+	await _begin("verstecken", [0, 0, 0, 1])
+	_check(GameManager.is_average_round() and not _game.is_team_mode(), "Verstecken: 3 gegen 1 nicht im Durchschnitt")
+	_equal(_game._seekers.size(), 1, "Verstecken: 3 gegen 1, Sucher")
+	await _end()
+	_done += 1
+
+
+func _sorted(ids: Array) -> Array:
+	var list := Array(ids.duplicate(), TYPE_NIL, "", null)
+	list.sort()
+	return list
+
+
+## Bis zur Suche vorspulen.
+func _hide_seek() -> void:
+	_game._process(Hide.PREP_TIME + 0.01)
+	_game._process(Hide.HIDE_TIME + 0.01)
+	_equal(_game._state, _game.State.SEEK, "Verstecken: Suche")
+
+
+## Jedes Team sucht gleich oft, immer gleich viele gegen gleich viele, wer im größeren Team aussetzt, wechselt, und auch die längste
+## Partie passt ins Zeitlimit.
+func _test_hide_rounds() -> void:
+	var limit := MinigameRegistry.get_info("verstecken").max_duration
+	for picks: Array in [[0, 0, 1, 1], [0, 0, 0, 1, 1], [0, 0, 0, 0, 1, 1, 1], [0, 0, 1, 1, 2, 2], [0, 0, 0, 1, 1, 1, 2, 2],
+			[0, 0, 0, 1, 1, 2, 2, 3, 3], [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1]]:
+		await _begin("verstecken", picks)
+		var sizes: Array = _game.teams.map(func(team: Array) -> int: return team.size())
+		var what := "Verstecken %s" % [sizes]
+		var sought := []
+		sought.resize(sizes.size())
+		sought.fill(0)
+		var roles := {}
+		for id in range(1, picks.size() + 1):
+			roles[id] = [0, 0]
+		var time := 0.0
+		for r: int in _game._rounds_total:
+			_equal(_game._round, r + 1, what + ": Nummer")
+			var team: int = _game.get_team_of(_game._seekers[0])
+			sought[team] += 1
+			_equal(_game._seekers.filter(func(id: int) -> bool: return _game.get_team_of(id) == team).size(), sizes.min(), what + ": Zahl der Sucher")
+			_equal(_game._seekers.size(), sizes.min(), what + ": Sucher aus zwei Teams")
+			for other in sizes.size():
+				_equal(_game._hiders.filter(func(id: int) -> bool: return _game.get_team_of(id) == other).size(), 0 if other == team else sizes.min(), what + ": Zahl der Versteckten")
+			for id: int in roles:
+				var playing: bool = _game._seekers.has(id) or _game._hiders.has(id)
+				_equal(_game._avatars.get_avatar(id).visible, playing, what + ": wer aussetzt, steht herum")
+				roles[id][0] += int(_game._seekers.has(id))
+				roles[id][1] += int(_game._hiders.has(id))
+			# Startplätze: Niemand steht im anderen
+			var places: Array = _game._spawn_places(_game._seekers, _game._hiders).values()
+			for i in places.size():
+				for j in i:
+					_check((places[i][0] as Vector3).distance_to(places[j][0]) >= 1.0, what + ": Startplätze %d und %d" % [i, j])
+			time += Hide.PREP_TIME + Hide.HIDE_TIME + _game._seek_time() + Hide.END_TIME
+			_game._state = _game.State.SEEK
+			_game._end_round()
+			if r < _game._rounds_total - 1:
+				_game._start_round()
+		_check(sought.min() == sought.max() and sought.min() >= 1, what + ": jedes Team sucht %s" % [sought])
+		for t in sizes.size(): # im selben Team kommt jeder fast gleich oft dran
+			var turns: Array = _game.teams[t].map(func(id: int) -> int: return roles[id][0] + roles[id][1])
+			_check(turns.max() - turns.min() <= 1 and turns.min() >= 1, what + ": Einsätze im Team %s" % [turns])
+		_check(time + 15.0 <= limit, what + ": %.0f s passen nicht ins Zeitlimit" % time)
+		await _end()
+	_done += 1
+
+
+## 3 gegen 2: Es zählt der Durchschnitt je Kopf, gemessen am Anteil der Suchzeit.
+func _test_hide_score() -> void:
+	await _begin("verstecken", [0, 0, 0, 1, 1])
+	_equal([_game._seekers.size(), _sorted(_game._hiders)], [2, [4, 5]], "Verstecken: zwei gegen zwei")
+	_hide_seek()
+	var seeker: int = _game._seekers[0]
+	# Türkis: einer nach der halben Zeit gefunden, einer nie, der pfeift einmal selbst
+	_game._seek_clock = _game._seek_time() / 2.0
+	_put(4, Vector3(10, 0, 0))
+	_put(1, Vector3(11.5, 0, 0))
+	if seeker != 1: # der Fund kommt vom eigenen Rechner
+		_game._seekers[0] = 1
+	_game._rpc_tap(4)
+	_equal([_game._seekers.size(), _game._hiders, _game._points[4], _game._points[1]], [2, [5] as Array[int], 5.0, 0], "Verstecken: gefunden")
+	_game._add_points(5, Hide.WHISTLE_POINTS)
+	_game._end_round()
+	_equal(_game._team_scores, [0.0, (5.0 + 11.0) / 2.0], "Verstecken: nach dem ersten Durchgang")
+	_equal(_game._board._teams.map(func(t: Dictionary) -> String: return t["value"]), ["8,0", "0,0"], "Verstecken: Tafel")
+	_equal(_game._reveal._tags.headline, "Durchgang 1: 1 von 2 nicht gefunden", "Verstecken: Überschrift")
+	_game._start_round()
+	_equal([_sorted(_game._seekers), _game._hiders.size()], [[4, 5], 2], "Verstecken: Wechsel")
+	_check(_game._avatars.get_avatar(4).visible, "Verstecken: Gefundener bleibt verschwunden")
+	# Gold: beide nie gefunden = 10, nicht 20
+	_game._state = _game.State.SEEK
+	_game._end_round()
+	_equal(_game._team_scores, [10.0, 8.0], "Verstecken: Durchschnitt statt Summe")
+	# Zweiter Umlauf: Türkis wird sofort gefunden, der Schnitt über beide zählt
+	_game._start_round()
+	_game._hiders.clear()
+	_game._state = _game.State.SEEK
+	_game._end_round()
+	_equal(_game._team_scores, [10.0, 4.0], "Verstecken: Schnitt über die Durchgänge")
+	_game._finish_game()
+	_equal(_game._center_label.text, "Team Gold gewinnt!", "Verstecken: Siegtext")
+	_equal(_places(), [[1, 2, 3], [4, 5]], "Verstecken: Rangliste")
+	_equal(_team_places(), { 0: 1, 1: 2 }, "Verstecken: Teamwertung")
+	await _end()
+	_done += 1
+
+
+## Der automatische Pfiff bringt im Team keinen Punkt, der eigene schon.
+func _test_hide_whistle() -> void:
+	await _begin("verstecken", [1, 1, 0, 0]) # Team Gold (3, 4) sucht zuerst, man selbst versteckt sich
+	_check(_game._hiders.has(1), "Verstecken: man versteckt sich")
+	_hide_seek()
+	_game._process(0.0)
+	_equal(_game._clock._left, Hide.TEAM_SEEK_TIME, "Verstecken: Uhr")
+	_game._process(Hide.HINT_INTERVAL - Hide.HINT_WARNING + 0.5)
+	_check(_game._warning.visible, "Verstecken: Vorwarnung")
+	_game._process(Hide.HINT_WARNING)
+	_game._process(0.0)
+	_check(not _game._warning.visible and _game._points[1] == 0, "Verstecken: automatischer Pfiff zählt im Team")
+	_game._rpc_whistle_request()
+	_equal(_game._points[1], 1, "Verstecken: eigener Pfiff")
+	await _end()
+	_done += 1
+
+
+func _test_hide_leave() -> void:
+	# Ein Versteckter geht: gewertet wird, wer noch da ist
+	await _begin("verstecken", [0, 0, 1, 1])
+	_hide_seek()
+	_leave(4)
+	_game._end_round()
+	_equal(_game._team_scores, [0.0, 10.0], "Verstecken: nach Weggang")
+	# Jetzt fehlt das ganze Team: Schluss, das andere gewinnt
+	_leave(3)
+	_game._start_round()
+	_equal(_game._state, _game.State.DONE, "Verstecken: läuft mit einem Team weiter")
+	_equal(_team_places(), { 0: 1, 1: 0 }, "Verstecken: Teamwertung ohne Gegner")
+	await _end()
+	# Drei Teams, das zweite geht ganz: Sein Durchgang fällt aus
+	await _begin("verstecken", [0, 0, 1, 1, 2, 2])
+	_leave(3)
+	_leave(4)
+	_game._state = _game.State.SEEK
+	_game._end_round()
+	_game._start_round()
+	_equal([_game._round, _sorted(_game._seekers)], [3, [5, 6]], "Verstecken: Durchgang des fehlenden Teams")
+	await _end()
+	# Alle Sucher gehen: Der Durchgang ist sofort zu Ende, die Versteckten bekommen alles
+	await _begin("verstecken", [0, 0, 1, 1, 2, 2])
+	_hide_seek()
+	_leave(1)
+	_leave(2)
+	_game._process(0.01)
+	_game._process(1.1)
+	_equal([_game._state, _game._team_scores], [_game.State.END, [0.0, 10.0, 10.0]], "Verstecken: ohne Sucher")
+	await _end()
+	_done += 1
+
+
+## Wer gefunden ist, verschwindet, folgt den eigenen Leuten und sucht nicht gegen sein Team.
+func _test_hide_view() -> void:
+	await _begin("verstecken", [1, 1, 0, 0, 2, 2])
+	for id in range(1, 7):
+		var band: MeshInstance3D = _character(id).get_node_or_null("Model/Head/Headband")
+		_check(band != null and band.visible, "Verstecken: Spieler %d ohne Stirnband seines Teams" % id)
+	_check(_game._center_label.text.contains("Team Gold sucht."), "Verstecken: Ansage „%s“" % _game._center_label.text)
+	_hide_seek()
+	_put(1, Vector3(10, 0, 0))
+	_game._on_caught(1, 3, _game._points)
+	_game._process(0.01)
+	_check(not _game._avatars.get_avatar(1).visible and not _game._avatars.local_avatar.controls_enabled and not _game._seekers.has(1), "Verstecken: Gefundener läuft noch herum")
+	_equal(_game._camera.target, _game._avatars.get_avatar(2), "Verstecken: Zuschauen beim eigenen Team")
+	_check(_game._hint_label.text.begins_with("Du bist raus") and not _game._crosshair.visible, "Verstecken: Hinweis „%s“" % _game._hint_label.text)
+	_game._on_caught(2, 3, _game._points)
+	_game._process(0.01)
+	_check(_game._camera.target in [_game._avatars.get_avatar(3), _game._avatars.get_avatar(4)], "Verstecken: danach bei den Suchern, nie bei fremden Versteckten")
+	_game._state = _game.State.SEEK
+	_game._end_round()
+	_game._start_round()
+	_check(_game._seekers.has(1) and _game._avatars.get_avatar(1).visible and _game._camera.target == _game._avatars.get_avatar(1), "Verstecken: nächster Durchgang")
+	_check(_game._center_label.text.ends_with("Du suchst!"), "Verstecken: Ansage für Sucher „%s“" % _game._center_label.text)
+	await _end()
+	_done += 1
+
+
+## Drei gegen zwei: Einer setzt aus. Er sieht nichts, was er seinem suchenden Team verraten könnte.
+func _test_hide_bench() -> void:
+	await _begin("verstecken", [0, 0, 0, 1, 1])
+	while _game._seekers.has(1) or _game._hiders.has(1): # bis man selbst aussetzt, während das eigene Team sucht
+		_game._role_turns[1] = [5, 5]
+		_game._round = 0
+		_game._start_round()
+	_check(_game._center_label.text.contains("Dein Team sucht. Du setzt einmal aus"), "Verstecken: Ansage „%s“" % _game._center_label.text)
+	_game._process(Hide.PREP_TIME + 0.01)
+	_game._process(0.0)
+	_check(_game._blind.visible, "Verstecken: Aussetzender sieht den Gegnern beim Verstecken zu")
+	_game._process(Hide.HIDE_TIME)
+	_game._process(0.0)
+	_check(not _game._blind.visible and _game._seekers.has(_game._camera.target.player_id), "Verstecken: Aussetzender schaut den Versteckten zu")
+	_check(_game._hint_label.text.begins_with("Du setzt diesen Durchgang aus"), "Verstecken: Hinweis „%s“" % _game._hint_label.text)
+	_check(not _game._avatars.local_avatar.controls_enabled, "Verstecken: Aussetzender läuft herum")
 	await _end()
 	_done += 1

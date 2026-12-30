@@ -26,6 +26,13 @@ static func _flat(poly: LowPoly, size: Vector2, at: Vector3, color: Color) -> vo
 	poly.quad(at - x - z, at + x - z, at + x + z, at - x + z, color)
 
 
+## Hat dieses Haus ein Satteldach? (derselbe erste Wurf wie in house)
+static func has_gable(size: Vector3, random_seed: int) -> bool:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = random_seed
+	return size.y < 15.0 and rng.randi() % 3 == 0
+
+
 ## Ein Haus in root (Fuß im Ursprung), bleibt im Grundriss seines Kollisionskastens (Gesimse ragen etwas vor).
 static func house(root: Node3D, size: Vector3, color: Color, random_seed: int) -> void:
 	var poly := LowPoly.new(random_seed)
@@ -145,25 +152,6 @@ static func _roof(poly: LowPoly, style: int, w: float, h: float, color: Color, t
 	if h > 18.0:
 		poly.cone(0.18, 0.05, 5.0, Vector3(0.2, h + 0.3, 0.2), STEEL, 5)
 		poly.rock(Vector3.ONE * 0.24, Vector3(0.2, h + 5.4, 0.2), Color(2.4, 0.4, 0.3), 0.0, 6)
-
-
-## Trümmer eines Hauses: Mauerreste, Stahlträger, Schutt und Glut.
-static func rubble(root: Node3D, color: Color, random_seed: int) -> void:
-	var poly := LowPoly.new(random_seed)
-	var rng := poly.rng
-	for i in 4: # stehengebliebene Ecken
-		var at := Vector3(2.5 if i % 2 else -2.5, 0, 2.5 if i / 2 else -2.5)
-		var tall := rng.randf_range(0.8, 2.6)
-		poly.block(Vector3(0.5, tall, 1.6), at + Vector3(0, tall / 2.0, 0), color.darkened(0.15), Vector3(0, 0, rng.randf_range(-0.12, 0.12)))
-		poly.block(Vector3(1.4, tall * 0.6, 0.5), at * Vector3(0.75, 1, 1) + Vector3(0, tall * 0.3, 0), color.darkened(0.25))
-	for i in 13:
-		var size := rng.randf_range(0.5, 1.35)
-		poly.rock(Vector3(size, size * 0.6, size), Vector3(rng.randf_range(-2.5, 2.5), 0.25, rng.randf_range(-2.5, 2.5)), [color.darkened(0.2), STONE.darkened(0.25), color.darkened(0.4)][i % 3], 0.45, 6)
-	for i in 4:
-		poly.block(Vector3(0.16, 0.16, rng.randf_range(2.5, 4.5)), Vector3(rng.randf_range(-1.6, 1.6), 1.0, rng.randf_range(-1.6, 1.6)), Color(0.55, 0.3, 0.22), Vector3(rng.randf_range(-0.7, 0.7), rng.randf() * TAU, 0))
-	for i in 5:
-		poly.block(Vector3(0.4, 0.12, 0.3), Vector3(rng.randf_range(-2.2, 2.2), 0.5, rng.randf_range(-2.2, 2.2)), Color(1.9, 0.6, 0.15), Vector3(0.2, i, 0.2), true)
-	poly.commit(root)
 
 
 # --- Straßen, Basis, Umland ------------------------------------------------------------------
