@@ -15,7 +15,7 @@ const Bau := preload("res://minigames/brueckenbauer/bruecken_bau.gd")
 const LoadingClip := preload("res://ui/loading_clip.gd")
 
 const VARIANTS: Array[String] = ["brueckenbauer", "hot_potato", "jump_and_run", "mongo_fighters", "ritterturnier", "runner_sniper", "showdown", "uboot_flut", "uboot_sonar", "verstecken", "woolblock"]
-const UNEVEN: Array[String] = ["klavier_hero", "wissensabfrage"]
+const UNEVEN: Array[String] = ["klavier_hero", "oinkspiel", "wissensabfrage"]
 
 var _failed := 0
 var _checks := 0
