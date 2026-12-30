@@ -235,6 +235,18 @@ func set_team(side: int, team: String, color: Color, points: int, shift: float, 
 	_strips[side].set_state(team, color, points, shift, next, own)
 
 
+## Was oben im Bild steht und einen Namen auf der Tribüne verdecken würde.
+func top_rects() -> Array[Rect2]:
+	var rects: Array[Rect2] = []
+	for node: Control in [_clock_plate, _bracket] + _strips:
+		if node.is_visible_in_tree():
+			rects.append(node.get_global_rect())
+	for bar in _bars: # samt dem Namen darüber
+		if bar.is_visible_in_tree():
+			rects.append(bar.get_global_rect().grow_individual(0, 36, 0, 6))
+	return rects
+
+
 func set_timer(text: String) -> void:
 	_clock_plate.visible = text != ""
 	_timer.text = text

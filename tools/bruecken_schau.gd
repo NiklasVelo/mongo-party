@@ -5,6 +5,7 @@ extends Node
 ##       [--karten wald,eis] [--spieler N] [--zeiten 1,8,14] [--ansicht -1] [--mutation termiten]
 ## Tragfähige Brücken statt der Bots zeigt PLAENE=tools/bruecken_plaene davor (für die Karten ab der siebten).
 ## Eine bestimmte eigene Brücke: --plan DATEI, z. B. die Sprungbrücke tools/bruecken_plaene/sprung_wald.txt mit --karten wald.
+## Misslungener Sprung ohne Landebahn: --plan tools/bruecken_plaene/fehlsprung_wald.txt --karten wald --zeiten 1.6,2,2.5
 ## Je Karte: KARTE_bau.png (beim Ziehen), KARTE_farben.png (fertig, nach Belastung gefärbt) und KARTE_tZEIT.png in der Fahrt (z. B. wald_t02.png, wald_t1.75.png).
 
 const CmdLine := preload("res://core/cmdline.gd")
