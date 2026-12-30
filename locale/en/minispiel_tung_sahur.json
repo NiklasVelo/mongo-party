@@ -57,5 +57,31 @@
 	"KISTE ▼": "CRATE ▼",
 	"{primary}: Netz auf den Jäger werfen!": "{primary}: throw the net at the hunter!",
 	"{primary}: Falle hinlegen, wo der Jäger langläuft!": "{primary}: drop the trap in the hunter's path!",
-	"Hol dir die Kiste: Darin ist eine Falle für den Jäger!": "Get the crate: there's a trap for the hunter inside!"
+	"Hol dir die Kiste: Darin ist eine Falle für den Jäger!": "Get the crate: there's a trap for the hunter inside!",
+	"%d Gejagter wach": {
+		"plural": "%d Gejagte wach",
+		"forms": [
+			"%d runner awake",
+			"%d runners awake"
+		]
+	},
+	"Gute Nacht!": "Good night!",
+	"Guten Morgen!": "Good morning!",
+	"Durchsage": "Announce",
+	"ABFAHRT": "DEPARTURES",
+	"Letzter Zug": "Last train",
+	"verpasst": "missed",
+	"DURCHFAHRT": "PASSING",
+	"JETZT": "NOW",
+	"SAHUR": "SAHUR",
+	"Bitte leise sein": "Quiet, please",
+	"Achtung! Herrenlose Holzklötze bitte sofort dem Personal melden.": "Attention! Please report any unattended logs to our staff.",
+	"Auf Gleis 1 schläft ein Zug. Bitte leise weglaufen.": "There's a train asleep on track 1. Please run away quietly.",
+	"Rennen auf dem Bahnsteig ist verboten. Heute drücken wir ein Auge zu.": "No running on the platform. We'll let it slide tonight.",
+	"Der Schlaf um 3:33 Uhr fällt heute leider aus.": "We regret to announce that the 3:33 sleep has been canceled.",
+	"Wegen Trommelns verzögert sich die Nachtruhe um wenige Stunden.": "Due to drumming, bedtime is delayed by a few hours.",
+	"Fundbüro an alle: Wer vermisst einen Baseballschläger? Nein? Schade.": "Lost and found here: is anyone missing a baseball bat? No? Pity.",
+	"Bitte lassen Sie Ihr Gepäck nicht allein. Es fürchtet sich.": "Please don't leave your luggage alone. It gets scared.",
+	"Der Kiosk hat geöffnet. Der Verkäufer hat geschlossen.": "The kiosk is open. The clerk is closed.",
+	"Nächste Ruhe in": "Next quiet hour in"
 }

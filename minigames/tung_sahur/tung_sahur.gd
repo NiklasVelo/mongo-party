@@ -22,6 +22,9 @@ const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const TungHud := preload("res://minigames/tung_sahur/tung_hud.gd")
 const TungNaehe := preload("res://minigames/tung_sahur/tung_naehe.gd")
 const TungZug := preload("res://minigames/tung_sahur/tung_zug.gd")
+const Bahnhof := preload("res://minigames/tung_sahur/bahnhof.gd")
+const LowPoly := preload("res://minigames/shared/low_poly.gd")
+const Fx := preload("res://minigames/shared/fx.gd")
 
 ## Sekunden Zeitlimit: 10 Grundzeit plus 10 für jeden anwesenden Spieler (der Jäger zählt mit).
 const TIME_BASE := 10.0
@@ -94,6 +97,21 @@ const TRAIN_AGAIN := 1.0
 ## So lange muss er im Zug stehen: gleicht die Laufzeit im Netz aus, wer bei sich gerade noch wegkam, bleibt verschont
 const TRAIN_GRACE := 0.12
 
+# --- Durchsagen der Ausgeschiedenen: für alle dieselbe, verraten nichts ---
+## So lange nach einer Durchsage (oder dem eigenen Ausscheiden) kommt die nächste; eine Sperre für alle zusammen
+const SAY_COOLDOWN := 12.0
+const SAY_FIRST := 4.0
+const SAYINGS: Array[String] = [
+	"Achtung! Herrenlose Holzklötze bitte sofort dem Personal melden.", # loc
+	"Auf Gleis 1 schläft ein Zug. Bitte leise weglaufen.", # loc
+	"Rennen auf dem Bahnsteig ist verboten. Heute drücken wir ein Auge zu.", # loc
+	"Der Schlaf um 3:33 Uhr fällt heute leider aus.", # loc
+	"Wegen Trommelns verzögert sich die Nachtruhe um wenige Stunden.", # loc
+	"Fundbüro an alle: Wer vermisst einen Baseballschläger? Nein? Schade.", # loc
+	"Bitte lassen Sie Ihr Gepäck nicht allein. Es fürchtet sich.", # loc
+	"Der Kiosk hat geöffnet. Der Verkäufer hat geschlossen.", # loc
+]
+
 # --- Führung für Neulinge ---
 ## Gemerkt, sobald man die erste Falle geworfen oder ausgelegt hat
 const TRAP_KEY := "tung_sahur_falle"
@@ -146,12 +164,13 @@ var _srv_projs: Array[Dictionary] = [] # { id, pos, dir, dist }
 var _srv_mines: Array[Dictionary] = [] # { id, pos, armed_at }
 var _stun_left := 0.0
 var _immune_left := 0.0
+var _srv_say_cd := 0.0
 var _next_id := 1
 ## Nur zum Testen: so viele Kisten statt der üblichen Zahl (-1 = üblich)
 var forced_crates := -1
 ## Nur für den Netztest: wie oft jedes Fallen-Ereignis auf diesem Rechner angekommen ist
 var event_counts := { "kiste": 0, "netz": 0, "falle": 0, "festgesetzt": 0, "boost": 0, "zug": 0, "geschleudert": 0,
-		"endspurt": 0 }
+		"endspurt": 0, "durchsage": 0 }
 
 # Alle Rechner: wer trägt welche Falle, Anzeige der Kisten, Netze, Fallen, Boost, Betäubung
 var _carry := {} # Spieler-ID -> Trap
@@ -165,6 +184,10 @@ var _cd_boost := 0.0
 var _stun_until := -1.0
 var _stars: Node3D
 var _zug: TungZug
+var _hall: Bahnhof
+var _fx: Node3D
+var _beat := 0.0 # Trommelschlag am Jäger, klingt ab
+var _cd_say := 0.0
 var _safe_until := {} # Spieler-ID -> _elapsed: vom Zug geschleudert, der Schläger trifft ihn noch nicht
 var _final := false # die letzten Sekunden laufen, der Jäger ist schneller
 # Nur Server: wann der nächste Zug da ist, seine Richtung, wen er zuletzt wann getroffen hat
@@ -191,9 +214,12 @@ var _flights: Array[Dictionary] = []
 var _flight_view_until := 0 # ms: so lange schaut man dem eigenen Flug nach
 var _camera: ThirdPersonCamera
 var _spectate_index := 0
-var _status_label: Label
+var _clock: HudKit.Clock
+var _heads: HudKit.Heads
 var _center_label: Label
-var _hint_label: Label
+var _hint: TungHud.Plate
+var _perk: TungHud.Plate
+var _hint_label: Label # die Schrift auf der jeweiligen Tafel
 var _perk_label: Label
 var _feed: VBoxContainer
 var _flash: ColorRect
@@ -221,6 +247,10 @@ static func time_limit(count: int) -> float:
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
 	Map.build(_world)
+	_fx = Fx.of(self)
+	_hall = Bahnhof.new()
+	_world.add_child(_hall)
+	_hall.build(self)
 	_finale = Finale.make(self)
 	_finale.group_name = "Die Gejagten" # loc mehrere Überlebende gewinnen gemeinsam, das ist kein Gleichstand
 	_zug = TungZug.new()
@@ -348,6 +378,9 @@ func _process(delta: float) -> void:
 			_cd_throw = maxf(0.0, _cd_throw - delta)
 		_swing_lock = maxf(0.0, _swing_lock - delta)
 		_cd_boost = maxf(0.0, _cd_boost - delta)
+		_cd_say = maxf(0.0, _cd_say - delta)
+		_hall.show_time(_time_left, _alive.size())
+	_beat = maxf(0.0, _beat - delta * 2.5)
 	_update_train(delta)
 	_update_local()
 	_update_nets(delta)
@@ -365,6 +398,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_srv_swing_cd = maxf(0.0, _srv_swing_cd - delta)
 	_srv_drum_cd = maxf(0.0, _srv_drum_cd - delta)
+	_srv_say_cd = maxf(0.0, _srv_say_cd - delta)
 	if not _bat_on:
 		_srv_throw_cd = maxf(0.0, _srv_throw_cd - delta)
 	else:
@@ -625,6 +659,11 @@ func _play_swing_animation() -> void:
 
 func _drum_fx() -> void:
 	_slow_until = _elapsed + DRUM_TIME
+	_beat = 1.0
+	_hall.drum()
+	var drummer := _avatars.get_avatar(_hunter)
+	if drummer:
+		_fx.ring(drummer.global_position + Vector3(0, 0.1, 0), Color(1.0, 0.6, 0.2), 9.0)
 	Sfx.play("tung_trommel", 0.0)
 	_show_message("TUNG TUNG TUNG!", 1.6)
 	_flash_screen(DRUM_FLASH, 1.2)
@@ -669,9 +708,14 @@ func _bat_arrived() -> void:
 func _hit(victim: int, from: Vector3, dir: Vector3) -> void:
 	_alive.erase(victim)
 	_carry.erase(victim)
+	_hall.hit()
+	if victim == local_id():
+		_cd_say = SAY_FIRST
 	var avatar := _avatars.get_avatar(victim)
 	_add_feed(tr("%s wurde weggeschlagen!") % get_player_name(victim))
 	Sfx.play_at("tung_schlag", from, 2.0, 40.0)
+	_fx.splinters(from + Vector3(0, 1.0, 0), Color(1.0, 0.85, 0.45), 16, 1.2)
+	_fx.ring(from + Vector3(0, 1.0, 0), Color(1.0, 0.8, 0.4), 2.2, Vector3(dir.x, 0.0, dir.z) if Vector2(dir.x, dir.z).length() > 0.01 else Vector3.UP)
 	if avatar:
 		avatar.hide_model = true
 		avatar.controls_enabled = false
@@ -687,6 +731,7 @@ func _game_over_fx(hunter_won: bool) -> void:
 	_running = false
 	_game_over = true
 	_hunter_won = hunter_won
+	_hall.over(hunter_won)
 	if _zug.is_warning(): # der angekündigte Zug kommt nicht mehr ins Schlussbild
 		_zug.stop()
 	for avatar: PlayerAvatar in _avatars.avatars.values():
@@ -1088,6 +1133,7 @@ func _mine_sprung(id: int) -> void:
 func _stun_fx(seconds: float, by_train := false) -> void:
 	event_counts["festgesetzt"] += 1
 	_stun_until = _elapsed + seconds
+	_hall.relief()
 	Sfx.play("gong", -2.0)
 	_add_feed((tr("%s wurde vom Zug erwischt!") if by_train else tr("%s sitzt in der Falle!")) % get_player_name(_hunter))
 	if _hunter == local_id():
@@ -1163,12 +1209,16 @@ func _rpc_final() -> void:
 func _train_comes(direction: float) -> void:
 	event_counts["zug"] += 1
 	_zug.start(direction)
+	_hall.train_warning()
 	Sfx.play("gong", -4.0, 0.0, null, 1.5)
 	_show_message("Zug fährt durch auf Gleis 2!\nRunter vom Gleis!", TungZug.WARN)
 
 
 func _update_train(delta: float) -> void:
+	if not _zug.is_coming():
+		_hall.train_gone()
 	if _zug.advance(delta):
+		_hall.train_enters(_zug.dir)
 		Sfx.play_at("schiffshupe", Vector3(-_zug.dir * Map.WALL_X, 1.0, Map.TRACK_Z), 0.0, 60.0, 0.0, 1.6)
 
 
@@ -1198,7 +1248,53 @@ func _train_safe(id: int) -> bool:
 func _final_begins() -> void:
 	event_counts["endspurt"] += 1
 	_final = true
+	_hall.final_begins()
 	_show_message(tr("Noch %d Sekunden!\nSahur wird schneller!") % int(FINAL_TIME), 2.0)
+
+
+# --- Durchsagen ----------------------------------------------------------------------------------
+
+## Darf gerade eine Durchsage kommen? Nicht, wenn der Zug angekündigt ist oder die letzten Sekunden laufen: Dann zählt
+## jede Meldung, die etwas bedeutet.
+func _may_say(id: int) -> bool:
+	return _running and not _game_over and not _final and not _zug.is_coming() and _hunter >= 0 and id != _hunter \
+			and players.has(id) and not _alive.has(id)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_say() -> void:
+	_server_say(get_sender_id())
+
+
+func _server_say(id: int) -> void:
+	if not is_server() or _srv_say_cd > 0.0 or not _may_say(id) or _elapsed < float(_out_at.get(id, 0.0)) + SAY_FIRST - 0.5:
+		return
+	if not NetworkManager.allow_request(id, "tung_say", 1000):
+		return
+	_srv_say_cd = SAY_COOLDOWN - 0.5 # die Anzeige der Clients läuft etwas später ab
+	var index := randi() % SAYINGS.size()
+	rpc_clients(&"_rpc_said", index)
+	_said(index)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_said(index: int) -> void:
+	_said(index)
+
+
+## Alle Rechner: Dreiklang, Text auf der Abfahrtstafel und rechts in den Meldungen. Von wem sie kommt, steht nicht da.
+func _said(index: int) -> void:
+	event_counts["durchsage"] += 1
+	_cd_say = SAY_COOLDOWN
+	var text := tr(SAYINGS[clampi(index, 0, SAYINGS.size() - 1)])
+	_hall.announce(text)
+	_add_feed(text, PartyTheme.GOLD)
+
+
+func _try_say() -> void:
+	if _cd_say <= 0.0 and _may_say(local_id()):
+		_cd_say = 1.0 # bis der Server sie bringt
+		rpc_server(&"_rpc_say")
 
 
 func _hunter_speed() -> float:
@@ -1224,38 +1320,30 @@ func _boosting(id: int) -> bool:
 
 
 func _puff(pos: Vector3) -> void:
-	if NetworkManager.is_dedicated_server():
-		return
-	var puff := _make_dust()
-	_world.add_child(puff)
-	puff.global_position = pos
-	puff.emitting = true
-	puff.finished.connect(puff.queue_free)
+	_fx.dust(pos)
 
 
-## Hölzerne Kiste mit dunklen Bändern; bewusst unauffällig (keine Leuchtfarbe, kein Hinweisschild).
+## Überseekiste aus Latten mit dunklen Bändern; bewusst unauffällig (keine Leuchtfarbe, kein Hinweisschild).
 func _make_crate() -> Node3D:
+	var wood := Color(0.54, 0.39, 0.23)
+	var dark := Color(0.2, 0.15, 0.12)
+	var poly := LowPoly.new(3)
+	poly.block(Vector3(0.64, 0.54, 0.64), Vector3(0, 0.29, 0), dark)
+	for side: float in [-1.0, 1.0]:
+		for k in 3:
+			var tone := wood.darkened(poly.rng.randf() * 0.16)
+			poly.block(Vector3(0.7, 0.16, 0.04), Vector3(0, 0.12 + k * 0.18, side * 0.33), tone)
+			poly.block(Vector3(0.04, 0.16, 0.7), Vector3(side * 0.33, 0.12 + k * 0.18, 0), tone.darkened(0.06))
+		poly.block(Vector3(0.09, 0.62, 0.73), Vector3(side * 0.22, 0.3, 0), dark)
+	for k in 4:
+		poly.block(Vector3(0.7, 0.04, 0.16), Vector3(0, 0.58, -0.265 + k * 0.177), wood.darkened(poly.rng.randf() * 0.12))
+	poly.block(Vector3(0.14, 0.1, 0.03), Vector3(0, 0.42, 0.365), Color(0.7, 0.55, 0.28))
+	return _on_root(poly)
+
+
+func _on_root(poly: LowPoly) -> Node3D:
 	var root := Node3D.new()
-	var wood := StandardMaterial3D.new()
-	wood.albedo_color = Color(0.5, 0.36, 0.2)
-	wood.roughness = 0.9
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = Color(0.2, 0.15, 0.1)
-	var body := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = Vector3(0.7, 0.6, 0.7)
-	body.mesh = box
-	body.position.y = 0.3
-	body.material_override = wood
-	root.add_child(body)
-	for dx in [-0.22, 0.22]:
-		var strap := MeshInstance3D.new()
-		var strap_mesh := BoxMesh.new()
-		strap_mesh.size = Vector3(0.1, 0.62, 0.72)
-		strap.mesh = strap_mesh
-		strap.position = Vector3(dx, 0.3, 0)
-		strap.material_override = dark
-		root.add_child(strap)
+	poly.commit(root)
 	return root
 
 
@@ -1286,38 +1374,21 @@ func _make_net() -> Node3D:
 	return root
 
 
-## Bärenfalle: dunkle Platte mit Zacken in Warnfarbe.
+## Bärenfalle: runde Platte mit aufgeklappten Bügeln, die Zähne in Warnfarbe.
 func _make_mine() -> Node3D:
-	var root := Node3D.new()
-	var plate := StandardMaterial3D.new()
-	plate.albedo_color = Color(0.18, 0.18, 0.2)
-	plate.metallic = 0.5
-	plate.roughness = 0.5
-	var spike := StandardMaterial3D.new()
-	spike.albedo_color = Color(0.9, 0.25, 0.12)
-	var disc := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.62
-	cyl.bottom_radius = 0.66
-	cyl.height = 0.08
-	cyl.radial_segments = 14
-	disc.mesh = cyl
-	disc.position.y = 0.04
-	disc.material_override = plate
-	root.add_child(disc)
-	for i in 8:
-		var angle := TAU * i / 8.0
-		var tooth := MeshInstance3D.new()
-		var cone := CylinderMesh.new()
-		cone.top_radius = 0.0
-		cone.bottom_radius = 0.09
-		cone.height = 0.3
-		cone.radial_segments = 6
-		tooth.mesh = cone
-		tooth.position = Vector3(cos(angle) * 0.48, 0.2, sin(angle) * 0.48)
-		tooth.material_override = spike
-		root.add_child(tooth)
-	return root
+	var iron := Color(0.26, 0.27, 0.32)
+	var poly := LowPoly.new(4)
+	poly.cone(0.66, 0.6, 0.07, Vector3.ZERO, iron.darkened(0.3), 14)
+	poly.cone(0.24, 0.2, 0.05, Vector3(0, 0.07, 0), Color(0.85, 0.62, 0.27), 10)
+	for i in 14:
+		var a := TAU * i / 14.0
+		var out := Vector3(sin(a), 0, cos(a))
+		poly.block(Vector3(0.27, 0.09, 0.09), out * 0.56 + Vector3(0, 0.12, 0), iron.lightened(0.12), Vector3(0, a, 0))
+		if i % 7 != 0:
+			poly.cone(0.075, 0.0, 0.3, out * 0.55 + Vector3(0, 0.14, 0), Color(0.95, 0.27, 0.12), 5, Vector3(cos(a) * -0.25, 0, sin(a) * 0.25))
+	for side: float in [-1.0, 1.0]: # Federn an den Gelenken
+		poly.block(Vector3(0.12, 0.14, 0.3), Vector3(0, 0.1, side * 0.68), iron.lightened(0.3))
+	return _on_root(poly)
 
 
 ## Drei Sterne, die über dem festsitzenden Jäger kreisen.
@@ -1362,6 +1433,7 @@ func _launch(victim: int, from: Vector3, dir: Vector3) -> void:
 	var flight := {
 		"holder": holder, "character": character, "trail": trail, "vel": flat * FLY_H + Vector3(0, FLY_V, 0),
 		"axis": Vector3(flat.z, 0.0, -flat.x), "landed": false, "time": 0.0, "victim": victim,
+		"glass": false, # schon durch die Scheibe
 	}
 	_flights.append(flight)
 	if victim == local_id() and _camera:
@@ -1381,6 +1453,9 @@ func _update_flights(delta: float) -> void:
 			vel.y -= FLY_G * delta
 			flight["vel"] = vel
 			holder.global_position += vel * delta
+			if not flight["glass"] and Bahnhof.outside(holder.global_position):
+				flight["glass"] = true
+				_hall.shatter(holder.global_position)
 			holder.rotate(flight["axis"], 14.0 * delta)
 			(flight["trail"] as Node3D).global_position = holder.global_position
 			var ground := Map.ground_height(holder.global_position)
@@ -1392,39 +1467,11 @@ func _update_flights(delta: float) -> void:
 				(flight["character"] as Character).anim = "crawl"
 				(flight["trail"] as CPUParticles3D).emitting = false
 				Sfx.play_at("landung", holder.global_position, 0.0, 30.0)
-				var puff := _make_dust()
-				_world.add_child(puff)
-				puff.global_position = holder.global_position
-				puff.emitting = true
-				puff.finished.connect(puff.queue_free)
+				_fx.dust(holder.global_position - Vector3(0, BODY_CENTER, 0), 1.6)
 		elif flight["time"] - float(flight["land_time"]) > 2.5:
 			(flight["trail"] as Node3D).queue_free()
 			holder.queue_free()
 			_flights.erase(flight)
-
-
-func _make_dust() -> CPUParticles3D:
-	var p := CPUParticles3D.new()
-	p.one_shot = true
-	p.emitting = false # erst am Zielort starten, sonst pufft es am Ursprung (Kartenmitte)
-	p.explosiveness = 1.0
-	p.amount = 20
-	p.lifetime = 0.8
-	p.direction = Vector3.UP
-	p.spread = 70.0
-	p.initial_velocity_min = 2.0
-	p.initial_velocity_max = 5.0
-	p.gravity = Vector3(0, -6, 0)
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3.ONE * 0.25
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.vertex_color_use_as_albedo = true
-	mat.albedo_color = Color(0.85, 0.82, 0.76)
-	mesh.material = mat
-	p.mesh = mesh
-	return p
 
 
 ## Leuchtspur hinter dem Schläger und den Weggeschlagenen (Weltkoordinaten: bleibt stehen).
@@ -1462,42 +1509,20 @@ func _make_trail() -> CPUParticles3D:
 
 ## Baseballschläger: Griff am Ursprung, Schlagfläche in +Y.
 func _make_bat() -> Node3D:
-	var root := Node3D.new()
-	var wood := StandardMaterial3D.new()
-	wood.albedo_color = Color(0.82, 0.62, 0.35)
-	wood.roughness = 0.7
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = Color(0.25, 0.15, 0.1)
-	var barrel := MeshInstance3D.new()
-	var cone := CylinderMesh.new()
-	cone.bottom_radius = 0.03
-	cone.top_radius = 0.075
-	cone.height = 0.95
-	cone.radial_segments = 10
-	barrel.mesh = cone
-	barrel.position.y = 0.475
-	barrel.material_override = wood
-	root.add_child(barrel)
-	var grip := MeshInstance3D.new()
-	var grip_mesh := CylinderMesh.new()
-	grip_mesh.top_radius = 0.034
-	grip_mesh.bottom_radius = 0.034
-	grip_mesh.height = 0.22
-	grip_mesh.radial_segments = 8
-	grip.mesh = grip_mesh
-	grip.position.y = 0.11
-	grip.material_override = dark
-	root.add_child(grip)
-	var knob := MeshInstance3D.new()
-	var knob_mesh := SphereMesh.new()
-	knob_mesh.radius = 0.045
-	knob_mesh.height = 0.09
-	knob_mesh.radial_segments = 8
-	knob_mesh.rings = 4
-	knob.mesh = knob_mesh
-	knob.material_override = dark
-	root.add_child(knob)
-	return root
+	var wood := Color(0.85, 0.64, 0.36)
+	var dark := Color(0.27, 0.16, 0.11)
+	var poly := LowPoly.new(6)
+	poly.cone(0.05, 0.045, 0.04, Vector3(0, -0.03, 0), dark, 10)
+	poly.cone(0.034, 0.03, 0.24, Vector3.ZERO, dark, 10)
+	for i in 4:
+		poly.cone(0.037, 0.037, 0.018, Vector3(0, 0.03 + i * 0.05, 0), dark.lightened(0.2), 10)
+	poly.cone(0.03, 0.055, 0.32, Vector3(0, 0.24, 0), wood, 10)
+	poly.cone(0.055, 0.082, 0.24, Vector3(0, 0.56, 0), wood.lightened(0.05), 10)
+	poly.cone(0.082, 0.078, 0.14, Vector3(0, 0.8, 0), wood, 10)
+	poly.cone(0.078, 0.04, 0.035, Vector3(0, 0.94, 0), wood.darkened(0.12), 10)
+	for y: float in [0.6, 0.66]:
+		poly.cone(0.078, 0.079, 0.025, Vector3(0, y + 0.02, 0), Color(0.75, 0.16, 0.12), 10)
+	return _on_root(poly)
 
 
 func _attach_bat(avatar: PlayerAvatar) -> void:
@@ -1533,7 +1558,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if own == null or own.bot or GameManager.local_menu_open:
 		return
 	if _hunter != local_id():
-		if event.is_action_pressed(&"dash") and not event.is_echo():
+		if event.is_action_pressed(&"jump") and not event.is_echo() and not _alive.has(local_id()):
+			_try_say()
+		elif event.is_action_pressed(&"dash") and not event.is_echo():
 			_try_boost()
 		elif event.is_action_pressed(&"primary") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			_try_use_trap()
@@ -1652,6 +1679,9 @@ func _update_glow() -> void:
 		elif _glowing_ids.has(id):
 			avatar.character.set_glow(Color.BLACK, 0.0)
 			_glowing_ids.erase(id)
+		if id == _hunter and not NetworkManager.is_dedicated_server():
+			var pulse := Color(0.05, 0.13, 0.25) if _stunned() else Color(0.3, 0.05, 0.02) * (0.6 + 0.4 * sin(t * 6.0))
+			TungLook.sway(avatar.character, t, 1.0 if avatar.character.anim in ["run", "sprint"] else 0.0, _beat, pulse if _running else Color.BLACK)
 	_update_stars()
 
 
@@ -1855,25 +1885,37 @@ func _update_hud(delta: float) -> void:
 	if _message_time <= 0.0 and not _game_over:
 		_center_label.text = ""
 	if not _game_over:
-		var left := Loc.n("%d Gejagter übrig", "%d Gejagte übrig", _alive.size()) % _alive.size()
-		var prefix := tr("Sahur wacht auf … %d") % ceili(_grace_left) if _grace_left > 0.0 and _hunter >= 0 else _fmt_time(_time_left)
-		_status_label.text = "%s  ·  %s" % [prefix, left]
+		_clock.set_time(_time_left)
+		_clock.set_caption(tr("Sahur wacht auf … %d") % ceili(_grace_left) if _grace_left > 0.0 and _hunter >= 0
+				else Loc.n("%d Gejagter übrig", "%d Gejagte übrig", _alive.size()) % _alive.size())
+		_show_heads()
 	var own_id := local_id()
 	_naehe.update(_hunter_distance(), delta)
 	_update_skills(own_id)
 	if _game_over:
-		_perk_label.text = ""
-		_hint_label.text = ""
+		_perk.write("")
+		_hint.write("")
 		return
 	if own_id == _hunter:
-		_perk_label.text = tr("Festgesetzt: noch %d s") % ceili(_stun_until - _elapsed) if _stunned() else ""
-		_hint_label.text = "Triff die Gejagten mit dem Schläger – wer getroffen wird, fliegt davon" if _elapsed < 12.0 else ""
+		_perk.write(tr("Festgesetzt: noch %d s") % ceili(_stun_until - _elapsed) if _stunned() else "")
+		_hint.write("Triff die Gejagten mit dem Schläger – wer getroffen wird, fliegt davon" if _elapsed < 12.0 else "")
 	elif _avatars.local_avatar and not _alive.has(own_id):
-		_perk_label.text = ""
-		_hint_label.text = Keybinds.fill(tr("{spectate_prev}/{spectate_next}: anderen zuschauen"))
+		_perk.write("")
+		_hint.write(Keybinds.fill(tr("{spectate_prev}/{spectate_next}: anderen zuschauen")))
 	else:
-		_perk_label.text = "Verlangsamt!" if _elapsed < _slow_until else ""
-		_hint_label.text = Keybinds.fill(tr("{move} laufen · {jump} springen (aufs Gleis und zurück) · Weg vom Jäger! Such versteckte Kisten: Fallen bremsen ihn.")) if _elapsed < 12.0 and not _new_here else ""
+		_perk.write("Verlangsamt!" if _elapsed < _slow_until else "")
+		_hint.write(Keybinds.fill(tr("{move} laufen · {jump} springen (aufs Gleis und zurück) · Weg vom Jäger! Such versteckte Kisten: Fallen bremsen ihn.")) if _elapsed < 12.0 and not _new_here else "")
+
+
+## Kopfreihe oben: erst der Jäger, mit Abstand die Gejagten.
+func _show_heads() -> void:
+	var list: Array = []
+	for id in players:
+		var hunting := id == _hunter
+		list.append({ "id": id, "color": Color(0.72, 0.5, 0.25) if hunting else NetworkManager.get_player_color(id), "own": id == local_id(),
+				"team": -2 if hunting else -1, "out": _hunter >= 0 and not hunting and not _alive.has(id) })
+	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["team"] < b["team"] if a["team"] != b["team"] else a["id"] < b["id"])
+	_heads.set_heads(list)
 
 
 ## Ringe unten: für den Jäger, für Gejagte, sonst keine.
@@ -1885,6 +1927,8 @@ func _update_skills(own_id: int) -> void:
 				Vector2(_cd_throw, THROW_COOLDOWN), _grace_left <= 0.0 and not _stunned(), _bat_on_client())
 	elif _alive.has(own_id):
 		_skills.show_runner(Vector2(_cd_boost, BOOST_COOLDOWN), _carry.get(own_id, TungHud.NO_TRAP))
+	elif _avatars.local_avatar and players.has(own_id) and _hunter >= 0:
+		_skills.show_ghost(Vector2(_cd_say, SAY_COOLDOWN), _may_say(own_id))
 	else:
 		_skills.show_none()
 
@@ -1901,34 +1945,36 @@ func _hunter_distance() -> float:
 func _build_hud() -> void:
 	_naehe = TungNaehe.new()
 	_hud.add_child(_naehe) # zuerst: hinter allen Texten
+	var layer := HudKit.make(self)
 	_skills = TungHud.new()
-	HudKit.make(self).add(_skills, HudKit.BOTTOM, Vector2(0, 4))
-	_status_label = _label(30, Color.WHITE)
-	_status_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_status_label.position = Vector2(-370, HudKit.BELOW_ROUND)
-	_status_label.add_to_group(HudKit.TOP_GROUP)
-	_status_label.custom_minimum_size = Vector2(740, 0)
-	_hud.add_child(_status_label)
-	_center_label = _label(46, Color(1, 0.85, 0.4))
+	layer.add(_skills, HudKit.BOTTOM, Vector2(0, 4))
+	_clock = HudKit.Clock.new(" ")
+	_clock.size.x = 178.0
+	layer.add(_clock, HudKit.TOP)
+	_heads = HudKit.Heads.new()
+	_heads.head = 30.0
+	_heads.max_width = 460.0
+	layer.add(_heads, HudKit.TOP, Vector2(0, 78))
+	_perk = TungHud.Plate.new(24, Color(1, 0.9, 0.6), Color(1.0, 0.6, 0.22, 0.9))
+	layer.add(_perk, HudKit.BOTTOM, Vector2(0, -172)) # über den Ringen
+	_hint = TungHud.Plate.new(17, PartyTheme.SOFT)
+	layer.add(_hint, HudKit.BOTTOM, Vector2(0, -128))
+	_perk_label = _perk.label
+	_hint_label = _hint.label
+	_center_label = Label.new()
+	PartyTheme.make_title(_center_label, 38, Color(1, 0.85, 0.4))
+	_center_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_center_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_center_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_center_label.position = Vector2(-500, -190)
-	_center_label.custom_minimum_size = Vector2(1000, 0)
+	_center_label.position = Vector2(-330, -146) # unter „Du schaust zu“, links neben den Meldungen
+	_center_label.custom_minimum_size = Vector2(660, 0)
 	_center_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hud.add_child(_center_label)
-	_perk_label = _label(26, Color(1, 0.95, 0.7))
-	_perk_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_perk_label.position = Vector2(-600, -200) # über den Ringen
-	_perk_label.custom_minimum_size = Vector2(1200, 0)
-	_hud.add_child(_perk_label)
-	_hint_label = _label(20, Color(1, 1, 1, 0.9))
-	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_hint_label.position = Vector2(-600, -160)
-	_hint_label.custom_minimum_size = Vector2(1200, 0)
-	_hud.add_child(_hint_label)
 	_feed = VBoxContainer.new()
 	_feed.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_feed.position = Vector2(-470, 96)
-	_feed.custom_minimum_size = Vector2(440, 0)
+	_feed.position = Vector2(-300, 96)
+	_feed.custom_minimum_size = Vector2(286, 0)
+	_feed.add_theme_constant_override("separation", 5)
 	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(_feed)
 	# Blitz über das ganze Bild, wenn die Trommel schlägt
@@ -1939,28 +1985,19 @@ func _build_hud() -> void:
 	_hud.add_child(_flash)
 
 
-func _add_feed(text: String) -> void:
+func _add_feed(text: String, color := Color(1, 0.85, 0.6)) -> void:
 	if _feed == null:
 		return
-	var label := _label(20, Color(1, 0.85, 0.6))
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.text = text
-	_feed.add_child(label)
+	var plate := TungHud.Plate.new(16, color)
+	plate.write(text)
+	plate.size_flags_horizontal = Control.SIZE_SHRINK_END
+	if plate.label.get_theme_default_font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x > 256.0:
+		plate.label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		plate.label.custom_minimum_size.x = 256.0
+	_feed.add_child(plate)
 	while _feed.get_child_count() > 5:
 		_feed.get_child(0).free()
-	var tween := label.create_tween()
-	tween.tween_interval(4.0)
-	tween.tween_property(label, "modulate:a", 0.0, 1.0)
-	tween.tween_callback(label.queue_free)
-
-
-func _label(font_size: int, color: Color) -> Label:
-	var label := Label.new()
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
-	label.add_theme_constant_override("outline_size", 7)
-	label.add_theme_color_override("font_outline_color", Color.BLACK)
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return label
+	var tween := plate.create_tween()
+	tween.tween_interval(5.0)
+	tween.tween_property(plate, "modulate:a", 0.0, 1.0)
+	tween.tween_callback(plate.queue_free)

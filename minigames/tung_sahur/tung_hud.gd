@@ -1,7 +1,8 @@
 extends Control
 ## Fähigkeiten von Tung Tung Tung Sahur als Ringe unten in der Mitte: Der Jäger sieht Schlagen, Trommeln und
-## Werfen, ein Gejagter Boost und Falle. Hängt an einer Schicht aus dem HudKit, das Minispiel ruft jedes Bild
-## show_hunter(), show_runner() oder show_none() auf.
+## Werfen, ein Gejagter Boost und Falle, wer raus ist die Durchsage. Hängt an einer Schicht aus dem HudKit, das Minispiel
+## ruft jedes Bild show_hunter(), show_runner(), show_ghost() oder show_none() auf.
+## Plate: Texttafel im Stil der übrigen Anzeigen, so breit wie ihr Text, leer unsichtbar.
 
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const SLOT := 104.0
@@ -19,9 +20,11 @@ var drum: HudKit.Ring
 var throw: HudKit.Ring
 var boost: HudKit.Ring
 var trap: HudKit.Ring
+var say: HudKit.Ring
 
 var _hunter_row: Control
 var _runner_row: Control
+var _ghost_row: Control
 var _captions := {} # Ring -> Label
 var _trap_kind := -2
 
@@ -30,17 +33,20 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hunter_row = _row()
 	_runner_row = _row()
+	_ghost_row = _row()
 	swing = _slot(_hunter_row, _draw_bat, &"primary", _WOOD, "Schlagen")
 	drum = _slot(_hunter_row, _draw_drum, &"drum", _ORANGE, "Trommeln")
 	throw = _slot(_hunter_row, _draw_throw, &"aim", _WOOD, "Werfen")
 	boost = _slot(_runner_row, &"bolt", &"dash", _MINT, "Boost")
 	trap = _slot(_runner_row, _draw_net, &"primary", PartyTheme.GOLD, "")
+	say = _slot(_ghost_row, _draw_horn, &"jump", PartyTheme.GOLD, "Durchsage")
 	show_none()
 
 
 func show_none() -> void:
 	_hunter_row.hide()
 	_runner_row.hide()
+	_ghost_row.hide()
 
 
 ## Restzeiten in Sekunden und ihre volle Länge. able: darf gerade handeln (wach, nicht festgesetzt); bat_away: der
@@ -71,6 +77,13 @@ func show_runner(boost_left: Vector2, kind: int) -> void:
 	_caption(trap, "Keine Falle" if kind == NO_TRAP else ("Fangnetz" if kind == NET else "Bärenfalle"))
 
 
+## Wer raus ist: Restzeit bis zur nächsten Durchsage; able = gerade darf eine kommen.
+func show_ghost(say_left: Vector2, able: bool) -> void:
+	_show(_ghost_row)
+	say.set_cooldown(say_left.x, say_left.y)
+	say.set_enabled(able)
+
+
 func caption_of(ring: HudKit.Ring) -> String:
 	return (_captions[ring] as Label).text
 
@@ -78,6 +91,7 @@ func caption_of(ring: HudKit.Ring) -> String:
 func _show(row: Control) -> void:
 	_hunter_row.visible = row == _hunter_row
 	_runner_row.visible = row == _runner_row
+	_ghost_row.visible = row == _ghost_row
 	size = row.size # danach richtet die Schicht aus
 
 
@@ -143,6 +157,15 @@ static func _draw_throw(node: CanvasItem, at: Vector2, radius: float, color: Col
 	_draw_bat(node, at + Vector2(0.28, -0.22) * radius, radius * 0.75, color)
 
 
+## Megafon mit Schallwellen.
+static func _draw_horn(node: CanvasItem, at: Vector2, radius: float, color: Color) -> void:
+	_shape(node, [Vector2(-0.95, -0.28), Vector2(-0.45, -0.3), Vector2(0.3, -0.8), Vector2(0.3, 0.8), Vector2(-0.45, 0.3), Vector2(-0.95, 0.28)],
+			at, radius, color)
+	node.draw_line(at + Vector2(-0.55, 0.3) * radius, at + Vector2(-0.4, 0.95) * radius, color, radius * 0.24)
+	for i in 2:
+		node.draw_arc(at + Vector2(0.3, 0) * radius, radius * (0.42 + i * 0.34), -0.7, 0.7, 10, color, maxf(2.0, radius * 0.13), true)
+
+
 static func _draw_drum(node: CanvasItem, at: Vector2, radius: float, color: Color) -> void:
 	var body := PackedVector2Array()
 	var skin := PackedVector2Array()
@@ -188,3 +211,29 @@ static func _draw_jaws(node: CanvasItem, at: Vector2, radius: float, color: Colo
 			var side := way.orthogonal() * (radius * 0.2 + extra * 0.4)
 			var root := middle + way * radius * 0.86
 			node.draw_colored_polygon(PackedVector2Array([root - side, root + side, middle + way * (radius * 0.36 - extra * 0.6)]), paint)
+
+
+## Texttafel: so breit wie ihr Text, leer unsichtbar.
+class Plate extends PanelContainer:
+	var label := Label.new()
+
+	func _init(font_size: int, color: Color, border := HudKit.PANEL_BORDER) -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var box := HudKit.Draw.panel(border).duplicate() as StyleBoxFlat
+		box.content_margin_left = 14.0
+		box.content_margin_right = 14.0
+		box.content_margin_top = 5.0
+		box.content_margin_bottom = 6.0
+		add_theme_stylebox_override("panel", box)
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.add_theme_font_size_override("font_size", font_size)
+		label.add_theme_color_override("font_color", color)
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(label)
+		hide()
+
+	func write(text: String) -> void:
+		visible = text != ""
+		if label.text != text:
+			label.text = text
+			reset_size()

@@ -1,6 +1,7 @@
 extends Node
 ## Test von „Tung Tung Tung Sahur“, zweiter Teil: Schlag nicht durch Wände, Bärenfalle auf dem Boden, Farbe des
-## Bildblitzes, Nähe zum Jäger, Fähigkeiten als Ringe und das Schlussbild. Ohne Fenster, als Szene:
+## Bildblitzes, Nähe zum Jäger, Fähigkeiten als Ringe, Durchsagen der Ausgeschiedenen,
+## die Kulisse und das Schlussbild. Ohne Fenster, als Szene:
 ##   godot --headless --path . res://tools/tung_sahur_spannung_test.tscn
 ## Endet mit 0 (alles gut) oder 1. Die Regeln prüft tools/tung_sahur_test.gd.
 
@@ -10,6 +11,7 @@ const Tung := preload("res://minigames/tung_sahur/tung_sahur.gd")
 const Map := preload("res://minigames/tung_sahur/tung_map.gd")
 const TungHud := preload("res://minigames/tung_sahur/tung_hud.gd")
 const TungNaehe := preload("res://minigames/tung_sahur/tung_naehe.gd")
+const Bahnhof := preload("res://minigames/tung_sahur/bahnhof.gd")
 const Finale := preload("res://minigames/shared/finale.gd")
 
 var _failed := 0
@@ -25,7 +27,7 @@ func _ready() -> void:
 	_players(12)
 	GameManager.phase = GameManager.Phase.PLAYING
 	await _frames(2)
-	var tests: Array[Callable] = [_test_swing_walls, _test_mine_ground, _test_flash, _test_near, _test_rings,
+	var tests: Array[Callable] = [_test_swing_walls, _test_mine_ground, _test_flash, _test_near, _test_rings, _test_say, _test_hall,
 			_test_finale, _test_finale_leaving, _test_finale_limit]
 	for test in tests:
 		await test.call()
@@ -247,6 +249,65 @@ func _test_rings() -> void:
 	_check(not hud.swing.is_ready() and game._perk_label.text.begins_with("Festgesetzt"), "festgesetzt nicht zu sehen")
 	game.free()
 	_done.append("ringe")
+
+
+# --- Durchsagen und Kulisse ------------------------------------------------------------------------
+
+## So viele Durchsagen kamen insgesamt an, nachdem id es versucht hat (Sperre gegen schnelle Anfragen ausgenommen).
+func _say(game: Tung, id: int) -> int:
+	NetworkManager._last_requests.clear()
+	game._server_say(id)
+	return game.event_counts["durchsage"]
+
+
+func _test_say() -> void:
+	var game := await _start(5, 3)
+	_check(_say(game, 1) == 0 and _say(game, 3) == 0 and _say(game, 99) == 0, "Gejagter, Jäger oder Fremder macht eine Durchsage")
+	game._eliminate(1, Vector3.FORWARD)
+	game._eliminate(2, Vector3.FORWARD)
+	await _frames(2)
+	_check(game._skills._ghost_row.visible and game._skills.say._left > Tung.SAY_FIRST - 1.0, "Ausgeschiedener sieht den Ring nicht")
+	_check(_say(game, 1) == 0, "Durchsage sofort nach dem Ausscheiden")
+	game._out_at[1] = -10.0
+	game._out_at[2] = -10.0
+	var slow: float = game._slow_until
+	_check(_say(game, 1) == 1, "keine Durchsage")
+	var line: Label = game._feed.get_child(-1).label
+	_check(not "Spieler" in line.text and line.text in Tung.SAYINGS, "Durchsage verrät jemanden: " + line.text)
+	_check(game._slow_until == slow and game._alive == [4, 5] and game._stun_left == 0.0, "Durchsage greift ins Spiel ein")
+	_check(_say(game, 2) == 1 and game._cd_say > Tung.SAY_COOLDOWN - 0.5, "zweite Durchsage ohne Pause")
+	game._srv_say_cd = 0.0
+	game._zug.start(1.0)
+	_check(_say(game, 2) == 1, "Durchsage überdeckt die Zugwarnung")
+	game._zug.stop()
+	_check(_say(game, 2) == 2, "keine Durchsage nach dem Zug")
+	game._srv_say_cd = 0.0
+	game._final_begins()
+	_check(_say(game, 1) == 2, "Durchsage in den letzten Sekunden")
+	game.free()
+	_done.append("durchsage")
+
+
+func _test_hall() -> void:
+	var game := await _start(4, 3)
+	_check(game._hall.find_children("*", "CollisionObject3D", true, false).is_empty(), "Kulisse hat Kollision")
+	_check(not Bahnhof.outside(Vector3(0, 9, 14)) and Bahnhof.outside(Vector3(0, 9, 19)) and Bahnhof.outside(Vector3(37, 2, 0))
+			and Bahnhof.outside(Vector3(0, 16, 0)), "Grenze der Halle")
+	# Alles, was mehr als Dach und Wand ist, bleibt über den Köpfen oder in der Kollision: Lampen höher als eine Figur
+	for swing: Node3D in game._hall._swings:
+		_check(swing.global_position.y - 1.6 > 3.0, "Lampe hängt zu tief")
+	# Der Weggeschlagene fliegt durchs Glas, genau einmal, und kommt trotzdem draußen an
+	_put(game, 4, Vector3(0, 0.05, 0))
+	game._eliminate(4, Vector3(0, 0, 1))
+	_check(not game._flights[0]["glass"], "Scheibe zerbricht zu früh")
+	await _wait(1.6)
+	_check(game._flights.size() == 1 and game._flights[0]["glass"] and Bahnhof.outside((game._flights[0]["holder"] as Node3D).global_position), "fliegt nicht durchs Glas")
+	# Die Restzeit steht auf der Uhr: 15 s vor dem Ende eine Viertelstunde vor der Zwölf
+	game._time_left = 15.0
+	await _frames(2)
+	_check(absf((game._hall._hands[0] as Node3D).rotation.z - PI / 2.0) < 0.05, "Zeiger zeigt nicht die Restzeit: %s" % game._hall._hands[0].rotation.z)
+	game.free()
+	_done.append("halle")
 
 
 # --- Schlussbild ----------------------------------------------------------------------------------
