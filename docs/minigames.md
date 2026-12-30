@@ -843,7 +843,8 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
   Anzahl, Taste) und rechnet mit demselben Code (`judge.gd`) die Punkte selbst aus; nur die zählen. Nicht
   zu erkennen ist ein Programm, das im richtigen Moment drückt.
 - Der Start ist bei allen gleichzeitig: Jeder zieht die halbe Paketlaufzeit vom Vorlauf ab.
-- Tests: `godot --headless --path . --script tools/klavier_test.gd`, Stücke: `tools/klavier_pruefen.py`.
+- Tests: `godot --headless --path . --script tools/klavier_test.gd`, Stücke: `tools/klavier_pruefen.py`,
+  Noten auf den Tönen: `tools/klavier_takt_test.py`.
 - Spielkarten der mitgelieferten Stücke: `tools/klavier_karten_neu.py` (Anleitung „Weg 4“ in `docs/klavier.md`).
 
 ## Fast Typers

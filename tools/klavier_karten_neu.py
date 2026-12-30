@@ -5,7 +5,7 @@
   python3 tools/klavier_karten_neu.py ID ...     nur diese
 
 Die Melodien (alle Noten mit Zeit, Beat, Tonhöhe, Dauer, Tasten) liegen in tools/klavier_melodien/<id>.json. Sie
-stammen aus den Partituren, die in docs/klavier.md genannt sind, und passen auf den Ton der Aufnahme
+stammen aus den Partituren, die in docs/klavier.md genannt sind (das eigene Stück aus klavier_stuecke.py), und passen auf den Ton der Aufnahme
 (Zeiten auf die Millisekunde abgeglichen). Der Ton (musik.ogg, melodie.ogg) bleibt unverändert, hier
 entsteht nur die Spielkarte. Tasten: 1, bei Akkorden 2 oder 3, 0 = nur zu hören. Die Regeln für die Karte
 stehen in tools/klavier_karte.py. Braucht nur Python.
@@ -34,6 +34,7 @@ PIECES = {
     "fuer_elise": {"accents": [6, 2, 1]},
     "tuerkischer_marsch": {"accents": [1, 0.5, 0.25], "gap": 0.13, "hold": 0.5},
     "bergkoenig": {"accents": [2, 1, 0.5], "gap": 0.155},
+    "trecker_scheunenfest": {"accents": [2, 1, 0.5]},
 }
 
 
