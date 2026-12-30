@@ -1,0 +1,44 @@
+{
+	"MIKROFON AUS": "MICROPHONE OFF",
+	"MIKROFON AN: Nur dein Rechner hört zu": "MICROPHONE ON: only your own computer is listening",
+	"MIKROFON AUS: Du oinkst mit {jump}": "MICROPHONE OFF: you oink with {jump}",
+	"Der Ton bleibt immer auf deinem Rechner.": "The sound always stays on your computer.",
+	"Verschluckt! Erst Luft holen, dann drücken.": "You choked! Catch your breath, then press.",
+	"Kurz und laut oinken, dazwischen Pause · {interact}: Mikrofon aus, weiter mit Taste": "Oink short and loud, with a pause in between · {interact}: microphone off, use the key",
+	"Balken voll? Dann {jump}! Zu früh gedrückt heißt neu Luft holen.": "Bar full? Hit {jump}! Press too early and you have to catch your breath again.",
+	"Wer am öftesten oinkt, gewinnt!": "Whoever oinks the most wins!",
+	"Das Team mit den meisten Oinks je Kopf gewinnt!": "The team with the most oinks per head wins!",
+	"OINKT!": "OINK AWAY!",
+	"AUS!": "STOP!",
+	"Gleich wird geoinkt!": "The oinking starts soon!",
+	"Alle machen gerade ihre Oink-Probe.": "Everyone is doing an oink check.",
+	"Darf dein Mikrofon mitoinken?": "Can your microphone join in?",
+	"Gezählt wird auf deinem Rechner. Kein Ton wird verschickt oder gespeichert.": "Your computer does the counting. No sound is ever sent or saved.",
+	"{jump}: Mikrofon an": "{jump}: microphone on",
+	"{interact}: lieber mit Taste": "{interact}: use a key instead",
+	"Pssst! Kurz still sein …": "Shh! Be quiet for a moment …",
+	"Dein Rechner misst, wie laut es bei dir ist.": "Your computer is measuring how noisy your room is.",
+	"Und jetzt: oink mal!": "Now give us an oink!",
+	"Noch %d Probe-Oink, kurz und laut": {
+		"plural": "Noch %d Probe-Oinks, kurz und laut",
+		"forms": [
+			"%d more test oink, short and loud",
+			"%d more test oinks, short and loud"
+		]
+	},
+	"Klingt nach Schwein!": "Sounds like a pig!",
+	"Gleich geht's los. Noch zählt nichts.": "Starting soon. Nothing counts yet.",
+	"Es kommt kein Ton vom Mikrofon, die Taste geht genauso.": "No sound from your microphone, but the key works too.",
+	"{interact}: doch lieber mit Mikrofon": "{interact}: use the microphone after all",
+	"Oink mit {jump}!": "Oink with {jump}!",
+	"Schnitt je Kopf": "Average per head",
+	"mit %d Oink": {
+		"plural": "mit %d Oinks",
+		"forms": [
+			"with %d oink",
+			"with %d oinks"
+		]
+	},
+	"im Schnitt %d,%d Oinks je Kopf": "with an average of %d.%d oinks per head",
+	"OINK!": "OINK!"
+}

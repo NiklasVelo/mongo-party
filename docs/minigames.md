@@ -29,6 +29,7 @@ Alle Minispiele mit Regeln und technischen Details (Steuerung, Netz, Bots, Rekor
 - [Mongo-Mechs](#mongo-mechs)
 - [Mongo-Panzer](#mongo-panzer)
 - [Mongo-Taktik](#mongo-taktik)
+- [Oinkspiel](#oinkspiel)
 - [Pferderennen](#pferderennen)
 - [Piratenschiffe](#piratenschiffe)
 - [Plattform-Fallen](#plattform-fallen)
@@ -114,6 +115,29 @@ Mutationen: [framework.md](framework.md#mutationen).
   (`hoehe.gdshader`) wechselt mit der Höhe von der Abendstadt über Wolken und Polarlicht ins All; Marken alle 5 m
   (`duell_kulisse.gd`).
 - **Schluss:** Die Kamera fährt zum Sieger, sein Name und seine Zahl der Drücke stehen 3 s da (`finale.gd`), dann kommt die Ergebnistafel.
+
+## Oinkspiel
+
+Alle oinken in echt ins Mikrofon; wer in 25 s am öftesten oinkt, gewinnt (Idee eines Mitspielers aus Discord). Solo und im Team, 1 bis 12 Spieler.
+
+- **Ablauf:** Einpegeln (3 bis 14 s, endet, sobald alle bereit sind) → 3-2-1 → 25 s oinken → Schlussbild. Einpegeln heißt: 2 s still sein
+  (Raumlautstärke), dann zwei Probe-Oinks, die noch nicht zählen. Die Schwelle liegt danach auf halber Höhe zwischen Raum und eigener Stimme.
+- **Datenschutz:** Der Ton wird nur auf dem eigenen Rechner ausgewertet und nie verschickt oder gespeichert; übers Netz geht nur die Zahl der
+  Oinks (`_rpc_oink`). Vor dem ersten Mal fragt das Spiel, gemerkt wird nur das Ja (`user://hilfen.cfg`). Die Leiste unten zeigt rot, dass das
+  Mikrofon an ist; E schaltet es jederzeit aus. Technik und Regeln: [framework.md](framework.md#mikrofon).
+- **Was zählt** (`oink_zaehler.gd`, reine Rechnung): ein Laut über der Schwelle, 0,05 bis 0,5 s lang, danach mindestens 0,07 s Pause, höchstens
+  alle 0,25 s. Dauerton, Rauschen, Atmen, Zischen, Klicks und Brummen zählen nicht; ein Dauergeräusch (Lüfter) wird nach 1,2 s zur neuen
+  Raumlautstärke. Ob es wirklich ein Oink ist, prüft niemand: Ein kurzes „Ha!“ zählt auch.
+- **Obergrenze** (`oink_grenze.gd`, nur Server): höchstens 4 je Sekunde, mit der Taste 2. Nach einem Netzhänger wird bis zu 6 nachgezählt.
+- **Ohne Mikrofon** (keins da, verboten, stumm, Nein gesagt): oinken mit der Sprungtaste. Auch hier muss Pause sein: Ist der Atem-Balken nicht voll (0,52 s), hat
+  man sich verschluckt und holt neu Luft. Hämmern bringt also fast nichts, im besten Takt schafft man rund 45 in 25 s, mit Mikrofon über 60.
+- **Ton:** Solange das Mikrofon an ist, spielt das Spiel auf diesem Rechner keinen Ton, sonst zählte es die anderen mit.
+- **Team:** Es zählt der Durchschnitt je Kopf (`uneven_team_match`), 3 gegen 2 ist also fair. Wer geht, zählt nicht mehr mit.
+- **Schauplatz** (`saustall.gd`): Stall mit Kisten, ab 7 Spielern dahinter ein Heuboden. Alle tragen Rüssel und Ohren. Name und Zahl stehen auf dem
+  Schild vor jedem Platz, nie über dem Kopf. Je 8 Oinks fällt ein Ferkel auf den Turm daneben. Die Sieger recken die Goldene Sau.
+- **Bots:** [bots.md](bots.md). Sie schalten nie ein Mikrofon ein. **Rekord:** meiste Oinks.
+- **Tests:** `tools/oink_zaehler_test.gd` (Zähler mit künstlichen Signalen, Obergrenze) und `tools/oinkspiel_test.tscn` (Mikrofon an und aus mit einem
+  Ersatz, Taste, Bots, Wertung, Anzeigen). Bilder: `tools/modus_schau.tscn -- --modus oinkspiel --lagen …` (`tools/schau/oinkspiel.gd`).
 
 ## Plattform-Fallen
 

@@ -1,0 +1,27 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://minigames/oinkspiel/oinkspiel.gd" id="1_oink"]
+
+[sub_resource type="Environment" id="Env"]
+background_mode = 1
+background_color = Color(0.16, 0.1, 0.09, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.86, 0.72, 0.62, 1)
+ambient_light_energy = 0.75
+
+[node name="Oinkspiel" type="Node3D"]
+script = ExtResource("1_oink")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.848, 0.33, -0.415, 0, 0.783, 0.622, 0.53, -0.527, 0.664, 0, 12, 10)
+light_color = Color(1, 0.93, 0.8, 1)
+light_energy = 1.1
+shadow_enabled = true
+
+[node name="Camera" type="Camera3D" parent="."]
+keep_aspect = 0
+fov = 50.0
+current = true

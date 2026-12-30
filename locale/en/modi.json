@@ -175,6 +175,9 @@
 	"{move} rutschen · {primary} oder {dash} rempeln · {jump} springen · {look}: Kamera": "{move} slide · {primary} or {dash} bump · {jump} jump · {look}: camera",
 	"Schneebälle": "Snowballs",
 	"Dicke Schneebälle fallen vom Himmel und schubsen dich weg. Achte auf die Schatten auf dem Eis!": "Big fat snowballs fall from the sky and knock you away. Watch for the shadows on the ice!",
+	"Oinkspiel": "Oink-Off",
+	"Oink so oft du kannst, in echt ins Mikrofon! Es hört nur dein eigener Rechner zu. Ohne Mikrofon geht es mit einer Taste.": "Oink as often as you can, for real, into your microphone! Only your own computer listens. No microphone? Use a key.",
+	"Mikrofon oder {jump}: oinken, {interact}: Mikrofon aus": "Microphone or {jump}: oink, {interact}: microphone off",
 	"Tasten-Duell": "Button Mash",
 	"Drück die Leertaste so oft du kannst! Die höchste Säule gewinnt.": "Hit the space bar as often as you can! The tallest column wins.",
 	"Zufallstasten": "Random Keys",
@@ -264,6 +267,11 @@
 	"Treffer": {
 		"contexts": {
 			"Einheit": "hits"
+		}
+	},
+	"Oinks": {
+		"contexts": {
+			"Einheit": "oinks"
 		}
 	},
 	"Anschläge": {

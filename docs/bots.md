@@ -38,6 +38,7 @@ dieselben Aufrufe benutzen, damit `--bot-staerke` überall dasselbe heißt.
 | Spelling Bee | Tippt das Wort der Serversprache, ohne es zu hören. Fehlerquote 20 % (mittel; leicht 35 %, schwer 8 %), Startverzögerung und Tipptempo je nach Stärke. Falsch heißt: Ein Buchstabe fehlt oder ist ein anderer, er tippt gar nichts oder (nur bei deutschen Wörtern) der Anfang ist falsch groß/klein. Ausdrückliches `--bot-fehler` gilt unverändert. |
 | Fast Typers | Tippt den Text der Serversprache. Tipptempo ×0,7 / ×1 / ×1,4, Vertipper 4 % (leicht 7 %, schwer 1,6 %). |
 | Tasten-Duell | Drückintervall ×Reaktion, falsche Taste 8 % (mittel) skaliert. |
+| Oinkspiel | Oinkt in Reihen von 4 bis 9 mit 0,34–0,62 s Abstand, dann 0,5–1,1 s Luft holen, alles ×Reaktion (mittel: rund 40 in 25 s). Schaltet nie ein Mikrofon ein. |
 | Pferderennen | Tippverzögerung ×Reaktion. Es gibt keine Quoten (der Sieger ist rein zufällig), also tippt jeder Bot zufällig. |
 | Klavier-Hero | Trefferquote 80 % (mittel; leicht 65 %, schwer 94 %), Zeitfehler ±35 ms/±50 ms nach Stärke. |
 | Bodenlava | Bedenkzeit je Block 0,15–0,8 s ×Reaktion, dann springt er zu einem erreichbaren Block der nächsten Ebene (gern fest, nah und mit mehreren Auswegen) und lenkt in der Luft; Zielfehler ±0,35 m nach Stärke. Bricht das Ziel, wählt er neu. Einen Geysir auf einem Nachbarblock nimmt er mit, mit einem Gegner dicht unter sich stampft er beim Absprung in 35 % der Fälle. |

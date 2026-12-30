@@ -68,7 +68,7 @@ const MODES := {
 	"mongo_kueche": NAMES, "piratenschiffe": NAMES, "kaiju_alarm": NAMES, "runner_sniper": NAMES,
 	"tung_sahur": NAMES, "mongo_imbiss": CLICKS, "mongo_taktik": CLICKS,
 	"jump_and_run": NAMES, "kissenschlacht": NAMES, "schwerkraft_billard": NAMES, "mongo_mechs": NAMES, "seifenkiste": SOAPBOX, "rocket_mongos": ROCKET, "mongo_fighters": FIGHTERS,
-	"battle_royale": ROYALE, "brueckenbauer": NAMES,
+	"battle_royale": ROYALE, "brueckenbauer": NAMES, "oinkspiel": NAMES,
 }
 const DEADZONE := 0.2
 const TRIGGER_ON := 0.5

@@ -116,7 +116,7 @@ eingeschalteter Modus passt (`GameManager.start_block()`), sonst steht der Grund
 
 **Ungleich große Teams:** `uneven_teams` gilt in jeder Partie und verlangt, dass das Minispiel selbst ausgleicht. `uneven_team_match`
 erlaubt einen Spieler Unterschied nur im Team-Modus (mindestens 2 je Team), ohne Team-Modus bleibt es bei 5, 7 und 11 Spielern beim
-Solo. Das haben nur Klavier-Hero und Wissensabfrage: Beide werten den Durchschnitt je Kopf, und niemand kann andere behindern. Nicht
+Solo. Das haben nur Klavier-Hero, Wissensabfrage und Oinkspiel: Alle drei werten den Durchschnitt je Kopf, und niemand kann andere behindern. Nicht
 freischalten, wo Punkte addiert werden, wo das letzte Team gewinnt oder wo man gegeneinander kämpft: Dort hilft jeder Kopf mehr (beim
 Minigolf schadet er, weil die wenigsten Schläge gewinnen). Rocket Mongos und Liga der Mongos stärken das kleinere Team zwar, aber nicht
 gleichmäßig genug und bleiben deshalb gesperrt. Gemessen am 29.12.2026 mit Bots, die Seiten im Wechsel, freigeschaltet würde bei 40 bis 60 %:
@@ -224,6 +224,7 @@ meldenden Server und dessen Spielversion (`game_version`; bei älteren Einträge
 | Seifenkistenrennen | kürzeste Zeit | Strecke (die Heuwiese ohne Zusatz, wie vor den neuen Strecken) |
 | Showdown | schnellster Treffer nach „ZIEH!“ | – |
 | Tasten-Duell | meiste Anschläge | – |
+| Oinkspiel | meiste Oinks | – |
 | Fast Typers | schnellster Text in Anschlägen pro Minute, nur wer fertig wird | – |
 | Lampenfieber | längste richtig geklickte Reihenfolge | – |
 | Malerei-Arena | meiste Felder | Besetzung (z. B. 4 Spieler, 2 Teams zu 3) |
@@ -569,7 +570,7 @@ PadPlay.make(self)      # in setup(), vor der Anzeige; Kennung in PadPlay.MODES 
 - Der rechte Stick kommt als `InputEventMouseMotion` an, also mit gefangener Maus wie eine Maus, samt deren Empfindlichkeit.
 - Klickt man Knöpfe (Stichfest, Mongo-Imbiss, Mongo-Taktik), gehören sie als `MenuPad.window` angemeldet; es darf nur sichtbar sein, solange es etwas zu wählen gibt.
 - Eingebaut in Showdown, Woolblock, Leck im U-Boot, Heiße Kartoffel, Stichfest, Mongo-Küche, Piratenschiffe, Kaiju-Alarm, Sniper vs Runner,
-  Tung Tung Tung Sahur, Mongo-Imbiss, Mongo-Taktik, Jump and Run, Kissenschlacht, Rocket Mongos, Schwerkraft-Billard, Mongo-Mechs, Brückenbauer (eigener Zeiger), Seifenkistenrennen und Mongo Royale. In einem neuen Modus
+  Tung Tung Tung Sahur, Mongo-Imbiss, Mongo-Taktik, Jump and Run, Kissenschlacht, Rocket Mongos, Schwerkraft-Billard, Mongo-Mechs, Brückenbauer (eigener Zeiger), Seifenkistenrennen, Mongo Royale und Oinkspiel. In einem neuen Modus
   genügen die Zeile und der Eintrag, wenn er alles über Aktionen abfragt; vorher am Controller ausprobieren.
 - Test: `tools/probe_pad_test.tscn`.
 
@@ -1070,6 +1071,20 @@ Seifenkistenrennen (Schleife), `JUMP` in Jump and Run, Bodenlava und Sand Run (o
 Gewinnt jemand ein Minispiel, hören alle beim Rundenergebnis `sieg` (`ui/round_overlay.gd`, gilt
 von selbst für jedes Minispiel). Bei völligem Gleichstand oder ohne Wertung bleibt es still. Die
 Siegerehrung am Ende der Partie hat ihren eigenen Klang (`jubel`, in `ui/victory_screen.gd`).
+
+### Mikrofon
+
+Ein Mikrofon benutzt nur das Oinkspiel (`minigames/oinkspiel/oink_mikro.gd`); einen Sprachchat gibt es nicht. Regeln, auch für alles Spätere:
+
+- Der Ton bleibt auf dem Rechner des Spielers und wird nach dem Auswerten vergessen. Übers Netz geht nur das Ergebnis (eine Zahl).
+- An ist es nur zwischen `open()` und `close()`, sichtbar angezeigt und beim ersten Mal erst nach einem Ja. `close()` kommt auch von selbst: wenn
+  der Knoten verschwindet (Rundenende, Verlassen, Verbindung weg), das Fenster schließt oder nach 75 s.
+- Gelesen wird direkt vom Eingang (`AudioServer.set_input_device_active`, `get_input_frames`), nicht über `AudioStreamMicrophone` und einen
+  Kanal. So ist nichts davon zu hören, und die Kanäle des Spiels bleiben unberührt.
+- Godot verlangt dafür `audio/driver/enable_input`. In `project.godot` bleibt die Einstellung **aus**: Der Baustein setzt sie nur im Speicher und nur,
+  solange das Mikrofon an ist. Am normalen Spielstart ändert sich auf Windows und Linux nichts.
+- Solange es an ist, spielt das Spiel auf diesem Rechner nichts ab, sonst hörte es sich über den Lautsprecher selbst.
+- Es muss immer auch ohne gehen (kein Gerät, verboten, stumm): `lost` meldet, wenn nur Stille ankommt.
 
 ## Einleitung und Siegerehrung
 

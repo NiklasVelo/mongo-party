@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="MinigameInfo" format=3]
+
+[ext_resource type="Script" path="res://core/minigame_info.gd" id="1_info"]
+
+[resource]
+script = ExtResource("1_info")
+id = "oinkspiel"
+title = "Oinkspiel"
+description = "Oink so oft du kannst, in echt ins Mikrofon! Es hört nur dein eigener Rechner zu. Ohne Mikrofon geht es mit einer Taste."
+controls = "Mikrofon oder {jump}: oinken, {interact}: Mikrofon aus"
+scene_path = "res://minigames/oinkspiel/oinkspiel.tscn"
+supports_solo = true
+supports_teams = true
+uneven_team_match = true
+min_players = 1
+max_players = 12
+max_duration = 60.0
+record = 1
+record_unit = "Oinks"
+record_max = 105.0

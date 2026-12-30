@@ -43,6 +43,7 @@ Doku und Hinweise jedes Modus sowie [konzept-verstaendlichkeit.md](konzept-verst
 | Lasertag | ja | kurz weg | – | bleibt |
 | **Sniper vs Runner** | teils | raus im Durchgang | Runner sehen das Ziel nicht, Sniper kennen das Kar98k nicht | **Paket 3:** Wegweiser „ZIEL“, bis man einmal dort war; drei Zielscheiben für Sniper in den 4 s vor dem Durchgang, bis eine getroffen ist |
 | Tasten-Duell | ja | nichts | – | bleibt |
+| Oinkspiel | ja | nichts | – | das Einpegeln ist die Probe |
 | Mongo Date | ja | nichts | – | bleibt |
 | **Mongo Royale** | teils | raus | Viele Systeme auf einmal: abspringen, plündern, Zone, heilen | **Paket 6:** immer nur der nächste Schritt, in dem Moment, in dem er dran ist |
 | **Woolblock** | fast | raus | Beim ersten Ansagen weiß man nicht, was mit den anderen Blöcken passiert | **Paket 1:** ein Probedurchgang mit Wegweiser, wer fällt, kommt zurück |
