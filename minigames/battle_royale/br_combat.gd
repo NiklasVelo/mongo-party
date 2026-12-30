@@ -652,6 +652,17 @@ func _on_held(id: int, kind: int, rarity: int) -> void:
 		holder.add_child(Models.make_item(Rules.KINDS[kind], rarity))
 
 
+## Siegerpose: Beide Arme gehen hoch, also kommt die Waffe von der Brust in die rechte Faust und zeigt zum Himmel.
+func raise_weapon(id: int) -> void:
+	var holder: Node3D = _holders.get(id)
+	var avatar := _avatars.get_avatar(id)
+	if holder == null or avatar == null:
+		return
+	holder.reparent(avatar.character.get_node("Model/ArmR"), false)
+	holder.position = Vector3(0, -0.56, 0)
+	holder.rotation = Vector3(deg_to_rad(-80.0), 0, 0)
+
+
 ## Unzuverlässig, denn nur Optik: Schüsse der letzten 50 ms.
 @rpc("authority", "call_remote", "unreliable")
 func _rpc_shots(shots: Array) -> void:

@@ -35,6 +35,9 @@ const CARD_TIME := 12.0
 ## Die Karte schließt ein Klick oder eine Taste, aber erst nach so vielen Sekunden (nicht aus Versehen).
 const CARD_MIN_TIME := 1.5
 const NOTE_TIME := 4.0
+## So lange steht eine verdrängte Mitteilung beim zweiten Mal mindestens, und so viel Luft bleibt zur Startmeldung.
+const NOTE_AGAIN := 2.5
+const NOTE_GAP := 6.0
 const FADE := 0.35
 const GOLD := Color(1, 0.85, 0.35)
 const NOTE_COLOR := Color(1, 0.72, 0.35)
@@ -61,11 +64,16 @@ var note_top := 0.24
 var note_width := 900.0
 ## Breite der Startmeldung, ebenso.
 var goal_width := 1000.0
+## Höhe der Mitte nur der Startmeldung, wenn sie woanders stehen soll als die Karte (-1 = intro_center).
+var goal_center := -1.0
+## Startmeldung auf einer dunklen Tafel: für Modi, in denen dahinter Namen oder Schilder aus der Welt stehen.
+var goal_plate := false
 
 var _quiet := false
 var _running := false
 var _root: Control
 var _goal_box: VBoxContainer
+var _goal_plate: Panel
 var _goal_label: Label
 var _team_label: Label
 var _goal_left := 0.0
@@ -164,13 +172,16 @@ func _process(delta: float) -> void:
 		elapsed += delta
 	# Erst nach dem Umbruch kennen die Container ihre Höhe: jedes Bild neu mittig setzen
 	if _goal_box.visible:
-		_place_intro(_goal_box)
+		_place_intro(_goal_box, _goal_height())
+		_place_plate()
 	if _card.visible:
-		_place_intro(_card)
+		_place_intro(_card, intro_center)
 	if _goal_left > 0.0:
 		_goal_left -= delta
 		_goal_box.modulate.a = clampf(_goal_left / FADE, 0.0, 1.0)
 		_goal_box.visible = _goal_left > 0.0
+		_goal_plate.modulate.a = _goal_box.modulate.a
+		_goal_plate.visible = goal_plate and _goal_box.visible
 	if _card_left > 0.0:
 		_card_left -= delta
 		_card_shown += delta
@@ -184,7 +195,9 @@ func _process(delta: float) -> void:
 		_note_label.modulate.a = clampf(_note_left / FADE, 0.0, 1.0)
 		if _note_left <= 0.0:
 			_note_label.visible = false
-	if _note_left <= 0.0 and not _notes.is_empty():
+		else:
+			_place_note() # die Breite darf sich ändern, während sie steht
+	if _note_left <= 0.0 and not _notes.is_empty() and not _intro_covers(_notes[0][0]):
 		var next: Array = _notes.pop_front()
 		_show_note(next[0], next[1])
 	_update_markers()
@@ -233,15 +246,27 @@ func show_goal(goal: String, team := "", team_color := Color.WHITE, seconds := G
 	_goal_box.visible = true
 	_goal_box.modulate.a = 1.0
 	_goal_box.reset_size()
-	_place_intro(_goal_box)
+	_place_intro(_goal_box, _goal_height())
+	_goal_plate.modulate.a = 1.0
+	_goal_plate.visible = goal_plate
+	_place_plate()
+	_hold_note()
+
+
+## Startmeldung vorzeitig weg, z. B. wenn das Minispiel an ihrer Stelle etwas Wichtigeres sagt.
+func end_goal() -> void:
+	_goal_left = 0.0
+	if _quiet:
+		return
+	_goal_box.visible = false
+	_goal_plate.visible = false
 
 
 ## Karte „So geht's“ mit Ziel, Team und Schritten.
 func show_card(goal: String, team: String, team_color: Color, steps: Array, seconds := CARD_TIME) -> void:
 	if _quiet:
 		return
-	_goal_left = 0.0
-	_goal_box.visible = false
+	end_goal()
 	_card_texts = [goal] + steps
 	_card_title.text = Keybinds.fill(Loc.t(goal))
 	_card_team.text = team
@@ -257,7 +282,8 @@ func show_card(goal: String, team: String, team_color: Color, steps: Array, seco
 	_card.visible = true
 	_card.modulate.a = 1.0
 	_card.reset_size()
-	_place_intro(_card)
+	_place_intro(_card, intro_center)
+	_hold_note()
 
 
 func is_card_open() -> bool:
@@ -292,14 +318,15 @@ func step_text() -> String:
 
 # --- 3. Erklären, wenn es zuschlägt --------------------------------------------------------------
 
-## Einmal pro Runde je key; weitere warten, bis die vorige weg ist. Gibt true zurück, wenn neu.
+## Einmal pro Runde je key; weitere warten, bis die vorige weg ist, und alle, bis Karte oder Startmeldung den Platz
+## freigeben. Gibt true zurück, wenn neu.
 func explain_once(key: String, text: String, seconds := NOTE_TIME) -> bool:
 	if _explained.has(key):
 		return false
 	_explained[key] = true
 	if _quiet:
 		return true
-	if _note_left > 0.0:
+	if _note_left > 0.0 or not _notes.is_empty() or _intro_covers(text):
 		_notes.append([text, seconds])
 	else:
 		_show_note(text, seconds)
@@ -317,12 +344,49 @@ func note_text() -> String:
 func _show_note(text: String, seconds: float) -> void:
 	_note_text = text
 	_note_label.text = Keybinds.fill(Loc.t(text))
-	_note_label.custom_minimum_size.x = note_width
-	_note_label.size = Vector2(note_width, 0)
-	_note_label.position = Vector2((_screen().x - note_width) / 2.0, _screen().y * note_top)
+	_place_note()
 	_note_label.visible = true
 	_note_label.modulate.a = 1.0
 	_note_left = seconds
+
+
+func _place_note() -> void:
+	if _note_label.custom_minimum_size.x != note_width:
+		_note_label.custom_minimum_size.x = note_width
+		_note_label.size = Vector2(note_width, 0)
+	_note_label.position = Vector2((_screen().x - note_width) / 2.0, _screen().y * note_top)
+
+
+## Läge diese Mitteilung auf der Karte oder der Startmeldung? Beide stehen mittig, also zählt nur die Höhe. Gerechnet
+## statt abgelesen: Ihre echte Größe kennen die Anzeigen erst nach dem Umbruch.
+func _intro_covers(text: String) -> bool:
+	if _card.visible:
+		return true
+	if not _goal_box.visible:
+		return false
+	var tall := _text_height(_goal_label, goal_width)
+	if _team_label.visible:
+		tall += _goal_box.get_theme_constant("separation") + _text_height(_team_label, goal_width)
+	var goal_top := _intro_top(tall, _goal_height()) - NOTE_GAP
+	var top := _screen().y * note_top
+	return top < goal_top + tall + 2.0 * NOTE_GAP and top + _text_height(_note_label, note_width, Keybinds.fill(Loc.t(text))) > goal_top
+
+
+## Höhe eines Textes in der Schrift dieser Anzeige, umgebrochen auf width ("" = ihr eigener Text).
+func _text_height(label: Label, width: float, text := "") -> float:
+	var font := label.get_theme_font("font")
+	var font_size := label.get_theme_font_size("font_size")
+	var tall := font.get_multiline_string_size(text if text != "" else label.text, HORIZONTAL_ALIGNMENT_CENTER, width, font_size).y
+	return tall + roundf(tall / font.get_height(font_size) - 1.0) * label.get_theme_constant("line_spacing")
+
+
+## Karte oder Startmeldung kommt, während eine Mitteilung dort steht: Die Mitteilung kommt danach noch einmal.
+func _hold_note() -> void:
+	if _note_left <= 0.0 or not _intro_covers(_note_text):
+		return
+	_notes.push_front([_note_text, maxf(_note_left, NOTE_AGAIN)])
+	_note_left = 0.0
+	_note_label.visible = false
 
 
 ## Anderes Eingabegerät (pad_play.gd): was gerade steht, mit dessen Tasten neu füllen.
@@ -480,13 +544,12 @@ func float_text(parent: Node3D, text: String, color: Color, height := 3.0) -> vo
 ## Alles aus (z. B. am Spielende, damit nichts über dem Endstand hängt).
 func clear() -> void:
 	_running = false
-	_goal_left = 0.0
+	end_goal()
 	_card_left = 0.0
 	_note_left = 0.0
 	_notes.clear()
 	if _quiet:
 		return
-	_goal_box.visible = false
 	_card.visible = false
 	_note_label.visible = false
 	point_off()
@@ -505,6 +568,16 @@ func _build() -> void:
 	_pointer = Pointer.new() # zuerst: Karte und Meldungen liegen darüber
 	_root.add_child(_pointer)
 	# Startmeldung
+	_goal_plate = Panel.new()
+	_goal_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var plate_style := StyleBoxFlat.new()
+	plate_style.bg_color = Color(0.06, 0.07, 0.1, 0.94)
+	plate_style.border_color = Color(GOLD, 0.8)
+	plate_style.set_border_width_all(2)
+	plate_style.set_corner_radius_all(12)
+	_goal_plate.add_theme_stylebox_override("panel", plate_style)
+	_goal_plate.visible = false
+	_root.add_child(_goal_plate)
 	_goal_box = VBoxContainer.new()
 	_goal_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_goal_box.add_theme_constant_override("separation", 6)
@@ -594,10 +667,29 @@ func _build() -> void:
 
 
 ## Mittig setzen; die Größe ist die echte nach dem Umbruch (deshalb jedes Bild, solange sichtbar).
-func _place_intro(node: Control) -> void:
-	var size := node.size
+func _place_intro(node: Control, center: float) -> void:
+	node.position = Vector2((_screen().x - node.size.x) / 2.0, _intro_top(node.size.y, center))
+
+
+func _intro_top(tall: float, center: float) -> float:
 	var screen := _screen()
-	node.position = Vector2((screen.x - size.x) / 2.0, clampf(screen.y * intro_center - size.y / 2.0, 8.0, screen.y - size.y - 8.0))
+	return clampf(screen.y * center - tall / 2.0, 8.0, screen.y - tall - 8.0)
+
+
+func _goal_height() -> float:
+	return goal_center if goal_center >= 0.0 else intro_center
+
+
+## Die Tafel ist so breit wie der Text, nicht wie sein Platz.
+func _place_plate() -> void:
+	if not _goal_plate.visible:
+		return
+	var wide := 0.0
+	for label: Label in [_goal_label, _team_label]:
+		if label.visible:
+			wide = maxf(wide, label.get_theme_font("font").get_multiline_string_size(label.text, HORIZONTAL_ALIGNMENT_CENTER, goal_width, label.get_theme_font_size("font_size")).x)
+	_goal_plate.size = Vector2(minf(wide, goal_width) + 44.0, _goal_box.size.y + 16.0)
+	_goal_plate.position = Vector2((_screen().x - _goal_plate.size.x) / 2.0, _goal_box.position.y - 8.0)
 
 
 ## Größe der Zeichenfläche (1280×720, bei breiteren Fenstern breiter: Stretch „expand“).

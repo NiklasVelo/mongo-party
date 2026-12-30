@@ -59,9 +59,35 @@ func _test_map() -> void:
 	for i in 3:
 		await get_tree().physics_frame
 	_test_decoration(map, root)
+	_test_signs(root)
 	for id: String in ["town", "forest", "mountain", "lake", "western", "harbor"]:
 		_check(BrMap.SIGNS.any(func(s: Array) -> bool: return s[0] == id) and BrPlaces.PLACES.any(func(p: Dictionary) -> bool: return p["id"] == id), "kein Wahrzeichen: " + id)
 	root.free()
+
+
+## Jede Schrift passt auf ihre Tafel, auf Deutsch und Englisch. Die Tafeln sind für beide gleich breit.
+func _test_signs(root: Node3D) -> void:
+	for language: String in ["de", "en"]:
+		Languages.apply(language)
+		var holder := Node3D.new()
+		root.add_child(holder)
+		var scenery := BrScenery.new(null, holder)
+		for text: String in BrScenery.TOWN_SIGNS:
+			scenery._door(Mesher.Part.new(), Transform3D.IDENTITY, 0.0, 1.6, 2.4, BrScenery.TOWN, BrScenery.TOWN_SIGNS.find(text))
+		for text: String in BrMap.FACADES:
+			scenery.facade(Transform3D.IDENTITY, Vector3(6.3, 1.4, 0.2), Color.WHITE, 1.0, text)
+		for place in BrPlaces.PLACES:
+			scenery.landmark(place["id"], Vector3.ZERO, 3.0, 0.0)
+		_check(scenery._signs.size() == BrScenery.TOWN_SIGNS.size() + BrMap.FACADES.size() + 2 * BrPlaces.PLACES.size(), "Schilder: %d" % scenery._signs.size())
+		for sign: Array in scenery._signs:
+			scenery._label(sign)
+			var label: Label3D = holder.get_child(-1)
+			var board := 8.6 if sign[3] > 0.9 else 6.3 * 0.72 - 0.1 if sign[3] > 0.4 else 2.88
+			var wide := label.font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.font_size).x * label.pixel_size
+			_check(wide <= board and wide > board * 0.3, "%s: „%s“ ist %.2f m breit, die Tafel %.2f m" % [language, label.text, wide, board])
+			_check(label.pixel_size * 96.0 >= float(sign[3]) * 0.6, "%s: „%s“ winzig" % [language, label.text])
+		holder.free()
+	Languages.apply(Languages.ORIGINAL)
 
 
 ## Jede Fläche zwischen Knie und Kopf muss an etwas Festem sitzen. Sonst sähe sie aus wie Deckung oder verdeckte jemanden.
@@ -288,6 +314,7 @@ func _test_finale() -> void:
 			_place(game, id, Vector3(20 + id * 2, game._map.ground_y(26, -104) + 0.02, -104))
 		for id: int in ([2, 3, 4] if teams.is_empty() else [3, 4]):
 			game.server_damage(id, 500.0, game.Cause.PLAYER, 1)
+		game._combat._on_held(1, Rules.KINDS.find("rifle"), 4)
 		var done: Array = []
 		game.finished.connect(func(ranking: Array) -> void: done.append(ranking))
 		var time := 0.0
@@ -297,6 +324,9 @@ func _test_finale() -> void:
 			if game._state == game.State.DONE:
 				break
 		_check(game._state == game.State.DONE and game._finale.is_shown() and done.is_empty(), "%s: Schlussbild kommt nicht" % ("Team" if teams else "solo"))
+		var gun: Node3D = game._combat._holders[1]
+		_check(gun.get_parent().name == "ArmR" and gun.get_child_count() > 0, "Die Waffe des Siegers schwebt vor der Brust, während er die Arme hebt")
+		_check(game._combat._holders[3].get_parent().name == "Model", "Auch Verlierer heben die Waffe")
 		_check(game._guide == null and game._help.marker_count() == 0, "Führung liegt über dem Schlussbild")
 		game.force_finish()
 		_check(done.size() == 1 and done[0][0] == ([1] if teams.is_empty() else [1, 2]), "Rangliste: %s" % [done])
