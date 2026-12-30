@@ -462,7 +462,8 @@ func _relieve(index: int, side: int) -> void:
 func _team_ko(index: int, side: int) -> void:
 	var id: int = _fights[index]["b"] if side else _fights[index]["a"]
 	_stun_until[id] = _now() + TeamRelay.DOWN_TIME + 1.0
-	_moves.erase(id)
+	if _moves.has(id): # nur abbrechen: _server_physics geht die Liste gerade durch
+		_moves[id]["canceled"] = true
 	NetworkManager.log_info("Mongo Fighters: %s geht K.o." % get_player_name(id))
 	_on_team_ko(index, side)
 	rpc_clients(&"_rpc_team_ko", index, side)

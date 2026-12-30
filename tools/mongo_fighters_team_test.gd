@@ -114,6 +114,24 @@ func _test_ko() -> void:
 	_equal([fight["b"], fight["hp"][alone]], [alone, hero_hp], "Staffel: Einzelner steht wieder auf")
 	_wait_seconds(_game._shift + 0.3)
 	_equal(fight["b"], alone, "Staffel: Einzelner abgelöst")
+	# Beide holen im selben Augenblick aus, der erste Schlag ist das K.o.: Der andere trifft nicht mehr
+	var clash := { fight["a"]: Vector2(-0.4, 0), alone: Vector2(0.4, 0) }
+	for id: int in clash:
+		_game._views[id].show_at(_game.Arena.origin_of(0), clash[id], 1 if id != alone else -1, 3 if id != alone else 2)
+		_game._combo.erase(id)
+		_game._latest.erase(id)
+		_game._stun_until.erase(id)
+		fight["hp"][id] = 1.0
+	_game._sim.pos = clash.get(1, Vector2.ZERO)
+	for id: int in clash:
+		_game._server_attack(id, "light", clash[id], Vector2.ZERO, 1 if id != alone else -1, false)
+	_equal(_game._moves.size(), 2, "Staffel: Angriffe zugleich")
+	for id: int in clash:
+		_game._moves[id]["t0"] -= _game._moves[id]["move"].startup + 0.01
+	_game._server_physics(0.016)
+	_equal([fight["hp"][fight["a"]], fight["hp"][alone]].count(0.0), 1, "Staffel: K.o. bei gleichzeitigen Schlägen")
+	_wait_seconds(Relay.DOWN_TIME + 0.1)
+	_game._combo.clear()
 	# Im Team kommt nach dem K.o. der Nächste
 	var down: int = fight["a"]
 	_knock_out(alone, down)
