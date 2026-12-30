@@ -235,10 +235,10 @@ func set_team(side: int, team: String, color: Color, points: int, shift: float, 
 	_strips[side].set_state(team, color, points, shift, next, own)
 
 
-## Was oben im Bild steht und einen Namen auf der Tribüne verdecken würde.
+## Was im Bild steht und einen Namen auf der Tribüne verdecken würde, auch der Tippzettel.
 func top_rects() -> Array[Rect2]:
 	var rects: Array[Rect2] = []
-	for node: Control in [_clock_plate, _bracket] + _strips:
+	for node: Control in [_clock_plate, _bracket, tips] + _strips:
 		if node.is_visible_in_tree():
 			rects.append(node.get_global_rect())
 	for bar in _bars: # samt dem Namen darüber

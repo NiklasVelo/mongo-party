@@ -1,5 +1,5 @@
 extends RefCounted
-## Namen der Wartenden auf der Tribüne im Staffelkampf: Dort sitzen bis zu zehn Leute dicht nebeneinander. Die Namen sind kleiner als
+## Namen auf der Tribüne (Ausgeschiedene im Turnier, Wartende im Staffelkampf): Dort sitzen bis zu zehn Leute dicht nebeneinander. Die Namen sind kleiner als
 ## in der Arena und stehen auf Zeilen: Jeder nimmt die erste, auf der er weder auf einem anderen Namen (auch dem eines Kämpfers) noch hinter einer Anzeige liegt.
 ## Gerechnet wird auf dem Bildschirm, denn die Kamera rückt mit den Kämpfern näher und weiter weg. Nur Optik.
 
