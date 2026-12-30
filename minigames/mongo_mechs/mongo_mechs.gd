@@ -14,19 +14,29 @@ extends Minigame
 ## (MechParts.flight_time), der eigene Schuss erscheint sofort und wird mit der Kennung des Servers
 ## übernommen. Nahkampf (Hammer, Boxarm) prüft der Server ebenso. Auch die Module (Kuppel, Schockwelle, Drohne,
 ## Minen, Überladung) wirken nur auf dem Server; Wirkung und Bilder dazu stehen in mech_modules.gd.
+##
+## Aussehen: Kulisse und Einkleidung der Deckungen mech_arena.gd, Mechs mech_look.gd, Anzeigen im Kampf mech_hud.gd,
+## Schlussbild mech_schluss.gd (Kamera) mit shared/finale.gd (Name, Konfetti).
 
 const Teams := preload("res://core/teams.gd")
 const Parts := preload("res://minigames/mongo_mechs/mech_parts.gd")
 const MechLook := preload("res://minigames/mongo_mechs/mech_look.gd")
 const Explosion := preload("res://core/explosion.gd")
 const Modules := preload("res://minigames/mongo_mechs/mech_modules.gd")
+const MechArena := preload("res://minigames/mongo_mechs/mech_arena.gd")
+const MechHud := preload("res://minigames/mongo_mechs/mech_hud.gd")
+const Closing := preload("res://minigames/mongo_mechs/mech_schluss.gd")
+const Finale := preload("res://minigames/shared/finale.gd")
+const BotLevel := preload("res://core/bot_level.gd")
 const GameHelp := preload("res://minigames/shared/game_help.gd")
 const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const MenuPad := preload("res://ui/menu_pad.gd")
 
 const BUILD_TIME := 30.0
 const FIGHT_TIME := 90.0
-const END_TIME := 4.0
+## So lange steht nach dem Kampf, wer übrig ist; danach kommt das Schlussbild mit dem Sieger nach Punkten.
+const END_TIME := 2.0
+const FINALE_TIME := 4.0
 ## Wenn alle fertig gebaut haben, geht es nach so vielen Sekunden los.
 const READY_WAIT := 2.0
 ## Steht nur noch eine Gruppe, endet der Kampf nach so vielen Sekunden.
@@ -86,7 +96,6 @@ var _shots: Dictionary = {}
 # Lokal
 var _camera: ThirdPersonCamera
 var _looks: Dictionary = {} # Spieler -> MechLook
-var _hp_tags: Dictionary = {} # Spieler -> Label3D
 var _fire_cooldown := 0.0
 var _arm_cooldown := 0.0
 var _seq := 0
@@ -95,15 +104,13 @@ var _build_panel: PanelContainer
 var _option_buttons: Dictionary = {} # "slot:id" -> Button
 var _ready_button: Button
 var _stats_label: Label
-var _status_label: Label
 var _center_label: Label
 var _hint_label: Label
-var _score_label: Label
-var _hp_label: Label
-var _cooldown_label: Label
-var _crosshair: Label
-var _feed: VBoxContainer
-var _hit_flash := 0.0
+var _display: MechHud # Anzeigen im Kampf, nur auf Rechnern mit Bild
+var _scenery: MechArena
+var _props: Array = [] # Deckungen zum Einkleiden: [Art, Mitte, Größe, Nummer]
+var _finale: Node
+var _closing: Node3D # Kamera des Schlussbilds
 var _modules: Modules
 var _help: CanvasLayer
 var _new_here := false # hat noch nicht jede Taste seines Mechs benutzt
@@ -132,6 +139,8 @@ var _bot_build_wait := 2.0
 var _bot_strafe := 1.0
 var _bot_strafe_wait := 1.0
 var _bot_arm_wait := 3.0
+var _bot_goal_last := Vector3.ZERO # wo das Ziel zuletzt stand, für den Vorhalt
+var _bot_goal_speed := Vector3.ZERO
 
 
 # --- Lebenszyklus ------------------------------------------------------------------
@@ -142,6 +151,9 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_modules.name = "Module" # gleicher Pfad auf allen Rechnern (RPCs)
 	_modules.game = self
 	add_child(_modules)
+	_finale = Finale.make(self)
+	_finale.move_camera = false # deren Kamera steht 4 m vor der Figur, ein Mech ist 5 m hoch (mech_schluss.gd)
+	_finale.figure_of = func(_id: int) -> Node3D: return null
 	_build_arena()
 	_spawns = choose_spawns(p_players)
 	var positions: Array[Vector3] = []
@@ -178,7 +190,6 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 			look.scale = Vector3.ONE * Parts.SCALE
 			_avatars.get_avatar(id).add_child(look)
 			_looks[id] = look
-			_add_hp_tag(id)
 		_camera = ThirdPersonCamera.new()
 		_camera.distance = 10.0
 		_camera.height = 3.2
@@ -213,6 +224,7 @@ func on_player_left(id: int) -> void:
 
 func force_finish() -> void:
 	_finish_game()
+	finish_now()
 
 
 func _process(delta: float) -> void:
@@ -223,6 +235,7 @@ func _process(delta: float) -> void:
 		_update_looks(delta)
 		_update_hud()
 		_update_guide()
+		_scenery.set_tension(_tension())
 	if is_server() and GameManager.phase == GameManager.Phase.PLAYING and _state != State.DONE \
 			and _state != State.WAITING:
 		_timer -= delta
@@ -302,34 +315,34 @@ func choose_spawns(ids: Array[int]) -> Dictionary:
 	return result
 
 
-## Betonboden, Mauern ringsum, Deckungen aus Containern und Säulen. Auf allen Rechnern gleich.
+## Boden, Mauern ringsum, Deckungen aus Containern, Reifenstapeln und Schrott. Auf allen Rechnern gleich; das Bild dazu
+## macht mech_arena.gd.
 func _build_arena() -> void:
-	var floor_mat := SurfaceMaterial.make(Color(0.42, 0.42, 0.4), SurfaceMaterial.Kind.STONE)
-	var wall_mat := SurfaceMaterial.make(Color(0.5, 0.48, 0.45), SurfaceMaterial.Kind.STONE)
+	_scenery = MechArena.new()
+	_scenery.name = "Schrottplatz"
+	add_child(_scenery)
+	_scenery.build(_half)
+	_props.clear()
 	var size := _half * 2.0
-	_add_solid(Vector3(size + 4.0, 1.0, size + 4.0), Vector3(0, -0.5, 0), floor_mat, true)
+	_add_solid(Vector3(size + 4.0, 1.0, size + 4.0), Vector3(0, -0.5, 0), &"")
 	_obstacles.clear() # Geschosse fliegen waagerecht über dem Boden, er zählt nicht als Hindernis
 	for side in 4:
 		var long := size + 2.0
 		var center := Vector3(0, WALL_HEIGHT / 2.0, _half + 0.5).rotated(Vector3.UP, side * PI / 2.0)
 		var extent := Vector3(long, WALL_HEIGHT, 1.0) if side % 2 == 0 else Vector3(1.0, WALL_HEIGHT, long)
-		_add_solid(extent, center, wall_mat, true)
-	if not NetworkManager.is_dedicated_server():
-		_build_decor()
-	# Deckung: großer Block in der Mitte, ein Ring aus Containern und Säulen, Säulen in den Ecken
-	var container_colors := [Color(0.7, 0.25, 0.18), Color(0.2, 0.42, 0.62), Color(0.3, 0.55, 0.3), Color(0.8, 0.6, 0.15)]
-	_add_solid(Vector3(3.2, 3.4, 3.2), Vector3(0, 1.7, 0), wall_mat, true)
+		_add_solid(extent, center, &"wall")
+	# Deckung: großer Block in der Mitte, ein Ring aus Containern und Reifenstapeln, Stromkästen in den Ecken
+	_add_solid(Vector3(3.2, 3.4, 3.2), Vector3(0, 1.7, 0), &"middle")
 	var ring := _half * 0.45
 	for i in 6:
 		var angle := TAU * i / 6.0
 		var center := Vector3(cos(angle) * ring, 0, sin(angle) * ring)
 		if i % 2 == 0:
 			# Container quer zur Mitte
-			_add_solid(Vector3(4.2, 2.8, 2.0), center + Vector3(0, 1.4, 0),
-					SurfaceMaterial.make(container_colors[i / 2 % container_colors.size()], SurfaceMaterial.Kind.PLASTER), false)
+			_add_solid(Vector3(4.2, 2.8, 2.0), center + Vector3(0, 1.4, 0), &"container")
 		else:
-			_add_solid(Vector3(1.6, 3.6, 1.6), center + Vector3(0, 1.8, 0), wall_mat, true)
-	# Zweiter Ring für größere Runden: zwischen den Startplätzen, abwechselnd Container, Doppelsäule und Kistenstapel
+			_add_solid(Vector3(1.6, 3.6, 1.6), center + Vector3(0, 1.8, 0), &"tires")
+	# Zweiter Ring für größere Runden: zwischen den Startplätzen, abwechselnd Container, Schrottsäule und Gitterbox
 	if players.size() >= 5:
 		for i in players.size():
 			var angle := PI * 0.25 + TAU * (i + 0.5) / players.size()
@@ -337,20 +350,18 @@ func _build_arena() -> void:
 			match i % 3:
 				0:
 					var along_x := absf(sin(angle)) > 0.7
-					_add_solid(Vector3(4.2, 2.8, 2.0) if along_x else Vector3(2.0, 2.8, 4.2), center + Vector3(0, 1.4, 0),
-							SurfaceMaterial.make(container_colors[(i / 3 + 1) % 4], SurfaceMaterial.Kind.PLASTER), false)
+					_add_solid(Vector3(4.2, 2.8, 2.0) if along_x else Vector3(2.0, 2.8, 4.2), center + Vector3(0, 1.4, 0), &"container")
 				1:
-					_add_solid(Vector3(1.4, 4.0, 1.4), center + Vector3(0, 2.0, 0), wall_mat, true)
+					_add_solid(Vector3(1.4, 4.0, 1.4), center + Vector3(0, 2.0, 0), &"pillar")
 				2:
-					var crate := SurfaceMaterial.make(Color(0.62, 0.45, 0.27), SurfaceMaterial.Kind.WOOD)
-					_add_solid(Vector3(2.4, 2.9, 2.4), center + Vector3(0, 1.45, 0), crate, true)
+					_add_solid(Vector3(2.4, 2.9, 2.4), center + Vector3(0, 1.45, 0), &"cage")
 	for corner: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
-		_add_solid(Vector3(2.0, 3.0, 2.0), Vector3(corner.x * _half * 0.68, 1.5, corner.y * _half * 0.68),
-				SurfaceMaterial.make(container_colors[3], SurfaceMaterial.Kind.PLASTER), false)
+		_add_solid(Vector3(2.0, 3.0, 2.0), Vector3(corner.x * _half * 0.68, 1.5, corner.y * _half * 0.68), &"generator")
+	_scenery.dress(_props)
 
 
-## Quader mit Kollision; zählt als Hindernis für Geschosse. Container bekommen Streifen.
-func _add_solid(size: Vector3, center: Vector3, mat: Material, plain: bool) -> Node3D:
+## Quader mit Kollision; zählt als Hindernis für Geschosse. kind = so kleidet ihn mech_arena.gd ein (leer = gar nicht).
+func _add_solid(size: Vector3, center: Vector3, kind: StringName) -> void:
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
 	body.collision_mask = 0
@@ -360,96 +371,17 @@ func _add_solid(size: Vector3, center: Vector3, mat: Material, plain: bool) -> N
 	var col := CollisionShape3D.new()
 	col.shape = shape
 	body.add_child(col)
-	if not NetworkManager.is_dedicated_server():
-		var mesh := BoxMesh.new()
-		mesh.size = size
-		var node := MeshInstance3D.new()
-		node.mesh = mesh
-		node.material_override = mat
-		body.add_child(node)
-		if not plain and size.y > 2.0 and size.x > 1.5:
-			# Rippen wie bei einem Container
-			var rib_mat := SurfaceMaterial.make(Color(0.2, 0.2, 0.2), SurfaceMaterial.Kind.STONE)
-			var long := size.x >= size.z
-			var count := int((size.x if long else size.z) / 0.7)
-			for i in count:
-				var along := -0.5 * (size.x if long else size.z) + (i + 0.5) * 0.7
-				var rib := MeshInstance3D.new()
-				var rib_mesh := BoxMesh.new()
-				rib_mesh.size = Vector3(0.08, size.y * 0.92, size.z + 0.04) if long else Vector3(size.x + 0.04, size.y * 0.92, 0.08)
-				rib.mesh = rib_mesh
-				rib.material_override = rib_mat
-				rib.position = Vector3(along, 0, 0) if long else Vector3(0, 0, along)
-				body.add_child(rib)
 	_arena.add_child(body)
 	_obstacles.append(AABB(center - size / 2.0, size))
-	return body
+	if kind != &"":
+		_props.append([kind, center, size, _props.size()])
 
 
-## Nur Optik: Warnstreifen am Mauerfuß, Bodenmarkierungen, Flutlichtmasten draußen.
-func _build_decor() -> void:
-	var yellow := _plain_mat(Color(0.95, 0.75, 0.1))
-	var dark := _plain_mat(Color(0.12, 0.12, 0.12))
-	var size := _half * 2.0
-	var stripes := int(size / 1.2)
-	for side in 4:
-		var turn := Basis(Vector3.UP, side * PI / 2.0)
-		for i in stripes:
-			var along := -_half + (i + 0.5) * size / stripes
-			var stripe := _decor_box(Vector3(size / stripes, 0.5, 0.06), turn * Vector3(along, 0.25, _half - 0.02),
-					yellow if i % 2 == 0 else dark)
-			stripe.rotation.y = side * PI / 2.0
-	# Kreis aus Bodenplatten um die Mitte und ein Gitter aus Fugen
-	var line := _plain_mat(Color(0.32, 0.32, 0.31))
-	var step := 4.0
-	var count := int(size / step)
-	for i in range(1, count):
-		var offset := -_half + i * step
-		_decor_box(Vector3(size, 0.02, 0.08), Vector3(0, 0.01, offset), line)
-		_decor_box(Vector3(0.08, 0.02, size), Vector3(offset, 0.01, 0), line)
-	for i in 24:
-		var angle := TAU * i / 24.0
-		var r := _half * 0.8
-		_decor_box(Vector3(0.5, 0.03, 0.5), Vector3(cos(angle) * r, 0.015, sin(angle) * r), yellow if i % 2 == 0 else dark)
-	# Flutlichtmasten außerhalb der Mauern
-	var lamp := _plain_mat(Color(2.4, 2.3, 1.9))
-	var pole := _plain_mat(Color(0.3, 0.3, 0.32))
-	for corner: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
-		var base := Vector3(corner.x * (_half + 3.0), 0, corner.y * (_half + 3.0))
-		_decor_box(Vector3(0.4, 14.0, 0.4), base + Vector3(0, 7.0, 0), pole)
-		var head := _decor_box(Vector3(2.4, 0.8, 0.4), base + Vector3(0, 14.2, 0), lamp)
-		head.look_at_from_position(head.position, Vector3(0, 0, 0), Vector3.UP)
-	# Draußen: weiter Platz mit ein paar Hallen
-	var ground := _plain_mat(Color(0.34, 0.36, 0.3))
-	_decor_box(Vector3(300, 0.5, 300), Vector3(0, -0.3, 0), ground)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 2122
-	var hall := SurfaceMaterial.make(Color(0.55, 0.56, 0.6), SurfaceMaterial.Kind.PLASTER)
-	for i in 14:
-		var angle := TAU * i / 14.0 + rng.randf_range(-0.1, 0.1)
-		var distance := rng.randf_range(_half + 18.0, _half + 60.0)
-		var height := rng.randf_range(6.0, 16.0)
-		var box := _decor_box(Vector3(rng.randf_range(10, 22), height, rng.randf_range(10, 18)),
-				Vector3(cos(angle) * distance, height / 2.0, sin(angle) * distance), hall)
-		box.rotation.y = rng.randf() * PI
-
-
-func _decor_box(size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	var node := MeshInstance3D.new()
-	node.mesh = mesh
-	node.material_override = mat
-	node.position = pos
-	_arena.add_child(node)
-	return node
-
-
-func _plain_mat(color: Color) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = 0.9
-	return mat
+## Spannung für das Publikum: steigt mit der Zeit und mit jedem Mech, der ausfällt.
+func _tension() -> float:
+	if _state != State.FIGHT:
+		return 0.0 if _state == State.BUILD else 1.0
+	return maxf(1.0 - _time_left / FIGHT_TIME, 1.0 - float(_alive.size() - 1) / maxf(1.0, players.size() - 1))
 
 
 ## Breiterer Körper für die Kollision mit Mauern (Spieler kollidieren nicht miteinander).
@@ -731,10 +663,16 @@ func _finish_game() -> void:
 			_score[id] = float(_score.get(id, 0.0)) + floorf(_fight_time)
 	var ranking := make_ranking(_rounded(_score))
 	var best: Array = ranking[0] if not ranking.is_empty() else []
-	var text := winner_message(winner_labels(best))
-	_on_game_over(text, best)
-	rpc_clients(&"_rpc_game_over", text, best)
-	finish(ranking)
+	_on_game_over(best)
+	rpc_clients(&"_rpc_game_over", best)
+	# finish_after hält die Wertung fest (Weggang, Zeitlimit), finale.gd zeigt so lange den Sieger
+	finish_after(ranking, FINALE_TIME)
+	var text := {}
+	if not is_team_mode() and best.size() == 1:
+		var points := roundi(float(_score.get(best[0], 0.0)))
+		text = Loc.msg_n("mit %d Punkt", "mit %d Punkten", points)
+	if GameManager.get_phase_time_left() > Finale.RESERVE + Finale.PHASE_CHECK: # sonst beendet play() sofort
+		_finale.play(ranking, text if not text.is_empty() else "", FINALE_TIME)
 
 
 func _rounded(scores: Dictionary) -> Dictionary:
@@ -818,8 +756,8 @@ func _rpc_player_left(id: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_game_over(text: Variant, winners: Array) -> void:
-	_on_game_over(text, winners)
+func _rpc_game_over(winners: Array) -> void:
+	_on_game_over(winners)
 
 
 func _on_build(data: Dictionary) -> void:
@@ -852,8 +790,6 @@ func _on_loadout(id: int, loadout: Dictionary) -> void:
 		avatar.character.position.y = float(stats["seat"]) + 0.1
 	if _looks.has(id):
 		(_looks[id] as MechLook).build(loadout, NetworkManager.get_player_color(id))
-		if _hp_tags.has(id):
-			_hp_tags[id].position.y = float(stats["top"]) + 0.2
 	_refresh_build_panel()
 	if _camera and _state == State.BUILD and _looks.has(id):
 		_spawn_sparks(_avatars.get_avatar(id).global_position + Vector3.UP * 2.0, Color(1.8, 1.6, 0.8), 10)
@@ -895,7 +831,6 @@ func _on_fight(data: Dictionary) -> void:
 		_after(1.2, func() -> void:
 			if _state == State.FIGHT and _center_label.text == "Kampf!":
 				_center_label.text = "")
-	_update_hp_tags()
 
 
 ## Schuss mit allen Geschossen zeigen (der eigene fliegt schon seit dem Klick).
@@ -953,16 +888,18 @@ func _on_damage(victim: int, attacker: int, dealt: float, hp: float, impulse: Ve
 	var avatar := _avatars.get_avatar(victim)
 	if avatar and avatar.is_local and impulse.length() > 0.1 and _alive.has(victim):
 		avatar.knockback(impulse)
-	_update_hp_tags()
 	if _camera and avatar:
 		if impulse.length() > 0.1:
 			Sfx.play_at("rempler", avatar.global_position, 0.0, 16.0, 0.1, 0.7)
 			_spawn_sparks(avatar.global_position + Vector3.UP * 2.0, Color(1.6, 1.2, 0.5), 14)
+		_scenery.hit(clampf(dealt / 15.0, 0.2, 1.5))
 		if victim == local_id():
-			_hit_flash = 1.0
 			_camera.kick(clampf(dealt / 40.0, 0.08, 0.5))
+			var from := _avatars.get_avatar(attacker) if attacker >= 0 and attacker != victim else null
+			_display.hurt(from.global_position if from else Vector3.INF, dealt)
 		elif attacker == local_id():
 			Sfx.play("laser_treffer", -10.0, 0.05)
+			_display.hit(dealt)
 
 
 func _on_out(victim: int, attacker: int, cause: Variant) -> void:
@@ -979,17 +916,17 @@ func _on_out(victim: int, attacker: int, cause: Variant) -> void:
 		avatar.forced_anim = "fall"
 		if _camera:
 			Explosion.spawn(_effects, avatar.global_position + Vector3.UP * 1.8, 1.2, 40.0)
+			_scenery.cheer(avatar.global_position)
 	if _looks.has(victim):
 		(_looks[victim] as MechLook).set_wrecked(true)
-	_update_hp_tags()
-	if _feed == null:
+	if _display == null:
 		return
 	if Loc.render(cause) != "":
-		_add_feed(Loc.render(cause))
+		_display.out(-1, victim, Loc.render(cause))
 	elif attacker >= 0:
-		_add_feed("%s  ✹  %s" % [get_player_name(attacker), get_player_name(victim)])
+		_display.out(attacker, victim)
 	else:
-		_add_feed(tr("%s ist zerstört") % get_player_name(victim))
+		_display.out(-1, victim, tr("%s ist zerstört") % get_player_name(victim))
 	if victim == local_id():
 		_center_label.text = "Dein Mech ist zerstört!"
 		_after(2.0, func() -> void:
@@ -1025,26 +962,30 @@ func _on_fight_end(result: Dictionary) -> void:
 		_center_label.text = "Alle Mechs sind Schrott!"
 	else:
 		_center_label.text = tr("Zeit um! %d Mechs stehen noch.") % survivors.size()
-	_update_scores()
 
 
 func _on_player_left(id: int) -> void:
 	_avatars.remove(id)
 	_looks.erase(id)
-	_hp_tags.erase(id)
 
 
-func _on_game_over(text: Variant, winners: Array) -> void:
+func _on_game_over(winners: Array) -> void:
 	_state = State.DONE
 	_clear_shots()
 	for avatar: PlayerAvatar in _avatars.avatars.values():
 		avatar.controls_enabled = false
-		if winners.has(avatar.player_id) and _alive.has(avatar.player_id):
+		if winners.has(avatar.player_id):
 			avatar.forced_anim = "cheer"
-	if _center_label:
-		_center_label.text = Loc.render(text)
-		if _build_panel:
-			_build_panel.visible = false
+	if _center_label == null:
+		return
+	_center_label.text = ""
+	if _build_panel:
+		_build_panel.visible = false
+	_closing = Closing.play(self, winners)
+	if _closing == null: # niemand mehr da, auf den die Kamera schauen könnte
+		return
+	_hud.hide()
+	_display.hide_all()
 
 
 # --- Geschosse (auf jedem Rechner zum Zeigen) -----------------------------------------
@@ -1336,6 +1277,8 @@ func _try_fire(yaw: float) -> void:
 	if look:
 		look.recoil()
 		_play_shot_sound(weapon_id, origin)
+	if _display:
+		_display.shot()
 	rpc_server(&"_rpc_fire", _seq, origin, yaw)
 
 
@@ -1382,7 +1325,6 @@ func _try_arm_action(yaw: float) -> void:
 func _local_tick(delta: float) -> void:
 	_fire_cooldown = maxf(0.0, _fire_cooldown - delta)
 	_arm_cooldown = maxf(0.0, _arm_cooldown - delta)
-	_hit_flash = maxf(0.0, _hit_flash - delta * 2.5)
 	var own := _avatars.local_avatar
 	if own == null:
 		return
@@ -1417,6 +1359,8 @@ func _local_tick(delta: float) -> void:
 
 
 func _update_camera(delta: float) -> void:
+	if _closing:
+		return
 	var own := _avatars.local_avatar
 	if _state == State.BUILD or _state == State.WAITING:
 		# Beim Bauen dreht sich die Kamera langsam um den eigenen Mech
@@ -1448,7 +1392,7 @@ func _update_looks(delta: float) -> void:
 		if avatar == null:
 			continue
 		var look: MechLook = _looks[id]
-		look.rotation.y = avatar.facing
+		look.rotation.y = avatar.facing if _closing == null else _closing.facing_of(id, avatar.facing)
 		var speed := Vector2(avatar.velocity.x, avatar.velocity.z).length() if avatar.is_local else \
 				(1.0 if avatar.anim == "run" else 0.0) * PlayerAvatar.SPEED
 		if id == local_id() and _demo_legs > 0.0:
@@ -1536,34 +1480,54 @@ func _bot_tick(delta: float) -> void:
 	var to := target.global_position - own.global_position
 	to.y = 0.0
 	var distance := to.length()
-	var aim := atan2(-to.x, -to.z) if weapon["melee"] else aim_yaw(own.global_position, target.global_position, stats)
+	var goal := _bot_lead(target, distance, weapon, delta)
+	var aim := atan2(-to.x, -to.z) if weapon["melee"] else aim_yaw(own.global_position, goal, stats)
 	# Oberkörper und Kamera drehen weich mit; die Streuung bekommt nur der einzelne Schuss. Beides zusammen
 	# ließ den Mech früher in jedem Bild zucken.
-	own.camera_yaw = lerp_angle(own.camera_yaw, aim, 1.0 - exp(-BOT_TURN * delta))
+	own.camera_yaw = lerp_angle(own.camera_yaw, aim, 1.0 - exp(-BOT_TURN / BotLevel.reaction(1.0) * delta))
 	if _camera:
 		_camera.yaw = own.camera_yaw
-	var yaw := aim + randf_range(-0.02, 0.02)
+	var yaw := aim + randf_range(-0.02, 0.02) * BotLevel.aim_error(1.0)
 	if absf(angle_difference(own.camera_yaw, aim)) > BOT_AIMED:
 		pass # dreht sich erst noch zum neuen Ziel
 	elif weapon["melee"]:
 		if distance < float(weapon["reach"]) + Parts.RADIUS - 0.3:
-			_try_fire(yaw)
+			_bot_fire(yaw)
 	elif distance < float(weapon["reach"]) * 0.95:
 		# Nur schießen, wenn keine Deckung dazwischen steht
 		var origin := muzzle(own.global_position, yaw, stats)
 		var vel := Parts.forward(yaw) * float(weapon["speed"])
 		if Parts.flight_time(origin, vel, distance, _obstacles) >= (distance - Parts.RADIUS) / float(weapon["speed"]) - 0.01:
-			_try_fire(yaw)
+			_bot_fire(yaw)
 	_modules.bot_tick(delta, distance)
 	if _bot_arm_wait <= 0.0:
 		match stats["action"]:
 			"punch":
 				if distance < Parts.PUNCH_REACH + Parts.RADIUS - 0.3:
-					_bot_arm_wait = randf_range(1.5, 3.0)
+					_bot_arm_wait = BotLevel.reaction(randf_range(1.5, 3.0))
 					_try_arm_action(yaw)
 			"dash":
-				_bot_arm_wait = randf_range(4.0, 8.0)
+				_bot_arm_wait = BotLevel.reaction(randf_range(4.0, 8.0))
 				_try_arm_action(yaw)
+
+
+## Schuss eines Bots. Leichte zögern nach jedem Schuss, mittlere und schwere nicht.
+func _bot_fire(yaw: float) -> void:
+	if _fire_cooldown > 0.0:
+		return
+	_try_fire(yaw)
+	_fire_cooldown *= maxf(1.0, BotLevel.reaction(1.0))
+
+
+## Wohin ein Bot zielt: auf den Gegner, schwere halten zum Teil vor (mittlere und leichte gar nicht).
+func _bot_lead(target: PlayerAvatar, distance: float, weapon: Dictionary, delta: float) -> Vector3:
+	var pos := target.global_position
+	var step := (pos - _bot_goal_last) / maxf(delta, 0.001)
+	_bot_goal_last = pos
+	if step.length() < 20.0: # sonst ist es ein neues Ziel oder ein Sprung
+		_bot_goal_speed = _bot_goal_speed.lerp(Vector3(step.x, 0, step.z), 1.0 - exp(-6.0 * delta))
+	var share := clampf(1.0 - BotLevel.aim_error(1.0), 0.0, 1.0)
+	return pos + _bot_goal_speed * share * distance / maxf(1.0, float(weapon["speed"]))
 
 
 # --- Effekte -----------------------------------------------------------------------
@@ -1599,82 +1563,15 @@ func _after(seconds: float, callback: Callable) -> void:
 
 # --- HUD ---------------------------------------------------------------------------
 
-func _add_hp_tag(id: int) -> void:
-	var avatar := _avatars.get_avatar(id)
-	if avatar == null:
-		return
-	var tag := Label3D.new()
-	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.no_depth_test = true
-	tag.fixed_size = true
-	tag.pixel_size = 0.0007
-	tag.font_size = 40
-	tag.outline_size = 10
-	tag.outline_modulate = Color.BLACK
-	tag.render_priority = 10
-	tag.outline_render_priority = 9
-	tag.position = Vector3(0, 4.0, 0)
-	tag.offset = Vector2(0, 52)
-	avatar.add_child(tag)
-	_hp_tags[id] = tag
-
-
-func _update_hp_tags() -> void:
-	for id: int in _hp_tags:
-		var tag: Label3D = _hp_tags[id]
-		var share := clampf(float(_hp.get(id, 0.0)) / maxf(1.0, float(_max_hp.get(id, 1.0))), 0.0, 1.0)
-		tag.text = hp_bar(share, 10)
-		tag.modulate = hp_color(share)
-		tag.visible = _state == State.FIGHT and _alive.has(id) and id != local_id()
-
-
-static func hp_bar(share: float, cells: int) -> String:
-	var filled := clampi(ceili(share * cells), 0, cells)
-	return "▮".repeat(filled) + "▯".repeat(cells - filled)
-
-
-## Grün bei voller Gesundheit, über Gelb zu Rot.
-static func hp_color(share: float) -> Color:
-	var red := Color(1.0, 0.25, 0.2)
-	var yellow := Color(1.0, 0.85, 0.2)
-	var green := Color(0.35, 1.0, 0.4)
-	return red.lerp(yellow, clampf(share * 2.0, 0.0, 1.0)) if share < 0.5 else yellow.lerp(green, (share - 0.5) * 2.0)
-
-
 func _build_hud() -> void:
-	_status_label = _make_label(24, Color.WHITE)
-	_status_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_status_label.position = Vector2(-300, 12)
-	_status_label.custom_minimum_size = Vector2(600, 0)
-	_hud.add_child(_status_label)
+	_display = MechHud.make(self)
 
-	_center_label = _make_label(40, Color(1, 0.85, 0.35))
+	_center_label = PartyTheme.title("", 42)
 	_center_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_center_label.position = Vector2(-450, -170)
+	_center_label.position = Vector2(-450, -186)
 	_center_label.custom_minimum_size = Vector2(900, 0)
 	_center_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hud.add_child(_center_label)
-
-	_crosshair = _make_label(30, Color.WHITE)
-	_crosshair.text = "+"
-	_crosshair.custom_minimum_size = Vector2(40, 40)
-	_crosshair.size = Vector2(40, 40)
-	_crosshair.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_hud.add_child(_crosshair)
-
-	_hp_label = _make_label(30, Color.WHITE)
-	_hp_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	_hp_label.position = Vector2(24, -110)
-	_hp_label.custom_minimum_size = Vector2(440, 0)
-	_hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_hud.add_child(_hp_label)
-
-	_cooldown_label = _make_label(22, Color.WHITE)
-	_cooldown_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_cooldown_label.position = Vector2(-380, -118)
-	_cooldown_label.custom_minimum_size = Vector2(360, 0)
-	_cooldown_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_hud.add_child(_cooldown_label)
 
 	_hint_label = _make_label(20, Color(0.9, 0.9, 0.9))
 	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -1682,21 +1579,7 @@ func _build_hud() -> void:
 	_hint_label.custom_minimum_size = Vector2(900, 0)
 	_hud.add_child(_hint_label)
 
-	_score_label = _make_label(18, Color(1, 0.92, 0.7))
-	_score_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_score_label.position = Vector2(-316, 12)
-	_score_label.custom_minimum_size = Vector2(300, 0)
-	_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_hud.add_child(_score_label)
-
-	_feed = VBoxContainer.new()
-	_feed.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	_feed.position = Vector2(16, 48)
-	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hud.add_child(_feed)
-
 	_build_build_panel()
-	_update_scores()
 
 
 ## Auswahl beim Bauen: je Platz (vier) eine Zeile mit drei Karten, darunter „Fertig!“ und die Werte.
@@ -1771,23 +1654,11 @@ func _refresh_build_panel() -> void:
 
 
 func _update_hud() -> void:
-	match _state:
-		State.BUILD:
-			_status_label.text = tr("Bauen  ·  %d s") % ceili(_time_left)
-		State.FIGHT:
-			_status_label.text = tr("%d s   ·   %d Mechs stehen") % [ceili(_time_left), _alive.size()]
-		_:
-			_status_label.text = ""
-	_update_scores()
-	_crosshair.visible = false
+	_display.update()
 	if _state == State.BUILD:
-		_hp_label.text = ""
-		_cooldown_label.text = ""
 		_hint_label.text = ("Klick ein Teil je Zeile an, dann „Fertig!“" if MenuPad.pad() < 0 else "Controller: Steuerkreuz wählt, A bestätigt") if is_participant() else "Die anderen bauen ihre Mechs …"
 		return
 	if not _own_alive():
-		_hp_label.text = ""
-		_cooldown_label.text = ""
 		if _avatars.local_avatar and _state == State.FIGHT:
 			_hint_label.text = Keybinds.fill(tr("Dein Mech ist Schrott – du schaust zu ({spectate_prev} / {spectate_next}: wechseln)"))
 		elif _avatars.local_avatar == null:
@@ -1795,27 +1666,9 @@ func _update_hud() -> void:
 		else:
 			_hint_label.text = ""
 		return
-	var own := _avatars.local_avatar
-	var id := own.player_id
-	var share := clampf(float(_hp.get(id, 0.0)) / maxf(1.0, float(_max_hp.get(id, 1.0))), 0.0, 1.0)
-	_hp_label.text = "%s  %d" % [hp_bar(share, 12), ceili(float(_hp.get(id, 0.0)))]
-	_hp_label.add_theme_color_override("font_color", hp_color(share).lerp(Color(1, 0.2, 0.2), _hit_flash))
+	var id := _avatars.local_avatar.player_id
 	var stats := Parts.stats(_loadouts.get(id, {}))
 	var weapon: Dictionary = stats["weapon"]
-	var lines: Array[String] = [tr(weapon["name"]) + "  " + (tr("bereit") if _fire_cooldown <= 0.0 else "…")]
-	match stats["action"]:
-		"punch":
-			lines.append(tr("Boxarm") + "  " + (tr("bereit") if _arm_cooldown <= 0.0 else "%.1f s" % _arm_cooldown))
-		"dash":
-			lines.append(tr("Düse") + "  " + (tr("bereit") if _arm_cooldown <= 0.0 else "%.1f s" % _arm_cooldown))
-	lines.append("%s %s  %s" % [Keybinds.label(&"interact"), _modules.title(id), _modules.status_text()])
-	_cooldown_label.text = "\n".join(lines)
-	# Fadenkreuz: dort, wohin die Waffe gerade zeigt (Mündung + ein Stück voraus)
-	if _camera and _camera.camera and not weapon["melee"]:
-		var aim_point := muzzle(own.global_position, _camera.yaw, stats) + Parts.forward(_camera.yaw) * minf(18.0, float(weapon["reach"]))
-		if not _camera.camera.is_position_behind(aim_point):
-			_crosshair.visible = true
-			_crosshair.position = _camera.camera.unproject_position(aim_point) - Vector2(20, 20)
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		_hint_label.text = "Klicken, um zu spielen"
 	elif _new_here: # die Führung zeigt die Tasten, bis jede einmal benutzt ist
@@ -1830,36 +1683,6 @@ func _update_hud() -> void:
 		_hint_label.text = Keybinds.fill((tr("{primary} zuschlagen") if weapon["melee"] else tr("{primary} schießen (halten)")) + action_hint + "  ·  {interact} %s" % _modules.title(id))
 	else:
 		_hint_label.text = ""
-
-
-func _update_scores() -> void:
-	if _score_label == null:
-		return
-	var ids: Array = players.filter(func(id: int) -> bool: return NetworkManager.players.has(id) or _score.has(id))
-	ids.sort_custom(func(a: int, b: int) -> bool: return float(_score.get(a, 0.0)) > float(_score.get(b, 0.0)))
-	var lines: Array[String] = [tr("Punkte")]
-	for id: int in ids.slice(0, 12):
-		var name := get_player_name(id)
-		if name.length() > 14:
-			name = name.left(13) + "…"
-		var mark := "" if _alive.has(id) or _state == State.BUILD else "  ✝"
-		lines.append("%s  %d%s" % [name, roundi(float(_score.get(id, 0.0))), mark])
-	_score_label.text = "\n".join(lines)
-
-
-func _add_feed(text: String) -> void:
-	var label := _make_label(20, Color.WHITE)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	label.text = text
-	_feed.add_child(label)
-	var tween := label.create_tween()
-	tween.tween_interval(4.0)
-	tween.tween_property(label, "modulate:a", 0.0, 1.0)
-	tween.tween_callback(label.queue_free)
-	while _feed.get_child_count() > 6:
-		var oldest := _feed.get_child(0)
-		_feed.remove_child(oldest)
-		oldest.queue_free()
 
 
 func _make_label(font_size: int, color: Color) -> Label:

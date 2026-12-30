@@ -33,7 +33,7 @@
 	"*Hau die anderen aus dem Bett!* {primary} zuschlagen, {aim} Kissen werfen.": "*Whack the others out of bed!* {primary} whack, {aim} throw a pillow.",
 	"*Schieb den Ball ins gegnerische Tor!* Boost mit {dash}, springen mit {jump}.": "*Push the ball into the other team's goal!* Boost with {dash}, jump with {jump}.",
 	"*Setz dich an ein Geschütz* ({interact}) und *hol die Bomber herunter* – mit Vorhalt zielen!": "*Man a gun* ({interact}) and *bring down the bombers* – lead your shots!",
-	"Erst *Roboter aus Teilen bauen*, dann *Arena*: {primary} schießen, {aim} Arm, {interact} Modul.": "First *build a robot from parts*, then *the arena*: {primary} shoot, {aim} arm, {interact} module.",
+	"Erst *Roboter aus Teilen bauen*, dann *Kampf auf dem Schrottplatz*: {primary} schießen, {aim} Arm, {interact} Modul.": "First *build a robot from parts*, then *fight in the scrapyard*: {primary} shoot, {aim} arm, {interact} module.",
 	"*Lauf über dein Schiff* und nimm mit {interact} Steuer, Mast oder Kanone. An Deck zählt das *Schwert* ({primary}) – ~wer stirbt, ist raus~.": "*Run across your ship* and take the wheel, mast or cannon with {interact}. On deck it's down to your *sword* ({primary}) – ~die and you're out~.",
 	"*Sag an, wie viele Stiche du machst, und triff es genau!*": "*Call how many tricks you'll take, then hit it exactly!*",
 	"*Such den sichersten Raum, bevor die Luken zugehen!* ~Je mehr es tropft und spritzt, desto eher läuft er voll.~ Ventil: {interact}": "*Find the safest room before the hatches close!* ~The more it drips and sprays, the sooner it floods.~ Valve: {interact}",

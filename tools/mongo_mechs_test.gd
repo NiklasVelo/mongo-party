@@ -9,7 +9,11 @@ const GameScene := preload("res://minigames/mongo_mechs/mongo_mechs.tscn")
 const Game := preload("res://minigames/mongo_mechs/mongo_mechs.gd")
 const Parts := preload("res://minigames/mongo_mechs/mech_parts.gd")
 const MechLook := preload("res://minigames/mongo_mechs/mech_look.gd")
+const BotLevel := preload("res://core/bot_level.gd")
 const PLAYERS := 12
+## Mauern und Deckungen je Spielerzahl, Prüfsumme aus der Zeit vor der neuen Kulisse: Sie darf nur einkleiden, nie verschieben.
+const OBSTACLES := { 2: "7a55fe86", 3: "74a80791", 4: "1b152a09", 5: "7b86d525", 6: "9ac02d50", 7: "00b88aab", 8: "f7506b02",
+		9: "db1435e6", 10: "a02d43fa", 11: "89264aeb", 12: "83c21c2d" }
 
 var _failed := 0
 var _checks := 0
@@ -36,8 +40,11 @@ func _ready() -> void:
 	await _test_bots()
 	await _test_round()
 	await _test_twelve()
+	await _test_arena()
+	await _test_display()
+	await _test_bot_levels()
 	# Ein Skriptfehler bricht nur die eine Funktion ab, das darf nicht als bestanden gelten
-	_check(_done.size() == 12, "nicht bis zum Ende gekommen: %s" % [_done])
+	_check(_done.size() == 15, "nicht bis zum Ende gekommen: %s" % [_done])
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -489,7 +496,10 @@ func _test_round() -> void:
 	_check(is_equal_approx(score[1], hp + Game.KILL_BONUS + 40.0 + Game.FIGHT_TIME), "Punkte von 1: %s" % score[1])
 	_check(is_equal_approx(score[3], 20.0) and is_equal_approx(score[4], 50.0), "Überlebenszeit: %s, %s" % [score[3], score[4]])
 	game._finish_game()
-	_check(game.is_finished() and game._state == Game.State.DONE, "Spiel endet nicht")
+	_check(game.is_ending() and not game.is_finished(), "Ergebnistafel verdeckt das Schlussbild")
+	_check(game._state == Game.State.DONE and game._closing != null, "kein Schlussbild")
+	game.finish_now()
+	_check(game.is_finished(), "Spiel endet nicht")
 	_check(game._shots.is_empty() and game._server_shots.is_empty(), "Geschosse bleiben")
 	game.free()
 	# Abbruch mitten im Bauen geht auch
@@ -517,8 +527,137 @@ func _test_twelve() -> void:
 			for box: AABB in game._obstacles:
 				_check(not box.grow(Parts.RADIUS + 0.4).has_point(points[i] + Vector3(0, 0.5, 0)), "Startplatz in Deckung")
 		await _frames(2)
-		_check(game._score_label.get_global_rect().end.y < 720.0, "Punkteliste zu lang")
 		_check(Rect2(Vector2.ZERO, Vector2(1280, 720)).encloses(game._build_panel.get_global_rect()), "Auswahl ragt hinaus: %s" %
 				game._build_panel.get_global_rect())
+		game._timer = 0.0
+		await _frames(3)
+		var board: Rect2 = game._display.board.get_global_rect()
+		_check(game._display.board.line_count() == PLAYERS + team_list.size() and board.end.y < 560.0 and board.end.x <= 1280.0, "Punkteliste passt nicht: %s" % board)
 		game.free()
 	_done.append("zwölf")
+
+
+## Die Deckungen stehen, wo sie immer standen, die Kulisse hat keine Kollision und verdeckt drinnen nichts.
+func _test_arena() -> void:
+	for count: int in OBSTACLES:
+		var game := _start(count)
+		_check(_fingerprint(game) == OBSTACLES[count], "%d Spieler: Deckungen verändert (%s)" % [count, _fingerprint(game)])
+		_check(game._scenery.find_children("*", "CollisionObject3D", true, false).is_empty(), "Kulisse mit Kollision")
+		if count in [2, 12]:
+			_check_free_sight(game)
+		game.free()
+	var game := _fight(4)
+	_check(game._scenery.find_children("*", "MeshInstance3D", true, false).size() < 60, "Kulisse aus zu vielen Knoten")
+	game._damage(2, 1, 1000.0, Vector3.ZERO)
+	await _frames(2)
+	_check(game._scenery._heat > 0.5, "Kulisse bleibt beim Abschuss still")
+	# Kamera über der Mauer: diese Seite (und nur sie) macht den Blick frei
+	_put(game, 1, Vector3(game._half - 1.5, 0.05, 0), PI / 2.0)
+	game._camera.yaw = PI / 2.0
+	game._camera.snap_to_target()
+	await _physics(4)
+	await _frames(3)
+	var seen: Array = game._scenery._sides.map(func(side: Node3D) -> bool: return side.visible)
+	_check(seen == [true, false, true, true], "Blick über die Mauer verstellt: %s bei %s" % [seen, game._camera.camera.global_position])
+	game.free()
+	# Auf dem dedizierten Server entsteht nichts
+	NetworkManager.mode = NetworkManager.Mode.SERVER
+	var bare: Node3D = Game.MechArena.new()
+	add_child(bare)
+	bare.build(21.0)
+	bare.dress([[&"tires", Vector3.ZERO, Vector3.ONE, 0]])
+	bare.hit()
+	bare.cheer(Vector3.ZERO)
+	bare.set_tension(0.5)
+	bare.finish(Vector3.ZERO)
+	await _frames(2)
+	_check(bare.get_child_count() == 0, "Kulisse auf dem dedizierten Server")
+	bare.free()
+	NetworkManager.mode = NetworkManager.Mode.HOST
+	_done.append("Arena")
+
+
+static func _fingerprint(game: Game) -> String:
+	var lines := PackedStringArray()
+	for box: AABB in game._obstacles:
+		lines.append(_rounded(box.position) + _rounded(box.size))
+	for col: CollisionShape3D in game._arena.find_children("*", "CollisionShape3D", true, false):
+		var body: StaticBody3D = col.get_parent()
+		lines.append(_rounded(col.global_position) + _rounded((col.shape as BoxShape3D).size) + " %d %d" % [body.collision_layer, body.collision_mask])
+	return "|".join(lines).md5_text().left(8)
+
+
+static func _rounded(v: Vector3) -> String:
+	return " %d %d %d" % [roundi(v.x * 100.0), roundi(v.y * 100.0), roundi(v.z * 100.0)]
+
+
+## Kein Bildteil ragt weiter als 0,6 m aus Mauern und Deckungen ins Spielfeld, sonst schießt man durch Sichtbares.
+func _check_free_sight(game: Game) -> void:
+	var worst := ""
+	for node: MeshInstance3D in game._scenery.find_children("*", "MeshInstance3D", true, false):
+		if node.mesh == null or node.material_override != null: # Boden und Lichtkegel
+			continue
+		var points := node.mesh.get_faces()
+		var at := node.global_transform
+		for i in range(0, points.size(), 3):
+			var p := at * ((points[i] + points[i + 1] + points[i + 2]) / 3.0)
+			if p.y < 0.1 or p.y > 3.8 or maxf(absf(p.x), absf(p.z)) > game._half - 0.6:
+				continue
+			if not game._obstacles.any(func(box: AABB) -> bool: return box.grow(0.6).has_point(p)):
+				worst = "%s bei %s" % [node.get_path(), p]
+	_check(worst == "", "Kulisse ragt ins Spielfeld: " + worst)
+
+
+## Anzeigen: eigene Teile, Trefferkreuz, Schadensrichtung, Abschüsse; oben links bleibt frei.
+func _test_display() -> void:
+	var game := _fight(3, { "legs": "laeufer", "arm": "faust", "weapon": "plasma", "module": "minen" })
+	await _frames(2)
+	var display: Game.MechHud = game._display
+	_check(display.hull.visible and is_equal_approx(display.hull.share(), 1.0), "Lebenspunkte nicht zu sehen")
+	_check(display._rings["arm"].action == &"aim" and display._rings["weapon"].visible, "Ringe passen nicht zu den Teilen")
+	_check(display._feed.position.y >= 52.0, "Abschüsse unter der Rundenanzeige")
+	game._damage(2, 1, 10.0, Vector3.ZERO)
+	_check(display.marks.is_hit_visible(), "kein Trefferkreuz")
+	game._damage(1, 2, 20.0, Vector3.ZERO)
+	_check(display.marks.arc_count() == 1, "keine Schadensrichtung")
+	await _frames(2)
+	_check(display.hull.share() < 1.0, "Lebenspunkte folgen dem Treffer nicht")
+	game._arm_cooldown = 1.0
+	await _frames(1)
+	_check(not display._rings["arm"].is_ready(), "Abklingzeit nicht zu sehen")
+	game._damage(3, 1, 1000.0, Vector3.ZERO)
+	_check(display._feed._rows.size() == 1, "Abschuss fehlt in der Liste")
+	game._damage(1, 2, 1000.0, Vector3.ZERO)
+	await _frames(2)
+	_check(not display.hull.visible and not display.reticle.visible, "Anzeigen des eigenen Mechs bleiben nach dem Ausscheiden")
+	game.free()
+	# Arme ohne Taste zeigen keine
+	game = _fight(2, { "legs": "raeder", "arm": "schild", "weapon": "hammer", "module": "turbo" })
+	await _frames(2)
+	_check(game._display._rings["arm"].action == &"" and not game._display.reticle.visible, "Schildarm mit Taste oder Hammer mit Fadenkreuz")
+	game.free()
+	_done.append("Anzeigen")
+
+
+## Stärke der Bots: mittel wie immer, leicht feuert langsamer, schwer hält vor.
+func _test_bot_levels() -> void:
+	var waits: Array[float] = []
+	var leads: Array[float] = []
+	for level: int in BotLevel.Level.values():
+		BotLevel._level = level
+		var game := _fight(2, { "legs": "laeufer", "arm": "faust", "weapon": "plasma" })
+		game._fire_cooldown = 0.0
+		game._bot_fire(0.0)
+		waits.append(game._fire_cooldown)
+		var enemy := game._avatars.get_avatar(2)
+		for i in 60:
+			enemy.global_position = Vector3(i * 0.1, 0.05, -10)
+			game._bot_lead(enemy, 16.0, Parts.WEAPONS["plasma"], 1.0 / 60.0)
+		leads.append(game._bot_lead(enemy, 16.0, Parts.WEAPONS["plasma"], 1.0 / 60.0).x - enemy.global_position.x)
+		game.free()
+	BotLevel._level = -1
+	var normal: float = Parts.stats({ "arm": "faust", "weapon": "plasma" })["cooldown"]
+	_check(is_equal_approx(waits[1], normal) and is_equal_approx(waits[2], normal) and waits[0] > normal * 1.3, "Feuertakt der Stufen: %s" % [waits])
+	_check(absf(leads[0]) < 0.01 and absf(leads[1]) < 0.01 and leads[2] > 0.5, "Vorhalt der Stufen: %s" % [leads])
+	await _frames(1)
+	_done.append("Stärke")

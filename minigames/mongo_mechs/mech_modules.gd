@@ -111,11 +111,9 @@ func speed_factor(id: int) -> float:
 	return factor * (Parts.SHOCK_SLOW if Time.get_ticks_msec() < int(_slow_until.get(id, 0)) else 1.0)
 
 
-func status_text() -> String:
-	if is_active(game.local_id()):
-		return tr("läuft")
-	var left := (_ready_at - Time.get_ticks_msec()) / 1000.0
-	return tr("bereit") if left <= 0.0 else "%.0f s" % ceilf(left)
+## Sekunden, bis das eigene Modul wieder bereit ist.
+func wait_left() -> float:
+	return maxf(0.0, (_ready_at - Time.get_ticks_msec()) / 1000.0)
 
 
 # --- Benutzen ---------------------------------------------------------------------------------

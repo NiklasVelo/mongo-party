@@ -1,6 +1,6 @@
 {
 	"Modul": "Module",
-	"läuft": "active",
+	"noch %d Mechs": "%d mechs left",
 	"Tempo %d %%": "Speed %d%%",
 	"Sprung: nein": "Jump: no",
 	"Sprung %d %%": "Jump %d%%",
@@ -62,10 +62,7 @@
 	"Zeit um! %d Mechs stehen noch.": "Time's up! %d mechs still standing.",
 	"%d LP  ·  Tempo %d %%  ·  %d Schaden/s  ·  %d m": "%d HP  ·  Speed %d%%  ·  %d damage/s  ·  %d m",
 	"Fertig! (%d / %d)": "Done! (%d / %d)",
-	"Bauen  ·  %d s": "Building  ·  %d s",
-	"%d s   ·   %d Mechs stehen": "%d s   ·   %d mechs standing",
 	"Dein Mech ist Schrott – du schaust zu ({spectate_prev} / {spectate_next}: wechseln)": "Your mech is scrap – now spectating ({spectate_prev} / {spectate_next}: switch)",
-	"Düse": "Jet",
 	"{aim} zuschlagen": "{aim} punch",
 	"{aim} Sprint": "{aim} dash",
 	"{primary} zuschlagen": "{primary} swing",
