@@ -111,6 +111,7 @@ var _glare: ColorRect
 var _crosshair: Label
 var _clock_widget: HudKit.Clock
 var _heads: HudKit.Heads
+var _track: Track
 var _rounds: Cartridges
 var _alert_label: Label
 var _center_label: Label
@@ -343,7 +344,16 @@ func _aim_dir(yaw: float, pitch: float) -> Vector3:
 # --- Durchgänge --------------------------------------------------------------------
 
 func _round_count() -> int:
-	return Rules.team_rounds(teams.map(func(team: Array) -> int: return team.size())) if is_team_mode() else Rules.ROUNDS
+	return Rules.team_rounds(_team_sizes()) if is_team_mode() else Rules.ROUNDS
+
+
+## Team-Modus: So viele Sniper stellt ein Team höchstens.
+func _team_snipers() -> int:
+	return Rules.team_snipers(_team_sizes())
+
+
+func _team_sizes() -> Array:
+	return teams.map(func(team: Array) -> int: return team.size())
 
 
 func _round_time() -> float:
@@ -381,21 +391,20 @@ func _start_round() -> void:
 			_finish_game()
 			return
 	_points_before = _points.duplicate()
-	# Sniper auslosen: niemand zweimal, solange andere noch nicht dran waren
+	# Sniper auslosen: niemand zweimal, solange andere noch nicht dran waren. Reichen die Neuen nicht (5 Spieler, dritter
+	# Durchgang), stellt sich noch einmal jemand dazu: Es sind immer so viele, wie zur Spielerzahl gehören
 	var order: Array[int] = present.duplicate()
 	var most: int = Rules.SNIPERS[clampi(present.size(), 0, Rules.SNIPERS.size() - 1)]
 	if is_team_mode():
 		order = present.filter(func(id: int) -> bool: return get_team_of(id) == _sniper_team())
-		most = Rules.TEAM_SNIPERS
+		most = _team_snipers()
 	order.shuffle()
 	order.sort_custom(func(a: int, b: int) -> bool:
 		return int(_sniper_turns.get(a, 0)) < int(_sniper_turns.get(b, 0)))
-	var fewest := int(_sniper_turns.get(order[0], 0))
 	var snipers: Array[int] = []
-	for id: int in order:
-		if snipers.size() < most and (int(_sniper_turns.get(id, 0)) == fewest or is_team_mode()):
-			snipers.append(id)
-			_sniper_turns[id] = int(_sniper_turns.get(id, 0)) + 1
+	for id: int in order.slice(0, most):
+		snipers.append(id)
+		_sniper_turns[id] = int(_sniper_turns.get(id, 0)) + 1
 	# Im Team-Modus setzt aus, wer im Sniper-Team keinen Platz auf dem Turm hat
 	var runners := present.filter(func(id: int) -> bool: return not (order if is_team_mode() else snipers).has(id))
 	runners.shuffle()
@@ -1642,6 +1651,8 @@ func _build_hud() -> void:
 	var kit := HudKit.make(self)
 	_clock_widget = HudKit.Clock.new()
 	kit.add(_clock_widget, HudKit.TOP)
+	_track = Track.new()
+	kit.add(_track, HudKit.TOP, Vector2(0, 78)) # unter der Uhr
 	_board = HudKit.Board.new()
 	_board.title = "Punkte"
 	_board.width = 236.0
@@ -1652,7 +1663,7 @@ func _build_hud() -> void:
 	kit.add(_heads, HudKit.TOP_LEFT)
 	_rounds = Cartridges.new()
 	kit.add(_rounds, HudKit.BOTTOM_RIGHT)
-	_alert_label = _make_label(30, Color.WHITE, Control.PRESET_CENTER_TOP, Vector2(-350, 100), 700)
+	_alert_label = _make_label(30, Color.WHITE, Control.PRESET_CENTER_TOP, Vector2(-350, 134), 700)
 	PartyTheme.make_title(_alert_label, 28)
 	_center_label = _make_label(40, Color(1, 0.85, 0.35), Control.PRESET_CENTER, Vector2(-450, -170), 900)
 	PartyTheme.make_title(_center_label, 40)
@@ -1708,6 +1719,7 @@ func _update_hud() -> void:
 	_clock_widget.set_caption(tr("Durchgang %d / %d") % [maxi(1, _round), _round_count()])
 	_clock_widget.set_time(_time_left)
 	_heads.show_players(self, _points.keys().filter(func(id: int) -> bool: return not _alive.has(id)))
+	_update_track()
 	_rounds.visible = (_state == State.FIGHT or _targets != null) and not gun.is_empty()
 	_scope.visible = _viewmodel.scoped_view() and not gun.is_empty()
 	_scope.offset = _viewmodel.scope_offset(_scope.size.y)
@@ -1742,6 +1754,22 @@ func _update_hud() -> void:
 		_hint_label.text = "Du schaust zu."
 	if _avatars.local_avatar and _own_alive() and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		_hint_label.text = "Klicken, um zu spielen"
+
+
+## Streckenleiste: wie weit die Runner sind, die noch leben. Sniper sehen nur den Abschnitt (den verraten auch die Punkte), nicht die
+## genaue Stelle: Sonst wüssten sie, hinter welcher Deckung jemand steckt.
+func _update_track() -> void:
+	_track.visible = _state == State.FIGHT
+	if not _track.visible:
+		return
+	var sniping := _snipers.has(local_id())
+	var dots: Array = []
+	for id in _runners:
+		if _alive.has(id) and _avatars.get_avatar(id):
+			var section: int = _progress.get(id, Section.START)
+			dots.append({ "at": Track.middle_of(section) if sniping else Track.share_of(_avatars.get_avatar(id).global_position.x, section),
+					"color": NetworkManager.get_player_color(id), "own": id == local_id() })
+	_track.show_dots(dots, sniping)
 
 
 func _hud_gun(gun: Dictionary) -> void:
@@ -1836,6 +1864,72 @@ func _styled_label(font_size: int, color: Color) -> Label:
 	label.add_theme_color_override("font_outline_color", Color.BLACK)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label
+
+
+## Streckenleiste unter der Uhr: Start links, Rohbau rechts (für Sniper andersherum, so sehen sie die Strecke), dazwischen die Grenzen der Abschnitte, je Runner ein Punkt.
+class Track extends HudKit.Widget:
+	const EDGE := 20.0
+	var _dots: Array = []
+	var _mirrored := false
+
+	func _init() -> void:
+		super()
+		size = Vector2(360, 34)
+
+	## Grenzen der Abschnitte (x): Start, Markt, Güterbahnhof, Baustelle, Ziel
+	static func bounds() -> Array[float]:
+		return [Course.runner_spawn(0).x, Course.MARKET_END_X, Course.YARD_END_X, Course.SITE_END_X, Course.GOAL.x]
+
+	## Anteil der Strecke bei x (0 = Start, 1 = Ziel). Im Ziel ist, wer den Abschnitt erreicht hat, nicht wer daran vorbeiläuft.
+	static func share_of(x: float, section: int) -> float:
+		if section >= Section.GOAL:
+			return 1.0
+		return clampf(inverse_lerp(bounds()[0], bounds()[-1], x), 0.0, 0.97)
+
+	## Mitte des Abschnitts, in dem jemand gerade ist.
+	static func middle_of(section: int) -> float:
+		if section >= Section.GOAL:
+			return 1.0
+		return inverse_lerp(bounds()[0], bounds()[-1], (bounds()[section] + bounds()[section + 1]) / 2.0)
+
+	## [{ "at" (0..1), "color", "own" }]
+	func show_dots(dots: Array, mirrored := false) -> void:
+		if dots != _dots or mirrored != _mirrored:
+			_dots = dots
+			_mirrored = mirrored
+			touch()
+
+	func _x(share: float) -> float:
+		return EDGE + share * (size.x - EDGE * 2.0 - 12.0)
+
+	func _draw() -> void:
+		draw_style_box(HudKit.Draw.panel(), Rect2(Vector2.ZERO, size))
+		if _mirrored:
+			draw_set_transform(Vector2(size.x, 0), 0.0, Vector2(-1, 1))
+		var y := size.y / 2.0
+		draw_line(Vector2(_x(0), y), Vector2(_x(1), y), Color(1, 1, 1, 0.4), 4.0)
+		for i in range(1, 4):
+			var x := _x(share_of(bounds()[i], 0))
+			draw_line(Vector2(x, y - 8), Vector2(x, y + 8), Color(1, 1, 1, 0.55), 2.0)
+		for i in 8: # Zielflagge
+			draw_rect(Rect2(_x(1) + 6 + i % 2 * 5, y - 10 + i / 2 * 5, 5, 5), Color.WHITE if (i + i / 2) % 2 == 0 else PartyTheme.INK)
+		# Stehen mehrere an derselben Stelle (für Sniper oft), liegen sie nebeneinander
+		var sorted := _dots.duplicate()
+		sorted.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["at"] < b["at"])
+		var groups: Array = []
+		for dot: Dictionary in sorted:
+			if groups.is_empty() or absf(dot["at"] - groups[-1][0]["at"]) > 0.004:
+				groups.append([])
+			groups[-1].append(dot)
+		for own in 2: # der eigene Punkt zuletzt, also obenauf
+			for group: Array in groups:
+				var step := minf(12.0, 66.0 / group.size())
+				for i in group.size():
+					if int(group[i]["own"]) != own:
+						continue
+					var at := Vector2(clampf(_x(group[i]["at"]) + (i - (group.size() - 1) / 2.0) * step, 12.0, size.x - 12.0), y)
+					draw_circle(at, 8.5 if own else 7.5, PartyTheme.GOLD if own else PartyTheme.INK)
+					draw_circle(at, 6.0, group[i]["color"])
 
 
 ## Magazin unten rechts: eine Patrone je Schuss, verschossene nur als Umriss.
