@@ -10,8 +10,11 @@ extends Node
 
 const SETTING := "audio/driver/enable_input"
 const MAX_OPEN := 75.0
-## So lange nur völlige Stille (kein Gerät, stummgeschaltet, vom System verboten) heißt: kein Mikrofon.
-const DEAD := 1.6
+## So lange kommt gar nichts an: kein Gerät oder abgezogen. Bluetooth-Kopfhörer brauchen beim Umschalten ein, zwei Sekunden.
+const NO_DATA := 3.0
+## So lange kam noch nie etwas anderes als völlige Stille: stummgeschaltet oder vom System verboten. Länger als das Stillsein
+## beim Einpegeln, denn manche Mikrofone (Rauschunterdrückung) liefern ohne Stimme lauter Nullen.
+const NO_SOUND := 6.0
 
 ## Ersatz für den Ton-Eingang in Tests: ein Objekt mit activate(bool) -> Error, rate() -> float und read() -> PackedVector2Array.
 static var test_driver: Object = null
@@ -20,7 +23,8 @@ signal lost ## Es kommt kein Ton (mehr) an; das Mikrofon ist schon wieder aus.
 
 var _open := false
 var _age := 0.0
-var _dead := 0.0
+var _starved := 0.0 # Sekunden ohne neue Proben
+var _heard := false # kam schon einmal etwas anderes als Null?
 var _setting_before: Variant = false
 
 
@@ -42,7 +46,8 @@ func open() -> bool:
 		return false
 	_open = true # vorher, damit close() auch einen halb gelungenen Start aufräumt
 	_age = 0.0
-	_dead = 0.0
+	_starved = 0.0
+	_heard = false
 	var error: Error
 	if test_driver:
 		error = test_driver.activate(true)
@@ -90,17 +95,18 @@ func read() -> PackedFloat32Array:
 		if waiting > 0:
 			frames = AudioServer.get_input_frames(waiting)
 	mono.resize(frames.size())
+	if not frames.is_empty():
+		_starved = 0.0
 	for i in frames.size():
 		mono[i] = (frames[i].x + frames[i].y) * 0.5
-		if mono[i] != 0.0:
-			_dead = 0.0
+		_heard = _heard or mono[i] != 0.0
 	return mono
 
 
 func _process(delta: float) -> void:
 	_age += delta
-	_dead += delta
-	if _dead > DEAD or _age > MAX_OPEN:
+	_starved += delta
+	if _starved > NO_DATA or (_age > NO_SOUND and not _heard) or _age > MAX_OPEN:
 		close()
 		lost.emit()
 

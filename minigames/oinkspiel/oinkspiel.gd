@@ -570,7 +570,7 @@ func _tick_voice(delta: float) -> void:
 	_loud = maxf(_ears.level, _loud - 70.0 * delta)
 	for i in found:
 		_oink(false)
-	if _voice == Voice.QUIET and _voice_time >= QUIET_TIME:
+	if _voice == Voice.QUIET and (_ears.quiet_time() >= QUIET_TIME or _voice_time >= QUIET_TIME * 2.0): # es kommt evtl. erst spät etwas an
 		_ears.end_quiet()
 		_ears.begin_probe()
 		_voice = Voice.PROBE

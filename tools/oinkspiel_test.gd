@@ -25,6 +25,8 @@ class FakeMic extends RefCounted:
 	var opened := 0
 	var error := OK
 	var dead := false
+	var gate := false ## Rauschunterdrückung: ohne Stimme lauter Nullen
+	var gone := false ## abgezogen, es kommt nichts mehr
 	var frames := PackedVector2Array()
 	var rng := RandomNumberGenerator.new()
 
@@ -47,8 +49,10 @@ class FakeMic extends RefCounted:
 
 	## Zeit vergeht: Raumrauschen, bei loud dazu ein rauer Ton.
 	func pass_time(seconds: float, loud: bool) -> void:
+		if gone:
+			return
 		for i in int(seconds * RATE):
-			var x := 0.0 if dead else rng.randf_range(-0.001, 0.001)
+			var x := 0.0 if dead or (gate and not loud) else rng.randf_range(-0.001, 0.001)
 			if loud:
 				x += 0.3 * sin(TAU * 200.0 * i / RATE) + 0.1 * sin(TAU * 620.0 * i / RATE)
 			frames.append(Vector2(x, x))
@@ -256,12 +260,27 @@ func _test_broken() -> void:
 	_build(1)
 	_mic.dead = true
 	_game.start()
-	_run(2.5)
+	_run(6.5)
 	_check(not _mic.active and _game._voice == Oinkspiel.Voice.KEY and _game._no_mic, "stummes Mikrofon führt nicht zur Taste")
 	_run_until(Oinkspiel.Phase.OINK)
 	_tap(&"jump")
 	_run(0.5)
 	_check(_game._counts[1] == 1, "danach zählt die Taste nicht")
+	# Rauschunterdrückung: zwischen den Oinks lauter Nullen, das Mikrofon bleibt trotzdem an
+	_build(1)
+	_mic.gate = true
+	_game.start()
+	_run(2.5)
+	_check(_mic.active, "Rauschunterdrückung gilt beim Einpegeln als stummes Mikrofon")
+	_run_until(Oinkspiel.Phase.OINK, 2.0)
+	_run(4.0)
+	_run(5.0, 2.0)
+	_run(0.5)
+	_check(_mic.active and _game._counts[1] >= 9, "mit Rauschunterdrückung nur %d Oinks" % _game._counts[1])
+	# Mitten in der Runde abgezogen: weiter mit der Taste
+	_mic.gone = true
+	_run(3.5)
+	_check(not _mic.active and _game._voice == Oinkspiel.Voice.KEY, "abgezogenes Mikrofon führt nicht zur Taste")
 	# Ohne Fenster und ohne Ersatz: kein Mikrofon möglich
 	_build(1, [], false)
 	_check(not Mikro.possible(), "ohne Ton-Eingang gilt das Mikrofon als möglich")

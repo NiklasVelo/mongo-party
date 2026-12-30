@@ -96,6 +96,11 @@ func begin_quiet() -> void:
 	_inside = false
 
 
+## Sekunden Raumgeräusch seit begin_quiet().
+func quiet_time() -> float:
+	return _quiet.size() * BLOCK
+
+
 func end_quiet() -> void:
 	_measuring = false
 	if _quiet.size() >= 20:
