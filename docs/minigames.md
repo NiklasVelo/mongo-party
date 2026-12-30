@@ -2947,8 +2947,8 @@ einem Gelände zwischen Reichstag und Brandenburger Tor und holen mit 2-cm-Flak 
 
 ## Mongo Fighters
 
-Prügelspiel von der Seite (Kennung `mongo_fighters`, `minigames/mongo_fighters/`), nur solo, 2–12 Spieler,
-immer **1 gegen 1 im K.-o.-Turnier**.
+Prügelspiel von der Seite (Kennung `mongo_fighters`, `minigames/mongo_fighters/`), solo, im Team-Modus in Teams, 2–12 Spieler,
+immer **1 gegen 1**, solo im K.-o.-Turnier, in Teams als Staffelkampf.
 
 - **Probe für Neulinge** (`minigames/shared/practice.gd`, höchstens 22 s, nach der Heldenwahl): Jeder steht allein mit dem gewählten
   Helden an einem Sandsack auf einer Feder (`training.gd`). Oben stehen vier Schritte mit Taste: Schlag, starker Schlag, Spezial,
@@ -2970,6 +2970,21 @@ immer **1 gegen 1 im K.-o.-Turnier**.
   sonst wer den letzten Treffer gelandet hat, sonst Münzwurf des Servers.
 - **Wertung:** nach der Runde des Ausscheidens; wer in derselben Runde verliert, teilt sich den Platz.
   Der Turniersieger ist Erster, der Finalverlierer Zweiter. Wer mitten im Kampf geht, verliert ihn.
+- **Im Team-Modus: Staffelkampf** (`team_relay.gd`, `team_strip.gd`). Von jedem Team steht einer in der Arena, die anderen lösen ihn reihum ab: nach einem
+  K.o. (1,3 s später) oder wenn seine Zeit um ist. Der Neue kommt auf der freien Seite herein, hat volles Leben und ist 1 s geschützt.
+  - **Wertung:** Ein Kampf läuft immer bis zum Zeitlimit. Es zählt, wie viel Leben ein Team den Gegnern abnimmt, gemessen am Höchstwert des Getroffenen
+    (100 Punkte = ein ganzer Kämpfer). Ein K.o. beendet nichts, die Ablösung rettet keine Punkte.
+  - **Jeder kämpft:** Ein Einsatz dauert höchstens 15 s, bei vielen Leuten kürzer (`shift_time`, mindestens 6 s), so dass auch ohne ein einziges K.o. jeder
+    drankommt. Deshalb auch kein „wer steht, bleibt“: Dort könnte einer allein alle besiegen, und der Rest seines Teams sähe nur zu.
+  - **Zwei Teams** spielen einen Kampf (75 bis 120 s, 15 s je Kopf des größeren Teams), **drei und vier** jeder gegen jeden in drei Durchgängen zu 48 s
+    (bei vieren zwei Kämpfe gleichzeitig). Platz nach Siegen (unentschieden zählt halb), dann nach dem Punkteabstand.
+  - **Anzeige:** Unter den Lebensbalken je Team ein Schild mit Punkten, Restzeit des Einsatzes und den nächsten beiden. Wer wartet, liest unten, wie viele vor
+    ihm sind und wann er spätestens dran ist.
+  - **Weggang:** Geht der Kämpfende, steht sofort der Nächste da. Hat ein Team niemanden mehr, gewinnt das andere den Kampf, seine übrigen entfallen.
+  - **Ungleiche Teams:** jede Größe, auch ein Einzelner (er steht nach einem K.o. selbst wieder auf). Es kämpft immer einer gegen einen mit
+    vollem Leben. Mit Bots gewann das kleinere Team 99 von 200 (3 gegen 2), 107 von 200 (4 gegen 3) und 107 von 200 (5 gegen 1) Kämpfen, je einer unentschieden
+    (`tools/mongo_fighters_staffel_messung.gd`).
+  - Test: `tools/mongo_fighters_team_test.tscn`.
 - **Steuerung** (über die Tastenbelegung): `move_left`/`move_right` laufen, `jump` oder `move_forward`
   springen, `crouch` oder `move_back` ducken, `dash` (Shift) blocken, `primary` leichter, `aim` schwerer,
   `interact` Spezialangriff. **Gamepad** (das erste angeschlossene, feste Belegung, weil die
