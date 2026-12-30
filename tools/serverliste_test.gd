@@ -359,6 +359,13 @@ func _test_layout() -> void:
 			return { "player_id": str(i), "name": "WWWWWWWWWWWWWWWW", "at": 0 }) }]
 	for lang: String in ["de", "en"]:
 		Languages.apply(lang)
+		var menu := await _menu()
+		menu._private_button.visible = true
+		menu.show_message(AccountMessages.TEXTS["already_playing_until"] % 9)
+		await _wait(0.3)
+		_check(menu._servers_button.visible, "Knopf ist da")
+		await _check_inside(menu, "Hauptmenü mit beiden Knöpfen (%s)" % lang)
+		menu.queue_free()
 		for pad: bool in [false, true]:
 			MenuPad.using = pad
 			var what := "%s%s" % [lang, ", Controller" if pad else ""]
