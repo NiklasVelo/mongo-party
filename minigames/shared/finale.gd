@@ -115,7 +115,10 @@ func view_camera() -> Camera3D:
 
 
 func taken() -> Array[Rect2]:
-	return _banner.taken() if _banner and _banner.is_visible_in_tree() else [] as Array[Rect2]
+	var places: Array[Rect2] = []
+	if _banner and _banner.is_visible_in_tree():
+		places.assign(_banner.taken())
+	return places
 
 
 @rpc("authority", "call_remote", "reliable")
