@@ -966,7 +966,7 @@ func _on_prepare(data: Dictionary) -> void:
 		else:
 			_center_label.text = tr("Durchgang %d / %d") % [_round, _round_count()]
 			if is_participant():
-				_center_label.text += "\n" + tr("Dein Team stellt die Sniper, du setzt einmal aus")
+				_center_label.text += "\n" + tr("Du setzt einmal aus")
 		_alert_label.text = ""
 		_update_scores()
 	_close_range()
@@ -1657,6 +1657,9 @@ func _build_hud() -> void:
 	_center_label = _make_label(40, Color(1, 0.85, 0.35), Control.PRESET_CENTER, Vector2(-450, -170), 900)
 	PartyTheme.make_title(_center_label, 40)
 	_center_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if is_team_mode(): # breitere Tafel für die Namen der Teams, dafür rückt der Text etwas nach links
+		_board.width = 264.0
+		_center_label.position.x -= 30.0
 	_ammo_label = _make_label(22, Color.WHITE, Control.PRESET_BOTTOM_RIGHT, Vector2(-340, -122), 320)
 	_ammo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_hint_label = _make_label(20, Color(0.9, 0.9, 0.9), Control.PRESET_CENTER_BOTTOM, Vector2(-450, -40), 900)

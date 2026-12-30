@@ -297,6 +297,7 @@ func _test_duel_games() -> void:
 		_equal(_play_duels(func(a: int, b: int) -> int: return maxi(a, b)), 3, id + ": Duelle")
 		_equal(_game._center_label.text, "Team Türkis gewinnt!", id + ": Siegtext")
 		_equal(_game._sub_label.text, "3 : 0 Duelle", id + ": Stand am Ende")
+		_equal(_game._sheet._lines[2], "Team Türkis: 3", id + ": letzter Punkt auf dem Blatt")
 		_equal([_game._characters[4].anim, _game._characters[5].anim, _game._characters[1].anim], ["cheer", "cheer", "sit"], id + ": Jubel")
 		_check(_game._characters[4].position.distance_to(_game._characters[5].position) > 0.8, id + ": Sieger stehen ineinander")
 		_game.finish_now()

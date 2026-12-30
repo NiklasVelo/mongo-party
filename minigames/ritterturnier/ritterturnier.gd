@@ -372,6 +372,8 @@ func _end_duel(winner: int, loser: int, text: Variant) -> void:
 	_timer = PASS_RESULT_TIME + (CROWD_RESULT_TIME if _is_crowd() else RESULT_TIME)
 	if _duels:
 		_duels.win(winner)
+		_on_sheet(_bracket_text()) # der Punkt steht gleich auf dem Blatt
+		rpc_clients(&"_rpc_sheet", _bracket_text())
 		text = Loc.list([text, Loc.msg("Ein Punkt für %s!", [group_label(get_team_of(winner))])], "\n")
 	_next_round.append(winner)
 	_score[winner] = _tour_round
@@ -681,6 +683,16 @@ func _on_player_left(id: int) -> void:
 		c.queue_free()
 	_characters.erase(id)
 	_gear.erase(id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_sheet(text: Dictionary) -> void:
+	_on_sheet(text)
+
+
+func _on_sheet(text: Dictionary) -> void:
+	if _sheet and _duel.size() == 2:
+		_sheet.set_sheet(text, get_player_name(_duel[0]), get_player_name(_duel[1]))
 
 
 @rpc("authority", "call_remote", "reliable")

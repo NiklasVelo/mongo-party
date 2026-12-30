@@ -320,6 +320,8 @@ func _check_places(what: String, info: MinigameInfo, game: Minigame, moment: Str
 		var pos := figures[i].global_position
 		_check(pos.is_finite(), "%s (%s): Figur %d steht nirgends" % [what, moment, i])
 		for j in i:
+			if info.id == "uboot_flut" and game.boat_of(figures[i].player_id) != game.boat_of(figures[j].player_id):
+				continue # jedes Team hat sein eigenes Boot, zu sehen ist immer nur eines
 			var gap := pos.distance_to(figures[j].global_position)
 			_check(gap >= MIN_GAP, "%s (%s): Figuren %d und %d nur %.2f m auseinander" % [what, moment, j, i, gap])
 		if not sync.is_empty() and not FLYING.has(info.id):
@@ -350,6 +352,7 @@ func _check_spelling_pair(what: String, game: Minigame) -> void:
 func _check_server_spawns(what: String, game: Minigame) -> void:
 	var spots: Array[Vector3] = []
 	var by_id := {}
+	var wanted := _ids.size()
 	match game.info.id:
 		"scharfschuetzen", "sumo_ring", "kissenschlacht":
 			by_id = game.call("_choose_spawns", _ids)
@@ -363,12 +366,17 @@ func _check_server_spawns(what: String, game: Minigame) -> void:
 				by_id[snipers[i]] = [game._course.sniper_spawn(i, snipers.size())]
 			for i in game.get("_runners").size():
 				by_id[game._runners[i]] = [game._course.runner_spawn(i)]
-			_check(snipers.size() == RunnerRules.SNIPERS[_ids.size()], "%s: %d Sniper" % [what, snipers.size()])
+			if game.is_team_mode(): # wer im Sniper-Team keinen Platz auf dem Turm hat, setzt aus
+				var own: int = game.teams[game.get_team_of(snipers[0])].size()
+				_check(snipers.size() == mini(RunnerRules.TEAM_SNIPERS, own), "%s: %d Sniper" % [what, snipers.size()])
+				wanted -= own - snipers.size()
+			else:
+				_check(snipers.size() == RunnerRules.SNIPERS[_ids.size()], "%s: %d Sniper" % [what, snipers.size()])
 		"verstecken":
 			by_id = game.call("_spawn_places", _ids.slice(0, 1), _ids.slice(1))
 	for id: int in by_id:
 		spots.append(by_id[id][0])
-	_check(spots.size() == _ids.size(), "%s (Server): %d Startplätze" % [what, spots.size()])
+	_check(spots.size() == wanted, "%s (Server): %d Startplätze" % [what, spots.size()])
 	for i in spots.size():
 		for j in i:
 			_check(spots[i].distance_to(spots[j]) >= MIN_GAP, "%s (Server): Plätze %s und %s zu nah" % [what, spots[i], spots[j]])

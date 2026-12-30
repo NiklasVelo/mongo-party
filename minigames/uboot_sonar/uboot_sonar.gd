@@ -1080,6 +1080,9 @@ func _build_hud() -> void:
 	_center_label.position = Vector2(-450, -190)
 	_center_label.custom_minimum_size = Vector2(900, 0)
 	_center_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if is_team_mode(): # der lange Satz zu Beginn reichte sonst bis unter die Tafel
+		_center_label.position.x = -340
+		_center_label.custom_minimum_size.x = 680
 	_hud.add_child(_center_label)
 	# Steht rechts neben den Rädern, bei schmalem Fenster in zwei Zeilen
 	_hint_label = PartyTheme.text("", 16, Color(0.8, 0.95, 0.92))
@@ -1144,5 +1147,5 @@ func _show_center(text: String, seconds: float) -> void:
 	_center_label.text = text
 	_center_time = seconds
 	if text != "":
-		_center_label.pivot_offset = Vector2(450, 25)
+		_center_label.pivot_offset = Vector2(_center_label.custom_minimum_size.x / 2.0, 25)
 		PartyTheme.pop(_center_label, 1.25, 0.3)

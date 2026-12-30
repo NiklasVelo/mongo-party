@@ -885,6 +885,8 @@ func _build_hud() -> void:
 	_countdown_label = _label(72, Color.WHITE)
 	PartyTheme.make_title(_countdown_label, 74, Color.WHITE)
 	_place(_countdown_label, 0.5, 0.0, -120, 58, 120, 150)
+	if is_team_mode(): # „Du schaust zu“ rückt darunter
+		_countdown_label.add_to_group(HudKit.TOP_GROUP)
 	_status_label = _label(24, Color.WHITE)
 	PartyTheme.make_title(_status_label, 22)
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
