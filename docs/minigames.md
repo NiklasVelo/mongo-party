@@ -5,6 +5,7 @@ Alle Minispiele mit Regeln und technischen Details (Steuerung, Netz, Bots, Rekor
 - [Bodenlava](#bodenlava)
 - [Brückenbauer](#brückenbauer)
 - [Chaos-Minigolf](#chaos-minigolf)
+- [Dateinamen-Raten](#dateinamen-raten)
 - [Fast Typers](#fast-typers)
 - [Flieger](#flieger)
 - [Flugzeuge abschießen](#flugzeuge-abschießen)
@@ -1314,6 +1315,41 @@ einen Crash-Knopf; Niklas wollte es intuitiver (Inbox #3692), daher die radikale
 - Prüfbilder: `tools/bruecken_schau.tscn`. Kürzer testen: `--bauzeit 20`. Test: `godot --headless --path .
   res://tools/brueckenbauer_test.tscn`, über das Netz `tools/brueckenbauer_lauf.sh AUSGABEORDNER [PORT [BOTS [MUTATION [TEAMS]]]]`
   (alle Rechner kommen auf dasselbe Ergebnis), Team-Modus: `tools/team_varianten_test.tscn`. Sprungbrücke ansehen: `--karten wald --plan tools/bruecken_plaene/sprung_wald.txt`.
+
+## Dateinamen-Raten
+
+Bluffen mit Abstimmung (Kennung `dateinamen_raten`, `minigames/dateinamen_raten/`): Alle sehen einen rätselhaften Dateinamen, jeder erfindet eine
+Erklärung dazu, und dann gilt es, unter allen Bluffs die Wahrheit zu finden. Danach öffnet sich die Datei. Die Idee kam aus Discord.
+
+- **Alle Dateien sind frei erfunden.** Das Spiel liest, zeigt und verschickt nie echte Dateien, Ordner oder Namen von irgendeinem Rechner; der Test
+  sucht im Code des Modus nach jedem Zugriff darauf. Keine echten Personen, Marken oder fremden Werke, jugendfrei.
+- **Spieler:** 2 bis 12, nur solo. Die Figuren stehen auf den Tasten einer riesigen Tastatur (`desk.gd`), ab fünf in zwei Reihen. Hinter ihnen
+  steht der Bildschirm, in dessen Rahmen genau die Anzeige liegt (`desktop_hud.gd`): ein gezeichneter Schreibtisch mit Taskleiste, Fenstern und Rangliste.
+- **Ablauf:** drei Dateien (`Rules.ROUNDS`), keine kommt in einer Partie zweimal.
+  1. Tippen, 45 s, höchstens 60 Zeichen. Wer fertig ist, dessen Taste leuchtet. Was bei Zeitablauf ohne Enter im Feld steht, zählt auch.
+  2. Abstimmen, 12 s und 1,6 s je Karte: die Wahrheit und alle Bluffs gemischt, ohne Namen. Die eigene Karte ist gesperrt.
+  3. Auflösung: Auf den Karten erscheinen nacheinander die Farben derer, die dafür gestimmt haben, dann wird die Wahrheit grün und die Bluffs
+     bekommen ihre Autoren, dann öffnet sich die Datei und zeigt je nach Endung Bild, Film, Ton, Tabelle … (`desktop_art.gd`).
+  Sind alle fertig, geht es sofort weiter. Eine Partie dauert mit flotten Spielern gut eine Minute, höchstens knapp fünf.
+- **Punkte:** 200 für die Wahrheit, 100 für jeden, der auf den eigenen Bluff hereinfällt; in der letzten Runde doppelt. Die meisten Punkte gewinnen.
+- **Sonderfälle** (`Rules.build_options`):
+  - Nichts getippt: ein vorbereiteter Bluff der Datei, sonst einer aus `SPARES`. Er bringt keine Punkte.
+  - Die Wahrheit getippt (auch ungefähr, `Rules.same`): Die Karte stünde doppelt da, also bekommt der Spieler ebenfalls einen Ersatz-Bluff. Gesagt
+    wird ihm das erst in der Auflösung, sonst könnte man sich an die Wahrheit herantasten. Für sie stimmen darf er.
+  - Zwei tippen dasselbe: eine Karte mit beiden als Autoren, beide bekommen die vollen Punkte, keiner darf dafür stimmen.
+  - Weniger als fünf Karten (zwei oder drei Spieler): Das Spiel legt eigene Bluffs dazu.
+  - Wer geht, hält nichts auf, sein Bluff bleibt im Spiel. Ist nur noch einer da, endet die Partie. Wer während des Ladens dazukommt, schaut zu.
+- **Kein Schummeln über das Netz:** Vor der Auflösung schickt der Server nur den Dateinamen (`_rpc_file`), dann jedem die Texte und die Nummer der
+  eigenen Karte (`_rpc_options`). Welche stimmt, von wem die anderen sind und wer wofür gestimmt hat, steht erst in `_rpc_reveal`. Datei und Reihenfolge
+  lost der Server mit eigenem Zufall, nicht aus `round_seed`, denn die kennt jeder Client. Nicht zu verhindern: Die Texte liegen jedem Spiel bei.
+- **Getipptes** wird wie im Pointen-Battle gesäubert (`Rules.clean`: eine Zeile, Länge, keine unsichtbaren Zeichen) und nie übersetzt. Dazu beginnt es
+  immer groß und endet ohne Punkt, damit sich ein Bluff nicht an der Form verrät. Eine Wortliste gegen Schimpfwörter gibt es im Spiel nirgends.
+- **Steuerung:** Tippen mit der Tastatur, Abstimmen mit der Maus oder am Controller mit Steuerkreuz und A.
+- **Neue Dateien:** auf Deutsch in `files.gd`, auf Englisch in `locale/en/content/dateinamen_raten.json` (je 46, eigene Texte statt Übersetzungen). Die Bluffs
+  sollen klingen wie die Wahrheit und etwa gleich lang sein. Alle lesen in der Serversprache.
+- Tests: `godot --headless --path . res://tools/dateinamen_raten_test.tscn` (Texte, Regeln, ganze Partie, Sonderfälle, Abgänge, Zuschauer, Bot, Controller,
+  Überlappung mit 2 bis 12 Spielern), über das Netz `tools/dateinamen_raten_lauf.sh AUSGABEORDNER [PORT [BOTS [SERVERSPRACHE [WEGGANG]]]]`.
+  Prüfbilder: `tools/modus_schau.tscn` mit den Lagen aus `tools/schau/dateinamen_raten.gd`.
 
 ## Pointen-Battle
 

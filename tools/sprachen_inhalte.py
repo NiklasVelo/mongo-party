@@ -28,7 +28,9 @@ SHARED = {
     "fast_typers": {"texts": (30, 140, 170, " .,!?:;-'")},
     "spelling_bee": {"words": (30, 3, 22, "")}, # je Stufe
     "pointen_battle": {"prompts": (50, 4, 110, None), "fallbacks": (5, 1, 60, None), "bot_answers": (8, 1, 60, None)},
+    "dateinamen_raten": {"files": (40, 5, 40, None), "spares": (12, 4, 60, None)}, # files: check_files, die Längen gelten dem Namen
 }
+FILE_BLUFFS, FILE_TEXT = 5, 60 # wie in minigames/dateinamen_raten/rules.gd
 # Jeder liest für sich, Fehlendes kommt aus der Ersatzsprache
 OWN = ("wissensabfrage", "mongo_date")
 EXTRA_FILES = {"spelling_bee.bin"} # Aufnahmen
@@ -215,6 +217,9 @@ def check_shared(game, data):
             if not isinstance(items, list):
                 errors.append(f"„{name}“ muss eine Liste sein")
                 continue
+            if field == "files":
+                found, items = check_files(items)
+                errors += found
             for item in items:
                 problem = text_problem(item, longest)
                 if not problem and len(item) < shortest:
@@ -232,6 +237,24 @@ def check_shared(game, data):
     if any(n for _, n, _ in counts): # eine leere Vorlage sperrt das Spiel nur weiter, eine halbe liefe schon
         errors += [f"„{name}“ hat {n} Einträge, mindestens {least}" for name, n, least in counts if n < least]
     return errors, ", ".join(f"{name} {n}" for name, n, _ in counts)
+
+
+def check_files(files):
+    """(Fehler, Namen) der erfundenen Dateien von Dateinamen-Raten: je { "name", "truth", "art", "bluffs" }."""
+    errors, names, seen = [], [], set()
+    for file in files:
+        if not isinstance(file, dict) or set(file) != {"name", "truth", "art", "bluffs"} or not isinstance(file["bluffs"], list):
+            errors.append(f"files: „{str(file)[:50]}“: braucht genau die Felder name, truth, art und bluffs (Liste)")
+            continue
+        names.append(file["name"])
+        where = f"files, {file['name']}"
+        if len(file["bluffs"]) < FILE_BLUFFS:
+            errors.append(f"{where}: {len(file['bluffs'])} Bluffs, mindestens {FILE_BLUFFS}")
+        for text in [file["truth"], *file["bluffs"]]:
+            problem = text_problem(text, FILE_TEXT) or ("leerer Eintrag" if not text else "doppelt" if text.casefold() in seen else "")
+            seen.add(str(text).casefold())
+            errors += [f"{where}: „{str(text)[:50]}“: {problem}"] if problem else []
+    return errors, names
 
 
 def check_export(root):

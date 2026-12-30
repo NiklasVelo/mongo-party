@@ -31,7 +31,8 @@ SILENT = {"print", "printerr", "prints", "print_debug", "print_rich", "push_warn
           "has_flag", "create_from_string", "find_child", "find_children", "set_shader_parameter", "has_method", "has_meta",
           "get_meta", "set_meta", "get_datetime_string_from_system"}
 # Inhalte statt Anzeigen: bekommen je Sprache eigene Dateien (Schritte 6 und 7), hier nur gezählt
-CONTENT = {"minigames/mongo_date/dates.gd", "minigames/fast_typers/texts.gd", "minigames/pointen_battle/rules.gd"}
+CONTENT = {"minigames/mongo_date/dates.gd", "minigames/fast_typers/texts.gd", "minigames/pointen_battle/rules.gd",
+           "minigames/dateinamen_raten/files.gd"}
 # Durchgesehen: Was hier nicht sicher sichtbar ist, sind Fehlertexte fürs Log und Knotennamen
 INTERNAL = ("core/emotes/", "core/character/", "core/props/", "core/preview_videos.gd", "core/languages.gd",
             "core/cosmetics/cosmetic", "core/account/account_client.gd", "core/dev_bots.gd", "ui/party_theme.gd", "ui/face_thumbs.gd")

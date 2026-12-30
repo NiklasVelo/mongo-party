@@ -1,0 +1,156 @@
+{
+	"files": [
+		{ "name": "final_FINAL_useThisOne_v9.png", "truth": "A stick figure with way too many elbows", "art": "gnome", "bluffs": [
+			"A logo for a company that never existed", "A party invite with the wrong year on it", "One perfectly blank white square",
+			"Blueprints for a birdhouse with no door", "A horse that slowly turns into a couch"] },
+		{ "name": "do_not_open.txt", "truth": "It just says “I told you so”", "art": "ghost", "bluffs": [
+			"A full confession about the missing cookies", "Forty pages of complaints about raisins", "A poem about a stapler",
+			"Last year's surprise party plan", "The password to a computer nobody owns"] },
+		{ "name": "grandma_drops_the_beat.mp3", "truth": "A washing machine on the spin cycle", "art": "sock", "bluffs": [
+			"Three minutes of throat clearing with reverb", "A voicemail played backwards by mistake", "A vacuum cleaner doing techno",
+			"Snoring, but someone added a pan flute", "Grandma yelling at the oven in 4/4 time"] },
+		{ "name": "IMG_0001_blurry.jpg", "truth": "Somebody's thumb, looking very proud", "art": "potato", "bluffs": [
+			"A UFO that turned out to be a street lamp", "Lunch, moments before it hit the floor", "A pigeon robbing a bank",
+			"The ceiling at three in the morning", "A group photo without the group"] },
+		{ "name": "taxes_2019_dont_ask.zip", "truth": "Four hundred photos of the same potato", "art": "potato", "bluffs": [
+			"An empty folder and a guilty conscience", "Receipts for nine garden gnomes", "An apology letter to the tax office",
+			"A second zip file with the same name", "Every gum purchase since 2006"] },
+		{ "name": "secret_recipe.docx", "truth": "It's toast. Step one: bread. Step two: toaster", "art": "toaster", "bluffs": [
+			"Soup made of whatever is about to go bad", "Instructions for spicy water", "A pudding that makes you invisible, allegedly",
+			"Grandma's sauce, minus the one key ingredient", "Pancakes for exactly 312 people"] },
+		{ "name": "astronaut_application_final2.pdf", "truth": "A résumé whose only skill is “looking up”", "art": "cloud", "bluffs": [
+			"A selfie with a salad bowl as a helmet", "A handwritten rejection from the moon", "A packing list that is only socks",
+			"A doctor's note about being scared of ladders", "Ten pages on why gravity is overrated"] },
+		{ "name": "cat_vs_cucumber_UNCUT.mp4", "truth": "Four hours in which absolutely nothing happens", "art": "cat", "bluffs": [
+			"The cucumber wins on points", "The cat eats the camera", "They both fall asleep after ten seconds",
+			"A duck walks in and settles it", "Mostly someone giggling off camera"] },
+		{ "name": "passwords_new_NEWER.txt", "truth": "The same password twelve times, angrier each time", "art": "gnome", "bluffs": [
+			"The names of all the houseplants", "One line: “It's on the sticky note”", "Just asterisks, neatly sorted",
+			"A parrot's favorite numbers", "A crossword nobody ever finished"] },
+		{ "name": "world_domination_draft.pptx", "truth": "Slide one says “sleep in”. There is no slide two", "art": "duck", "bluffs": [
+			"A world map that only shows bakeries", "An org chart made entirely of ducks", "Three slides of transitions and no content",
+			"A schedule that ended yesterday", "A proposal to cancel all Mondays"] },
+		{ "name": "midnight_snack_log.csv", "truth": "Time, type of cheese, and level of regret", "art": "pizza", "bluffs": [
+			"A chart that goes wild at 11:58 pm", "Witness statements from the fridge", "Every delivery time of the last three years",
+			"A rating system for cold noodles", "A list of who took the last slice"] },
+		{ "name": "best_man_speech_TONED_DOWN.docx", "truth": "Everything is blacked out except “enjoy your meal”", "art": "cake", "bluffs": [
+			"A four-page joke with no punchline", "Mostly thoughts on lawn mowers", "The words “maybe not” in huge letters",
+			"A song for the in-laws with eleven verses", "Praise for the buffet and nothing else"] },
+		{ "name": "penguin_explains_stocks.mp4", "truth": "A penguin falls over, and so does the market", "art": "penguin", "bluffs": [
+			"A guy in a costume loses his train of thought", "Two hours of waddling with a laser pointer", "The penguin recommends fish, only fish",
+			"A documentary where nobody explains anything", "A puppet show about savings accounts"] },
+		{ "name": "my_first_song_DONT_LAUGH.mp3", "truth": "Two minutes of recorder and one coughing fit", "art": "duck", "bluffs": [
+			"A love song to a toaster", "Rap about loading the dishwasher", "Just the count-in, then it cuts off",
+			"A power ballad with exactly one word", "A triangle solo, and the crowd leaves"] },
+		{ "name": "backup_of_the_backup_of_the_backup.zip", "truth": "A shortcut that leads to itself", "art": "cloud", "bluffs": [
+			"Three vacation photos, nine copies each", "A single file called “oops”", "The original everyone has been looking for",
+			"A screenshot of an error message", "A backup from the future"] },
+		{ "name": "invisible_friend.png", "truth": "An empty chair with a name tag", "art": "ghost", "bluffs": [
+			"A family photo with a suspicious gap", "A see-through picture in a nice frame", "Footprints in the flour",
+			"A hat hovering in midair", "Fog, but the friendly kind"] },
+		{ "name": "diet_day_1.xlsx", "truth": "Ends at noon with “cake doesn't count”", "art": "cake", "bluffs": [
+			"A thousand rows about one apple", "A pie chart made of actual pie", "The calories in tap water",
+			"A spreadsheet that only grows at night", "Excuses in alphabetical order"] },
+		{ "name": "clean_room_PROOF.jpg", "truth": "The same mess with a blanket over it", "art": "sock", "bluffs": [
+			"A photo from a furniture catalog", "The neighbor's room", "The one clean corner, very close up",
+			"A picture from 1998", "The closed bedroom door from outside"] },
+		{ "name": "love_letter_to_the_printer.txt", "truth": "A marriage proposal, but only if it prints", "art": "ghost", "bluffs": [
+			"A breakup in seven lines", "A plea to try color just once", "Threats, but very politely worded",
+			"A poem that rhymes with “paper jam”", "An apology for the kick last week"] },
+		{ "name": "disguise_test_03.jpg", "truth": "A cactus in sunglasses and a scarf", "art": "cool_cactus", "bluffs": [
+			"A bush that stares back", "Someone standing very still next to a lamp", "A chameleon on a pizza",
+			"A hedge wearing sneakers", "A trash can with a mustache"] },
+		{ "name": "IMPORTANT!!!.txt", "truth": "“Buy milk”, written six years ago", "art": "mug", "bluffs": [
+			"A reminder to remember something", "Three more exclamation points", "A wizard's phone number",
+			"A note saying nothing else matters", "Directions to the desk it was written at"] },
+		{ "name": "duck_squeaking_10_hours.mp3", "truth": "The battery dies after three seconds", "art": "duck", "bluffs": [
+			"Ten hours of silence, then a single squeak", "A door that thinks it's a duck", "The duck gets a drum solo",
+			"Relaxation music for bathtubs", "Two ducks fighting over the mic"] },
+		{ "name": "scary_story_TRUE.docx", "truth": "The Wi-Fi was out for one entire evening", "art": "ghost", "bluffs": [
+			"A ghost that only gives compliments", "The night they ran out of chips", "Someone started small talk in an elevator",
+			"A hand under the bed, turned out to be their own", "The alarm rings, but it's Sunday"] },
+		{ "name": "campfire_guitar_LIVE.mp4", "truth": "The guitar is on fire, the campfire is not", "art": "chicken", "bluffs": [
+			"A marshmallow falling in slow motion", "Nobody knows anything but the chorus", "Twenty minutes of tuning",
+			"It's raining and nobody will admit it", "A raccoon joins in on backing vocals"] },
+		{ "name": "invention_no_48_top_secret.pdf", "truth": "A spoon with a rearview mirror", "art": "spoon", "bluffs": [
+			"Socks that go looking for each other", "An umbrella for indoors", "An alarm clock that says sorry",
+			"Butter with a built-in knife", "A bike that only brakes backwards"] },
+		{ "name": "selfie_with_chicken.jpg", "truth": "Only the chicken is in focus", "art": "chicken", "bluffs": [
+			"The chicken took the picture", "A selfie with an empty plate", "The chicken has better hair",
+			"A hug only one of them agreed to", "Two chickens and a confused farmer"] },
+		{ "name": "grocery_list_extended_cut.pdf", "truth": "Ninety pages, and each one says “cheese”", "art": "pizza", "bluffs": [
+			"A supermarket map with escape routes", "An essay on ripe bananas", "Only things that don't exist",
+			"Groceries for one very hungry giraffe", "Everything that's already in the cupboard"] },
+		{ "name": "free_virus_scanner.exe", "truth": "A program that sneezes every time you click", "art": "mug", "bluffs": [
+			"A clock that runs backwards", "A window that only says “bless you”", "It draws mustaches on all your folders",
+			"A spinning pyramid and nothing else", "It hides the trash can and giggles"] },
+		{ "name": "vacation_day1_to_day14.zip", "truth": "Fourteen photos of the same boiled egg", "art": "chicken", "bluffs": [
+			"One grain of sand in high resolution", "Nothing but traffic jams", "Sunsets, each with a thumb in front",
+			"The hotel room from all four corners", "A diary that gives up on day two"] },
+		{ "name": "dance_lesson_1.gif", "truth": "A cactus wiggles exactly once", "art": "cactus", "bluffs": [
+			"Someone slipping in an endless loop", "Two left feet with arrows", "A sock dancing alone in the dryer",
+			"A chair that dances better than the teacher", "A moonwalk straight into a wall"] },
+		{ "name": "math_answer_100_percent_right.png", "truth": "A very confident question mark", "art": "potato", "bluffs": [
+			"A drawing of the teacher as a dragon", "The number seven, underlined three times", "A calculation that turns into a recipe",
+			"The word “roughly” in fancy handwriting", "The answer key for a different subject"] },
+		{ "name": "drone_flight_over_town.mp4", "truth": "Nine seconds of flying, then an hour of treetop", "art": "cloud", "bluffs": [
+			"A crow takes over as director", "Just the backyard, but dramatic", "The pilot loudly looking for the remote",
+			"You see clouds and only clouds", "A landing in the neighbors' potato salad"] },
+		{ "name": "i_quit_maybe.docx", "truth": "Eight drafts, then a request for a day off", "art": "brief", "bluffs": [
+			"A letter to the office microwave", "Just “Dear boss,” for four years now", "Canceling a gym membership from 2011",
+			"A glowing review of the coffee machine", "A polite request for a chair that won't squeak"] },
+		{ "name": "hallway_ghost_NOT_FAKE.mp4", "truth": "A bathrobe riding a robot vacuum", "art": "ghost", "bluffs": [
+			"A curtain and an open window", "Somebody's little brother in a sheet", "A balloon from last year's birthday",
+			"The ghost asks for the Wi-Fi password", "The camera is pointing at the floor"] },
+		{ "name": "christmas_gifts_2031.txt", "truth": "Socks for everyone, a helicopter for themselves", "art": "sock", "bluffs": [
+			"A wish list for the Easter Bunny", "Gift cards that have already expired", "Just “earlier this year, for real”",
+			"People who are getting candles", "A ranking of the prettiest bows"] },
+		{ "name": "relaxing_forest_sounds.wav", "truth": "A chainsaw and one very offended woodpecker", "art": "chicken", "bluffs": [
+			"Someone eating crackers right into the mic", "A stream that is clearly a faucet", "Bird calls, all done by the same guy",
+			"One mosquito in studio quality", "The ranger on the phone with his mom"] },
+		{ "name": "error_404_lunch.log", "truth": "The delivery guy rang the neighbor's doorbell", "art": "pizza", "bluffs": [
+			"The fridge reporting low self-esteem", "The diary of a microwave", "A strainer lost its connection",
+			"Thirty entries that all say “hungry”", "Somebody reheated the wrong soup"] },
+		{ "name": "shelf_assembly_manual.pdf", "truth": "Step four is missing, and you end up with a boat", "art": "fish", "bluffs": [
+			"Only pictures, all of them upside down", "One screw drawn from every angle", "A shelf for exactly one book",
+			"The fine print is the real manual", "A translation from Dolphin"] },
+		{ "name": "aquarium_livestream.mp4", "truth": "The fish stares back all day long", "art": "fish", "bluffs": [
+			"An empty tank with gravel", "A cat sits in front, so you only see the cat", "The plastic diver tips over",
+			"Two fish playing tag, very slowly", "A screensaver from 1997"] },
+		{ "name": "lost_in_the_furniture_store.gpx", "truth": "Four hours in circles around the same lamp", "art": "gnome", "bluffs": [
+			"The direct route to the meatballs", "A path that ends inside a wardrobe", "A detour through three kids' rooms",
+			"The trail of a runaway shopping cart", "A heart shape, completely by accident"] },
+		{ "name": "garden_gnome_cam_night3.avi", "truth": "At 4:12 am he is suddenly somewhere else", "art": "gnome", "bluffs": [
+			"The gnome secretly waters the flowers", "A hedgehog steals his hat", "Two gnomes swap places",
+			"The neighbor waves for eight minutes", "A snail wins the race"] },
+		{ "name": "opera_warmup.mp3", "truth": "Somebody just stubbed their toe", "art": "mug", "bluffs": [
+			"Scales until the neighbors knock", "An aria about cold coffee", "Gargling in three languages",
+			"A rooster taking singing lessons", "One high note and a lot of broken glass"] },
+		{ "name": "bottomless_folder.rar", "truth": "Three million files, all called “New”", "art": "brief", "bluffs": [
+			"A file that yawns when you open it", "The trash can of another trash can", "Lost socks in digital form",
+			"Every question nobody ever answered", "A picture of a hole"] },
+		{ "name": "banana_v2_improved.obj", "truth": "The same banana, but straight this time", "art": "straight_banana", "bluffs": [
+			"A banana with a handle", "A boomerang in disguise", "A cucumber pretending very hard",
+			"A banana with wings", "A moon that was saved wrong"] },
+		{ "name": "goldfish_last_will.txt", "truth": "The tiny castle goes to the snail", "art": "fish", "bluffs": [
+			"He forgot what he wanted to write", "Nothing but bubbles", "A complaint about the Monday flakes",
+			"He wishes for a bigger bowl", "The cat gets nothing, in bold letters"] },
+		{ "name": "contract_MUST_READ_p1-280.pdf", "truth": "Page 214 has a really good soup recipe", "art": "spoon", "bluffs": [
+			"A signature that looks like a dinosaur", "Page one in 280 different fonts", "You now own half a merry-go-round",
+			"A novel about a notary on the road", "Footnotes about another footnote"] }
+	],
+	"spares": [
+		"Nothing, and it's been that way for years",
+		"Something with glitter",
+		"Not even the computer knows",
+		"A very long sigh",
+		"Something that sounds like soup",
+		"An accident",
+		"A question without an answer",
+		"A hole with edges",
+		"A surprise, but a small one",
+		"What's left of something bigger",
+		"A note about another note",
+		"A Monday in file form"
+	]
+}

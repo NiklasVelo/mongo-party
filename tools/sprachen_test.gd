@@ -15,7 +15,7 @@ const ModeMenu := preload("res://ui/mode_menu.gd")
 const RankRow := preload("res://ui/rank_row.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const FOLDER := "user://sprachen_test"
-const SHARED := ["fast_typers", "kritzel_raten", "pointen_battle", "spelling_bee"]
+const SHARED := ["dateinamen_raten", "fast_typers", "kritzel_raten", "pointen_battle", "spelling_bee"]
 
 var _failed := 0
 var _checks := 0

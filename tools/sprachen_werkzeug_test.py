@@ -220,6 +220,16 @@ func _next() -> void:
         self.assertEqual(self.content("pointen_battle", pointen)[0], 0)
         self.assertIn("eine Lücke", self.content("pointen_battle", {**pointen, "prompts": prompts + ["Nothing to fill in"]})[1])
         (self.root / "locale/en/content/pointen_battle.json").unlink()
+        files = [{"name": f"file_{n}.txt", "truth": f"Truth {n}", "art": "sock", "bluffs": [f"Bluff {n} {k}" for k in range(5)]} for n in range(40)]
+        spares = [f"Spare {n}" for n in range(12)]
+        self.assertEqual(self.content("dateinamen_raten", {"files": files, "spares": spares})[0], 0)
+        for change, message in ((files[:9], "mindestens 40"), (files + files[:1], "doppelt"), (files + [{**files[0], "name": "x.txt", "bluffs": []}], "mindestens 5"),
+                                (files + [{"name": "x.txt"}], "genau die Felder"), (files + ["x.txt"], "genau die Felder"),
+                                (files + [{**files[0], "name": "x.txt", "truth": "x" * 61}], "höchstens 60")):
+            code, out = self.content("dateinamen_raten", {"files": change, "spares": spares})
+            self.assertEqual(code, 1, (message, out))
+            self.assertIn(message, out)
+        (self.root / "locale/en/content/dateinamen_raten.json").unlink()
         levels = {str(n): [f"{'abcdef'[n - 1]}{a}{b}" for a in "abcdef" for b in "vwxyz"] for n in range(1, 7)}
         self.assertEqual(self.content("spelling_bee", {"words": levels})[0], 0)
         self.assertIn("Stufe 6“ hat 0", self.content("spelling_bee", {"words": {**levels, "6": []}})[1])

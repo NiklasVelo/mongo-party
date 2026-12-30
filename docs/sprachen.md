@@ -29,7 +29,7 @@ Beispiel Französisch (`fr`); nur Sprachen mit lateinischer Schrift.
 4. Prüfen: `tools/sprachen_pruefen.py` (mit `--fehlend` jeder fehlende Text). Es dürfen keine `FEHLER` dastehen.
 5. Ansehen: `godot --path . -- --lang fr`. Das geht auch mit einer unfertigen Sprache; was fehlt, ist deutsch.
 6. Fragen, Wörter und Date-Texte sind eigene Dateien: [Inhalte ergänzen](#inhalte-für-eine-neue-sprache-ergänzen). Ohne sie geht
-   die Sprache trotzdem, nur kommen Kritzel-Raten, Fast Typers, Spelling Bee und Pointen-Battle auf einem Server in dieser Sprache nicht dran.
+   die Sprache trotzdem, nur kommen Kritzel-Raten, Fast Typers, Spelling Bee, Pointen-Battle und Dateinamen-Raten auf einem Server in dieser Sprache nicht dran.
 7. Fertig: in `language.json` `"finished": true` setzen. Erst dann steht die Sprache im Auswahlfeld und wird
    bei Spielern mit französischem System von selbst genommen. Vorher sieht sie niemand, man kann also jederzeit
    veröffentlichen.
@@ -262,8 +262,8 @@ Serversprache in der Lobby erscheint erst, wenn es mehr als eine fertige Sprache
 
 ## Minispiele mit Sprachinhalt
 
-- **Gemeinsamer Inhalt** (alle tippen, hören oder raten dasselbe, also die Serversprache): Kritzel-Raten, Fast Typers, Spelling Bee
-  und Pointen-Battle. In ihrer `info.tres` steht `content_languages = PackedStringArray("de")`. Gibt es in der Serversprache
+- **Gemeinsamer Inhalt** (alle tippen, hören oder raten dasselbe, also die Serversprache): Kritzel-Raten, Fast Typers, Spelling Bee,
+  Pointen-Battle und Dateinamen-Raten. In ihrer `info.tres` steht `content_languages = PackedStringArray("de")`. Gibt es in der Serversprache
   keine Datei mit Inhalt, wird das Spiel weder ausgelost noch zur Abstimmung gestellt (`GameManager.unavailable_modes`),
   und das Menü „Modi & Mutationen“ sagt es. Bleibt kein Modus übrig, lässt sich nicht starten, und die Lobby nennt den Grund.
 - **Eigener Inhalt** (Wissensabfrage, Mongo Date): Jeder liest in seiner eigenen Sprache; was dort fehlt, kommt in der
@@ -291,8 +291,9 @@ Das Spiel erkennt sie an den Dateien, am Code und an der `language.json` ändert
 | `fast_typers.json` | `texts`: Liste, 140 bis 170 Zeichen |
 | `spelling_bee.json` | `words`: je Stufe `"1"` bis `"6"` eine Liste; Aufnahmen daneben als `spelling_bee.bin` |
 | `pointen_battle.json` | `prompts` (je eine Lücke `___`), `fallbacks`, `bot_answers` |
+| `dateinamen_raten.json` | `files`: je Datei `name`, `truth` (Wahrheit), `art` (Motiv wie im Deutschen) und mindestens fünf `bluffs`; `spares`: Ersatz-Bluffs, die immer passen |
 
-- In den vier Listen-Spielen werden eigene Inhalte **geschrieben, nicht übersetzt**. Eine halbe Liste ist ein Fehler, denn das Spiel käme damit schon
+- In den fünf Listen-Spielen werden eigene Inhalte **geschrieben, nicht übersetzt**. Eine halbe Liste ist ein Fehler, denn das Spiel käme damit schon
   dran; eine leere Vorlage nicht.
 - Tippbar sind a bis z und die üblichen Satzzeichen. Weitere Buchstaben der Sprache: `"letters": "éèç"` in derselben Datei.
 

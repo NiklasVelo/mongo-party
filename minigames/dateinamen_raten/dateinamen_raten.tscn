@@ -1,0 +1,31 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://minigames/dateinamen_raten/dateinamen_raten.gd" id="1_dr"]
+
+[sub_resource type="Environment" id="Env"]
+background_mode = 1
+background_color = Color(0.09, 0.06, 0.16, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.68, 0.64, 0.85, 1)
+ambient_light_energy = 0.6
+
+[node name="DateinamenRaten" type="Node3D"]
+script = ExtResource("1_dr")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env")
+
+[node name="Lamp" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.321394, 0.383022, 0, 0.766044, 0.642788, -0.5, -0.556670, 0.663414, 0, 10, 0)
+light_color = Color(1, 0.88, 0.74, 1)
+light_energy = 0.9
+shadow_enabled = true
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5, 11.7)
+current = true
+fov = 50.0
+
+[node name="Figures" type="Node3D" parent="."]
+
+[node name="HUD" type="CanvasLayer" parent="."]
