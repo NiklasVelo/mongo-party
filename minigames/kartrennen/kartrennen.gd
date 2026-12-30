@@ -101,6 +101,11 @@ const KNOCK_DECAY := 2.4
 const HOP_GRAVITY := 22.0
 ## Höchstens so schnell (m/s) hüpft ein Kart nach einem Rempler hoch (ca. 1,8 m), niemand fliegt weg
 const HOP_MAX := 9.0
+## Berührung mit einem anderen Kart: Sie kostet einmal diesen Anteil des Tempos, egal wie lange sie dauert. Erst wenn die Karts so
+## lange (s) auseinander waren, zählt die nächste. So viel kostete früher die mittlere Berührung (3 % je Bild, gemessen mit
+## tools/kartrennen_messreihe.tscn). Den Rempler (wer wen wegschubst) rechnet davon getrennt der Server.
+const BUMP_COST := 0.2
+const BUMP_APART := 0.5
 ## Server: Ein Kart, das als verloren gemeldet wird, bekommt höchstens so oft (s) den Befehl zum Zurücksetzen
 const RESCUE_COOLDOWN := 1.0
 ## Bots, je Stärke (BotLevel: leicht, mittel, schwer). Leicht driftet nie, mittel nur in engen Kurven, ohne laufenden Boost und
@@ -138,6 +143,7 @@ var _drift_time := 0.0 # geladene Zeit, siehe DRIFT_LEVEL_1
 var _drift_dir := 0.0
 var _drift_tail := 0.0 # Optik: aktueller Winkel des Hecks
 var _boost := 0.0
+var _contacts := {} # id -> Restzeit, bis eine neue Berührung mit diesem Kart wieder Tempo kostet
 var _knock := Vector2.ZERO # Rutschen nach einem Rempler (m/s, Welt)
 var _hop := 0.0 # Höhe über der Fahrbahn nach einem Rempler
 var _hop_vel := 0.0
@@ -453,7 +459,12 @@ func _drive(delta: float) -> void:
 		_hop = maxf(0.0, _hop + _hop_vel * delta)
 		if _hop <= 0.0:
 			_hop_vel = 0.0
-	# Andere Karts wegschieben
+	# Andere Karts: auseinanderschieben, und jede neue Berührung kostet einmal Tempo
+	for id: int in _contacts.keys():
+		_contacts[id] -= delta
+		if _contacts[id] <= 0.0:
+			_contacts.erase(id)
+	var along := _track.tangents[_hint]
 	for id: int in _karts:
 		if id == local_id():
 			continue
@@ -461,8 +472,12 @@ func _drive(delta: float) -> void:
 		var off := pos2 - Vector2(other.x, other.z)
 		var d := off.length()
 		if d < KART_RADIUS * 2.0 and d > 0.01:
-			pos2 += off / d * (KART_RADIUS * 2.0 - d)
-			_speed *= 0.97
+			var shove := off / d * (KART_RADIUS * 2.0 - d)
+			# Das Schieben selbst bringt niemanden weiter nach vorn: Wer von hinten drückt, bleibt hängen
+			pos2 += shove - along * maxf(0.0, shove.dot(along))
+			if not _contacts.has(id) and can_drive:
+				_speed *= 1.0 - BUMP_COST
+			_contacts[id] = BUMP_APART
 	# Begrenzung
 	_hint = _track.nearest(pos2, _hint)
 	lat = _track.lateral(pos2, _hint)
@@ -753,11 +768,12 @@ func _on_bump(a: int, dv_a: Vector3, b: int, dv_b: Vector3, point: Vector3, stre
 
 
 ## Tempoänderung von einem Rempler: nach vorn/hinten aufs Tempo, zur Seite als Rutschen, nach oben als Hüpfer.
+## Nach vorn schiebt er höchstens bis zum normalen Höchsttempo: Wer schon so schnell fährt, hat vom Auffahren des Hinteren nichts.
 func apply_bump(dv: Vector3) -> void:
 	var forward := Vector2(-sin(_heading), -cos(_heading))
 	var flat := Vector2(dv.x, dv.z)
 	var along := flat.dot(forward)
-	_speed = maxf(_speed + along, -REVERSE_MAX * 1.5)
+	_speed = maxf(minf(_speed + along, maxf(_speed, MAX_SPEED)), -REVERSE_MAX * 1.5)
 	_knock += flat - forward * along
 	_hop_vel = clampf(maxf(_hop_vel, dv.y), 0.0, HOP_MAX)
 

@@ -58,6 +58,8 @@ const BOX_RADIUS := 0.9
 ## auseinander waren, zählt die nächste.
 const BUMP_COST := 0.1
 const BUMP_APART := 0.5
+## Bot: Langsamer als das (m/s) wird er nur, wenn er in einem Hindernis hängt
+const BOT_STUCK_SPEED := 5.0
 const LAUNCH_FACTOR := 0.2 # Absprung: Aufwärtstempo = Tempo × Faktor
 
 var _track := Track.new()
@@ -542,21 +544,22 @@ func _pitch_for(s: float, heading: float) -> float:
 
 
 ## Bot: wählt die freie Spur (seitlicher Versatz), die am wenigsten Lenken kostet, und
-## zielt auf einen Punkt voraus. Rückgabe: (Lenkung, Ducken).
+## zielt auf einen Punkt voraus. Sind alle Spuren irgendwo versperrt, zählt das nächste Hindernis: Zählte ein fernes genauso
+## viel, führe er in den Strohballen direkt vor sich und bliebe in der Kerbe zwischen zweien stecken.
+## Rückgabe: (Lenkung, Ducken).
 func _bot_input() -> Vector2:
-	var look := _hint + 7
 	var here := _track.lateral(Vector2(_pos.x, _pos.z), _hint)
-	# Hindernisse in den nächsten ~40 m: [seitlicher Versatz, Sperrbreite]
-	var blocks: Array[Vector2] = []
+	# Hindernisse in den nächsten ~40 m: (seitlicher Versatz, Sperrbreite, Stützpunkte bis dorthin)
+	var blocks: Array[Vector3] = []
 	for k in _track.hay_spots.size():
 		var spot := _track.hay_spots[k]
 		var i := _track.nearest(spot, _hint + 10, 12)
 		if i >= _hint and i <= _hint + 20:
-			blocks.append(Vector2(_track.lateral(spot, i), _track.hay_radius[k] + BOX_RADIUS + 0.45))
+			blocks.append(Vector3(_track.lateral(spot, i), _track.hay_radius[k] + BOX_RADIUS + 0.45, i - _hint))
 	for mud in _track.mud_spots:
 		var i := _track.nearest(mud, _hint + 10, 12)
 		if i >= _hint and i <= _hint + 20:
-			blocks.append(Vector2(_track.lateral(mud, i), Track.MUD_RADIUS + 0.3))
+			blocks.append(Vector3(_track.lateral(mud, i), Track.MUD_RADIUS + 0.3, i - _hint))
 	var best := _bot_offset
 	var best_cost := INF
 	for k in 19:
@@ -564,11 +567,17 @@ func _bot_input() -> Vector2:
 		var cost := absf(off - here) * 0.5 + absf(off - _bot_offset) * 0.2
 		for b in blocks:
 			if absf(off - b.x) < b.y:
-				cost += 100.0
+				cost += 100.0 * pow(4.0, (20.0 - b.z) / 5.0) # 10 m näher zählt viermal so viel
 		if cost < best_cost:
 			best_cost = cost
 			best = off
-	var ahead := _track.world(look, best)
+	# Steckt er vor einem Hindernis fest, lenkt er quer zur freien Spur. 14 m voraus gezielt drückte er nur weiter dagegen.
+	var look := 7
+	if _speed < BOT_STUCK_SPEED:
+		for b in blocks:
+			if absf(here - b.x) < b.y and absf(best - b.x) >= b.y:
+				look = mini(look, maxi(int(b.z), 1))
+	var ahead := _track.world(_hint + look, best)
 	var to := Vector2(ahead.x - _pos.x, ahead.z - _pos.z)
 	var want := atan2(-to.x, -to.y)
 	var diff := wrapf(want - _heading, -PI, PI)

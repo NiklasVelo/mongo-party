@@ -4,7 +4,8 @@ extends Node
 ## Jeder Bot hat wie im Spiel sein eigenes Rennen auf seinem Rechner; Zustände, Rempler und Fortschritt kommen sofort an.
 ## --map N misst nur diese Strecke, sonst fährt jede Saat auf allen. Eine Zeile je Rennen, am Ende je Strecke die Mittelwerte:
 ## Siegerzeit, alle Zielzeiten, Rundenzeiten, Hänger (mindestens 1 s langsamer als 4 m/s), Sekunden an der Begrenzung und
-## neben der Fahrbahn (je Kart), Zurücksetzungen, Drifts und wie viele davon einen Boost gaben.
+## neben der Fahrbahn (je Kart), Zurücksetzungen, Drifts und wie viele davon einen Boost gaben. Dazu Berührungen je Kart (jede zählt
+## einmal, bis die Karts eine halbe Sekunde getrennt waren) und wie lange sich Karts berühren.
 
 const CmdLine := preload("res://core/cmdline.gd")
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
@@ -53,17 +54,18 @@ func _ready() -> void:
 		tracks = [CmdLine.get_value("map").to_int()]
 	for track: int in tracks:
 		CmdLine.get_args()["course"] = str(track)
-		var sum := { "win": 0.0, "times": [], "laps": [], "stuck": 0, "wall": 0.0, "off": 0.0, "rescues": 0, "drifts": 0, "boosts": 0 }
+		var sum := { "win": 0.0, "times": [], "laps": [], "stuck": 0, "wall": 0.0, "off": 0.0, "rescues": 0, "drifts": 0, "boosts": 0, "bumps": 0, "contact": 0.0 }
 		var races := maxi(1, CmdLine.get_value("partien", "1").to_int())
 		for k in races:
 			_race(count, first + k, sum)
 			await get_tree().process_frame
 		var times: Array = sum["times"]
 		var laps: Array = sum["laps"]
-		print("KART-REIHE %s, %d Karts, %d Rennen: Sieger %.2f s, Ziel %.2f s (%d von %d), Runde %.2f s (beste %.2f), Hänger %d, Wand %.2f s, daneben %.2f s, zurückgesetzt %d, Drifts %.1f, davon mit Boost %.1f" % [
+		print("KART-REIHE %s, %d Karts, %d Rennen: Sieger %.2f s, Ziel %.2f s (%d von %d), Runde %.2f s (beste %.2f), Hänger %d, Wand %.2f s, daneben %.2f s, zurückgesetzt %d, Drifts %.1f, davon mit Boost %.1f, Berührungen %.2f, zusammen %.2f s" % [
 				Game.Track.LAYOUTS[track]["name"], count, races, sum["win"] / races, _mean(times), times.size(), races * count,
 				_mean(laps), laps.min() if not laps.is_empty() else 0.0, sum["stuck"], sum["wall"] / races / count, sum["off"] / races / count, sum["rescues"],
-				float(sum["drifts"]) / races / count, float(sum["boosts"]) / races / count])
+				float(sum["drifts"]) / races / count, float(sum["boosts"]) / races / count,
+				float(sum["bumps"]) / races / count, sum["contact"] / races / count])
 	get_tree().quit()
 
 
@@ -104,12 +106,25 @@ func _race(count: int, saat: int, sum: Dictionary) -> void:
 	var server: Racer = racers[0]
 	var slow := {}
 	var was_drifting := {}
+	var apart := {} # "a:b" -> Schritte seit der letzten Berührung
 	while not server._done:
 		server._time += DT
 		if not server._finish_order.is_empty():
 			server._end_timer -= DT
 		for racer: Racer in racers:
 			racer._drive(DT)
+			for other: Racer in racers:
+				if other == racer or racer._finished_local:
+					continue
+				# Das Spiel schiebt genau auf Abstand, also gilt „liegt an“ als Berührung
+				var key := "%d:%d" % [racer.me, other.me]
+				var there: Vector3 = racer._karts[other.me].position
+				if Vector2(racer._pos.x - there.x, racer._pos.z - there.z).length() < Game.KART_RADIUS * 2.0 + 0.005:
+					sum["contact"] += DT
+					sum["bumps"] += 1 if apart.get(key, 999) > 30 else 0
+					apart[key] = 0
+				else:
+					apart[key] = apart.get(key, 999) + 1
 			for other: Racer in racers:
 				if other != racer:
 					other._karts[racer.me].position = racer._pos

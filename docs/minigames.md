@@ -531,9 +531,12 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
 - Rempler: Wer andere rammt, schubst sie spürbar weg. Der Server rechnet aus den gemeldeten
   Zuständen (Position und Tempo als Vektor) mit der Rammphysik (`minigames/shared/ram_physics.gd`,
   siehe „Rocket Mongos“), wer wen gerammt hat, und schickt jedem Fahrer seine Tempoänderung: nach
-  vorn/hinten aufs Tempo (Auffahren schiebt an, frontal bremst), zur Seite als Rutschen, das sich
-  langsam abbaut, nach oben als kleiner Hüpfer. Wer im Ziel ist, fährt außer Konkurrenz. Der
+  vorn/hinten aufs Tempo (Auffahren schiebt an, aber nie über das normale Höchsttempo; frontal bremst),
+  zur Seite als Rutschen, das sich langsam abbaut, nach oben als kleiner Hüpfer. Wer im Ziel ist, fährt außer Konkurrenz. Der
   Server schreibt am Ende „Kartrennen: Rempler N“ ins Log.
+- Berührung: Liegen zwei Karts aneinander, verliert jeder, dessen Kart das andere berührt, einmal 20 % Tempo (`BUMP_COST`), egal wie lange
+  es dauert und wie schnell der Rechner ist. Die nächste zählt erst, wenn sie eine halbe Sekunde auseinander waren (`BUMP_APART`).
+  Auseinandergeschoben wird nur zur Seite und nach hinten. Test: `tools/kart_rennablauf_test.tscn`.
 - Driften: Leertaste beim Lenken ab ca. 45 km/h. Das Heck rutscht nach außen, ohne Lenken fährt
   man einen weiteren Bogen als normal (Radius ca. 20 m statt 13 m). Einlenken macht ihn eng
   (ca. 12 m), Gegenlenken weit bis geradeaus. Im Drift 5 % weniger Höchsttempo. Beim Loslassen
@@ -733,8 +736,8 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
   Zustands, ein `bool`, 8 Bytes je Paket). HUD: Platz, Tempo, Rangliste und Höhenprofil mit allen Kisten.
 - Wertung: Zieleinlauf, danach Fortschritt; nach dem ersten Zieleinlauf noch 20 s,
   höchstens 180 s. Danach das Schlussbild wie im Kartrennen, im Auslauf hinter dem Ziel (4 s, `max_duration` 230 s). Bots wählen die freie Spur mit dem geringsten Lenkaufwand und ducken
-  auf freier Strecke (Bot-Zeit ca. 1:20).
-- Tests: `tools/seifenkiste_rennen_test.tscn` (Rempler, Ducken, Hindernistext, Schlussbild); Rennzeiten mit Bots misst
+  auf freier Strecke. Ist keine Spur ganz frei, zählt das nächste Hindernis am meisten; wer davor hängt, lenkt quer zur freien Spur.
+- Tests: `tools/seifenkiste_rennen_test.tscn` (Rempler, Ducken, Hindernistext, Schlussbild, Bots vor Hindernissen); Rennzeiten mit Bots misst
   `tools/seifenkiste_messreihe.tscn`.
 - **Führung für Neulinge:** Am Start steht die Taste zum Anschieben groß im Bild und geht im schnellen Takt auf und ab (`anschieb_taste.gd`), bis die Kiste rollt.
   Wer mindestens sechsmal gedrückt hat, sieht sie nie wieder.
