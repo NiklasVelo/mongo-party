@@ -2501,6 +2501,7 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   Monster laufen sie weg. Reaktion und Zielfehler nach `--bot-staerke`.
 - Abklingzeiten prüft der Server nach `_elapsed` oder nach der Wanduhr (`_cooled_down`), damit nach einem Hänger des Servers kein
   Schuss und kein Angriff verfällt. Schneller als im Takt der Abklingzeit kommt trotzdem nichts durch.
+  Genauso gilt die Sperre beim Ein- und Aussteigen (`SWITCH_LOCK`) nach einer der beiden Uhren als um.
 - Tests: `godot --headless --path . res://tools/kaiju_alarm_test.tscn` (Anmeldung, Stadt und Straßen,
   Trefferzylinder, Schüsse und Häuser im Weg, Hieb, Strahl (Ankündigung, Treffer erst nach der Ladezeit), Stampfen, Zertrampeln, Rückkehr, Panzer
   mit Leuchten, Fahren, Lackierung und Aussteigen, Lebensbalken, Flugzeug mit Skin des Spielers,
