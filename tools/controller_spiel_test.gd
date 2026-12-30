@@ -184,6 +184,7 @@ func _test_choice() -> void:
 	_check(MenuPad.using, "Ein gewollter Ausschlag schaltet nicht auf den Controller um")
 	Input.parse_input_event(_stick(0.0))
 	await _frames(2)
+	await _test_return()
 	# Maus und Tastatur: nichts vom Controller
 	Settings.input_device = Settings.INPUT_KEYBOARD
 	MenuPad.apply_choice()
@@ -193,6 +194,10 @@ func _test_choice() -> void:
 	await _expect("Start bei „Maus und Tastatur“", JOY_BUTTON_START, 0, 0)
 	_check(MenuPad.pad() == -1 and not MenuPad.is_down(0, JOY_BUTTON_A), "„Maus und Tastatur“: Minispiele sehen den Controller noch")
 	await _move_mouse("Maus und Tastatur")
+	for axis: JoyAxis in [JOY_AXIS_TRIGGER_RIGHT, JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_RIGHT_X]:
+		await _axis(axis, 1.0)
+		_check(not MenuPad.using and MenuPad.pad() == -1, "„Maus und Tastatur“: Achse %d holt den Controller" % axis)
+		await _axis(axis, 0.0)
 	# Controller: bleibt bei Mausbewegung, geht aber sofort wieder; die Maus kommt trotzdem an
 	Settings.input_device = Settings.INPUT_CONTROLLER
 	MenuPad._device = -1
@@ -207,6 +212,45 @@ func _test_choice() -> void:
 	Settings.input_device = Settings.INPUT_AUTO
 	MenuPad.apply_choice()
 	_reset()
+
+
+## Trigger und rechter Stick holen den Controller nach einer Mausbewegung zurück, ein kleiner Ausschlag oder eine Achse,
+## die nie in Ruhe war, nicht.
+func _test_return() -> void:
+	for axis: JoyAxis in [JOY_AXIS_TRIGGER_RIGHT, JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y]:
+		var what := "Achse %d" % axis
+		await _button(JOY_BUTTON_Y)
+		_check(MenuPad.using, what + ": Y holt den Controller nicht")
+		await _nudge()
+		_check(not MenuPad.using, what + ": Mausbewegung legt den Controller nicht weg")
+		for value: float in [0.2, 0.45, 0.2]:
+			await _axis(axis, value)
+			_check(not MenuPad.using, what + ": kleiner Ausschlag %.2f holt den Controller" % value)
+		await _axis(axis, 0.0)
+		await _axis(axis, 1.0)
+		_check(MenuPad.using and MenuPad.pad() == 0, what + ": voller Ausschlag holt den Controller nicht")
+		await _nudge() # noch gehalten: gilt erst nach dem Loslassen wieder
+		await _axis(axis, 0.8)
+		_check(not MenuPad.using, what + ": gehalten oder driftend holt den Controller")
+		await _axis(axis, 0.0)
+		await _axis(axis, 1.0)
+		_check(MenuPad.using, what + ": nach dem Loslassen gilt der Ausschlag nicht")
+		await _axis(axis, 0.0)
+
+
+func _nudge() -> void:
+	var event := InputEventMouseMotion.new()
+	event.relative = Vector2(10, 0)
+	Input.parse_input_event(event)
+	await _frames(2)
+
+
+func _axis(axis: JoyAxis, value: float) -> void:
+	var event := InputEventJoypadMotion.new()
+	event.axis = axis
+	event.axis_value = value
+	Input.parse_input_event(event)
+	await _frames(2)
 
 
 func _move_mouse(what: String) -> void:

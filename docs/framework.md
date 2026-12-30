@@ -540,7 +540,7 @@ trägt A und B nur ein, solange ein Menü bedient werden kann. Im Minispiel habe
   noch vom Bedienen eines Menüs gedrückt ist, zählt dort erst nach dem Loslassen.
 - Welches Gerät gilt, entscheidet allein `MenuPad` (Einstellung „Steuerung“): `MenuPad.pad()` ist -1, solange der
   Controller nicht dran ist, dann zählen nur Maus und Tastatur. „Automatisch“: das zuletzt benutzte Gerät; ein nur
-  angeschlossener oder driftender Controller schaltet nie um (der Stick muss vorher in der Mitte gewesen sein). „Maus und Tastatur“:
+  angeschlossener oder driftender Controller schaltet nie um (Sticks und Trigger zählen ab halbem Ausschlag und nur, wenn sie vorher in Ruhe waren). „Maus und Tastatur“:
   Controller werden überall übergangen. „Controller“: bleibt trotz Mausbewegung an, bis geklickt oder getippt wird. Maus
   und Tastatur gehen in jeder Stellung weiter, auch in Minispielen mit Controller-Steuerung.
 - Wer Controller-Ereignisse selbst in `_input` auswertet, fragt vorher `MenuPad.skips(event)`.
