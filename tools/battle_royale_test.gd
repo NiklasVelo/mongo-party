@@ -383,9 +383,12 @@ func _reset() -> void:
 	await _frames()
 
 
+## Drei Physikschritte und dabei auch mindestens zwei Bilder. Nur physics_frame reicht nicht: Nach einem Hänger holt Godot mehrere
+## Schritte in einem Bild nach, und wer in _process nachzieht (die Kamera), steht dann noch wie vorher.
 func _frames() -> void:
 	for i in 3:
 		await get_tree().physics_frame
+		await get_tree().process_frame
 
 
 func _give(id: int, kind: String, rarity := -1, count := 1) -> void:
