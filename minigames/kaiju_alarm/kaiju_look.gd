@@ -109,7 +109,6 @@ static func make_building(building: Dictionary) -> Node3D:
 	var root := Node3D.new()
 	var size: Vector3 = building["size"]
 	root.position = building["pos"]
-	var color: Color = HOUSE_COLORS[int(building["color"]) % HOUSE_COLORS.size()]
 	var body := StaticBody3D.new()
 	body.name = "Body"
 	body.collision_layer = HOUSE_LAYER
@@ -122,21 +121,18 @@ static func make_building(building: Dictionary) -> Node3D:
 	body.add_child(col)
 	root.add_child(body)
 	if not NetworkManager.is_dedicated_server():
-		City.house(root, size, color, _seed_of(building))
+		City.house(root, size, house_color(building), seed_of(building))
 	return root
 
 
-static func _seed_of(building: Dictionary) -> int:
+static func house_color(building: Dictionary) -> Color:
+	return HOUSE_COLORS[int(building["color"]) % HOUSE_COLORS.size()]
+
+
+## Feste Saat eines Hauses, nur aus Lage und Höhe.
+static func seed_of(building: Dictionary) -> int:
 	var pos: Vector3 = building["pos"]
 	return absi(int(building["size"].y * 100.0) + int(pos.x * 7.0) * 31 + int(pos.z * 13.0))
-
-
-## Trümmerhaufen, der nach dem Einsturz liegen bleibt.
-static func make_rubble(building: Dictionary) -> Node3D:
-	var root := Node3D.new()
-	root.position = building["pos"]
-	City.rubble(root, HOUSE_COLORS[int(building["color"]) % HOUSE_COLORS.size()], _seed_of(building))
-	return root
 
 
 ## Mecha (riesen.gd). Knoten „LegL“/„LegR“ und „ArmL“/„ArmR“ schwingen beim Laufen.

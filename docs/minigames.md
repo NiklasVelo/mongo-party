@@ -2363,7 +2363,23 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   Häusern (6 bis 26 m hoch, in der Mitte höher), Straßen dazwischen, in der Mitte ein Platz mit
   Brunnen. Lebenspunkte je Haus 40 + 5 je Meter Höhe. Häuser haben einen Kollisionskasten auf Ebene 3
   (Wert 4): Soldaten und Panzer laufen dagegen, Monster und Mecha laufen hindurch. Ein Haus mit 0
-  Lebenspunkten versinkt mit Staubwolke, Trümmer bleiben liegen und halten nicht mehr auf.
+  Lebenspunkten stürzt ein und hält ab diesem Augenblick nicht mehr auf, der Schutthaufen ist nur Bild.
+- **Schaden an den Häusern** (`kaiju_schaden.gd`, nur Bild und Ton, nicht auf dem dedizierten Server): Die Stufe folgt allein aus den
+  Lebenspunkten, die ohnehin übertragen werden. Wo ein Haus bricht, hängt nur vom Haus ab (`plan_of`, feste Saat aus Lage und Höhe),
+  also sieht jeder Rechner dasselbe, auch wenn Meldungen gebündelt ankommen.
+
+  | Rest der Lebenspunkte | Stufe | Bild |
+  |---|---|---|
+  | über 92 % | heil | unverändert, eigenes Material wie bisher |
+  | bis 92 % | Risse | Rissnetz, abgeplatzter Putz, gesprungene Scheiben, alle Lichter aus |
+  | bis 62 % | Bruch | zwei gegenüberliegende obere Ecken fehlen (man sieht in die Zimmer), Dachaufbauten weg, zwei Löcher in den Wänden |
+  | bis 35 % | Brand | eine Ecke reißt weiter auf, drei Löcher, Ruß, Feuer hinter Fenstern, Flammen und Rauchsäule |
+  | 0 | eingestürzt | zerbricht in 3 bis 5 Stücke, Staubring, Brocken, niedriger Schutthaufen mit Glut |
+
+  Obergrenzen: höchstens 8 Häuser zeigen Flammen und Rauch (`MAX_BURNING`, weitere sind verrußt mit Glut), höchstens 4 zerbrechen
+  zugleich (`MAX_FALLING`, ein fünftes beendet das älteste). Bruchstellen, Schutt, Rauch, Flammen, Staub und Brocken sind je ein
+  MultiMesh für die ganze Stadt (Netze in `kaiju_teile.gd`), bewegt in Shadern (`shader/`), ohne Lichter und ohne neue Knoten im Spiel.
+  Test: `tools/kaiju_schaden_test.tscn`, Prüfbilder: Lagen `haus_…`, `stadt_…` und `sicht_…` in `tools/schau/kaiju_alarm.gd`.
 - **Aussehen:** `hafenstadt.gd` baut Häuser (fünf Stile, Läden, Dachgärten, Leuchtreklamen), Straßen, Parks, Basis, Flugfeld, Hafen und Berge;
   jedes Haus bleibt im Grundriss seines Kollisionskastens, Autos, Bäume und Laternen sind nur Bild. Fenster sind einfache Flächen, weil es Tausende
   sind. `riesen.gd` enthält den Baustellen-Mecha (Helm, Baggerschaufel, Abrissbirne; Knoten LegL/R, ArmL/R) und das Tiefseeungetüm.
