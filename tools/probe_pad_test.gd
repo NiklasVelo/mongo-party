@@ -169,7 +169,13 @@ func _pad_showdown() -> void:
 
 
 func _pad_fighters() -> void:
-	var game := _setup("mongo_fighters", 3, true)
+	var game := _start("mongo_fighters", 3, false)
+	await _until(func() -> bool: return game._phase == game.Phase.SELECT, 2.0)
+	await _frames(3)
+	_names(game._hud._hint.text, ["Stick links/Stick rechts Held wählen", "A bestätigen"], "Fighters Heldenwahl")
+	_check(not game._hud._hint.text.contains("Gamepad"), "Fighters: feste Knöpfe in der Heldenwahl: " + game._hud._hint.text)
+	await _drop(game)
+	game = _setup("mongo_fighters", 3, true)
 	_choose_heroes(game)
 	_go(game)
 	await _until(func() -> bool: return game._training != null, 5.0)
@@ -1199,6 +1205,12 @@ func _pad_loading_screen() -> void:
 		overlay._show_intro(MinigameRegistry.get_info(id))
 		var text := _texts(overlay._loading_clip)
 		_names(text.get_slice("Steuerung:", 1).get_slice("Emotes", 0), ["Stick", "A springen"] if id != "piratenschiffe" else ["linker Stick", "RT", "X Station"], "Ladescreen " + id)
+	for sony: bool in [true, false]:
+		MenuPad.sony = sony
+		overlay._show_intro(MinigameRegistry.get_info("mongo_fighters"))
+		var line := _texts(overlay._loading_clip).get_slice("Steuerung:", 1)
+		_names(line, ["Kreuz springen", "L1 blocken", "Quadrat leicht", "Dreieck schwer", "Kreis Spezial"] if sony else ["A springen", "LB blocken", "X leicht", "Y schwer", "B Spezial"], "Ladescreen mongo_fighters")
+		_check(not line.contains("Gamepad"), "Ladescreen mongo_fighters: feste Xbox-Knöpfe: " + line)
 	overlay._show_intro(MinigameRegistry.get_info("schleuder_mongos"))
 	_check(_texts(overlay._loading_clip).contains("Linksklick"), "Ladescreen: Knöpfe in einem Modus ohne Controller")
 	_check(_texts(overlay._loading_clip).contains("Emotes: View öffnet"), "Ladescreen: Emote-Knopf fehlt")

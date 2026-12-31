@@ -29,7 +29,7 @@
 	"%s gewinnt": "%s wins",
 	"%s gewinnt das Turnier!": "%s wins the tournament!",
 	"[{primary}] Schlag        [{interact}] Spezial": "[{primary}] Punch        [{interact}] Special",
-	"{move_left}/{move_right} Held wählen · {jump} bestätigen (Gamepad: Stick, A)": "{move_left}/{move_right} choose fighter · {jump} confirm (gamepad: stick, A)",
+	"{move_left}/{move_right} Held wählen · {jump} bestätigen": "{move_left}/{move_right} choose fighter · {jump} confirm",
 	"%s · Arena %d": "%s · Arena %d",
 	"{spectate_prev}/{spectate_next}: andere Arena": "{spectate_prev}/{spectate_next}: other arena",
 	"%d von %d bereit": "%d of %d ready",

@@ -85,7 +85,7 @@
 	"Maus: Antwort anklicken": "Mouse: click an answer",
 	"Mongo Fighters": "Mongo Fighters",
 	"Prügeln von der Seite, immer eins gegen eins im K.-o.-Turnier. Wähle deinen Kämpfer und hau den Gegner um, bevor die Zeit abläuft!": "A side-view brawler, always one on one in a knockout tournament. Choose your fighter and knock out your opponent before time runs out!",
-	"{move_left}/{move_right} laufen · {jump} springen · {move_back} ducken · {dash} blocken · {primary} leicht · {aim} schwer · {interact} Spezial · Gamepad: Stick, A, X, Y, B, LB/RB": "{move_left}/{move_right} move · {jump} jump · {move_back} crouch · {dash} block · {primary} light · {aim} heavy · {interact} special · Gamepad: stick, A, X, Y, B, LB/RB",
+	"{move_left}/{move_right} laufen · {jump} springen · {move_back} ducken · {dash} blocken · {primary} leicht · {aim} schwer · {interact} Spezial": "{move_left}/{move_right} move · {jump} jump · {move_back} crouch · {dash} block · {primary} light · {aim} heavy · {interact} special",
 	"Mongo-Imbiss": "Mongo Snack Stand",
 	"Bediene deine Kunden schneller als die Konkurrenz: Klick, was sie wollen, und hetz den anderen Ratten auf den Hals. Wer nach einer Minute am meisten Geld hat, gewinnt.": "Serve your customers faster than the competition: click what they want and sic rats on the others. Whoever has the most money after a minute wins.",
 	"Rattenplage": "Rat Plague",

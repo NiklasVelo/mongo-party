@@ -1913,7 +1913,7 @@ func _update_hud() -> void:
 		_hud.hide_special()
 		_hud.set_bracket("")
 		_hud.set_round("")
-		_hud.set_hint(Keybinds.fill(tr("{move_left}/{move_right} Held wählen · {jump} bestätigen (Gamepad: Stick, A)")))
+		_hud.set_hint(Keybinds.fill(tr("{move_left}/{move_right} Held wählen · {jump} bestätigen")))
 		_refresh_select(false)
 		return
 	if _phase == Phase.PRACTICE:
