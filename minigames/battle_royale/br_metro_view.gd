@@ -75,6 +75,17 @@ func setup(metro: BrMetro, map_root: Node3D, map: BrMap) -> void:
 		_sun_energy = sun.light_energy
 
 
+## Winzige Probe des Materials für unten: So übersetzt die Grafikkarte den Shader beim Laden, nicht erst auf der Treppe.
+func sample() -> Node3D:
+	var part := Mesher.Part.new()
+	part.block(Vector3.ONE, Vector3.ZERO, Color.WHITE, TILE)
+	var node := MeshInstance3D.new()
+	node.mesh = part.commit()
+	node.material_override = _material
+	node.add_child(Models.make_mesh_node(node.mesh, Models.glow_material(Color(0.5, 0.65, 0.75), 0.12)))
+	return node
+
+
 func _name_of(stop: int) -> String:
 	return Loc.t(_places[Line.STATIONS[stop]["place"]])
 
@@ -487,7 +498,7 @@ func update(delta: float, eye: Vector3, ride: int) -> void:
 	_map_root.visible = not below or stair_near < 26.0
 	if _sun: # unter der Erde scheint keine Sonne, die Figuren sollen aber zu sehen sein
 		_sun.light_energy = move_toward(_sun.light_energy, _sun_energy * (0.35 if below else 1.0), delta * 2.5)
-		_sun.shadow_enabled = not below
+		_sun.shadow_opacity = 0.0 if below else 1.0 # die Häuser oben werfen hier keine; nicht abschalten, das wäre eine neue Shader-Variante
 	_heads.clear()
 	var ways: Array[Vector3] = []
 	for train in Line.TRAINS:

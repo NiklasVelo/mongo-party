@@ -433,6 +433,20 @@ func _test_loot() -> void:
 		metro.step(DELTA, game._clock, null, null, -1)
 		game._combat._fly(p, DELTA)
 	_check(BrMetro.is_inside(metro.frames[frame].affine_inverse() * p["pos"]), "Granate fliegt aus dem Wagen: %.1v" % (metro.frames[frame].affine_inverse() * p["pos"]))
+	# In jedem Wagen und überall auf der Strecke kommt man an die Kiste heran
+	var blocked: Array = []
+	for i in metro.frames.size():
+		loot._on_ride_chest(700 + i, loot.RIDE_SPOT - Vector3(0, metro.FRAME * (i + 1), 0))
+	for k in 60:
+		_set_time(game, 40.0 + k * metro.line.period / 60.0)
+		for i in metro.frames.size():
+			var here: Vector3 = metro.frames[i] * (loot.RIDE_SPOT - Vector3(0, 0, 1.3))
+			var chest: Vector3 = metro.frames[i] * loot.RIDE_SPOT
+			if not loot.can_reach(here, chest, 2.4):
+				var hit := game.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(here + Vector3.UP * 1.2, chest + Vector3.UP * 0.95, 1))
+				blocked.append([i, snappedf(metro.time, 0.1), here.snappedf(0.1), metro.frames[i].affine_inverse() * hit["position"] if not hit.is_empty() else null, hit.get("normal"), hit.get("shape"),
+						hit["collider"].get_parent().name if not hit.is_empty() else "", metro._wagons.find(hit.get("collider"))])
+	_check(blocked.is_empty(), "Kiste im Zug versperrt, %d-mal: %s" % [blocked.size(), blocked.slice(0, 12)])
 	# Mit der Zeit kommen neue dazu, höchstens eine volle je Wagen
 	for i in 12:
 		loot.server_ride_chest()

@@ -227,6 +227,10 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_metro_view = BrMetroView.new()
 	add_child(_metro_view)
 	_metro_view.setup(_metro, _map_root, _map)
+	var probe := _metro_view.sample()
+	probe.scale = Vector3.ONE * 0.002
+	probe.position = Vector3(0.1, 1.0, 0)
+	_plane.add_child(probe)
 	_combat.setup_view(_hud, _camera)
 	_build_hud()
 	_fx = Fx.of(self)
