@@ -111,5 +111,6 @@
 	"{jump} abspringen (im Flugzeug: {emote_menu} Emote) · {move} lenken/laufen · {crouch} ducken · {primary} schießen/benutzen/zustechen · Granate: {primary} halten zeigt die Flugbahn, loslassen wirft · {aim} zielen · {reload} nachladen · {melee} Messer, {spectate_prev}/{spectate_next} Platz · {interact} aufheben/öffnen, gedrückt halten: wiederbeleben · {drop} ablegen": "{jump} jump out (in the plane: {emote_menu} emote) · {move} steer/move · {crouch} crouch · {primary} shoot/use/stab · grenade: hold {primary} to see its path, release to throw · {aim} aim · {reload} reload · {melee} knife, {spectate_prev}/{spectate_next} slot · {interact} pick up/open, hold: revive · {drop} drop",
 	"Wähl mit {look} und {primary} die Antwort, die ihr am besten gefällt.": "Use {look} and {primary} to pick the answer they'll like best.",
 	"{look}: Antwort wählen · {primary} nimmt sie": "{look}: choose an answer · {primary} confirms",
-	"*Wähl die charmanteste Antwort* mit {look} und {primary}. Die meisten Herzen gewinnen.": "*Pick the most charming answer* with {look} and {primary}. The most hearts win."
+	"*Wähl die charmanteste Antwort* mit {look} und {primary}. Die meisten Herzen gewinnen.": "*Pick the most charming answer* with {look} and {primary}. The most hearts win.",
+	"{primary}: kaufen (all in) oder alles verkaufen": "{primary}: buy (all in) or sell everything"
 }

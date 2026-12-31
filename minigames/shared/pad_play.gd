@@ -38,6 +38,8 @@ const EMOTE_BUTTON := JOY_BUTTON_BACK
 const EMOTE_NAME := "View" # loc
 ## Texte, die nur für Maus und Tastatur stimmen -> dasselbe für den Controller, siehe text()
 const TEXTS := { # loc
+	"Maus: ein Knopf, kaufen (all in) oder alles verkaufen":
+		"{primary}: kaufen (all in) oder alles verkaufen",
 	"*Wähl die charmanteste Antwort* mit der Maus. Die meisten Herzen gewinnen.":
 		"*Wähl die charmanteste Antwort* mit {look} und {primary}. Die meisten Herzen gewinnen.",
 	"Maus: Antwort anklicken":
@@ -118,7 +120,7 @@ const MODES := {
 	"jump_and_run": NAMES, "kissenschlacht": NAMES, "schwerkraft_billard": NAMES, "mongo_mechs": NAMES, "seifenkiste": SOAPBOX, "rocket_mongos": ROCKET, "mongo_fighters": FIGHTERS,
 	"battle_royale": ROYALE, "brueckenbauer": NAMES,
 	"plattform_fallen": NAMES, "sand_run": NAMES, "bodenlava": NAMES, "sumo_ring": NAMES, "malerei": NAMES,
-	"ritterturnier": NAMES, "uboot_sonar": NAMES, "flugabwehr": NAMES, "chaos_minigolf": NAMES, "mongo_date": CLICKS,
+	"ritterturnier": NAMES, "uboot_sonar": NAMES, "flugabwehr": NAMES, "chaos_minigolf": NAMES, "mongo_date": CLICKS, "mongo_boerse": CLICKS,
 }
 const DEADZONE := 0.2
 const TRIGGER_ON := 0.5

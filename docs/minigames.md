@@ -1202,6 +1202,7 @@ Kurzes Börsenspiel nach dem Prinzip „ein Knopf, ein Graph, Farben statt Zahle
 `mongo_boerse`, `minigames/mongo_boerse/`). Bis Dezember 2026 gab es fünf Aktien, Eilmeldungen und
 einen Crash-Knopf; Niklas wollte es intuitiver (Inbox #3692), daher die radikale Vereinfachung.
 
+- **Controller:** A kauft und verkauft.
 - **Hilfen im Spiel:** Startmeldung „Kauf tief, verkauf hoch!“, beim ersten Mal drei Schritte
   (Farben, Knopf, Ziel), in den ersten 20 s die Zeile „Grünes Gerücht? Kaufen! Rotes? Verkaufen!“,
   beim ersten Gerücht jeder Farbe eine Erklärung. Jeder eigene Handel steht kurz unter dem eigenen

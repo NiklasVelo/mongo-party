@@ -4,6 +4,9 @@ extends Control
 ## „Verkaufen (alles)“ ist. Zeigt nur an und meldet Klicks per Signal; was gilt, entscheidet der
 ## Server (mongo_boerse.gd).
 
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
+const PadGlyph := preload("res://ui/pad_glyph.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 const Market := preload("res://minigames/mongo_boerse/market.gd")
 
 signal trade_pressed
@@ -66,7 +69,7 @@ func _ready() -> void:
 		_rumor_lines.append(line)
 
 	button = Button.new()
-	button.focus_mode = Control.FOCUS_NONE
+	MenuPad.reach(button)
 	button.add_theme_font_size_override("font_size", 30)
 	button.add_theme_font_override("font", PartyTheme.TitleFont)
 	button.add_theme_color_override("font_outline_color", PartyTheme.INK)
@@ -75,6 +78,11 @@ func _ready() -> void:
 	_place(root, button, Vector2(CHART_WIDTH / 2.0 - 230.0, TOP + CHART_HEIGHT + 10.0), Vector2(460, 66))
 	_style_button(BUY_COLOR)
 	button.text = "KAUFEN (all in)"
+	var glyph := PadGlyph.new(&"a") # nur am Controller zu sehen
+	glyph.name = "Glyph"
+	button.add_child(glyph)
+	glyph.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
+	glyph.position = Vector2(22.0, (66.0 - PadGlyph.HEIGHT) / 2.0)
 
 	_worth = _label(24, HORIZONTAL_ALIGNMENT_CENTER)
 	PartyTheme.make_title(_worth, 27, Color.WHITE)
@@ -97,6 +105,7 @@ func _process(delta: float) -> void:
 ## can_trade: Teilnehmer und die Börse ist offen. invested: man hat Aktien (Knopf verkauft).
 func set_trading(can_trade: bool, invested: bool) -> void:
 	button.disabled = not can_trade
+	PadPlay.offer(button, can_trade)
 	if invested != _invested or button.text == "":
 		_invested = invested
 		button.text = "VERKAUFEN (alles)" if invested else "KAUFEN (all in)"
