@@ -127,6 +127,7 @@ func _draw() -> void:
 		draw_arc(_to_map(next[0]), maxf(2.0, next[1] * k), 0.0, TAU, 72, Color(0, 0, 0, 0.5), 4.0)
 		draw_arc(_to_map(next[0]), maxf(2.0, next[1] * k), 0.0, TAU, 72, Color.WHITE, 2.0)
 	_draw_places() # über den Linien, unter allen Zeichen
+	_draw_trains()
 	for drop: Vector2 in drops:
 		var at := _to_map(drop)
 		var beat := 1.0 + 0.18 * sin(Time.get_ticks_msec() / 180.0)
@@ -163,6 +164,10 @@ func _draw_metro() -> void:
 	for p in metro_stops:
 		draw_circle(_to_map(p), 3.4 * k, Color(0.05, 0.12, 0.35, 0.85))
 		draw_circle(_to_map(p), 2.0 * k, Color(1, 1, 1, 0.9))
+
+
+func _draw_trains() -> void:
+	var k := 1.35 if big else 1.0
 	for p in trains:
 		var at := _to_map(p)
 		draw_rect(Rect2(at - Vector2.ONE * 3.2 * k, Vector2.ONE * 6.4 * k), Color(0, 0, 0, 0.8))

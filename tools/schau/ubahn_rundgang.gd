@@ -7,10 +7,10 @@ const Rules := preload("res://minigames/battle_royale/br_rules.gd")
 ## [Haltestelle, u, v, y (INF = Gelände), Blick nach u, v, Neigung, Zug, Schritt, Sekunden danach]
 const SHOTS: Array = [
 	[0, 8.6, -17.0, Line.PLATFORM, -4.0, 6.0, -0.08, 0, Line.Step.OPEN, 1.5],
-	[4, -4.6, 15.5, Line.PLATFORM, -2.0, 40.0, -0.03, 0, Line.Step.BRAKE, 0.2],
+	[4, -4.6, 12.0, Line.PLATFORM, -1.0, 30.0, -0.03, 0, Line.Step.BRAKE, -1.8],
 	[0, 5.0, 24.0, INF, 0.0, 9.0, -0.12, 0, Line.Step.DRIVE, 2.0],
 	[5, 9.0, 24.0, INF, 0.0, 6.0, -0.12, 0, Line.Step.DRIVE, 3.0],
-	[3, 0.0, 16.5, Line.PLATFORM, 5.0, 40.0, -0.03, 0, Line.Step.BRAKE, 0.6],
+	[3, 1.0, 9.0, Line.PLATFORM, 5.0, 24.0, -0.03, 0, Line.Step.BRAKE, -1.4],
 	[-1, 0.0, -1.0, 0.0, 0.1, 5.0, -0.18, 0, Line.Step.DRIVE, 4.0],
 ]
 
