@@ -1280,6 +1280,7 @@ func _place_map() -> void:
 	_map_note.offset_bottom = _map_note.offset_top + 20.0
 	if _help: # die Erklärungen oben in der Mitte bleiben neben der großen Karte
 		_help.note_width = NOTE_NARROW if _minimap.big else NOTE_WIDE
+	_metro_view.make_room(_minimap.get_viewport_rect().size.x - _minimap.edge() - 32.0)
 	_fit_center()
 
 

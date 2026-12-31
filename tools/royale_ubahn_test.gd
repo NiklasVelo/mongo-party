@@ -500,6 +500,17 @@ func _test_bots() -> void:
 			# In der Stadt liegen zwei Eingänge auf einer Linie: Genau darauf entlang bleibt man dazwischen, dort hilft das Ausweichen im Spiel
 			var between: bool = entry[0][0] == 0 and way.y == 0.0
 			_check(not fell and (between or here.distance_to(to) < 1.0), "Bot läuft in den Eingang bei %s (%s)" % [Line.STATIONS[entry[0][0]]["place"], way])
+	# Die Durchsage liegt nie auf der Karte, auch nicht auf der großen
+	get_window().size = Vector2i(1280, 720)
+	for big: bool in [true, false]:
+		game._minimap.big = big
+		game._place_map()
+		game._metro_view._announce("Zug fährt ein.\n" + game._metro_view.MIND_THE_GAP, Vector3.ZERO)
+		game._metro_view._panel.visible = true
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var board: Rect2 = game._metro_view._panel.get_global_rect()
+		_check(not board.intersects(game._minimap.get_global_rect()) and board.position.x > 0.0 and board.size.x > 300.0, "Durchsage %s auf der Karte %s" % [board, game._minimap.get_global_rect()])
 	await _stop()
 	_done.append("bots")
 

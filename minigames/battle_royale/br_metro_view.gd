@@ -622,11 +622,20 @@ func setup_board(hud: Control) -> void:
 	_panel.visible = false
 
 
+## Die Durchsage weicht der großen Karte nach links aus; free_right: so weit rechts (Pixel) darf sie reichen.
+func make_room(free_right: float) -> void:
+	if _panel == null:
+		return
+	var half := maxf(_panel.get_combined_minimum_size().x, _panel_text.custom_minimum_size.x) / 2.0
+	var shift := minf(0.0, free_right - _panel.get_viewport_rect().size.x / 2.0 - half)
+	_panel.offset_left = shift - half
+	_panel.offset_right = shift + half
+
+
 func _announce(text: String, at: Vector3) -> void:
 	if _panel == null:
 		return
 	_panel_text.text = text
-	_panel.reset_size()
 	_panel_left = 5.5
 	Sfx.play_at("ubahn_gong", at, -9.0, 20.0, 0.0)
 
