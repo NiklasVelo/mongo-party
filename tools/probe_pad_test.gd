@@ -120,7 +120,7 @@ func _names(text: String, buttons: Array, what: String) -> void:
 		_check(text.contains(button), "%s: Hinweis nennt nicht „%s“: %s" % [what, button, text])
 	var keys := ["Linksklick", "Rechtsklick", "Leertaste", "WASD", "Shift", "Maus "]
 	# Ganze Sätze für die Maus gibt es hier nicht mehr (anderswo „Klicken, um zu spielen“, nur ohne gefangene Maus)
-	if ["Stichfest", "Imbiss", "Mechs", "Brücke", "Ladescreen", "Date", "Börse", "Pferde", "Quiz", "Tippzettel"].any(func(mode: String) -> bool: return what.begins_with(mode)):
+	if ["Lasertag", "Scharf", "Verstecken", "Stichfest", "Imbiss", "Mechs", "Brücke", "Ladescreen", "Date", "Börse", "Pferde", "Quiz", "Tippzettel"].any(func(mode: String) -> bool: return what.begins_with(mode)):
 		keys += ["Maus:", "Mausrad", "Klick"]
 	for key: String in keys:
 		_check(not text.contains(key), "%s: Hinweis nennt noch die Tastatur: %s" % [what, text])
@@ -1304,6 +1304,28 @@ func _quiz_question(game: Minigame, number: int) -> void:
 		if game._number != number or game._state != game.State.QUESTION:
 			game._timer = 0.0
 		return game._number == number and game._state == game.State.QUESTION, 5.0)
+
+
+## Eine Taste kommt als Aktion an, auch ohne Fenster. Ob sie wirkt, zeigt sich nur mit gefangener Maus: works.
+func _acts(what: String, action: StringName, works: Callable, button := JOY_BUTTON_INVALID, axis := JOY_AXIS_TRIGGER_RIGHT) -> void:
+	if button != JOY_BUTTON_INVALID:
+		await _press(button, true)
+	else:
+		await _axis(axis, 1.0)
+	_check(await _until(func() -> bool: return Input.is_action_pressed(action), 1.0), "%s: %s kommt nicht an" % [what, action])
+	_check(not _screen or await _until(works, 1.0), "%s: %s wirkt nicht" % [what, action])
+	if button != JOY_BUTTON_INVALID:
+		await _press(button, false)
+	else:
+		await _axis(axis, 0.0)
+
+
+## Ducken mit B.
+func _ducks(own: PlayerAvatar, what: String) -> void:
+	await _until(func() -> bool: return own.is_on_floor(), 2.0)
+	await _press(JOY_BUTTON_B, true)
+	_check(await _until(func() -> bool: return own.crouching, 1.0), what + ": B duckt nicht")
+	await _press(JOY_BUTTON_B, false)
 
 
 ## Laufen, springen, umschauen; der Hinweis unten folgt mitten in der Runde dem Gerät.
