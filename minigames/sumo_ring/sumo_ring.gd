@@ -12,6 +12,7 @@ extends Minigame
 ## (snowballs.gd); wer getroffen wird, meldet es, und der Server verteilt den Stoß wie beim Rempeln.
 ## Leichtes Schieben ohne Sprint macht jeder Client selbst (weicher Abstand zu anderen).
 
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const Teams := preload("res://core/teams.gd")
 const WaterShader := preload("res://minigames/flieger/water.gdshader")
 const IceShader := preload("res://minigames/sumo_ring/ice.gdshader")
@@ -159,6 +160,7 @@ var _bot_dash_wait := 1.0
 # --- Lebenszyklus ------------------------------------------------------------------
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	PadPlay.make(self)
 	_durchgaenge = 2 if p_players.size() >= 4 else 3
 	_rings = 3 + ceili(p_players.size() / 3.0)
 	_build_scene()

@@ -38,6 +38,8 @@ const EMOTE_BUTTON := JOY_BUTTON_BACK
 const EMOTE_NAME := "View" # loc
 ## Texte, die nur für Maus und Tastatur stimmen -> dasselbe für den Controller, siehe text()
 const TEXTS := { # loc
+	"{jump} abspringen (im Flugzeug: {emote_menu}/1–8 Emote) · {move} lenken/laufen · {crouch} ducken · {primary} schießen/benutzen/zustechen · Granate: {primary.1} halten zeigt die Flugbahn, loslassen wirft · {aim} zielen · {reload} nachladen · {melee} Messer, 1–5/Mausrad Platz · Tab Inventar (ziehen sortiert um) · {interact} aufheben/öffnen, gedrückt halten: wiederbeleben · {drop} ablegen":
+		"{jump} abspringen (im Flugzeug: {emote_menu} Emote) · {move} lenken/laufen · {crouch} ducken · {primary} schießen/benutzen/zustechen · Granate: {primary} halten zeigt die Flugbahn, loslassen wirft · {aim} zielen · {reload} nachladen · {melee} Messer, {spectate_prev}/{spectate_next} Platz · {interact} aufheben/öffnen, gedrückt halten: wiederbeleben · {drop} ablegen",
 	"Klick oder Taste: weiter":
 		"Beliebiger Knopf: weiter",
 	"Ein Stich: Jeder legt eine Karte, die stärkste gewinnt ihn. Klick deine Zahl an.":
@@ -109,6 +111,7 @@ const MODES := {
 	"tung_sahur": NAMES, "mongo_imbiss": CLICKS, "mongo_taktik": CLICKS,
 	"jump_and_run": NAMES, "kissenschlacht": NAMES, "schwerkraft_billard": NAMES, "mongo_mechs": NAMES, "seifenkiste": SOAPBOX, "rocket_mongos": ROCKET, "mongo_fighters": FIGHTERS,
 	"battle_royale": ROYALE, "brueckenbauer": NAMES,
+	"plattform_fallen": NAMES, "sand_run": NAMES, "bodenlava": NAMES, "sumo_ring": NAMES, "malerei": NAMES,
 }
 const DEADZONE := 0.2
 const TRIGGER_ON := 0.5

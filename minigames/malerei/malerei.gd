@@ -6,6 +6,7 @@ extends Minigame
 ## Netzwerk: Der Server bestimmt aus den (synchronisierten) Positionen, wer welches Feld
 ## färbt, und schickt alle Änderungen gebündelt an die Clients. Bomben fragen beim Server an.
 
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const Teams := preload("res://core/teams.gd")
 const FloorShader := preload("res://minigames/malerei/floor.gdshader")
 
@@ -96,6 +97,7 @@ var _bot_timer := 0.0
 # --- Lebenszyklus ------------------------------------------------------------------
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	PadPlay.make(self)
 	if is_team_mode():
 		for t in teams.size():
 			_group_colors.append(Teams.team_color(t))

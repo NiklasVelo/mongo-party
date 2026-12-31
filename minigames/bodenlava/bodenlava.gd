@@ -7,6 +7,7 @@ extends Minigame
 ## Der Bauplan (krater_plan.gd) folgt aus der Saat der Runde und ist überall gleich. Alles andere entscheidet der
 ## Server und schickt es: Höhe und Tempo der Lava (lavafluss.gd), brechende Blöcke, Brocken, Geysire, wer raus ist.
 
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const Teams := preload("res://core/teams.gd")
 const Plan := preload("res://minigames/bodenlava/krater_plan.gd")
 const Lava := preload("res://minigames/bodenlava/lavafluss.gd")
@@ -108,6 +109,7 @@ var _bump_ready: Dictionary = {} # [Schubser, Opfer] -> frühester nächster Stu
 # --- Lebenszyklus ------------------------------------------------------------------
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	PadPlay.make(self)
 	_plan = Plan.new(GameManager.round_seed)
 	for block in _plan.blocks:
 		_live.append({ "state": State.WHOLE, "timer": 0.0, "body": null, "by": 0 })
