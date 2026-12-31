@@ -2060,6 +2060,7 @@ eines Teams bekommen deshalb dieselben Punkte.
 
 ## Lasertag
 
+- **Controller:** rechter Stick zielt, RT halten schießt, Y lädt nach, B duckt, LB/RB zuschauen.
 - Ego-Perspektive, solo oder Team (kein Eigenbeschuss, Strahlen gehen durch Teamkollegen),
   ab 2 Spielern. Ein Durchgang von 2,5 Minuten. Jeder hat 3 Leben ohne Regeneration;
   der dritte Treffer schaltet aus und gibt dem Schützen einen Punkt.

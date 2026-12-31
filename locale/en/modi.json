@@ -64,7 +64,7 @@
 	"Nur vier große Lampen! Klingt leicht, aber die Reihenfolge wird genauso lang.": "Only four big lights! Sounds easy, but the sequence gets just as long.",
 	"Lasertag": "Laser Tag",
 	"Neonlicht, enge Gänge, Laserpistolen! Drei Treffer schalten einen Gegner aus und geben einen Punkt. Wer nach 2,5 Minuten die meisten hat, gewinnt.": "Neon lights, tight corridors, laser guns! Three hits take out an opponent and score a point. Most points after 2.5 minutes wins.",
-	"{move} laufen · {jump} springen · {crouch} ducken · Maus zielen · {primary} (halten) schießen · {reload} nachladen": "{move} move · {jump} jump · {crouch} crouch · Mouse aims · {primary} (hold) shoot · {reload} reload",
+	"{move} laufen · {jump} springen · {crouch} ducken · {look} zielen · {primary} (halten) schießen · {reload} nachladen": "{move} move · {jump} jump · {crouch} crouch · {look} aim · {primary} (hold) shoot · {reload} reload",
 	"Ein Treffer": "One Hit",
 	"Jeder Treffer schaltet sofort aus und gibt einen Punkt.": "Every hit takes you out instantly and scores a point.",
 	"Energiekern": "Energy Core",
