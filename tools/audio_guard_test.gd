@@ -5,7 +5,10 @@ extends Node
 ## stehen (hier hält ein eigener Thread so lange die Sperre, die er dabei hält). Godot löscht ausgetauschte
 ## Ton-Einstellungen nach zwei Bildern, also darf der Hauptthread in dieser Zeit keine zwei Bilder weiterkommen.
 ## Gegenprobe im selben Test: Ohne den Wächter läuft er weiter, die Messung sieht den Fehler also.
+## Dazu der Clip im Ladescreen (VideoStreamPlayer): Er darf nicht gelöscht sein, solange der Ton-Thread mischt.
 
+const LoadingClip := preload("res://ui/loading_clip.gd")
+const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const HOLD_MSEC := 200
 const REPEATS := 5
 
@@ -37,8 +40,43 @@ func _ready() -> void:
 		_check(without > 2, "Gegenprobe: ohne Wächter nur %d Bilder, die Messung taugt nichts" % without)
 		get_tree().process_frame.connect(guard.wait_for_mix)
 
+	await _test_loading_clip()
+
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
+
+
+func _test_loading_clip() -> void:
+	for i in REPEATS:
+		var clip := LoadingClip.create(MinigameRegistry.get_info("scharfschuetzen"), null)
+		_check(clip.player != null, "Ladescreen ohne Clip, hier gibt es nichts zu prüfen")
+		add_child(clip)
+		await get_tree().process_frame
+		_check(_freed_while_mixing(clip) == false, "Clip im Ladescreen wird gelöscht, während der Ton-Thread mischt")
+	# Gegenprobe: ein ungeschützter Player ist weg, bevor der Ton-Thread fertig ist
+	var bare := VideoStreamPlayer.new()
+	add_child(bare)
+	await get_tree().process_frame
+	_check(_freed_while_mixing(bare), "Gegenprobe: Godot wartet beim Löschen selbst, die Messung taugt nichts (oder der Schutz ist unnötig)")
+
+
+## Löscht node, während der Ton-Thread „mischt“ (ein eigener Thread hält dessen Sperre). true: node war vor dem Ende weg.
+func _freed_while_mixing(node: Node) -> bool:
+	var thread := Thread.new()
+	thread.start(_hold)
+	while not _is_held():
+		OS.delay_usec(200)
+	node.free()
+	var early := _is_held()
+	thread.wait_to_finish()
+	return early
+
+
+func _is_held() -> bool:
+	_mutex.lock()
+	var held := _held
+	_mutex.unlock()
+	return held
 
 
 ## Hält die Sperre des Ton-Treibers für HOLD_MSEC und zählt die Bilder, die währenddessen beginnen.
