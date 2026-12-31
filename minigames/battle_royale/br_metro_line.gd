@@ -53,6 +53,7 @@ const TRAINS := 2
 const WAGONS := 3
 const PITCH := 10.5
 const BOGIE := 3.6
+const RAIL_STEP := 0.5
 const SPEED := 18.0
 const ACCEL := 4.2
 const DWELL := 9.5
@@ -71,11 +72,13 @@ var stops: Array[float] = []
 var plans: Array = []
 var period := 0.0
 
+var _rails := {} # Richtung -> [Punkte, Länge bis dorthin]
 var _parts: Array = [] # [s von, Länge, Anfang, Winkel, Krümmung]
 
 
 func _init() -> void:
 	_build_path()
+	_build_rails()
 	for way: int in [1, -1]:
 		var plan: Array = []
 		var t := 0.0
@@ -239,9 +242,10 @@ func wait_for(train: int, stop: int, t: float) -> float:
 ## Lage eines Wagens (0 vorn): Boden in Höhe des Bahnsteigs, -Z zeigt in Fahrtrichtung.
 func wagon_transform(train: int, wagon: int, s: float) -> Transform3D:
 	var way := way_of(train)
-	var middle := s + way * ((WAGONS - 1) / 2.0 - wagon) * PITCH
-	var front := on_track(middle + way * BOGIE, way)
-	var back := on_track(middle - way * BOGIE, way)
+	# Abstände auf dem eigenen Gleis messen: Innen im Bogen ist es kürzer als die Mitte, sonst schöben sich die Wagen ineinander
+	var middle := _to_rail(s, way) + way * ((WAGONS - 1) / 2.0 - wagon) * PITCH
+	var front := _on_rail(middle + way * BOGIE, way)
+	var back := _on_rail(middle - way * BOGIE, way)
 	var ahead := (front - back).normalized()
 	var center := (front + back) / 2.0
 	return Transform3D(Basis(Vector3.UP, atan2(-ahead.x, -ahead.y)), Vector3(center.x, PLATFORM, center.y))
@@ -249,6 +253,37 @@ func wagon_transform(train: int, wagon: int, s: float) -> Transform3D:
 
 func on_track(s: float, way: int) -> Vector2:
 	return beside(s, way * track_offset(s))
+
+
+## Beide Gleise in Stücken von rund RAIL_STEP m: Punkte und zurückgelegte Länge. Spart im Spiel das Rechnen auf den Bögen.
+func _build_rails() -> void:
+	for way: int in [1, -1]:
+		var count := ceili(length / RAIL_STEP)
+		var points := PackedVector2Array()
+		var lengths := PackedFloat64Array()
+		var total := 0.0
+		for i in count + 1:
+			points.append(on_track(length * i / count, way))
+			if i > 0:
+				total += points[i].distance_to(points[i - 1])
+			lengths.append(total)
+		_rails[way] = [points, lengths]
+
+
+## Von der Mitte der Strecke (s) zur Länge auf dem Gleis.
+func _to_rail(s: float, way: int) -> float:
+	var lengths: PackedFloat64Array = _rails[way][1]
+	var f := fposmod(s, length) / length * (lengths.size() - 1)
+	var i := mini(int(f), lengths.size() - 2)
+	return lerpf(lengths[i], lengths[i + 1], f - i)
+
+
+func _on_rail(at_length: float, way: int) -> Vector2:
+	var points: PackedVector2Array = _rails[way][0]
+	var lengths: PackedFloat64Array = _rails[way][1]
+	at_length = fposmod(at_length, lengths[-1])
+	var i := clampi(lengths.bsearch(at_length) - 1, 0, points.size() - 2)
+	return points[i].lerp(points[i + 1], (at_length - lengths[i]) / maxf(lengths[i + 1] - lengths[i], 0.0001))
 
 
 # --- Haltestellen und Treppen --------------------------------------------------------------------------------
