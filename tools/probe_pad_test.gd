@@ -703,16 +703,15 @@ func _pad_billiard() -> void:
 ## Bauen mit Steuerkreuz und A, dann laufen, schießen, Arm und Modul.
 func _pad_mechs() -> void:
 	var game := _setup("mongo_mechs", 4, true)
+	_go(game)
+	# Die Teile sind gelost, die Arme hier fest: zwei mit Knopf. Erst nach dem Start, der lost neu
 	game._options["arm"] = ["schild", "faust", "duese"]
 	game._fill_build_panel()
 	var arms: Array[Button] = []
-	_go(game)
 	await _frames(4)
 	_names(game._help.step_text() + game._hint_label.text, ["Steuerkreuz"], "Mechs")
 	for arm: String in ["faust", "duese"]:
-		if game._option_buttons.has("arm:" + arm):
-			arms.append(game._option_buttons["arm:" + arm])
-	_check(not arms.is_empty(), "Mechs: kein Arm mit Knopf zur Wahl")
+		arms.append(game._option_buttons["arm:" + arm])
 	for button: Button in arms:
 		_check(button.tooltip_text.begins_with("LT: "), "Mechs: Beschreibung nennt den Knopf nicht: " + button.tooltip_text)
 	await _keyboard()
