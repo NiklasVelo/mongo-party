@@ -7,7 +7,7 @@ extends Node
 ##   PadPlay.make(self)                       # in setup(), vor der Anzeige; dazu die Kennung in MODES
 ##
 ## Belegung: linker Stick laufen, rechter Stick umschauen und zielen (als Mausbewegung, wenn das Spiel die Maus fängt),
-## A springen, X benutzen, Y nachladen oder trommeln, RT schießen/Aktion, LT zielen, LB sprinten, B ducken, zuschauen LB/RB.
+## A springen, X benutzen, Y nachladen, trommeln oder pfeifen, RT schießen/Aktion, LT zielen, LB sprinten, B ducken, zuschauen LB/RB.
 ## View (PlayStation: Share/Create) öffnet das Emote-Rad. Welches Gerät gilt, entscheidet MenuPad. Bei offenem Pausenmenü und außerhalb der Runde ist nichts gedrückt.
 ## Was ohne Controller gedrückt wird, bleibt unberührt.
 
@@ -16,7 +16,7 @@ const CmdLine := preload("res://core/cmdline.gd")
 
 const BUTTONS := {
 	&"jump": JOY_BUTTON_A, &"interact": JOY_BUTTON_X, &"crouch": JOY_BUTTON_B, &"dash": JOY_BUTTON_LEFT_SHOULDER,
-	&"reload": JOY_BUTTON_Y, &"drum": JOY_BUTTON_Y, # nie im selben Modus
+	&"reload": JOY_BUTTON_Y, &"drum": JOY_BUTTON_Y, &"whistle": JOY_BUTTON_Y, # nie im selben Modus
 	&"spectate_prev": JOY_BUTTON_LEFT_SHOULDER, &"spectate_next": JOY_BUTTON_RIGHT_SHOULDER,
 }
 const TRIGGERS := { &"primary": JOY_AXIS_TRIGGER_RIGHT, &"aim": JOY_AXIS_TRIGGER_LEFT }
@@ -25,7 +25,7 @@ const NAMES := { # loc
 	&"move": "linker Stick", &"look": "rechter Stick",
 	&"move_left": "Stick links", &"move_right": "Stick rechts", &"move_forward": "Stick hoch", &"move_back": "Stick runter",
 	&"jump": "A", &"interact": "X", &"crouch": "B", &"dash": "LB", &"primary": "RT", &"aim": "LT",
-	&"reload": "Y", &"drum": "Y", &"spectate_prev": "LB", &"spectate_next": "RB",
+	&"reload": "Y", &"drum": "Y", &"whistle": "Y", &"spectate_prev": "LB", &"spectate_next": "RB",
 }
 ## Am PlayStation-Controller (MenuPad.sony) heißen die Knöpfe in allen Hinweisen so, wie sie dort beschriftet sind (im Menü zeichnet
 ## sie ui/pad_glyph.gd). Das Steuerkreuz steht ausgeschrieben, „Kreuz“ allein ist der Knopf.
@@ -132,7 +132,7 @@ const MODES := {
 	"jump_and_run": NAMES, "kissenschlacht": NAMES, "schwerkraft_billard": NAMES, "mongo_mechs": NAMES, "seifenkiste": SOAPBOX, "rocket_mongos": ROCKET, "mongo_fighters": FIGHTERS,
 	"battle_royale": ROYALE, "brueckenbauer": NAMES,
 	"plattform_fallen": NAMES, "sand_run": NAMES, "bodenlava": NAMES, "sumo_ring": NAMES, "malerei": NAMES,
-	"ritterturnier": NAMES, "uboot_sonar": NAMES, "flugabwehr": NAMES, "chaos_minigolf": NAMES, "mongo_date": CLICKS, "mongo_boerse": CLICKS, "pferderennen": CLICKS, "wissensabfrage": CLICKS, "lasertag": NAMES, "scharfschuetzen": NAMES,
+	"ritterturnier": NAMES, "uboot_sonar": NAMES, "flugabwehr": NAMES, "chaos_minigolf": NAMES, "mongo_date": CLICKS, "mongo_boerse": CLICKS, "pferderennen": CLICKS, "wissensabfrage": CLICKS, "lasertag": NAMES, "scharfschuetzen": NAMES, "verstecken": NAMES,
 }
 const DEADZONE := 0.2
 const TRIGGER_ON := 0.5

@@ -35,7 +35,7 @@ func _ready() -> void:
 		"hot_potato": _pad_potato, "stichfest": _pad_stichfest, "mongo_kueche": _pad_kitchen, "piratenschiffe": _pad_pirates,
 		"kaiju_alarm": _pad_kaiju, "runner_sniper": _pad_sniper, "tung_sahur": _pad_tung, "mongo_imbiss": _pad_imbiss, "mongo_taktik": _pad_taktik,
 		"kissenschlacht": _pad_pillow, "rocket_mongos": _pad_rocket, "schwerkraft_billard": _pad_billiard, "mongo_mechs": _pad_mechs, "brueckenbauer": _pad_bridge,
-		"battle_royale": _pad_royale, "seifenkiste": _pad_soapbox, "jump_and_run": _pad_jump, "wechsel": _pad_switch, "plattform_fallen": _pad_tiles, "sand_run": _pad_sand, "bodenlava": _pad_lava, "sumo_ring": _pad_sumo, "malerei": _pad_paint, "scharfschuetzen": _pad_snipers, "lasertag": _pad_laser, "wissensabfrage": _pad_quiz, "pferderennen": _pad_horses, "mongo_boerse": _pad_market, "mongo_date": _pad_date, "chaos_minigolf": _pad_golf, "flugabwehr": _pad_flak, "uboot_sonar": _pad_sonar, "ritterturnier": _pad_knights, "menue": _pad_menu, "ladescreen": _pad_loading_screen, "emote_rad": _pad_wheel, "texte": _pad_texts,
+		"battle_royale": _pad_royale, "seifenkiste": _pad_soapbox, "jump_and_run": _pad_jump, "wechsel": _pad_switch, "plattform_fallen": _pad_tiles, "sand_run": _pad_sand, "bodenlava": _pad_lava, "sumo_ring": _pad_sumo, "malerei": _pad_paint, "verstecken": _pad_hide, "scharfschuetzen": _pad_snipers, "lasertag": _pad_laser, "wissensabfrage": _pad_quiz, "pferderennen": _pad_horses, "mongo_boerse": _pad_market, "mongo_date": _pad_date, "chaos_minigolf": _pad_golf, "flugabwehr": _pad_flak, "uboot_sonar": _pad_sonar, "ritterturnier": _pad_knights, "menue": _pad_menu, "ladescreen": _pad_loading_screen, "emote_rad": _pad_wheel, "texte": _pad_texts,
 	}
 	var only := CmdLine.get_value("nur").split(",", false)
 	for id: String in jobs:
@@ -1383,6 +1383,83 @@ func _pad_snipers() -> void:
 	await _drop(game)
 
 
+## Als Versteckter: X verwandelt, Y pfeift. Als Sucher: RT tippt an. Gefunden im Team: LB/RB wechselt.
+func _pad_hide() -> void:
+	var game := _setup("verstecken", 4, false)
+	_go(game)
+	await _hide_round(game, [2, 1, 3, 4])
+	var own: PlayerAvatar = game._avatars.local_avatar
+	_check(game._hiders.has(1), "Verstecken: Spieler 1 versteckt sich nicht")
+	await _hide_phase(game, game.State.HIDE)
+	await _check_walk(own, "Verstecken")
+	await _check_look("Verstecken")
+	if _screen:
+		await _shows(func() -> String: return game._hint_label.text, ["X"], "Verstecken Hinweis")
+	_check(await _face_prop(game), "Verstecken: kein Ding zum Anschauen gefunden")
+	await _acts("Verstecken", &"interact", func() -> bool: return game._disguise.has(1), JOY_BUTTON_X)
+	await _hide_phase(game, game.State.SEEK)
+	if _screen:
+		await _shows(func() -> String: return game._hint_label.text, ["Y: laut pfeifen"], "Verstecken Hinweis Pfeifen")
+	var points: float = game._points[1]
+	await _acts("Verstecken", &"whistle", func() -> bool: return game._points[1] > points, JOY_BUTTON_Y)
+	# Gefunden, mit festen Teams: den eigenen Leuten zuschauen
+	game.teams = [[1, 2], [3, 4]]
+	game._team_scores = [0.0, 0.0]
+	game._hiders.assign([2])
+	game._seekers.assign([3, 4])
+	if _screen:
+		await _shows(func() -> String: return game._hint_label.text, ["LB / RB: wechseln"], "Verstecken raus")
+	for step: Array in [[JOY_BUTTON_RIGHT_SHOULDER, 1], [JOY_BUTTON_LEFT_SHOULDER, 0]]:
+		await _button(step[0])
+		_check(await _until(func() -> bool: return game._spectate == step[1], 1.0), "Verstecken: Zuschauen steht auf %d statt %d" % [game._spectate, step[1]])
+	await _drop(game)
+	game = _setup("verstecken", 4, false)
+	_go(game)
+	await _hide_round(game, [1, 2, 3, 4])
+	_check(game._seekers.has(1), "Verstecken: Spieler 1 sucht nicht")
+	await _hide_phase(game, game.State.HIDE)
+	await _hide_phase(game, game.State.SEEK)
+	if _screen:
+		await _shows(func() -> String: return game._hint_label.text, ["RT: verdächtiges Objekt"], "Verstecken Sucher")
+	_check(await _face_prop(game), "Verstecken: kein Ding zum Antippen gefunden")
+	await _acts("Verstecken", &"primary", func() -> bool: return game._tap_cooldown > 0.0)
+	await _drop(game)
+
+
+## Durchgang 1 noch einmal, aber mit dieser Reihenfolge: Der Erste sucht.
+func _hide_round(game: Minigame, order: Array[int]) -> void:
+	game._round = 0
+	game._order = order
+	game._start_round()
+	await _until(func() -> bool: return game._state == game.State.PREP, 1.0)
+
+
+func _hide_phase(game: Minigame, state: int) -> void:
+	game._timer = 0.0
+	_check(await _until(func() -> bool: return game._state == state, 2.0), "Verstecken: Phase %d kommt nicht" % state)
+
+
+## Stellt die eigene Figur so vor ein Ding, dass es im Fadenkreuz liegt.
+func _face_prop(game: Minigame) -> bool:
+	var own: PlayerAvatar = game._avatars.local_avatar
+	for body: Node3D in game._world.find_children("*", "StaticBody3D", true, false):
+		if not body.has_meta("prop_kind"):
+			continue
+		for side: float in [0.0, PI / 2.0, PI, -PI / 2.0]:
+			var at := body.global_position + Vector3(sin(side), 0, cos(side)) * 1.8
+			own.teleport(Vector3(at.x, 0.1, at.z), side)
+			game._camera.yaw = side
+			game._camera.pitch = -0.35
+			game._camera.snap_to_target()
+			for i in 4: # Kamera und Strahl folgen mit den nächsten Physikschritten
+				await get_tree().physics_frame
+				await get_tree().process_frame
+			var hit: Dictionary = game._ray_world()
+			if not hit.is_empty() and hit["collider"].has_meta("prop_kind") and own.global_position.distance_to(hit["position"]) < 2.0:
+				return true
+	return false
+
+
 ## Laufen, springen, umschauen; der Hinweis unten folgt mitten in der Runde dem Gerät.
 func _pad_jump() -> void:
 	await _keyboard()
@@ -1511,7 +1588,7 @@ func _pad_loading_screen() -> void:
 		_check(not _needs_mouse(overlay), "Ladescreen %s: „Braucht Maus und Tastatur“ trotz Controller" % id)
 	for step: Array in [["stichfest", "Steuerkreuz: Ansage"], ["brueckenbauer", "LB / RB: Baustoff"], ["mongo_imbiss", "Steuerkreuz und A"],
 			["plattform_fallen", "linker Stick laufen · A springen · rechter Stick: Kamera"], ["sand_run", "LB/RB zuschauen"],
-			["bodenlava", "RT stampfen"], ["sumo_ring", "RT oder LB rempeln"], ["malerei", "RT Farbbombe"], ["ritterturnier", "RT oder A: Lanze senken"], ["uboot_sonar", "A Sonar-Ping"], ["flugabwehr", "X an eine freie Flak setzen"], ["chaos_minigolf", "rechter Stick: zielen · RT halten"], ["mongo_date", "Steuerkreuz: Antwort wählen · A nimmt sie"], ["mongo_boerse", "A: kaufen (all in)"], ["pferderennen", "Steuerkreuz: Läuferin wählen · A setzt"], ["wissensabfrage", "Steuerkreuz: Antwort wählen bzw. Regler"], ["lasertag", "rechter Stick zielen · RT (halten) schießen"], ["scharfschuetzen", "rechter Stick zielen · RT schießen · LT (halten) Zielfernrohr"], ["battle_royale", "LB/RB Platz"]]:
+			["bodenlava", "RT stampfen"], ["sumo_ring", "RT oder LB rempeln"], ["malerei", "RT Farbbombe"], ["ritterturnier", "RT oder A: Lanze senken"], ["uboot_sonar", "A Sonar-Ping"], ["flugabwehr", "X an eine freie Flak setzen"], ["chaos_minigolf", "rechter Stick: zielen · RT halten"], ["mongo_date", "Steuerkreuz: Antwort wählen · A nimmt sie"], ["mongo_boerse", "A: kaufen (all in)"], ["pferderennen", "Steuerkreuz: Läuferin wählen · A setzt"], ["wissensabfrage", "Steuerkreuz: Antwort wählen bzw. Regler"], ["lasertag", "rechter Stick zielen · RT (halten) schießen"], ["scharfschuetzen", "rechter Stick zielen · RT schießen · LT (halten) Zielfernrohr"], ["verstecken", "rechter Stick umsehen · X: in angeschautes"], ["battle_royale", "LB/RB Platz"]]:
 		overlay._show_intro(MinigameRegistry.get_info(step[0]))
 		_names(_texts(overlay._loading_clip), [step[1]], "Ladescreen " + step[0])
 	_check(Keybinds.pad_names.is_empty(), "Ladescreen lässt die Knopfnamen stehen")

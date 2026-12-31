@@ -196,7 +196,7 @@
 	"{move} steuern (hinten = rückwärts) · {jump} Sonar-Ping · {primary} Torpedo · {spectate_prev}/{spectate_next} zuschauen": "{move} steer (back = reverse) · {jump} sonar ping · {primary} torpedo · {spectate_prev}/{spectate_next} spectate",
 	"Verstecken": "Hide and Seek",
 	"Versteckspiel auf dem Bauernhof, im Wald oder in der Stadt! Verwandle dich in ein Objekt und fall nicht auf. Wer gefunden wird, sucht mit. 3 Durchgänge.": "Hide and seek on the farm, in the woods or in town! Turn into an object and don't stand out. Once you're found, you join the search. 3 rounds.",
-	"{move} laufen · Maus umsehen · {interact}: in angeschautes Objekt verwandeln · {whistle}: pfeifen (+1 Punkt) · {primary}: antippen (Sucher)": "{move} move · Mouse look around · {interact}: turn into the object you're looking at · {whistle}: whistle (+1 point) · {primary}: tag (seeker)",
+	"{move} laufen · {look} umsehen · {interact}: in angeschautes Objekt verwandeln · {whistle}: pfeifen (+1 Punkt) · {primary}: antippen (Sucher)": "{move} move · {look} look around · {interact}: turn into the object you're looking at · {whistle}: whistle (+1 point) · {primary}: tag (seeker)",
 	"Wissensabfrage": "Trivia Circle",
 	"Allgemeinwissen im Stuhlkreis: vier Antworten oder Schätzfrage. Solo hast du 3 Leben, im Team zählen Punkte.": "General knowledge in a circle of chairs: four answers or an estimate. Solo you have 3 lives, in teams it's all about points.",
 	"Maus: Antwort anklicken bzw. Regler schieben und einloggen": "Mouse: click an answer, or move the slider and lock it in",

@@ -23,6 +23,7 @@ extends Minigame
 ## Netzwerk: Bewegung ist client-autoritativ (AvatarSync). Verwandeln und Fangen fragen
 ## beim Server an; der prüft und schickt das Ergebnis an alle.
 
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const Props := preload("res://minigames/verstecken/props.gd")
 const Maps := preload("res://minigames/verstecken/maps.gd")
 const Umland := preload("res://minigames/verstecken/umland.gd")
@@ -120,6 +121,7 @@ var _map_name := "Bauernhof" # noloc
 # --- Lebenszyklus ------------------------------------------------------------------
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	PadPlay.make(self)
 	_build_map(_choose_map())
 	NetworkManager.log_info("Verstecken: Karte %s" % _map_name)
 	_rounds_total = team_rounds(teams.size()) if is_team_mode() else mini(p_players.size(), 3)

@@ -399,6 +399,7 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
 
 ## Verstecken
 
+- **Controller:** X verwandelt, Y pfeift, RT tippt an, rechter Stick schaut um, LB/RB wechselt beim Zuschauen.
 - Prop Hunt auf einer von drei Karten, je 78,4 x 78,4 m (`Maps.HALF_SIZE`; `minigames/verstecken/`, Karten in `maps.gd`).
   Welche drankommt, entscheidet pro Runde der Zufall: `Maps.pick(GameManager.round_seed)`, den
   Zufallswert lost der Server beim Rundenstart aus und schickt ihn an alle Clients (auch an später
