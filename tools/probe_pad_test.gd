@@ -867,9 +867,11 @@ func _pad_tiles() -> void:
 
 ## Dieser Hinweis steht nur bis zum Start da.
 func _pad_hint_before_start(game: Minigame, wanted: Array) -> void:
-	await _frames(3)
+	# Der Hinweis folgt mit dem nächsten Physikschritt, auf einem ausgelasteten Rechner vergehen Bilder ohne einen
+	await _until(func() -> bool: return game._hint_label.text.contains("linker Stick"), 1.0)
 	_names(game._hint_label.text, wanted, "Plattform")
 	await _keyboard()
+	await _until(func() -> bool: return game._hint_label.text.contains("WASD"), 1.0)
 	_contains(game._hint_label.text, ["WASD laufen", "Leertaste springen", "Maus: Kamera"], "Plattform Tastatur")
 	await _button(JOY_BUTTON_Y)
 
