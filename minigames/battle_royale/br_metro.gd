@@ -470,6 +470,17 @@ func is_below(pos: Vector3) -> bool:
 	return pos.y < Line.CEILING and contains(pos)
 
 
+## Platz oben vor dem nächsten Eingang (index: mehrere nebeneinander).
+func exit_near(pos: Vector3, index: int) -> Vector3:
+	var best := 0
+	for i in _stairs.size():
+		if Line.hole(_stairs[i]).get_center().distance_to(Vector2(pos.x, pos.z)) < Line.hole(_stairs[best]).get_center().distance_to(Vector2(pos.x, pos.z)):
+			best = i
+	var stair: Array = _stairs[best]
+	var p := Line.place(stair[0], stair[1] + [0.0, 1.1, -1.1, 2.0][index % 4], stair[4] + stair[2] * 1.6)
+	return Vector3(p.x, levels[best] + 0.05, p.y)
+
+
 # --- Server -------------------------------------------------------------------------------------------------
 
 ## Erfasst ein fahrender Zug diese Stelle (Füße)? Wer im Wagen mitfährt, wird gar nicht erst gefragt.

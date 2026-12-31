@@ -396,6 +396,10 @@ func _test_death_and_zone() -> void:
 		game._zone_tick(0.5)
 		_check(game.in_zone_damage(3) and float(game._health[3]) < health, "kein Zonenschaden in der Haltestelle")
 		_check(game.in_zone_damage(4) == game._zone.is_outside(metro.frames[1].origin, 260.0), "Zone zählt im Zug nicht an seiner Stelle")
+		# Gewinnt jemand unten, entsteht das Schlussbild oben am Eingang
+		_place(game, 3, Vector3(0, Line.PLATFORM + 0.02, 1.0))
+		var figure: Node3D = game._finale_figure(3)
+		_check(figure != null and figure.global_position.y > 1.5 and not metro.is_below(figure.global_position), "Sieger bleibt fürs Schlussbild unter der Erde")
 		var was := metro.frames[0].origin
 		_set_time(game, 268.0)
 		_check(metro.frames[0].origin.distance_to(was) > 1.0 or metro.trains[0]["held"] >= 0.0, "Zug hält wegen der Zone")

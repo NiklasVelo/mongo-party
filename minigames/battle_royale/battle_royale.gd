@@ -150,6 +150,7 @@ var _bot_dodge := 0.0
 var _bot_dodge_dir := Vector2.ZERO
 
 # U-Bahn, nur Anzeige
+var _winners_up := 0 # so viele Sieger stehen fürs Schlussbild schon am Eingang
 var _first_person := false
 var _viewed_ride := -1 # Wagen, in dem die gezeigte Figur mitfährt
 var _hidden: PlayerAvatar # in der Ich-Sicht ausgeblendete Figur
@@ -832,6 +833,11 @@ func _finale_figure(id: int) -> Node3D:
 		return null
 	avatar.hide_model = false
 	avatar.character.visible = true
+	if _metro.is_below(avatar.global_position): # in Tunnel und Wagen hat die Kamera keinen Platz: das Bild entsteht oben am Eingang
+		avatar.set_physics_process(false)
+		avatar.global_position = _metro.exit_near(avatar.global_position, _winners_up)
+		_winners_up += 1
+		avatar.character.anim = "cheer"
 	return avatar.character
 
 
@@ -1205,7 +1211,8 @@ func _update_zone(own_alive: bool, delta: float) -> void:
 		_hint_label.text = Keybinds.fill(tr("Du bist raus – du schaust zu ({spectate_prev} / {spectate_next}: wechseln)") if is_participant() else tr("Du schaust zu ({spectate_prev} / {spectate_next}: wechseln)"))
 	else:
 		_hint_label.text = ""
-	_metro_view.update(delta, _camera.camera.global_position, _viewed_ride)
+	var eye := get_viewport().get_camera_3d()
+	_metro_view.update(delta, eye.global_position if eye else _camera.camera.global_position, _viewed_ride)
 	if _guide and _guide.current != "": # nicht zweimal dasselbe
 		_hint_label.text = ""
 
