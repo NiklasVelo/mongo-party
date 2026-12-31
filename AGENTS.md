@@ -107,6 +107,7 @@ automatisch ein Release** an alle Spieler.
 | Minispiel-Basisklasse | `core/minigame.gd` (`Minigame`) |
 | Finale, Abstimmung, Spezialpreise, Daumen | `core/game_manager.gd`, `core/awards.gd`, `ui/finale_splash.gd`, `ui/vote_screen.gd`, `ui/awards_screen.gd`, `ui/rating_bar.gd` ([`docs/framework.md`](docs/framework.md), „Finale, Abstimmung …“) |
 | Minispiel-Liste | `core/minigame_registry.gd` (`MINIGAMES`, `TEST_MINIGAMES`) |
+| Selbst betriebene Server: Serverliste, Einstellungsdatei, Portfreigabe, Serverpaket | `core/server_config.gd`, `core/port_forward.gd`, `server_paket/`, [`docs/serverliste.md`](docs/serverliste.md), Anleitung für Betreiber [`docs/server-hosten.md`](docs/server-hosten.md) |
 | Ewige Rekorde (nur Server) | `core/highscores.gd`, anmelden mit `report_record` / `report_board` (`docs/framework.md`, „Rekorde“) |
 | Konten, Erfolge und Freischaltungen | Konto-Dienst `account_service/`, Client `core/account/` (Autoload `Account`), Zählen `core/player_profiles.gd` (Autoload `PlayerProfiles`) ([`docs/kosmetik.md`](docs/kosmetik.md), „Konto und Fortschritt“) |
 | Private Runden mit Einladungscode (Verwalter, Serverprozess, Fenster) | `tools/runden_verwalter.py`, `core/round_server.gd`, `ui/private_round_panel.gd`, **Anleitung: [`docs/private-runden.md`](docs/private-runden.md)** |

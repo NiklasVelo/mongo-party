@@ -712,7 +712,7 @@ func server_language_choices() -> Array[String]:
 
 ## Server: --server-lang en (auch unfertige Sprachen), sonst Deutsch.
 static func _start_server_language() -> String:
-	var wish := CmdLine.get_value("server-lang")
+	var wish := CmdLine.get_value("server-lang", ServerConfig.current().language)
 	if wish != "" and not Languages.exists(wish):
 		push_warning("--server-lang: Sprache „%s“ gibt es nicht" % wish)
 	return wish if Languages.exists(wish) else Languages.ORIGINAL

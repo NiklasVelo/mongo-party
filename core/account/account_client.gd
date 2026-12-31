@@ -24,6 +24,8 @@ signal account_changed
 signal progress_changed(data: Dictionary)
 ## Nur eigener Server der Serverliste: Der Dienst hat auf unsere Meldung geantwortet (hosted).
 signal hosted_changed
+## Nur Server mit Einstellungsdatei: Der Konto-Dienst nimmt sie nicht an (Servernachricht)
+signal settings_refused(reason: Dictionary)
 
 const PATH := "user://konto.json"
 ## Der echte Konto-Dienst (docs/plan-konten.md, „Ort und Betrieb“).
@@ -80,6 +82,8 @@ var _foreign_key := ""
 ## Nur Server mit dauerhaftem Schlüssel (--server-key-file oder aus der Serverliste gestartet, docs/serverliste.md)
 var _hosted_key := ""
 var _hosted_from_file := false
+## Nur Server mit Einstellungsdatei (ServerConfig): Hat der Dienst Name, Zugang usw. daraus schon übernommen?
+var _settings_sent := false
 var _test_keys := {} # statt HOSTED_KEYS, wenn nichts gespeichert wird (_persist)
 ## Was der Dienst über diesen Server sagt: title, access, guests, reachable. Leer = er kennt den Schlüssel nicht oder prüft
 ## (älterer Dienst) weder Passwort noch Sperren: Dann kommt niemand herein.
@@ -394,6 +398,7 @@ func set_serving(port: int) -> void:
 	if port == 0 and _hosted_key != "":
 		_say_closed()
 	_foreign_port = port
+	_settings_sent = false
 	server_id = ""
 	hosted = {}
 	if port > 0:
@@ -411,9 +416,14 @@ func set_serving(port: int) -> void:
 
 func _announce() -> void:
 	var key := _foreign_key
+	if _hosted_from_file and not _settings_sent and not await _send_settings():
+		return # noch nicht gemeldet, also kommt auch niemand herein; der nächste Versuch folgt mit dem Timer
+	if key != _foreign_key or key == "":
+		return
 	var body := {"port": _foreign_port, "local": Array(IP.get_local_addresses()).slice(0, 64)}
 	if _hosted_key != "":
-		body.merge({"version": GameVersion.current(), "language": GameManager.server_language, "players": NetworkManager.players.size()})
+		body.merge({"version": GameVersion.current(), "language": GameManager.server_language, "players": NetworkManager.players.size(),
+				"max_players": NetworkManager.player_limit})
 	var r: Dictionary = await _request(HTTPClient.METHOD_POST, "/v1/server/announce", body, false,
 			PackedStringArray(["X-Server-Key: " + key]), true)
 	if key != _foreign_key or key == "":
@@ -432,6 +442,35 @@ func _announce() -> void:
 			NetworkManager.log_info("Von außen nicht erreichbar: Port %d (UDP) im Router freigeben" % _foreign_port)
 		hosted = answer
 		hosted_changed.emit()
+	elif _hosted_key != "" and hosted.is_empty():
+		_log_service_away(r)
+
+
+## Name, Zugang, Passwort und Gäste aus der Einstellungsdatei an den Dienst, einmal je Start und vor der ersten Meldung: Sonst
+## wäre der Server kurz mit dem alten, vielleicht offenen Zugang erreichbar. Sagt der Dienst nein, startet der Server nicht.
+func _send_settings() -> bool:
+	var settings := ServerConfig.current().service_settings()
+	if settings.is_empty():
+		_settings_sent = true
+		return true
+	var r := await _request(HTTPClient.METHOD_PUT, "/v1/server/settings", settings, false,
+			PackedStringArray(["X-Server-Key: " + _hosted_key]), true)
+	_settings_sent = r.ok
+	if r.ok:
+		NetworkManager.log_info("Name und Zugang aus der Einstellungsdatei übernommen")
+	elif r.status in [404, 405]:
+		settings_refused.emit(Loc.msg("Der Konto-Dienst nimmt Einstellungen aus der Datei noch nicht an. Lass name, access, password und guests leer und stell sie im Spiel unter „Mein Server“ ein."))
+	elif r.error == "bad_server_key":
+		settings_refused.emit(Loc.msg("Der Konto-Dienst nimmt den Schlüssel nicht an. Wurde er im Spiel erneuert oder widerrufen? Dann trag den neuen ein."))
+	elif r.status in [400, 403, 409, 422]:
+		settings_refused.emit(Loc.msg("Der Konto-Dienst lehnt die Einstellungen ab: %s", [r.reason]))
+	else:
+		_log_service_away(r)
+	return r.ok
+
+
+func _log_service_away(r: Dictionary) -> void:
+	NetworkManager.log_info("Konto-Dienst nicht erreichbar, bis dahin kommt niemand herein: %s" % Loc.german(r.reason))
 
 
 ## Eigener Server aus der Serverliste hört auf: sofort aus der Liste, nicht erst nach 100 s.
@@ -620,7 +659,7 @@ func fetch_worn(player: String) -> Dictionary:
 
 
 func _read_server_key() -> void:
-	var path := CmdLine.get_value("server-key-file")
+	var path := CmdLine.get_value("server-key-file", ServerConfig.current().key_file)
 	if path == "":
 		return
 	if not FileAccess.file_exists(path):

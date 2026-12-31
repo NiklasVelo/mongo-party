@@ -38,7 +38,7 @@ INTERNAL = ("core/emotes/", "core/character/", "core/props/", "core/preview_vide
 AREAS = {
     "einstellungen": ("ui/settings_panel", "ui/keybind_panel", "core/settings.gd", "core/keybinds.gd"),
     "lobby": ("lobby/", "ui/mode_menu", "ui/net_sync_panel", "core/remote_motion.gd"),
-    "serverliste": ("ui/server_", "ui/text_prompt", "ui/pad_keyboard", "ui/moderation_panel"),
+    "serverliste": ("ui/server_", "ui/upnp_switch", "core/server_config.gd", "core/port_forward.gd", "ui/text_prompt", "ui/pad_keyboard", "ui/moderation_panel"),
     "menue": ("ui/main_menu", "ui/account", "ui/wardrobe", "ui/shop", "ui/battle_pass", "ui/hub_bar", "ui/coin",
               "ui/unlock", "ui/cosmetic", "ui/splash", "core/account/", "core/battle_pass/", "core/cosmetics/",
               "core/unlockable.gd", "core/player_profiles.gd", "core/preview_videos.gd"),

@@ -187,6 +187,7 @@ Spielserver:
 |---|---|---|---|
 | POST | `/v1/tickets/redeem` | der Server, für den das Ticket gilt (`X-Server-Key`) | `{ticket, round}` → `{account_number, display_name, equipped, unlocked, official_server}`; Ticket danach verbraucht |
 | POST | `/v1/server/announce` | fremde Server, alle 30 s | `{port, local}` → `{server_id, official: false, interval}` |
+| PUT | `/v1/server/settings` | Server mit Schlüssel aus der Serverliste, beim Start | eigene Einstellungen aus der Einstellungsdatei: `{title, access, password, guests}`, was fehlt, bleibt |
 | POST | `/v1/server/results` | nur `X-Server-Key` eines offiziellen Servers | Rundenergebnis (siehe unten) → je Spieler `fresh` (neu Freigeschaltetes, neue Pass-Stufen) |
 | POST | `/v1/server/events` | nur offizielle Server | Einzelzähler während der Runde, z. B. `tung_hits` |
 | POST | `/v1/server/records` | nur offizielle Server | Rekord-Meldungen (`report_record` / `report_board`) |

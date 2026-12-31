@@ -17,6 +17,7 @@ const PrivateRoundPanel := preload("res://ui/private_round_panel.gd")
 const ServerListPanel := preload("res://ui/server_list_panel.gd")
 const TextPrompt := preload("res://ui/text_prompt.gd")
 const MenuPad := preload("res://ui/menu_pad.gd")
+const UpnpSwitch := preload("res://ui/upnp_switch.gd")
 const PlayerColors := preload("res://core/player_colors.gd")
 
 @onready var _name_edit: LineEdit = %NameEdit
@@ -86,6 +87,7 @@ func _ready() -> void:
 	_name_edit.text_changed.connect(func(_t: String) -> void: _show_self())
 	_add_private_button()
 	_add_servers_button()
+	$Center/Panel/Margin/VBox/ButtonRow.add_sibling(UpnpSwitch.new())
 	_load_settings()
 	if Account.enabled():
 		_setup_account()
