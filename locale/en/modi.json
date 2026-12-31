@@ -16,7 +16,7 @@
 	"Termiten im Holz: Es trägt nur noch halb so viel. Dafür ist Stahl viel billiger.": "There are termites in the wood: it only holds half as much. Steel is a lot cheaper, though.",
 	"Chaos-Minigolf": "Chaos Mini Golf",
 	"Alle putten gleichzeitig auf derselben Bahn, und die Bälle schubsen sich gegenseitig weg. Drei Bahnen auf der Wiese, am Reichstag oder im Drachenschloss – wenigste Schläge gewinnt!": "Everyone putts at once, and the balls knock each other around. Three holes on the meadow, at the Reichstag or in the dragon castle – fewest strokes wins!",
-	"Maus: zielen · {primary} halten: Kraft, loslassen: schlagen · {aim}: abbrechen · {spectate_prev}/{spectate_next}: zuschauen": "Mouse: aim · hold {primary}: power, release: putt · {aim}: cancel · {spectate_prev}/{spectate_next}: spectate",
+	"{look}: zielen · {primary} halten: Kraft, loslassen: schlagen · {aim}: abbrechen · {spectate_prev}/{spectate_next}: zuschauen": "{look}: aim · hold {primary}: power, release: putt · {aim}: cancel · {spectate_prev}/{spectate_next}: spectate",
 	"Fast Typers": "Fast Typers",
 	"Tipp den Text fehlerfrei ab! Ist der Erste fertig, haben die anderen noch 30 Sekunden.": "Type the text without a single mistake! Once the first player is done, everyone else has 30 seconds left.",
 	"Tastatur – Rücktaste löscht Tippfehler": "Keyboard – Backspace deletes typos",

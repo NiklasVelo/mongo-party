@@ -1711,6 +1711,7 @@ Sich selbst per Schleuder in wackelige Bauwerke schießen (Kennung `schleuder_mo
 Alle putten gleichzeitig auf derselben Bahn, und die Bälle stoßen sich gegenseitig weg (Kennung
 `chaos_minigolf`, `minigames/chaos_minigolf/`). Idee 19 aus der Ideenliste vom 13.12.2026.
 
+- **Controller:** rechter Stick zielt, RT halten und loslassen schlägt, LT bricht ab, LB/RB wechselt beim Zuschauen den Ball.
 - **Spieler:** 2 bis 12, solo und im Team (die Schläge eines Teams zählen zusammen). Jeder hat einen
   Ball in seiner Farbe; die eigene Figur steht mit Schläger daneben, läuft dem Ball nach und jubelt
   am Rand, wenn er drin ist. Third-Person-Kamera hinter dem eigenen Ball.
