@@ -465,7 +465,12 @@ func _draw_wagon(frame: int) -> void:
 				leaf.block(Vector3(0.06, 0.25, 0.79), Vector3(at, 1.975, middle), white, METAL)
 				for end: float in [-0.34, 0.34]:
 					leaf.block(Vector3(0.06, 0.9, 0.11), Vector3(at, 1.4, middle + end), dark if signf(end) == -way else white, METAL)
-			leaves.append([_node(leaf, node), side, way])
+			var leaf_node := _node(leaf, node)
+			var pane := Mesher.Part.new()
+			for door in BrMetro.DOORS_Z:
+				pane.block(Vector3(0.02, 0.9, 0.58), Vector3(at, 1.4, door + way * 0.4), Color.WHITE, PLAIN)
+			leaf_node.add_child(Models.make_mesh_node(pane.commit(), Models.glow_material(Color(0.5, 0.65, 0.75), 0.12)))
+			leaves.append([leaf_node, side, way])
 	_leaves.append(leaves)
 
 

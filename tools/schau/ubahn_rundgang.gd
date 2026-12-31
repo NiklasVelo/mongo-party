@@ -7,19 +7,18 @@ const Rules := preload("res://minigames/battle_royale/br_rules.gd")
 ## [Haltestelle, u, v, y (INF = Gelände), Blick nach u, v, Neigung, Zug, Schritt, Sekunden danach]
 const SHOTS: Array = [
 	[0, 3.5, 23.0, INF, 0.0, 10.0, -0.12, 0, Line.Step.DRIVE, 2.0],
-	[5, -2.2, -16.0, Line.PLATFORM, -3.4, 8.0, -0.04, 0, Line.Step.BRAKE, 1.6],
-	[1, 5.2, -16.5, Line.PLATFORM, -1.0, 6.0, -0.06, 1, Line.Step.OPEN, 1.5],
+	[4, -4.6, 15.5, Line.PLATFORM, -2.0, 40.0, -0.03, 0, Line.Step.BRAKE, -0.9],
 	[0, 8.6, -17.0, Line.PLATFORM, -4.0, 6.0, -0.08, 0, Line.Step.OPEN, 1.5],
-	[0, 8.0, -14.0, Line.PLATFORM, 14.0, 6.0, -0.12, 0, Line.Step.DRIVE, 2.0],
-	[-1, 0.0, 3.6, 0.0, 0.1, -5.0, -0.1, 0, Line.Step.DRIVE, 4.0],
-	[4, 4.3, -15.0, Line.PLATFORM, 1.8, -34.0, -0.02, 0, Line.Step.BRAKE, 0.6],
-	[0, 1.0, 30.0, INF, 0.0, 10.0, -0.1, 0, Line.Step.DRIVE, 3.0],
+	[-1, 0.0, -1.0, 0.0, 0.1, 5.0, -0.18, 0, Line.Step.DRIVE, 4.0],
+	[5, 9.0, 24.0, INF, 0.0, 6.0, -0.12, 0, Line.Step.DRIVE, 3.0],
+	[4, -4.6, 15.5, Line.PLATFORM, -2.0, 40.0, -0.03, 0, Line.Step.BRAKE, 0.5],
 ]
 
-var seconds := 1.5
+var seconds := 2.0
 var _game: Minigame
 var _index := -1
 var _left := 0.0
+var _figures: Array[Character] = []
 
 
 func _init() -> void:
@@ -63,15 +62,32 @@ func _show(shot: Array) -> void:
 	metro.ride = -1
 	if stop < 0:
 		metro.ride = 1
+		for frame in 3: # eine Kiste ins Bild
+			_game._loot._on_ride_chest(600 + frame, _game._loot.RIDE_SPOT - Vector3(0, metro.FRAME * (frame + 1), 0))
 		own.teleport(metro.frames[1] * Vector3(shot[1], 0.02, shot[2]), 0.0)
 	else:
 		var p := Line.place(stop, shot[1], shot[2])
 		own.teleport(Vector3(p.x, (_game._map.ground_y(p.x, p.y) if shot[3] == INF else shot[3]) + 0.05, p.y), 0.0)
 	own.character.rotation.x = 0.0
-	_game._map_choice = 1 if _index == SHOTS.size() - 1 else 0
+	_game._map_choice = 1 if _index == 4 else 0
 	if _game._combat.fighters[own.player_id].slots[1].is_empty():
 		_game._combat.fighters[own.player_id].take_in(Rules.make_item("rifle", 3))
 		_game._combat.fighters[own.player_id].select(1)
+	for figure in _figures:
+		figure.queue_free()
+	_figures.clear()
+	if _index in [2, 3, 5]: # Mitspieler
+		for i in 2:
+			var figure: Character = preload("res://core/character/character.tscn").instantiate()
+			(metro.wagon_node(1) if stop < 0 else _game).add_child(figure)
+			figure.setup_for_player(NetworkManager.players.keys()[i + 1])
+			var spot := Vector3(0.5 - i, 0, 1.6 + i * 1.3)
+			if stop >= 0:
+				var way := (Line.place(stop, shot[4], shot[5]) - Line.place(stop, shot[1], shot[2])).normalized()
+				spot = own.global_position + Vector3(way.x, 0, way.y) * (4.0 + i * 2.0) + Vector3(-way.y, 0, way.x) * (i * 1.6 - 1.2)
+				spot.y = Line.PLATFORM
+			figure.position = spot
+			_figures.append(figure)
 	_look(shot)
 	_game._camera.snap_to_target()
 

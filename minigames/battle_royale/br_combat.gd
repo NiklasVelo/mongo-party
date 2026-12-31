@@ -975,6 +975,7 @@ func _show_in_hand(item: Dictionary, scoped: bool) -> void:
 	var key: Array = [item.get("kind", ""), item.get("rarity", -1)]
 	if _in_hand == null:
 		_in_hand = Node3D.new()
+		_in_hand.scale = Vector3.ONE * 0.8
 		_camera.camera.add_child(_in_hand)
 	if key != _in_hand_key:
 		_in_hand_key = key
@@ -984,7 +985,7 @@ func _show_in_hand(item: Dictionary, scoped: bool) -> void:
 			_in_hand.add_child(Models.make_item(key[0], key[1]))
 	var knife := Rules.is_knife(item)
 	_in_hand.visible = _game.first_person() and not scoped
-	_in_hand.position = Vector3(0.0 if _aiming else 0.24, -0.2 if _aiming else -0.27, -0.55)
+	_in_hand.position = Vector3(0.0 if _aiming else 0.27, -0.24 if _aiming else -0.3, -0.85)
 	_in_hand.rotation = Vector3(0.5 - 1.2 * clampf(_fire_wait / 0.5, 0.0, 1.0), 0.2, 0) if knife else Vector3(0.12 * minf(_fire_wait, 0.4), 0, 0)
 
 
