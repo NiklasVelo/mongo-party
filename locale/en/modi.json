@@ -98,7 +98,7 @@
 	"Bauen: Teile auswählen · {move} laufen · {look} zielen · {primary} schießen · {aim} Arm benutzen · {interact} Modul · {jump} springen": "Building: pick parts · {move} move · {look} aims · {primary} shoot · {aim} use arm · {interact} module · {jump} jump",
 	"Mongo-Panzer": "Mongo Tanks",
 	"Kleine Panzer, ein Treffer reicht! Geschosse prallen zweimal von den Wänden ab, Minen sprengen alles in der Nähe.": "Little tanks, one hit is enough! Shells bounce off walls twice, mines blow up everything nearby.",
-	"{move} fahren · Maus zielen · {primary} schießen · {aim} oder {jump} Mine legen": "{move} drive · Mouse aims · {primary} shoot · {aim} or {jump} drop a mine",
+	"{move} fahren · {look} zielen · {primary} schießen · {aim} oder {jump} Mine legen": "{move} drive · {look} aim · {primary} shoot · {aim} or {jump} drop a mine",
 	"Querschläger": "Ricochet",
 	"Geschosse prallen fünfmal statt zweimal ab. Pass auf deine eigenen auf!": "Shells bounce five times instead of two. Watch out for your own!",
 	"Mongo-Taktik": "Mongo Tactics",

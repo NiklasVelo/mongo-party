@@ -99,6 +99,7 @@ Mutationen: [framework.md](framework.md#mutationen).
 **Schutz gegen Autoklicker** (nur Server, `minigames/tasten_duell/press_guard.gd`, Test
 `tools/tasten_duell_autoklicker_test.gd`), gilt für Leertaste, „Linksklick“ und „Jede Taste“:
 
+- **Controller:** A statt Leertaste, „Linksklick“ zählt X, „Zufallstasten“ Steuerkreuz und A, „Jede Taste“ jeden Knopf außer Start und View. Jeder Druck zählt einzeln (`_press_pad`), der Schutz gegen Autoklicker gilt genauso.
 - *Ratendeckel*: höchstens 16 gezählte Drücke pro Sekunde (bei „Jede Taste“ 25), als Eimer, der
   1,5 s Drücke fasst und sich mit der Zeit füllt. Kurze Spurts und vom Netz gebündelt zugestellte
   Drücke nach einem Lag zählen also, auf Dauer nicht mehr als die Grenze. Der alte Schnitt-Deckel
@@ -228,6 +229,7 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
 
 ## Lampenfieber
 
+- **Controller:** Steuerkreuz oder Stick wählt die Lampe (unsichtbare Knöpfe darüber, `_build_pads`), A drückt sie. Zeit und Regeln sind dieselben.
 - Jeder sieht nur seine eigene Wand mit 4×4 Lampen, die eigene Figur steht daneben.
 - Eine Reihenfolge blinkt auf (für alle dieselbe), danach klickt man sie nach.
   Stufe 1: 2 Lampen, Stufe 2: 3 Lampen usw. Mit jeder Stufe blinkt es etwas schneller.
@@ -1629,6 +1631,7 @@ Kleiner Auto-Battler mit den Helden aus der Liga der Mongos und acht eigenen (Ke
 Sich selbst per Schleuder in wackelige Bauwerke schießen (Kennung `schleuder_mongos`,
 `minigames/schleuder_mongos/`). Idee von Niklas („man schießt seinen Charakter“).
 
+- **Controller:** RT halten greift, der rechte Stick ist der Zug (ganz ausgelenkt = volle Kraft), RT loslassen schießt, LT bricht ab; linker Stick schwenkt, Steuerkreuz hoch/runter zoomt, LB/RB wechselt die Bahn.
 - **Karten und Level:** Eine Runde spielt auf einer Karte, darauf drei von fünf festen Leveln
   nacheinander (`Rules.round_plan` aus `GameManager.round_seed`), je fünf Schüsse und 70 s; die Punkte
   zählen zusammen. Dazwischen 3 s Pause (`STAGE_PAUSE`) mit dem Namen des nächsten Levels, in der sich das
@@ -2546,6 +2549,7 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
 
 ## Mongo-Panzer
 
+- **Controller:** linker Stick fährt, rechter Stick zielt (losgelassen bleibt der Turm stehen, `_stick_target`), RT schießt, LT oder A legt eine Mine.
 - Solo und Team, 2 bis 12 Spieler (`minigames/mongo_panzer/`). Jeder fährt einen kleinen Panzer in
   Spielerfarbe, die eigene Figur schaut oben aus der Luke und dreht sich mit dem Turm. Die Kamera
   steht fest schräg über der ganzen Arena (Draufsicht), gezielt wird mit der Maus.
