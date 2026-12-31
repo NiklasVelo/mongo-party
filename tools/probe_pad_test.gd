@@ -35,7 +35,7 @@ func _ready() -> void:
 		"hot_potato": _pad_potato, "stichfest": _pad_stichfest, "mongo_kueche": _pad_kitchen, "piratenschiffe": _pad_pirates,
 		"kaiju_alarm": _pad_kaiju, "runner_sniper": _pad_sniper, "tung_sahur": _pad_tung, "mongo_imbiss": _pad_imbiss, "mongo_taktik": _pad_taktik,
 		"kissenschlacht": _pad_pillow, "rocket_mongos": _pad_rocket, "schwerkraft_billard": _pad_billiard, "mongo_mechs": _pad_mechs, "brueckenbauer": _pad_bridge,
-		"battle_royale": _pad_royale, "seifenkiste": _pad_soapbox, "jump_and_run": _pad_jump, "wechsel": _pad_switch, "plattform_fallen": _pad_tiles, "sand_run": _pad_sand, "bodenlava": _pad_lava, "sumo_ring": _pad_sumo, "malerei": _pad_paint, "ritterturnier": _pad_knights, "menue": _pad_menu, "ladescreen": _pad_loading_screen, "emote_rad": _pad_wheel, "texte": _pad_texts,
+		"battle_royale": _pad_royale, "seifenkiste": _pad_soapbox, "jump_and_run": _pad_jump, "wechsel": _pad_switch, "plattform_fallen": _pad_tiles, "sand_run": _pad_sand, "bodenlava": _pad_lava, "sumo_ring": _pad_sumo, "malerei": _pad_paint, "uboot_sonar": _pad_sonar, "ritterturnier": _pad_knights, "menue": _pad_menu, "ladescreen": _pad_loading_screen, "emote_rad": _pad_wheel, "texte": _pad_texts,
 	}
 	var only := CmdLine.get_value("nur").split(",", false)
 	for id: String in jobs:
@@ -981,6 +981,37 @@ func _pad_knights() -> void:
 	await _drop(game)
 
 
+## Stick steuert (hinten = rückwärts), A pingt, RT schießt; wer zuschaut, wechselt mit LB/RB das Boot.
+func _pad_sonar() -> void:
+	var game := _start("uboot_sonar", 4, false)
+	await _frames(3)
+	_names(game._hint_label.text, ["linker Stick steuern", "A Sonar-Ping", "RT Torpedo"], "Sonar")
+	await _keyboard()
+	_contains(game._hint_label.text, ["WASD steuern", "Leertaste Sonar-Ping", "Linksklick Torpedo"], "Sonar Tastatur")
+	MenuPad.sony = true
+	await _button(JOY_BUTTON_Y)
+	_contains(game._hint_label.text, ["linker Stick steuern", "Kreuz Sonar-Ping", "R2 Torpedo"], "Sonar PlayStation")
+	MenuPad.sony = false
+	await _frames(2)
+	var boat: Dictionary = game._subs[1]
+	for step: Array in [[JOY_AXIS_LEFT_Y, -1.0, "throttle", 1.0], [JOY_AXIS_LEFT_Y, 1.0, "throttle", -1.0],
+			[JOY_AXIS_LEFT_X, 1.0, "rudder", 1.0], [JOY_AXIS_LEFT_X, -1.0, "rudder", -1.0]]:
+		await _axis(step[0], step[1])
+		_check(await _until(func() -> bool: return boat[step[2]] * step[3] > 0.5, 1.0), "Sonar: Stick %s wirkt nicht (%s)" % [step, boat[step[2]]])
+		await _axis(step[0], 0.0)
+	await _button(JOY_BUTTON_A)
+	_check(game._ping_cooldown > 0.0 and game.event_counts["ping"] == 1, "Sonar: A pingt nicht")
+	await _trigger()
+	_check(game._fire_cooldown > 0.0 and game.event_counts["torpedo"] == 1, "Sonar: RT schießt nicht")
+	game.players.erase(1) # ab hier nur Zuschauer
+	await _frames(2)
+	_names(game._hint_label.text, ["LB / RB"], "Sonar zuschauen")
+	for step: Array in [[JOY_BUTTON_RIGHT_SHOULDER, 1], [JOY_BUTTON_RIGHT_SHOULDER, 2], [JOY_BUTTON_LEFT_SHOULDER, 1]]:
+		await _button(step[0])
+		_check(game._spectate == step[1], "Sonar: Zuschauen steht auf %d statt %d" % [game._spectate, step[1]])
+	await _drop(game)
+
+
 ## Laufen, springen, umschauen; der Hinweis unten folgt mitten in der Runde dem Gerät.
 func _pad_jump() -> void:
 	await _keyboard()
@@ -1103,7 +1134,7 @@ func _pad_loading_screen() -> void:
 		_check(not _needs_mouse(overlay), "Ladescreen %s: „Braucht Maus und Tastatur“ trotz Controller" % id)
 	for step: Array in [["stichfest", "Steuerkreuz: Ansage"], ["brueckenbauer", "LB / RB: Baustoff"], ["mongo_imbiss", "Steuerkreuz und A"],
 			["plattform_fallen", "linker Stick laufen · A springen · rechter Stick: Kamera"], ["sand_run", "LB/RB zuschauen"],
-			["bodenlava", "RT stampfen"], ["sumo_ring", "RT oder LB rempeln"], ["malerei", "RT Farbbombe"], ["ritterturnier", "RT oder A: Lanze senken"], ["battle_royale", "LB/RB Platz"]]:
+			["bodenlava", "RT stampfen"], ["sumo_ring", "RT oder LB rempeln"], ["malerei", "RT Farbbombe"], ["ritterturnier", "RT oder A: Lanze senken"], ["uboot_sonar", "A Sonar-Ping"], ["battle_royale", "LB/RB Platz"]]:
 		overlay._show_intro(MinigameRegistry.get_info(step[0]))
 		_names(_texts(overlay._loading_clip), [step[1]], "Ladescreen " + step[0])
 	_check(Keybinds.pad_names.is_empty(), "Ladescreen lässt die Knopfnamen stehen")

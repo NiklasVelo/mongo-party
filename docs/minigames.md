@@ -1820,6 +1820,7 @@ Sonar-Pings. Jeder Ping zeigt einem kurz die Karte, verrät aber auch die eigene
 „Leck im U-Boot“ nur das Wort U-Boot gemein: dort läuft man zu Fuß durch ein sinkendes Boot, hier
 fährt jeder sein eigenes.
 
+- **Controller:** linker Stick steuert, A Sonar-Ping, RT Torpedo, LB/RB wechselt beim Zuschauen das Boot.
 - **Becken:** rund, Radius 20 m + 4,5 m je Spieler (29 m zu zweit, 47 m bei 6, 74 m bei 12), also
   etwa 1200 m² je Spieler: Kleine Runden sind eng, zu zweit liegen die Startplätze näher als die
   Ping-Reichweite; große Runden haben Platz. Felssäulen: 4 + eine je 900 m² (7 zu zweit, 23 bei 12),
