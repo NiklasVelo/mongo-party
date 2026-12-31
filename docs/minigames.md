@@ -279,6 +279,7 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
 
 ## Flieger
 
+- **Controller:** rechter Stick lenkt, linker Stick hoch/runter Gas und links/rechts rollen, RT MG, Y nachladen, RB zurückschauen, nach dem Absturz LB/RB wechseln (`PadPlay.BINDINGS`).
 - Luftkampf mit Doppeldeckern (1. Weltkrieg) in der Ego-Perspektive. Im Cockpit sieht man
   Tacho, Höhenmesser, die zwei MGs und den drehenden Propeller (Shader
   `minigames/flieger/propeller.gdshader`).

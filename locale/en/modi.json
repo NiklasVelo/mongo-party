@@ -23,7 +23,7 @@
 	"Schwäbisch": "Swabian",
 	"Heit wird gschwätzt wie im Ländle: Alle Texte sind auf Schwäbisch. Genau so abtippen, wie es dasteht!": "Today we talk like they do in Swabia: every text is in the Swabian dialect. Type it exactly as shown!",
 	"Luftkampf mit Doppeldeckern! Treffer am Motor oder Piloten schaden am meisten. Boden, Bäume und Zusammenstöße sind tödlich.": "Aerial combat in biplanes! Hits to the engine or the pilot hurt the most. The ground, trees and collisions are deadly.",
-	"Maus lenken · {move_forward.1}/{move_back.1} Gas geben / bremsen · {move_left.1}/{move_right.1} rollen · {primary} MG (50 Schuss) · {reload} nachladen · {look_back} gedrückt: nach hinten schauen": "Mouse steers · {move_forward.1}/{move_back.1} throttle / brake · {move_left.1}/{move_right.1} roll · {primary} machine gun (50 rounds) · {reload} reload · hold {look_back}: look back",
+	"{look} lenken · {move_forward.1}/{move_back.1} Gas geben / bremsen · {move_left.1}/{move_right.1} rollen · {primary} MG (50 Schuss) · {reload} nachladen · {look_back} gedrückt: nach hinten schauen": "{look} steers · {move_forward.1}/{move_back.1} throttle / brake · {move_left.1}/{move_right.1} roll · {primary} machine gun (50 rounds) · {reload} reload · hold {look_back}: look back",
 	"Flak": "Flak",
 	"Am Boden stehen Flakgeschütze und schießen auf alle! Wer langsam und geradeaus fliegt, wird getroffen.": "Flak guns on the ground shoot at everyone! Fly slow and straight and you'll get hit.",
 	"Flugzeuge abschießen": "Flak Alley",

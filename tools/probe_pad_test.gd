@@ -35,7 +35,7 @@ func _ready() -> void:
 		"hot_potato": _pad_potato, "stichfest": _pad_stichfest, "mongo_kueche": _pad_kitchen, "piratenschiffe": _pad_pirates,
 		"kaiju_alarm": _pad_kaiju, "runner_sniper": _pad_sniper, "tung_sahur": _pad_tung, "mongo_imbiss": _pad_imbiss, "mongo_taktik": _pad_taktik,
 		"kissenschlacht": _pad_pillow, "rocket_mongos": _pad_rocket, "schwerkraft_billard": _pad_billiard, "mongo_mechs": _pad_mechs, "brueckenbauer": _pad_bridge,
-		"battle_royale": _pad_royale, "seifenkiste": _pad_soapbox, "jump_and_run": _pad_jump, "wechsel": _pad_switch, "plattform_fallen": _pad_tiles, "sand_run": _pad_sand, "bodenlava": _pad_lava, "sumo_ring": _pad_sumo, "malerei": _pad_paint, "kartrennen": _pad_kart, "verstecken": _pad_hide, "scharfschuetzen": _pad_snipers, "lasertag": _pad_laser, "wissensabfrage": _pad_quiz, "pferderennen": _pad_horses, "mongo_boerse": _pad_market, "mongo_date": _pad_date, "chaos_minigolf": _pad_golf, "flugabwehr": _pad_flak, "uboot_sonar": _pad_sonar, "ritterturnier": _pad_knights, "menue": _pad_menu, "ladescreen": _pad_loading_screen, "emote_rad": _pad_wheel, "texte": _pad_texts,
+		"battle_royale": _pad_royale, "seifenkiste": _pad_soapbox, "jump_and_run": _pad_jump, "wechsel": _pad_switch, "plattform_fallen": _pad_tiles, "sand_run": _pad_sand, "bodenlava": _pad_lava, "sumo_ring": _pad_sumo, "malerei": _pad_paint, "flieger": _pad_plane, "kartrennen": _pad_kart, "verstecken": _pad_hide, "scharfschuetzen": _pad_snipers, "lasertag": _pad_laser, "wissensabfrage": _pad_quiz, "pferderennen": _pad_horses, "mongo_boerse": _pad_market, "mongo_date": _pad_date, "chaos_minigolf": _pad_golf, "flugabwehr": _pad_flak, "uboot_sonar": _pad_sonar, "ritterturnier": _pad_knights, "menue": _pad_menu, "ladescreen": _pad_loading_screen, "emote_rad": _pad_wheel, "texte": _pad_texts,
 	}
 	var only := CmdLine.get_value("nur").split(",", false)
 	for id: String in jobs:
@@ -1522,6 +1522,43 @@ func _pad_kart() -> void:
 	await _drop(game)
 
 
+## Rechter Stick lenkt, linker gibt Gas und rollt, RT MG, Y lädt nach, RB zurückschauen; abgestürzt wechseln LB/RB.
+func _pad_plane() -> void:
+	var game := _start("flieger", 4, false)
+	await _shows_all(func() -> String: return game._hint_label.text, ["rechter Stick lenken", "Stick hoch/Stick runter Gas", "Stick links/Stick rechts rollen", "RT MG", "Y nachladen"],
+			["rechter Stick lenken", "R2 MG", "Dreieck nachladen"], ["Maus lenken", "W/S Gas", "A/D rollen", "Linksklick MG", "R nachladen"], "Flieger")
+	await _until(func() -> bool:
+		if game._state == game.State.PREP:
+			game._timer = 0.0
+		return game._state == game.State.FIGHT, 2.0)
+	var own: Node3D = game._own_plane()
+	for way: float in [-1.0, 1.0]:
+		game._throttle = 0.5
+		await _axis(JOY_AXIS_LEFT_Y, way)
+		_check(await _until(func() -> bool: return (game._throttle - 0.5) * way < -0.1, 2.0), "Flieger: linker Stick %+.0f ändert das Gas nicht (%.2f)" % [way, game._throttle])
+		await _axis(JOY_AXIS_LEFT_Y, 0.0)
+	await _axis(JOY_AXIS_LEFT_X, 1.0)
+	_check(await _until(func() -> bool: return own.global_basis.x.y < -0.4, 2.0), "Flieger: linker Stick rollt nicht (%.2f)" % own.global_basis.x.y)
+	await _axis(JOY_AXIS_LEFT_X, 0.0)
+	var aim: Vector3 = game._aim_dir
+	await _check_look("Flieger")
+	_check(not _screen or aim.angle_to(game._aim_dir) > 0.01, "Flieger: rechter Stick lenkt nicht")
+	await _acts("Flieger", &"primary", func() -> bool: return game._ammo < game.MAG_SIZE)
+	game._reload_left = 0.0
+	game._ammo = 3
+	await _button(JOY_BUTTON_Y)
+	_check(await _until(func() -> bool: return game._reload_left > 0.0, 1.0), "Flieger: Y lädt nicht nach")
+	await _press(JOY_BUTTON_RIGHT_SHOULDER, true)
+	_check(await _until(func() -> bool: return game._look_back, 1.0), "Flieger: RB schaut nicht zurück")
+	await _press(JOY_BUTTON_RIGHT_SHOULDER, false)
+	game._eliminate(1, -1, "Absturz")
+	game._wreck_own(own)
+	for step: Array in [[JOY_BUTTON_RIGHT_SHOULDER, 1], [JOY_BUTTON_RIGHT_SHOULDER, 2], [JOY_BUTTON_LEFT_SHOULDER, 1]]:
+		await _button(step[0])
+		_check(await _until(func() -> bool: return game._spectate_index == step[1], 1.0), "Flieger: Zuschauen steht auf %d statt %d" % [game._spectate_index, step[1]])
+	await _drop(game)
+
+
 ## Laufen, springen, umschauen; der Hinweis unten folgt mitten in der Runde dem Gerät.
 func _pad_jump() -> void:
 	await _keyboard()
@@ -1650,7 +1687,7 @@ func _pad_loading_screen() -> void:
 		_check(not _needs_mouse(overlay), "Ladescreen %s: „Braucht Maus und Tastatur“ trotz Controller" % id)
 	for step: Array in [["stichfest", "Steuerkreuz: Ansage"], ["brueckenbauer", "LB / RB: Baustoff"], ["mongo_imbiss", "Steuerkreuz und A"],
 			["plattform_fallen", "linker Stick laufen · A springen · rechter Stick: Kamera"], ["sand_run", "LB/RB zuschauen"],
-			["bodenlava", "RT stampfen"], ["sumo_ring", "RT oder LB rempeln"], ["malerei", "RT Farbbombe"], ["ritterturnier", "RT oder A: Lanze senken"], ["uboot_sonar", "A Sonar-Ping"], ["flugabwehr", "X an eine freie Flak setzen"], ["chaos_minigolf", "rechter Stick: zielen · RT halten"], ["mongo_date", "Steuerkreuz: Antwort wählen · A nimmt sie"], ["mongo_boerse", "A: kaufen (all in)"], ["pferderennen", "Steuerkreuz: Läuferin wählen · A setzt"], ["wissensabfrage", "Steuerkreuz: Antwort wählen bzw. Regler"], ["lasertag", "rechter Stick zielen · RT (halten) schießen"], ["scharfschuetzen", "rechter Stick zielen · RT schießen · LT (halten) Zielfernrohr"], ["verstecken", "rechter Stick umsehen · X: in angeschautes"], ["kartrennen", "RT Gas · LT Bremse"], ["battle_royale", "LB/RB Platz"]]:
+			["bodenlava", "RT stampfen"], ["sumo_ring", "RT oder LB rempeln"], ["malerei", "RT Farbbombe"], ["ritterturnier", "RT oder A: Lanze senken"], ["uboot_sonar", "A Sonar-Ping"], ["flugabwehr", "X an eine freie Flak setzen"], ["chaos_minigolf", "rechter Stick: zielen · RT halten"], ["mongo_date", "Steuerkreuz: Antwort wählen · A nimmt sie"], ["mongo_boerse", "A: kaufen (all in)"], ["pferderennen", "Steuerkreuz: Läuferin wählen · A setzt"], ["wissensabfrage", "Steuerkreuz: Antwort wählen bzw. Regler"], ["lasertag", "rechter Stick zielen · RT (halten) schießen"], ["scharfschuetzen", "rechter Stick zielen · RT schießen · LT (halten) Zielfernrohr"], ["verstecken", "rechter Stick umsehen · X: in angeschautes"], ["kartrennen", "RT Gas · LT Bremse"], ["flieger", "rechter Stick lenken · Stick hoch/Stick runter Gas"], ["battle_royale", "LB/RB Platz"]]:
 		overlay._show_intro(MinigameRegistry.get_info(step[0]))
 		_names(_texts(overlay._loading_clip), [step[1]], "Ladescreen " + step[0])
 	_check(Keybinds.pad_names.is_empty(), "Ladescreen lässt die Knopfnamen stehen")
