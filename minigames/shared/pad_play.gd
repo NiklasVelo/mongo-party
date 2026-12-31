@@ -38,6 +38,14 @@ const EMOTE_BUTTON := JOY_BUTTON_BACK
 const EMOTE_NAME := "View" # loc
 ## Texte, die nur für Maus und Tastatur stimmen -> dasselbe für den Controller, siehe text()
 const TEXTS := { # loc
+	"{primary} halten, *nach hinten ziehen und loslassen*: Alle Pokale mit möglichst wenigen Schüssen holen!":
+		"{primary} halten, {look} *nach hinten ziehen und* {primary} *loslassen*: Alle Pokale mit möglichst wenigen Schüssen holen!",
+	"{primary} halten und nach hinten ziehen, loslassen: Abschuss · {aim} abbrechen · {move_left}/{move_right} Kamera · Mausrad Zoom · {spectate_prev}/{spectate_next} Bahn wechseln":
+		"{primary} halten, {look} nach hinten ziehen, {primary} loslassen: Abschuss · {aim} abbrechen · {move_left}/{move_right} Kamera · Steuerkreuz Zoom · {spectate_prev}/{spectate_next} Bahn wechseln",
+	"{primary} gedrückt halten und nach hinten ziehen, loslassen: Abschuss · {aim}: abbrechen · {spectate_prev} / {spectate_next}: andere Bahnen · {move_left} / {move_right}: Kamera · Mausrad: Zoom":
+		"{primary} gedrückt halten, {look} nach hinten ziehen, {primary} loslassen: Abschuss · {aim}: abbrechen · {spectate_prev} / {spectate_next}: andere Bahnen · {move_left} / {move_right}: Kamera · Steuerkreuz: Zoom",
+	"{spectate_prev} / {spectate_next}: Bahn wechseln · {move_left} / {move_right}: Kamera · Mausrad: Zoom":
+		"{spectate_prev} / {spectate_next}: Bahn wechseln · {move_left} / {move_right}: Kamera · Steuerkreuz: Zoom",
 	"Klick oder {move_left} / {move_right}":
 		"{move_left} / {move_right} tippt auf den Sieger",
 	"*Klick die richtige Antwort an* – bei Schätzfragen Regler schieben und einloggen. Solo hast du ~3 Leben~.":
@@ -145,7 +153,7 @@ const MODES := {
 	"jump_and_run": NAMES, "kissenschlacht": NAMES, "schwerkraft_billard": NAMES, "mongo_mechs": NAMES, "seifenkiste": SOAPBOX, "rocket_mongos": ROCKET, "mongo_fighters": FIGHTERS,
 	"battle_royale": ROYALE, "brueckenbauer": NAMES,
 	"plattform_fallen": NAMES, "sand_run": NAMES, "bodenlava": NAMES, "sumo_ring": NAMES, "malerei": NAMES,
-	"ritterturnier": NAMES, "uboot_sonar": NAMES, "flugabwehr": NAMES, "chaos_minigolf": NAMES, "mongo_date": CLICKS, "mongo_boerse": CLICKS, "pferderennen": CLICKS, "wissensabfrage": CLICKS, "lasertag": NAMES, "scharfschuetzen": NAMES, "verstecken": NAMES, "kartrennen": KART, "flieger": FLIGHT, "mongo_panzer": NAMES,
+	"ritterturnier": NAMES, "uboot_sonar": NAMES, "flugabwehr": NAMES, "chaos_minigolf": NAMES, "mongo_date": CLICKS, "mongo_boerse": CLICKS, "pferderennen": CLICKS, "wissensabfrage": CLICKS, "lasertag": NAMES, "scharfschuetzen": NAMES, "verstecken": NAMES, "kartrennen": KART, "flieger": FLIGHT, "mongo_panzer": NAMES, "schleuder_mongos": NAMES,
 }
 const DEADZONE := 0.2
 const TRIGGER_ON := 0.5

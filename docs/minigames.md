@@ -1629,6 +1629,7 @@ Kleiner Auto-Battler mit den Helden aus der Liga der Mongos und acht eigenen (Ke
 Sich selbst per Schleuder in wackelige Bauwerke schießen (Kennung `schleuder_mongos`,
 `minigames/schleuder_mongos/`). Idee von Niklas („man schießt seinen Charakter“).
 
+- **Controller:** RT halten greift, der rechte Stick ist der Zug (ganz ausgelenkt = volle Kraft), RT loslassen schießt, LT bricht ab; linker Stick schwenkt, Steuerkreuz hoch/runter zoomt, LB/RB wechselt die Bahn.
 - **Karten und Level:** Eine Runde spielt auf einer Karte, darauf drei von fünf festen Leveln
   nacheinander (`Rules.round_plan` aus `GameManager.round_seed`), je fünf Schüsse und 70 s; die Punkte
   zählen zusammen. Dazwischen 3 s Pause (`STAGE_PAUSE`) mit dem Namen des nächsten Levels, in der sich das

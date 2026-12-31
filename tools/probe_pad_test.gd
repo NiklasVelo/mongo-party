@@ -35,7 +35,7 @@ func _ready() -> void:
 		"hot_potato": _pad_potato, "stichfest": _pad_stichfest, "mongo_kueche": _pad_kitchen, "piratenschiffe": _pad_pirates,
 		"kaiju_alarm": _pad_kaiju, "runner_sniper": _pad_sniper, "tung_sahur": _pad_tung, "mongo_imbiss": _pad_imbiss, "mongo_taktik": _pad_taktik,
 		"kissenschlacht": _pad_pillow, "rocket_mongos": _pad_rocket, "schwerkraft_billard": _pad_billiard, "mongo_mechs": _pad_mechs, "brueckenbauer": _pad_bridge,
-		"battle_royale": _pad_royale, "seifenkiste": _pad_soapbox, "jump_and_run": _pad_jump, "wechsel": _pad_switch, "plattform_fallen": _pad_tiles, "sand_run": _pad_sand, "bodenlava": _pad_lava, "sumo_ring": _pad_sumo, "malerei": _pad_paint, "mongo_panzer": _pad_tank, "flieger": _pad_plane, "kartrennen": _pad_kart, "verstecken": _pad_hide, "scharfschuetzen": _pad_snipers, "lasertag": _pad_laser, "wissensabfrage": _pad_quiz, "pferderennen": _pad_horses, "mongo_boerse": _pad_market, "mongo_date": _pad_date, "chaos_minigolf": _pad_golf, "flugabwehr": _pad_flak, "uboot_sonar": _pad_sonar, "ritterturnier": _pad_knights, "menue": _pad_menu, "ladescreen": _pad_loading_screen, "emote_rad": _pad_wheel, "texte": _pad_texts,
+		"battle_royale": _pad_royale, "seifenkiste": _pad_soapbox, "jump_and_run": _pad_jump, "wechsel": _pad_switch, "plattform_fallen": _pad_tiles, "sand_run": _pad_sand, "bodenlava": _pad_lava, "sumo_ring": _pad_sumo, "malerei": _pad_paint, "schleuder_mongos": _pad_sling, "mongo_panzer": _pad_tank, "flieger": _pad_plane, "kartrennen": _pad_kart, "verstecken": _pad_hide, "scharfschuetzen": _pad_snipers, "lasertag": _pad_laser, "wissensabfrage": _pad_quiz, "pferderennen": _pad_horses, "mongo_boerse": _pad_market, "mongo_date": _pad_date, "chaos_minigolf": _pad_golf, "flugabwehr": _pad_flak, "uboot_sonar": _pad_sonar, "ritterturnier": _pad_knights, "menue": _pad_menu, "ladescreen": _pad_loading_screen, "emote_rad": _pad_wheel, "texte": _pad_texts,
 	}
 	var only := CmdLine.get_value("nur").split(",", false)
 	for id: String in jobs:
@@ -1605,6 +1605,49 @@ func _pad_tank() -> void:
 	await _drop(game)
 
 
+## RT halten und mit dem rechten Stick nach hinten ziehen, loslassen schießt; LT bricht ab, linker Stick schwenkt,
+## Steuerkreuz hoch/runter zoomt, LB/RB wechselt die Bahn.
+func _pad_sling() -> void:
+	var game := _start("schleuder_mongos", 4, false)
+	await _shows_all(func() -> String: return game._hint_label.text, ["RT gedrückt halten", "rechter Stick nach hinten", "LT: abbrechen", "LB / RB", "Stick links / Stick rechts: Kamera", "Steuerkreuz: Zoom"],
+			["R2 gedrückt halten", "rechter Stick nach hinten", "L2: abbrechen", "L1 / R1"], ["Linksklick gedrückt halten und nach hinten ziehen", "Mausrad: Zoom"], "Schleuder")
+	_check(await _until(func() -> bool: return game._can_shoot(1), 5.0), "Schleuder: darf nicht schießen")
+	var shots: int = game._shots[1]
+	# Ziehen und abbrechen
+	await _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	_check(await _until(func() -> bool: return game._pulling, 1.0), "Schleuder: RT greift nicht")
+	await _axis(JOY_AXIS_RIGHT_X, -0.8)
+	await _axis(JOY_AXIS_RIGHT_Y, 0.5)
+	_check(await _until(func() -> bool: return game._pull.x < -1.0 and game._pull.y < -0.5, 1.0), "Schleuder: rechter Stick zieht nicht (%s)" % game._pull)
+	_check(game._pull.length() <= game.Rules.MAX_PULL + 0.001, "Schleuder: weiter gezogen als mit der Maus")
+	await _axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	_check(await _until(func() -> bool: return not game._pulling, 1.0), "Schleuder: LT bricht nicht ab")
+	await _axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	await _axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	_check(game._shots[1] == shots, "Schleuder: abgebrochener Zug zählt als Schuss")
+	# Ziehen und schießen; der Stick steht noch hinten
+	await _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	await _until(func() -> bool: return game._pulling and game._pull.x < -1.0, 1.0)
+	await _axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	_check(await _until(func() -> bool: return game._shots[1] == shots - 1 and game._flying[1], 1.0), "Schleuder: Loslassen schießt nicht (%d Schüsse)" % game._shots[1])
+	await _axis(JOY_AXIS_RIGHT_X, 0.0)
+	await _axis(JOY_AXIS_RIGHT_Y, 0.0)
+	# Kamera
+	await _axis(JOY_AXIS_LEFT_X, 1.0)
+	_check(await _until(func() -> bool: return game._cam_pan > 1.0, 1.0), "Schleuder: linker Stick schwenkt nicht")
+	await _axis(JOY_AXIS_LEFT_X, 0.0)
+	await _press(JOY_BUTTON_DPAD_DOWN, true)
+	_check(await _until(func() -> bool: return game._zoom > 1.3, 2.0), "Schleuder: Steuerkreuz runter zoomt nicht heraus (%.2f)" % game._zoom)
+	await _press(JOY_BUTTON_DPAD_DOWN, false)
+	await _press(JOY_BUTTON_DPAD_UP, true)
+	_check(await _until(func() -> bool: return is_equal_approx(game._zoom, 1.0), 2.0), "Schleuder: Steuerkreuz hoch zoomt nicht heran (%.2f)" % game._zoom)
+	await _press(JOY_BUTTON_DPAD_UP, false)
+	for step: Array in [[JOY_BUTTON_RIGHT_SHOULDER, 1], [JOY_BUTTON_LEFT_SHOULDER, 0]]:
+		await _button(step[0])
+		_check(await _until(func() -> bool: return game._view == step[1], 1.0), "Schleuder: Bahn %d statt %d" % [game._view, step[1]])
+	await _drop(game)
+
+
 ## Laufen, springen, umschauen; der Hinweis unten folgt mitten in der Runde dem Gerät.
 func _pad_jump() -> void:
 	await _keyboard()
@@ -1714,18 +1757,24 @@ func _pad_loading_screen() -> void:
 		var line := _texts(overlay._loading_clip).get_slice("Steuerung:", 1)
 		_names(line, ["Kreuz springen", "L1 blocken", "Quadrat leicht", "Dreieck schwer", "Kreis Spezial"] if sony else ["A springen", "LB blocken", "X leicht", "Y schwer", "B Spezial"], "Ladescreen mongo_fighters")
 		_check(not line.contains("Gamepad"), "Ladescreen mongo_fighters: feste Xbox-Knöpfe: " + line)
-	overlay._show_intro(MinigameRegistry.get_info("schleuder_mongos"))
-	_check(_texts(overlay._loading_clip).contains("Linksklick"), "Ladescreen: Knöpfe in einem Modus ohne Controller")
-	_check(_texts(overlay._loading_clip).contains("Emotes: View öffnet"), "Ladescreen: Emote-Knopf fehlt")
+	overlay._show_intro(MinigameRegistry.get_info("liga_der_mongos"))
+	_check(_texts(overlay._loading_clip).contains("Rechtsklick"), "Ladescreen: Knöpfe in einem Modus ohne Controller")
 	_check(_needs_mouse(overlay), "Ladescreen: „Braucht Maus und Tastatur“ fehlt in einem Modus ohne Controller")
 	await _keyboard()
 	_check(not _needs_mouse(overlay), "Ladescreen: „Braucht Maus und Tastatur“ steht auch ohne Controller da")
-	overlay._show_intro(MinigameRegistry.get_info("schleuder_mongos"))
-	_check(not _needs_mouse(overlay) and _texts(overlay._loading_clip).contains("T halten"), "Ladescreen mit Tastatur: Hinweise zum Controller")
+	overlay._show_intro(MinigameRegistry.get_info("liga_der_mongos"))
+	_check(not _needs_mouse(overlay), "Ladescreen mit Tastatur: Hinweis zum Controller")
+	overlay._show_intro(MinigameRegistry.get_info("hot_potato"))
+	_check(_texts(overlay._loading_clip).contains("T halten"), "Ladescreen mit Tastatur: Taste fürs Emote-Rad fehlt")
+	await _button(JOY_BUTTON_Y)
+	overlay._show_intro(MinigameRegistry.get_info("hot_potato"))
+	_check(_texts(overlay._loading_clip).contains("Emotes: View öffnet"), "Ladescreen: Emote-Knopf fehlt")
+	await _keyboard()
+	overlay._show_intro(MinigameRegistry.get_info("liga_der_mongos"))
 	await _button(JOY_BUTTON_Y)
 	_check(_needs_mouse(overlay), "Ladescreen: Hinweis kommt nicht, wenn der Controller übernommen wird")
 	Languages.apply("en")
-	overlay._show_intro(MinigameRegistry.get_info("schleuder_mongos"))
+	overlay._show_intro(MinigameRegistry.get_info("liga_der_mongos"))
 	_check(tr("Braucht Maus und Tastatur") == "Needs mouse and keyboard", "Ladescreen: Hinweis nicht übersetzt")
 	Languages.apply("de")
 	for id: String in PadPlay.MODES:
@@ -1733,7 +1782,7 @@ func _pad_loading_screen() -> void:
 		_check(not _needs_mouse(overlay), "Ladescreen %s: „Braucht Maus und Tastatur“ trotz Controller" % id)
 	for step: Array in [["stichfest", "Steuerkreuz: Ansage"], ["brueckenbauer", "LB / RB: Baustoff"], ["mongo_imbiss", "Steuerkreuz und A"],
 			["plattform_fallen", "linker Stick laufen · A springen · rechter Stick: Kamera"], ["sand_run", "LB/RB zuschauen"],
-			["bodenlava", "RT stampfen"], ["sumo_ring", "RT oder LB rempeln"], ["malerei", "RT Farbbombe"], ["ritterturnier", "RT oder A: Lanze senken"], ["uboot_sonar", "A Sonar-Ping"], ["flugabwehr", "X an eine freie Flak setzen"], ["chaos_minigolf", "rechter Stick: zielen · RT halten"], ["mongo_date", "Steuerkreuz: Antwort wählen · A nimmt sie"], ["mongo_boerse", "A: kaufen (all in)"], ["pferderennen", "Steuerkreuz: Läuferin wählen · A setzt"], ["wissensabfrage", "Steuerkreuz: Antwort wählen bzw. Regler"], ["lasertag", "rechter Stick zielen · RT (halten) schießen"], ["scharfschuetzen", "rechter Stick zielen · RT schießen · LT (halten) Zielfernrohr"], ["verstecken", "rechter Stick umsehen · X: in angeschautes"], ["kartrennen", "RT Gas · LT Bremse"], ["flieger", "rechter Stick lenken · Stick hoch/Stick runter Gas"], ["mongo_panzer", "rechter Stick zielen · RT schießen · LT oder A Mine legen"], ["battle_royale", "LB/RB Platz"]]:
+			["bodenlava", "RT stampfen"], ["sumo_ring", "RT oder LB rempeln"], ["malerei", "RT Farbbombe"], ["ritterturnier", "RT oder A: Lanze senken"], ["uboot_sonar", "A Sonar-Ping"], ["flugabwehr", "X an eine freie Flak setzen"], ["chaos_minigolf", "rechter Stick: zielen · RT halten"], ["mongo_date", "Steuerkreuz: Antwort wählen · A nimmt sie"], ["mongo_boerse", "A: kaufen (all in)"], ["pferderennen", "Steuerkreuz: Läuferin wählen · A setzt"], ["wissensabfrage", "Steuerkreuz: Antwort wählen bzw. Regler"], ["lasertag", "rechter Stick zielen · RT (halten) schießen"], ["scharfschuetzen", "rechter Stick zielen · RT schießen · LT (halten) Zielfernrohr"], ["verstecken", "rechter Stick umsehen · X: in angeschautes"], ["kartrennen", "RT Gas · LT Bremse"], ["flieger", "rechter Stick lenken · Stick hoch/Stick runter Gas"], ["mongo_panzer", "rechter Stick zielen · RT schießen · LT oder A Mine legen"], ["schleuder_mongos", "RT halten, rechter Stick nach hinten ziehen"], ["battle_royale", "LB/RB Platz"]]:
 		overlay._show_intro(MinigameRegistry.get_info(step[0]))
 		_names(_texts(overlay._loading_clip), [step[1]], "Ladescreen " + step[0])
 	_check(Keybinds.pad_names.is_empty(), "Ladescreen lässt die Knopfnamen stehen")

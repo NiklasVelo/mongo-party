@@ -16,6 +16,8 @@ extends Minigame
 ## umgeworfene Teile und schickt die Lage aller bewegten Teile 20-mal pro Sekunde (unzuverlässig)
 ## und alle 1,5 s vollständig (zuverlässig). Clients: zielen, zeigen die Teile weich nachgezogen.
 
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 const Rules := preload("res://minigames/schleuder_mongos/schleuder_rules.gd")
 const Look := preload("res://minigames/schleuder_mongos/schleuder_look.gd")
 const Hud := preload("res://minigames/schleuder_mongos/schleuder_hud.gd")
@@ -50,6 +52,7 @@ const CAMERA_MAX_X := 44.0
 ## Mausrad: so weit höchstens heraus (Vielfaches des Abstands) und Schritt je Raste.
 const ZOOM_MAX := 2.6
 const ZOOM_STEP := 1.12
+const PAD_ZOOM := 8.0
 
 var _look := Look.new()
 var _scenery: Look.Scenery
@@ -121,6 +124,7 @@ var _feed: VBoxContainer
 # --- Lebenszyklus ------------------------------------------------------------------
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	PadPlay.make(self)
 	_hud = $HUD
 	_bot_rng.randomize()
 	_phys_material.friction = 1.0
@@ -244,6 +248,7 @@ func _process(delta: float) -> void:
 		return
 	if can_capture_mouse() and not GameManager.local_menu_open:
 		_cam_pan = clampf(_cam_pan + Input.get_axis("move_left", "move_right") * PAN_SPEED * delta, -PAN_LIMIT, PAN_LIMIT)
+		_pad_zoom(delta)
 	_update_pull()
 	_place_pieces(delta)
 	_place_figures(delta)
@@ -281,6 +286,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			rpc_server(&"_rpc_fire", shot[0], shot[1])
 	elif event.is_action_pressed("aim") and _pulling:
 		_pulling = false
+
+
+## Controller: Steuerkreuz runter zoomt heraus, hoch wieder heran, so schnell wie PAD_ZOOM Rasten des Mausrads je Sekunde.
+func _pad_zoom(delta: float) -> void:
+	var pad := MenuPad.pad()
+	var way := int(MenuPad.is_down(pad, JOY_BUTTON_DPAD_DOWN)) - int(MenuPad.is_down(pad, JOY_BUTTON_DPAD_UP))
+	if way != 0:
+		_zoom = clampf(_zoom * pow(ZOOM_STEP, way * PAD_ZOOM * delta), 1.0, ZOOM_MAX)
 
 
 ## Darf der Spieler jetzt schießen (Sicht des eigenen Rechners)?
@@ -892,6 +905,10 @@ func _update_pull() -> void:
 	if not _can_shoot(local_id()) or not can_capture_mouse():
 		_pulling = false
 		return
+	if MenuPad.pad() >= 0: # Controller: Der rechte Stick ist der Zug selbst, ganz ausgelenkt = volle Kraft
+		var stick := PadPlay.stick_of(MenuPad.pad(), JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y)
+		_set_pull(Vector2(stick.x, -stick.y) * Rules.MAX_PULL)
+		return
 	var z := _display_z(local_id())
 	var screen := get_viewport().get_mouse_position()
 	var origin := _camera.project_ray_origin(screen)
@@ -899,7 +916,10 @@ func _update_pull() -> void:
 	if absf(dir.z) < 0.001:
 		return
 	var point := origin + dir * ((z - origin.z) / dir.z)
-	var pull := Vector2(point.x, point.y) - Rules.POUCH
+	_set_pull(Vector2(point.x, point.y) - Rules.POUCH)
+
+
+func _set_pull(pull: Vector2) -> void:
 	_pull = pull.limit_length(Rules.MAX_PULL)
 	if Rules.POUCH.y + _pull.y < 0.4: # nicht in den Boden ziehen
 		_pull.y = 0.4 - Rules.POUCH.y
@@ -1021,11 +1041,11 @@ func _update_hud() -> void:
 	else:
 		_view_label.text = tr("Deine Bahn") if owner == me else tr("Bahn von %s") % get_player_name(owner)
 	if over:
-		_hint_label.text = Keybinds.fill(tr("{spectate_prev} / {spectate_next}: Bahn wechseln · {move_left} / {move_right}: Kamera · Mausrad: Zoom"))
+		_hint_label.text = Keybinds.fill(tr(PadPlay.text("{spectate_prev} / {spectate_next}: Bahn wechseln · {move_left} / {move_right}: Kamera · Mausrad: Zoom"))) # loc
 	elif playing and _view >= 0 and owner == me and _can_shoot(me):
-		_hint_label.text = Keybinds.fill(tr("{primary} gedrückt halten und nach hinten ziehen, loslassen: Abschuss · {aim}: abbrechen · {spectate_prev} / {spectate_next}: andere Bahnen · {move_left} / {move_right}: Kamera · Mausrad: Zoom"))
+		_hint_label.text = Keybinds.fill(tr(PadPlay.text("{primary} gedrückt halten und nach hinten ziehen, loslassen: Abschuss · {aim}: abbrechen · {spectate_prev} / {spectate_next}: andere Bahnen · {move_left} / {move_right}: Kamera · Mausrad: Zoom"))) # loc
 	else:
-		_hint_label.text = Keybinds.fill(tr("{spectate_prev} / {spectate_next}: Bahn wechseln · {move_left} / {move_right}: Kamera · Mausrad: Zoom"))
+		_hint_label.text = Keybinds.fill(tr(PadPlay.text("{spectate_prev} / {spectate_next}: Bahn wechseln · {move_left} / {move_right}: Kamera · Mausrad: Zoom"))) # loc
 
 
 ## Flugspur der gezeigten Bahn, auf den anderen aus.
