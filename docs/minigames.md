@@ -988,6 +988,7 @@ Spieler, kein Rekord). Paarungen lost der Server, bei ungerader Zahl gibt es ein
 an denselben, solange ein anderer noch keins hatte; steht in der Ansage des nächsten Duells); der
 Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
 
+- **Controller:** RT oder A senkt die Lanze.
 - **Hilfen im Spiel** (`minigames/shared/game_help.gd`, siehe `docs/framework.md`, „Hilfen im Spiel“): Startmeldung „Senk die Lanze, wenn der Zeiger in der blauen Mitte steht!“ samt Hinweis aufs K.-o. Kennt ein Teilnehmer das Turnier noch nicht (sein Rechner meldet das in `setup()`), gibt es vor dem ersten Duell einen **Probe-Ritt** für alle (`PRACTICE_TIME` = 10 s): Jeder sieht den eigenen Zeiger, {primary}/{jump} zeigt „Volltreffer“, „Treffer“ … Das zählt nicht, die Turnierregeln bleiben gleich. Dazu Erklärungen beim eigenen ersten Duell, beim ersten Abwurf und beim Ausscheiden.
 - **Aussehen** (`burgfest.gd`): Burgfest im späten Nachmittagslicht mit Burg, Dorf, Zelten, Marktbuden, Königsloge und Publikum an der ganzen
   Bahn; Fahnen wehen über `banner.gdshader`. Die Hufe wirbeln Staub auf, die Pferde tragen Turnierdecken in Spielerfarbe. Anzeigen

@@ -35,7 +35,7 @@ func _ready() -> void:
 		"hot_potato": _pad_potato, "stichfest": _pad_stichfest, "mongo_kueche": _pad_kitchen, "piratenschiffe": _pad_pirates,
 		"kaiju_alarm": _pad_kaiju, "runner_sniper": _pad_sniper, "tung_sahur": _pad_tung, "mongo_imbiss": _pad_imbiss, "mongo_taktik": _pad_taktik,
 		"kissenschlacht": _pad_pillow, "rocket_mongos": _pad_rocket, "schwerkraft_billard": _pad_billiard, "mongo_mechs": _pad_mechs, "brueckenbauer": _pad_bridge,
-		"battle_royale": _pad_royale, "seifenkiste": _pad_soapbox, "jump_and_run": _pad_jump, "wechsel": _pad_switch, "plattform_fallen": _pad_tiles, "sand_run": _pad_sand, "bodenlava": _pad_lava, "sumo_ring": _pad_sumo, "malerei": _pad_paint, "menue": _pad_menu, "ladescreen": _pad_loading_screen, "emote_rad": _pad_wheel, "texte": _pad_texts,
+		"battle_royale": _pad_royale, "seifenkiste": _pad_soapbox, "jump_and_run": _pad_jump, "wechsel": _pad_switch, "plattform_fallen": _pad_tiles, "sand_run": _pad_sand, "bodenlava": _pad_lava, "sumo_ring": _pad_sumo, "malerei": _pad_paint, "ritterturnier": _pad_knights, "menue": _pad_menu, "ladescreen": _pad_loading_screen, "emote_rad": _pad_wheel, "texte": _pad_texts,
 	}
 	var only := CmdLine.get_value("nur").split(",", false)
 	for id: String in jobs:
@@ -938,6 +938,49 @@ func _pad_paint() -> void:
 	await _drop(game)
 
 
+## RT oder A senkt die Lanze: im Probe-Ritt und im Duell.
+func _pad_knights() -> void:
+	var game := _setup("ritterturnier", 2, true)
+	_go(game)
+	await _frames(3)
+	_check(game._state == game.State.PRACTICE, "Ritter: kein Probe-Ritt")
+	_names(game._hint_label.text, ["RT oder A drücken"], "Ritter")
+	_names(_texts(game._help._card), ["RT oder A drücken"], "Ritter Karte")
+	await _keyboard()
+	_contains(game._hint_label.text, ["Linksklick oder Leertaste drücken"], "Ritter Tastatur")
+	_contains(_texts(game._help._card), ["Linksklick oder Leertaste drücken"], "Ritter Karte Tastatur")
+	MenuPad.sony = true
+	await _button(JOY_BUTTON_Y)
+	_contains(game._hint_label.text, ["R2 oder Kreuz drücken"], "Ritter PlayStation")
+	MenuPad.sony = false
+	for button: StringName in [&"A", &"RT"]:
+		game._practice_shown = 0.0
+		if button == &"A":
+			await _button(JOY_BUTTON_A)
+		else:
+			await _trigger()
+		_check(game._practice_shown > 0.0, "Ritter: %s senkt die Lanze im Probe-Ritt nicht" % button)
+	for button: StringName in [&"RT", &"A"]: # zwei Ritte
+		game._timer = 0.0
+		if game._state == game.State.PRACTICE:
+			_check(await _until(func() -> bool: return game._duel.has(1), 2.0), "Ritter: kein Duell")
+		else:
+			_check(await _until(func() -> bool: return game._state in [game.State.INTRO, game.State.CHARGE], 2.0), "Ritter: kein zweiter Ritt")
+		_check(await _until(func() -> bool: return game._elapsed() > 0.05, 8.0), "Ritter: der Ritt beginnt nicht")
+		await _frames(2)
+		_names(game._hint_label.text, ["RT oder A: Lanze senken!"], "Ritter im Duell")
+		_check(not game._locked_local, "Ritter: Lanze ohne Knopf gesenkt")
+		if button == &"A":
+			await _button(JOY_BUTTON_A)
+		else:
+			await _trigger()
+		_check(game._locked_local, "Ritter: %s senkt die Lanze im Duell nicht" % button)
+		_check(await _until(func() -> bool: return game._state in [game.State.PASS_RESULT, game.State.RESULT], 10.0), "Ritter: der Ritt endet nicht")
+		if game._state == game.State.RESULT: # Volltreffer: kein zweiter Ritt
+			break
+	await _drop(game)
+
+
 ## Laufen, springen, umschauen; der Hinweis unten folgt mitten in der Runde dem Gerät.
 func _pad_jump() -> void:
 	await _keyboard()
@@ -1060,7 +1103,7 @@ func _pad_loading_screen() -> void:
 		_check(not _needs_mouse(overlay), "Ladescreen %s: „Braucht Maus und Tastatur“ trotz Controller" % id)
 	for step: Array in [["stichfest", "Steuerkreuz: Ansage"], ["brueckenbauer", "LB / RB: Baustoff"], ["mongo_imbiss", "Steuerkreuz und A"],
 			["plattform_fallen", "linker Stick laufen · A springen · rechter Stick: Kamera"], ["sand_run", "LB/RB zuschauen"],
-			["bodenlava", "RT stampfen"], ["sumo_ring", "RT oder LB rempeln"], ["malerei", "RT Farbbombe"], ["battle_royale", "LB/RB Platz"]]:
+			["bodenlava", "RT stampfen"], ["sumo_ring", "RT oder LB rempeln"], ["malerei", "RT Farbbombe"], ["ritterturnier", "RT oder A: Lanze senken"], ["battle_royale", "LB/RB Platz"]]:
 		overlay._show_intro(MinigameRegistry.get_info(step[0]))
 		_names(_texts(overlay._loading_clip), [step[1]], "Ladescreen " + step[0])
 	_check(Keybinds.pad_names.is_empty(), "Ladescreen lässt die Knopfnamen stehen")
