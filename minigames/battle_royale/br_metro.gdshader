@@ -16,6 +16,7 @@ const int BALLAST = 4;
 const int GLOW = 5;
 const int METAL = 6;
 const int STRIPE = 7;
+const int BEAM = 8;
 
 varying vec3 wpos;
 varying vec3 wnormal;
@@ -63,8 +64,11 @@ void fragment() {
 		float dist = max(length(way), 0.5);
 		vec3 dir = way / dist;
 		float cone = smoothstep(0.55, 0.97, dot(dir, lamp_way[i]));
-		float hit = 0.25 + 0.75 * max(dot(wnormal, -dir), 0.0);
-		light += vec3(1.0, 0.93, 0.74) * cone * hit * 1.5 / (1.0 + dist * dist * 0.0022) * smoothstep(75.0, 40.0, dist);
+		float hit = 0.45 + 0.55 * max(dot(wnormal, -dir), 0.0);
+		// Der Kegel selbst, dazu der Schein, der von den Wänden um die Biegung kommt
+		float beam = cone * hit * 3.2 / (1.0 + dist * dist * 0.0016) * smoothstep(90.0, 50.0, dist);
+		float spill = smoothstep(-0.1, 0.7, dot(dir, lamp_way[i])) * exp(-dist * 0.045) * 0.9;
+		light += vec3(1.0, 0.9, 0.66) * (beam + spill);
 	}
-	ALBEDO = kind == GLOW ? col * 1.7 : col * light;
+	ALBEDO = kind == BEAM ? col * 5.0 : (kind == GLOW ? col * 1.7 : col * light);
 }

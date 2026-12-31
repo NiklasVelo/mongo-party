@@ -14,7 +14,7 @@ const Look := BrMetro.Look
 const Step := Line.Step
 
 ## Arten der Flächen (br_metro.gdshader)
-enum { PLAIN, TILE, CONCRETE, SLABS, BALLAST, GLOW, METAL, STRIPE }
+enum { PLAIN, TILE, CONCRETE, SLABS, BALLAST, GLOW, METAL, STRIPE, BEAM }
 
 const MIND_THE_GAP := "Bitte achten Sie auf den Höhenunterschied zwischen Zug und Bahnsteigkante." # loc
 ## Kennfarbe je Ort (Fliesenband, Bänke, Schilder)
@@ -295,7 +295,7 @@ func _panel_quad(part: Mesher.Part, stop: int, from: Array, to: Array, low: floa
 ## Lampe alle LAMP_EVERY Meter: so hell ist es an dieser Stelle.
 static func _tunnel_light(s: float) -> float:
 	var off := absf(fposmod(s, LAMP_EVERY) - LAMP_EVERY / 2.0) # 0 unter der Lampe
-	return 0.05 + 0.24 * exp(-off * off / 5.0)
+	return 0.035 + 0.17 * exp(-off * off / 5.0)
 
 
 func _draw_tunnel(rings: Array) -> void:
@@ -307,7 +307,7 @@ func _draw_tunnel(rings: Array) -> void:
 		var s0: float = rings[k][0]
 		var s1: float = rings[k + 1][0]
 		var ends := minf(k, rings.size() - 2 - k) * BrMetro.TUNNEL_STEP
-		var extra := 0.5 * exp(-ends * 0.35) # Licht aus der Haltestelle
+		var extra := 0.35 * exp(-ends * 0.4) # Licht aus der Haltestelle
 		var la := _lit(wall, _tunnel_light(s0) + extra)
 		var lb := _lit(wall, _tunnel_light(s1) + extra)
 		var inside := (a[0] + a[2] + b[0] + b[2]) / 4.0
@@ -448,7 +448,7 @@ func _draw_wagon(frame: int) -> void:
 		for side: float in [-1.0, 1.0]:
 			part.block(Vector3(0.3, 0.95, 0.12), Vector3(side * (x - 0.15), 1.525, end), face, METAL)
 			if front or rear:
-				part.block(Vector3(0.34, 0.2, 0.1), Vector3(side * 0.95, 0.45, end + s * 0.05), _lit(Color(1.0, 0.95, 0.8) if front else Color(1.0, 0.08, 0.05), 1.0), GLOW)
+				part.block(Vector3(0.34, 0.2, 0.1), Vector3(side * 0.95, 0.45, end + s * 0.05), _lit(Color(1.0, 0.95, 0.8) if front else Color(1.0, 0.08, 0.05), 1.0), BEAM if front else GLOW)
 		if not front:
 			var led := _label(26, LED, 0.0058)
 			led.position = Vector3(0, y - 0.24, end - s * 0.075)
