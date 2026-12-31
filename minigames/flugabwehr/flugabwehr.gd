@@ -16,6 +16,7 @@ extends Minigame
 ## Zeitpunkt nach (höchstens MAX_REWIND zurück), prüft die Treffer und meldet Treffer und Abschüsse.
 ## Leuchtspuren und Lichtkegel zeichnet jeder Client selbst.
 
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const Rules := preload("rules.gd")
 const Flak38 := preload("flak38.gd")
 const Searchlight := preload("searchlight.gd")
@@ -121,6 +122,7 @@ var _center_left := 0.0
 # --- Lebenszyklus ----------------------------------------------------------------------
 
 func setup(p_players: Array[int], p_teams: Array) -> void:
+	PadPlay.make(self)
 	var visual := not NetworkManager.is_dedicated_server()
 	_is_bot = CmdLine.has_flag("bot") and visual
 	_rules.build_stations(p_players, p_teams, GameManager.round_seed)
@@ -720,10 +722,16 @@ func _seat(id: int, station: int, mag := Rules.MAGAZINE, reload_left := 0.0) -> 
 		model.set_flak_view(true)
 	for mark: Label3D in _free_marks.values():
 		mark.visible = false
-	_role_label.text = Keybinds.fill(tr("Du bist an der 2-cm-Flak 38   ·   {interact}: verlassen"))
+	refill_keys()
 	_gear_sound = Sfx.loop("kurbel", self)
 	Sfx.play_at("flak_leer", _models[station].global_position, -4.0, 10.0)
 	_show_center("Bereit!" if _game_time() < Rules.PREP_TIME else "Feuer frei!", 1.5)
+
+
+## Steht, solange man am Gerät sitzt; anderes Eingabegerät (pad_play.gd): neu füllen.
+func refill_keys() -> void:
+	if _own >= 0 and _role_label:
+		_role_label.text = Keybinds.fill(tr("Du bist an der 2-cm-Flak 38   ·   {interact}: verlassen"))
 
 
 ## Client drückt am Gerät E: Der Server lässt ihn aufstehen, das Gerät ist danach wieder frei.

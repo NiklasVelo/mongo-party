@@ -2939,6 +2939,7 @@ Nachtangriff auf das zerstörte Berlin (Kennung `flugabwehr`, `minigames/flugabw
 einem Gelände zwischen Reichstag und Brandenburger Tor und holen mit 2-cm-Flak so viele Flugzeuge herunter wie möglich.
 2:30 Minuten, dann gewinnt das Team mit den meisten Punkten.
 
+- **Controller:** X setzt sich ans Gerät und steht auf, linker Stick richtet, LT fein, RT Dauerfeuer, Y nachladen.
 - **Ablauf:** Zum Start heult die Sirene (echte Aufnahme), jedes Team steht zu Fuß in der Mitte
   seiner Geräte (`Rules.spawn_points`). Über jedem freien Geschütz des eigenen Teams steht „Flak“; jeder sucht sich eins aus und setzt sich mit **E** (`interact`) daran. Der Server
   nimmt das nächste freie Gerät des Teams im Umkreis von 3,4 m; wer zuerst kommt, sitzt. Nach 20 s
