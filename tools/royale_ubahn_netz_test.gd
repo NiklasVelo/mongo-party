@@ -18,7 +18,7 @@ var _outside := 0
 var _seen := 0
 var _rest := Vector3.INF
 var _drift := 0.0
-var _first := -1
+var _calm := false
 
 
 func _ready() -> void:
@@ -61,7 +61,6 @@ func _server() -> void:
 		1:
 			if _metro.trains[0]["held"] < 0.0:
 				return
-			_first = 1
 			for i in ids.size():
 				var at := _metro.frames[1] * Vector3(2.6, 0.05, BrMetro.DOORS_Z[i])
 				_game._guard.erase(ids[i])
@@ -71,6 +70,10 @@ func _server() -> void:
 			print("EINSTIEG")
 			_stage = 2
 		2:
+			if not _calm and _metro.trains[0]["held"] > 0.65:
+				_calm = true
+				_game._last_log.clear() # sonst schweigt das Log 5 s lang
+				print("RUHIG")
 			for id: int in ids:
 				if _game.ride_of(id) == 1 and _metro.trains[0]["speed"] > 10.0:
 					_rode[id] = true
