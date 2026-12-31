@@ -10,6 +10,7 @@ extends Minigame
 ##         Reihenfolge überall dieselbe, bei hohem Ping nur später.
 ## Clients: steuern ihre Figur und zeigen, was der Server meldet.
 
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const Field := preload("res://minigames/sand_run/sand_field.gd")
 const View := preload("res://minigames/sand_run/sand_view.gd")
 const Temple := preload("res://minigames/sand_run/wuestentempel.gd")
@@ -69,6 +70,7 @@ var _send_left := 0.0
 # --- Lebenszyklus ------------------------------------------------------------------
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	PadPlay.make(self)
 	_field = Field.new(p_players.size())
 	_view = View.new()
 	add_child(_view)

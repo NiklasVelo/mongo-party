@@ -13,6 +13,7 @@ extends Minigame
 ##         Abstürze und beendet das Spiel.
 ## Clients: steuern ihre eigene Figur und zeigen die Ereignisse des Servers an.
 
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const Scenery := preload("res://minigames/plattform_fallen/himmelswerk.gd")
 const TileShader := preload("res://minigames/plattform_fallen/platte.gdshader")
 
@@ -93,6 +94,7 @@ var _tile_tweens: Dictionary = {} # Plattform-Index -> Array[Tween]
 # --- Lebenszyklus ------------------------------------------------------------------
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	PadPlay.make(self)
 	_grid_size = _grid_size_for(p_players.size())
 	_build_tiles()
 	_scenery = Scenery.new()

@@ -335,7 +335,7 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
   Wasser. Wer reinfällt, ist für den Durchgang raus. Solo und Team.
 - Fremde Figuren werden standardmäßig vorausgerechnet (Netz-Sync, Extrapolation, siehe „Netz-Sync“);
   Rempler und Rauswurf entscheidet weiter der Server.
-- Rempeln: Linksklick oder Shift = kurzer Sprint (Abklingzeit 1,5 s). Wer dabei berührt
+- Rempeln: Linksklick oder Shift (Controller RT oder LB) = kurzer Sprint (Abklingzeit 1,5 s). Wer dabei berührt
   wird, fliegt weg. Ohne Sprint schiebt man sich nur leicht.
 - Die Scholle besteht aus einem festen Kern und Ringen aus Randstücken (mehr Ringe bei
   mehr Spielern). Ab 8 s brechen Stücke ab, immer vom äußersten Ring; vorher blinken sie

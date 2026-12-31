@@ -35,7 +35,7 @@ func _ready() -> void:
 		"hot_potato": _pad_potato, "stichfest": _pad_stichfest, "mongo_kueche": _pad_kitchen, "piratenschiffe": _pad_pirates,
 		"kaiju_alarm": _pad_kaiju, "runner_sniper": _pad_sniper, "tung_sahur": _pad_tung, "mongo_imbiss": _pad_imbiss, "mongo_taktik": _pad_taktik,
 		"kissenschlacht": _pad_pillow, "rocket_mongos": _pad_rocket, "schwerkraft_billard": _pad_billiard, "mongo_mechs": _pad_mechs, "brueckenbauer": _pad_bridge,
-		"battle_royale": _pad_royale, "seifenkiste": _pad_soapbox, "jump_and_run": _pad_jump, "wechsel": _pad_switch, "menue": _pad_menu, "ladescreen": _pad_loading_screen, "emote_rad": _pad_wheel, "texte": _pad_texts,
+		"battle_royale": _pad_royale, "seifenkiste": _pad_soapbox, "jump_and_run": _pad_jump, "wechsel": _pad_switch, "plattform_fallen": _pad_tiles, "sand_run": _pad_sand, "bodenlava": _pad_lava, "sumo_ring": _pad_sumo, "malerei": _pad_paint, "menue": _pad_menu, "ladescreen": _pad_loading_screen, "emote_rad": _pad_wheel, "texte": _pad_texts,
 	}
 	var only := CmdLine.get_value("nur").split(",", false)
 	for id: String in jobs:
@@ -90,7 +90,7 @@ func _check_walk(own: PlayerAvatar, what: String) -> void:
 		await _axis(axis, -0.9)
 		await _until(func() -> bool: return own.global_position.distance_to(from) > 0.4, 1.0)
 		await _axis(axis, 0.0)
-		_check(own.global_position.distance_to(from) > 0.4, what + ": linker Stick bewegt die Figur nicht")
+		_check(own.global_position.distance_to(from) > 0.4, "%s: linker Stick bewegt die Figur nicht (Achse %d, %s -> %s, Tempo %s)" % [what, axis, from, own.global_position, own.velocity])
 	await _until(func() -> bool: return own.is_on_floor(), 1.0)
 	await _press(JOY_BUTTON_A, true)
 	_check(await _until(func() -> bool: return own.velocity.y > 1.0, 0.5), what + ": A springt nicht")
@@ -564,7 +564,7 @@ func _pad_pillow() -> void:
 func _pad_royale() -> void:
 	var game := _setup("battle_royale", 2, true)
 	_go(game)
-	_names(Keybinds.fill(game.info.controls), ["RT halten", "Kreuz hoch Messer", "Kreuz runter ablegen", "X aufheben"], "Royale")
+	_names(Keybinds.fill(PadPlay.text(game.info.controls)), ["View Emote", "LB/RB Platz", "RT halten", "Kreuz hoch Messer", "Kreuz runter ablegen", "X aufheben"], "Royale")
 	var spot := Vector3(26, game._map.ground_y(26, -104) + 0.02, -104)
 	for id: int in game.players:
 		game._phase[id] = game.Phase.GROUND
@@ -814,6 +814,128 @@ func _pad_menu() -> void:
 	await _drop(game)
 
 
+## Was jedes der Laufspiele braucht: Hinweis zum Gerät (auch mitten in der Runde), laufen, springen, umschauen.
+func _pad_runner(game: Minigame, what: String, pad_texts: Array, key_texts: Array) -> void:
+	var own: PlayerAvatar = game._avatars.local_avatar
+	await _frames(3)
+	_names(game._hint_label.text, pad_texts, what)
+	await _keyboard()
+	_contains(game._hint_label.text, key_texts, what + " Tastatur")
+	MenuPad.sony = true
+	await _button(JOY_BUTTON_Y)
+	_contains(game._hint_label.text, pad_texts.map(func(text: String) -> String:
+		return PadPlay.SONY.get(text.get_slice(" ", 0), text.get_slice(" ", 0)) + text.trim_prefix(text.get_slice(" ", 0))), what + " PlayStation")
+	MenuPad.sony = false
+	await _frames(2)
+	await _check_walk(own, what)
+	await _check_look(what)
+
+
+## Ausgeschieden: RB und LB wechseln, wem man zuschaut, der Hinweis nennt sie.
+func _pad_spectate(game: Minigame, what: String) -> void:
+	await _frames(3)
+	_check(not game._alive.has(1), what + ": nicht ausgeschieden")
+	_names(game._hint_label.text, ["LB", "RB"], what + " raus")
+	for step: Array in [[JOY_BUTTON_RIGHT_SHOULDER, 1], [JOY_BUTTON_RIGHT_SHOULDER, 2], [JOY_BUTTON_LEFT_SHOULDER, 1]]:
+		await _button(step[0])
+		_check(game._spectate_index == step[1], "%s: Zuschauen steht auf %d statt %d" % [what, game._spectate_index, step[1]])
+		_check(game._camera.target == game._avatars.get_avatar(game._alive[step[1]]), what + ": Kamera folgt dem Falschen")
+
+
+## RT kommt als primary an (ohne Fenster), mit gefangener Maus wirkt es auch: works.
+func _pad_primary(what: String, works: Callable, button := &"RT") -> void:
+	if button == &"RT":
+		await _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	else:
+		await _press(JOY_BUTTON_LEFT_SHOULDER, true)
+	_check(Input.is_action_pressed(&"primary" if button == &"RT" else &"dash"), "%s: %s kommt nicht an" % [what, button])
+	_check(not _screen or works.call(), "%s: %s wirkt nicht" % [what, button])
+	await _axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	await _press(JOY_BUTTON_LEFT_SHOULDER, false)
+
+
+func _pad_tiles() -> void:
+	var game := _setup("plattform_fallen", 4, false)
+	await _pad_hint_before_start(game, ["linker Stick laufen", "A springen", "rechter Stick: Kamera"])
+	_go(game)
+	await _check_walk(game._avatars.local_avatar, "Plattform")
+	await _check_look("Plattform")
+	game._eliminate([1] as Array[int])
+	await _pad_spectate(game, "Plattform")
+	await _drop(game)
+
+
+## Dieser Hinweis steht nur bis zum Start da.
+func _pad_hint_before_start(game: Minigame, wanted: Array) -> void:
+	await _frames(3)
+	_names(game._hint_label.text, wanted, "Plattform")
+	await _keyboard()
+	_contains(game._hint_label.text, ["WASD laufen", "Leertaste springen", "Maus: Kamera"], "Plattform Tastatur")
+	await _button(JOY_BUTTON_Y)
+
+
+func _pad_sand() -> void:
+	var game := _setup("sand_run", 4, false)
+	game._elapsed = -30.0 # der Sand trägt noch
+	_go(game)
+	await _pad_runner(game, "Sand Run", ["A springt"], ["Leertaste springt"])
+	game._eliminate([1] as Array[int])
+	await _pad_spectate(game, "Sand Run")
+	await _drop(game)
+
+
+func _pad_lava() -> void:
+	var game := _setup("bodenlava", 4, false)
+	game._camera.yaw += PI / 4.0 # genau links und rechts der Figur stehen gleich höhere Blöcke
+	_go(game)
+	await _pad_runner(game, "Bodenlava", ["A springen"], ["WASD laufen", "Leertaste springen", "Maus: Kamera"])
+	game._elapsed = 8.0
+	await _until(func() -> bool: return game._hint_label.text.contains("stampfen"), 1.0)
+	_names(game._hint_label.text, ["RT: stampfen"], "Bodenlava")
+	# Am Start steht man auf dem Kraterboden, stampfen kann man nur auf einem Block
+	var own: PlayerAvatar = game._avatars.local_avatar
+	own.teleport(game._plan.top(0, game._clock) + Vector3(0, 0.05, 0), 0.0)
+	await _frames(3)
+	await _until(func() -> bool: return own.is_on_floor(), 1.0)
+	_check(game._plan.under(own.global_position, game._clock) == 0, "Bodenlava: steht nicht auf dem Block")
+	await _pad_primary("Bodenlava", func() -> bool: return game.stomp_left(1) > 0.0)
+	game._eliminate([1] as Array[int])
+	await _pad_spectate(game, "Bodenlava")
+	await _drop(game)
+
+
+func _pad_sumo() -> void:
+	var game := _setup("sumo_ring", 4, false)
+	_go(game)
+	await _frames(3)
+	if _screen: # ohne gefangene Maus steht dort „Klicken, um zu spielen“
+		_names(game._hint_label.text, ["linker Stick rutschen", "RT / LB rempeln", "A springen"], "Sumo")
+	game._timer = 0.0
+	await _until(func() -> bool: return game._state == game.State.FIGHT, 2.0)
+	var own: PlayerAvatar = game._avatars.local_avatar
+	await _check_walk(own, "Sumo")
+	await _check_look("Sumo")
+	for button: StringName in [&"RT", &"LB"]:
+		game._dash_cooldown = 0.0
+		own.velocity = Vector3.ZERO
+		await _until(func() -> bool: return own.is_on_floor(), 1.0)
+		await _pad_primary("Sumo", func() -> bool: return game._dash_cooldown > 0.0, button)
+	game._eliminate(1, "raus")
+	await _pad_spectate(game, "Sumo")
+	await _drop(game)
+
+
+func _pad_paint() -> void:
+	var game := _start("malerei", 4, false)
+	await _frames(3)
+	if _screen:
+		_names(game._hint_label.text, ["RT: Farbbombe"], "Malerei")
+	await _check_walk(game._avatars.local_avatar, "Malerei")
+	await _check_look("Malerei")
+	await _pad_primary("Malerei", func() -> bool: return game._bomb_cooldown > 0.0)
+	await _drop(game)
+
+
 ## Laufen, springen, umschauen; der Hinweis unten folgt mitten in der Runde dem Gerät.
 func _pad_jump() -> void:
 	await _keyboard()
@@ -917,24 +1039,26 @@ func _pad_loading_screen() -> void:
 		overlay._show_intro(MinigameRegistry.get_info(id))
 		var text := _texts(overlay._loading_clip)
 		_names(text.get_slice("Steuerung:", 1).get_slice("Emotes", 0), ["Stick", "A springen"] if id != "piratenschiffe" else ["linker Stick", "RT", "X Station"], "Ladescreen " + id)
-	overlay._show_intro(MinigameRegistry.get_info("sumo_ring"))
-	_check(_texts(overlay._loading_clip).contains("WASD"), "Ladescreen: Knöpfe in einem Modus ohne Controller")
+	overlay._show_intro(MinigameRegistry.get_info("chaos_minigolf"))
+	_check(_texts(overlay._loading_clip).contains("Linksklick"), "Ladescreen: Knöpfe in einem Modus ohne Controller")
 	_check(_texts(overlay._loading_clip).contains("Emotes: View öffnet"), "Ladescreen: Emote-Knopf fehlt")
 	_check(_needs_mouse(overlay), "Ladescreen: „Braucht Maus und Tastatur“ fehlt in einem Modus ohne Controller")
 	await _keyboard()
 	_check(not _needs_mouse(overlay), "Ladescreen: „Braucht Maus und Tastatur“ steht auch ohne Controller da")
-	overlay._show_intro(MinigameRegistry.get_info("sumo_ring"))
+	overlay._show_intro(MinigameRegistry.get_info("chaos_minigolf"))
 	_check(not _needs_mouse(overlay) and _texts(overlay._loading_clip).contains("T halten"), "Ladescreen mit Tastatur: Hinweise zum Controller")
 	await _button(JOY_BUTTON_Y)
 	_check(_needs_mouse(overlay), "Ladescreen: Hinweis kommt nicht, wenn der Controller übernommen wird")
 	Languages.apply("en")
-	overlay._show_intro(MinigameRegistry.get_info("sumo_ring"))
+	overlay._show_intro(MinigameRegistry.get_info("chaos_minigolf"))
 	_check(tr("Braucht Maus und Tastatur") == "Needs mouse and keyboard", "Ladescreen: Hinweis nicht übersetzt")
 	Languages.apply("de")
 	for id: String in PadPlay.MODES:
 		overlay._show_intro(MinigameRegistry.get_info(id))
 		_check(not _needs_mouse(overlay), "Ladescreen %s: „Braucht Maus und Tastatur“ trotz Controller" % id)
-	for step: Array in [["stichfest", "Steuerkreuz: Ansage"], ["brueckenbauer", "LB / RB: Baustoff"], ["mongo_imbiss", "Steuerkreuz und A"]]:
+	for step: Array in [["stichfest", "Steuerkreuz: Ansage"], ["brueckenbauer", "LB / RB: Baustoff"], ["mongo_imbiss", "Steuerkreuz und A"],
+			["plattform_fallen", "linker Stick laufen · A springen · rechter Stick: Kamera"], ["sand_run", "LB/RB zuschauen"],
+			["bodenlava", "RT stampfen"], ["sumo_ring", "RT oder LB rempeln"], ["malerei", "RT Farbbombe"], ["battle_royale", "LB/RB Platz"]]:
 		overlay._show_intro(MinigameRegistry.get_info(step[0]))
 		_names(_texts(overlay._loading_clip), [step[1]], "Ladescreen " + step[0])
 	_check(Keybinds.pad_names.is_empty(), "Ladescreen lässt die Knopfnamen stehen")
