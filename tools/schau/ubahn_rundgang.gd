@@ -6,12 +6,12 @@ const Line := preload("res://minigames/battle_royale/br_metro_line.gd")
 const Rules := preload("res://minigames/battle_royale/br_rules.gd")
 ## [Haltestelle, u, v, y (INF = Gelände), Blick nach u, v, Neigung, Zug, Schritt, Sekunden danach]
 const SHOTS: Array = [
-	[0, 3.5, 23.0, INF, 0.0, 10.0, -0.12, 0, Line.Step.DRIVE, 2.0],
-	[4, -4.6, 15.5, Line.PLATFORM, -2.0, 40.0, -0.03, 0, Line.Step.BRAKE, -0.9],
 	[0, 8.6, -17.0, Line.PLATFORM, -4.0, 6.0, -0.08, 0, Line.Step.OPEN, 1.5],
-	[-1, 0.0, -1.0, 0.0, 0.1, 5.0, -0.18, 0, Line.Step.DRIVE, 4.0],
+	[4, -4.6, 15.5, Line.PLATFORM, -2.0, 40.0, -0.03, 0, Line.Step.BRAKE, 0.2],
+	[0, 5.0, 24.0, INF, 0.0, 9.0, -0.12, 0, Line.Step.DRIVE, 2.0],
 	[5, 9.0, 24.0, INF, 0.0, 6.0, -0.12, 0, Line.Step.DRIVE, 3.0],
-	[4, -4.6, 15.5, Line.PLATFORM, -2.0, 40.0, -0.03, 0, Line.Step.BRAKE, 0.5],
+	[3, 0.0, 16.5, Line.PLATFORM, 5.0, 40.0, -0.03, 1, Line.Step.BRAKE, 0.6],
+	[-1, 0.0, -1.0, 0.0, 0.1, 5.0, -0.18, 0, Line.Step.DRIVE, 4.0],
 ]
 
 var seconds := 1.35
@@ -69,14 +69,14 @@ func _show(shot: Array) -> void:
 		var p := Line.place(stop, shot[1], shot[2])
 		own.teleport(Vector3(p.x, (_game._map.ground_y(p.x, p.y) if shot[3] == INF else shot[3]) + 0.05, p.y), 0.0)
 	own.character.rotation.x = 0.0
-	_game._map_choice = 1 if _index == 4 else 0
+	_game._map_choice = 1 if _index == 3 else 0
 	if _game._combat.fighters[own.player_id].slots[1].is_empty():
 		_game._combat.fighters[own.player_id].take_in(Rules.make_item("rifle", 3))
 		_game._combat.fighters[own.player_id].select(1)
 	for figure in _figures:
 		figure.queue_free()
 	_figures.clear()
-	if _index in [2, 3, 5]: # Mitspieler
+	if _index in [0, 5]: # Mitspieler
 		for i in 2:
 			var figure: Character = preload("res://core/character/character.tscn").instantiate()
 			(metro.wagon_node(1) if stop < 0 else _game).add_child(figure)

@@ -336,7 +336,7 @@ func first_person() -> bool:
 ## Nur Server: Wer auf den Gleisen vor einen fahrenden Zug gerät, ist sofort raus, auch im Team.
 func _run_over_tick() -> void:
 	for id: int in _alive:
-		if on_ground(id) and not _died.has(id) and ride_of(id) < 0 and _metro.runs_over(_avatars.position_of(id)):
+		if on_ground(id) and not _died.has(id) and _metro.frame_of(_avatars.net_position_of(id)) < 0 and _metro.runs_over(_avatars.position_of(id)):
 			_health[id] = 0.0
 			_shield[id] = 0.0
 			_died[id] = [Cause.TRAIN, -1]

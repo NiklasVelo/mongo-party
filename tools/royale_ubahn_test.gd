@@ -361,7 +361,7 @@ func _test_death_and_zone() -> void:
 		_set_time(game, _find(game, Step.DRIVE) + 5.0)
 		var front := metro.frames[0]
 		_place(game, 1, front * Vector3(0, 0.02, 0)) # fährt mit
-		metro.ride = 0
+		game._avatars.force_position(1, metro.to_net(front * Vector3(0, 0.02, 0), 0))
 		_place(game, 2, front * Vector3(0.4, Line.BED - Line.PLATFORM + 0.02, -BrMetro.INSIDE.z - 3.0)) # vor dem Zug
 		var track := metro.line.at(metro.trains[0]["s"])
 		_place(game, 3, Vector3(track[0].x, Line.BED + 0.02, track[0].y)) # zwischen den Gleisen
