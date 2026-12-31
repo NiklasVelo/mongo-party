@@ -410,7 +410,7 @@ func _test_loot() -> void:
 	var frame := metro.frame_of(rides[0][1])
 	_check(frame >= 0 and not loot.is_drop(number) and loot.open_drops().is_empty(), "Kiste im Zug gilt als Lootdrop")
 	_set_time(game, _find(game, Step.DRIVE, frame / Line.WAGONS) + 5.0)
-	var spot := metro.frames[frame] * (loot.RIDE_SPOT - Vector3(0, 0, 1.3))
+	var spot: Vector3 = metro.frames[frame] * (loot.RIDE_SPOT - Vector3(0, 0, 1.3))
 	await get_tree().physics_frame
 	_check(loot.nearest(spot).get("id") == number, "Kiste im Zug wird nicht angeboten")
 	_check(not loot.server_open(number, spot + Vector3.UP * 8.0) and loot.server_open(number, spot), "Kiste im fahrenden Zug geht nicht auf")
@@ -419,7 +419,7 @@ func _test_loot() -> void:
 	_set_time(game, game._clock + 1.0)
 	_check(inside.all(func(e: Dictionary) -> bool: return BrMetro.is_inside(metro.frames[frame].affine_inverse() * loot.at(e["pos"]))), "Beute bleibt im Tunnel zurück")
 	# Granate im Wagen fliegt mit
-	var from := metro.frames[frame] * Vector3(0, 1.2, 0)
+	var from: Vector3 = metro.frames[frame] * Vector3(0, 1.2, 0)
 	var p := { "kind": "grenade", "pos": from, "vel": Vector3(0.5, 1.0, 0.5), "node": null }
 	for i in 60:
 		game._clock += DELTA

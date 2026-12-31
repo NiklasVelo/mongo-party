@@ -2192,6 +2192,24 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   misst mit `godot --headless --path . res://tools/battle_royale_sicht.tscn` nach.
   Der dedizierte Server baut nur die Kollision. Im Log steht eine Prüfsumme: Sie muss bei Server und
   Clients gleich sein.
+- **U-Bahn** (Joshs Wunsch): Ein Ring durch alle sechs Orte mit zwei Gleisen, je Richtung ein Zug mit drei Wagen, ein Umlauf gut zwei
+  Minuten. Kein Knopf: Treppe hinunter (blaues U), bei offenen Türen hineinlaufen, an irgendeinem Halt hinauslaufen.
+  - `br_metro_line.gd`: Strecke, Haltestellen, Fahrplan, reine Rechnung aus der Spieluhr. Wer später dazukommt oder zuschaut, sieht den Zug
+    also von selbst richtig. Alle Türen auf der Seite eines Bahnsteigs öffnen von selbst (im Hauptbahnhof auf beiden Seiten), nie die
+    zum Gegengleis. Mittelbahnsteig: See und Westerndorf; Seitenbahnsteige: Hafen, Berg und Wald; Hauptbahnhof unter der Stadt
+    mit Mittel- und Seitenbahnsteigen und vier Gleisen, die im Dunkeln enden (Kulisse).
+  - `br_metro.gd`: Kollision, Wagen und Regeln. **Netzpositionen:** Wer im Wagen steht, meldet seine Stelle im Wagen, nicht in der Welt
+    (`to_net`, `to_world`, y je Wagen um 1000 m versetzt). Jeder Rechner setzt die Figur in seinen Wagen, deshalb schiebt Verzögerung
+    niemanden durch Wand oder Boden. Dasselbe gilt für Schüsse aus dem Wagen, Beute und Kisten darin. Wer eine Position aus `_avatars` braucht,
+    nimmt `position_of` (Welt), nie `_latest`.
+  - Der Server entscheidet: ein- und aussteigen nur bei offenen Türen (`may_change`), sofort raus auf den Gleisen vor einem fahrenden Zug
+    (`_run_over_tick`, auch im Team ohne Aufhelfen), Zonenschaden wie oben, Kisten im Zug (`server_ride_chest`: zwei zu Beginn, dann alle 50 s eine
+    in einem leeren Wagen).
+  - Unter der Erde wechselt die Kamera in die **Ich-Sicht** (`_update_first_person`), auch beim Zuschauen; die Waffe hängt dann vor der Kamera.
+  - `br_metro_view.gd` mit `br_metro.gdshader`: Tageslicht gibt es unten nicht, der Shader rechnet Lampen und den Schein der Züge selbst.
+    Durchsagen sind Gong und Text. Geräusche: `tools/ubahn_sounds.gd`, Quellen in `assets/sounds/QUELLEN.md`.
+  - Bots laufen um die Eingänge herum (`bot_avoid`) und gehen, wenn sie doch unten landen, wieder hinauf (`bot_way`).
+  - Test: `tools/royale_ubahn_test.tscn`. Wer eine Haltestelle verschiebt, braucht oben einen freien Platz auf dem 2-m-Raster.
 - **Aussehen** (nur Optik, getrennt von der Kollision): `br_map.gd` sagt, was wo steht und fest ist, und ruft je Teil ein
   passendes Bild in `br_scenery.gd` auf (`look`), das genau seinen Kasten füllt. Zierde ohne Kollision ist flach (unter 45 cm),
   hängt an etwas Festem oder hoch über den Köpfen; das prüft `tools/royale_optik_test.tscn` für jede Fläche und vergleicht die Kollision

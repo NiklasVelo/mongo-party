@@ -141,10 +141,10 @@ func _draw_hall(stop: int) -> void:
 		for v: float in [-13.0, -4.5, 4.5, 13.0]:
 			bar.call(s * (wide - 0.03), v, -3.95, Vector3(0.06, 0.62, 4.4), _lit(SIGN_BLUE, BRIGHT), PLAIN)
 			_wall_name(stop, s * (wide - 0.075), v, -3.95, -s, 0.36, 4.1)
-	var lamps: Array[float] = [-6.2, 6.2] if kind == Line.Kind.SIDE else [-2.45, 2.45]
+	var lamps := [-6.2, 6.2] if kind == Line.Kind.SIDE else [-2.45, 2.45]
 	if kind == Line.Kind.MAIN:
 		lamps.append_array([-7.0, 7.0, -12.5, 12.5])
-	for u in lamps:
+	for u: float in lamps:
 		for i in 6:
 			var v := -15.0 + i * 6.0
 			if _metro.stairs_at(_at(stop, u, v, 0.0), 0.5) < 0 or kind != Line.Kind.SIDE:
@@ -533,8 +533,8 @@ func _events(train: int, eye: Vector3, ride: int) -> void:
 	_last[train] = now
 	if old["stop"] != now["stop"] and now["step"] != Step.DRIVE:
 		return # gesprungen (später dazugekommen)
-	var aboard := ride >= 0 and ride / Line.WAGONS == train
-	var waiting := ride < 0 and _metro.hall_at(eye) == now["stop"]
+	var aboard: bool = ride >= 0 and ride / Line.WAGONS == train
+	var waiting: bool = ride < 0 and _metro.hall_at(eye) == now["stop"]
 	if now["held"] < 0.0 and old["eta"] > SQUEAL and now["eta"] <= SQUEAL:
 		Sfx.play_on("ubahn_bremse", _metro.wagon_node(train * Line.WAGONS), -5.0, 9.0)
 	if old["step"] == now["step"]:

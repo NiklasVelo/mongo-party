@@ -8,6 +8,7 @@ extends Node
 ##   --clip-start S      so viele Sekunden nach „Los!“ beginnen (Standard 4)
 ##   --clip-dauer S      so lange aufnehmen (Standard 5)
 ##   --clip-leicht       ohne SSAO zeichnen (schneller)
+##   --clip-rundgang     Mongo Royale: durch die U-Bahn statt der Bot-Runde (tools/schau/ubahn_rundgang.gd)
 ##   --ohne-text         ohne Anzeigen und Schilder (tools/ohne_text.gd)
 
 const CmdLine := preload("res://core/cmdline.gd")
@@ -37,6 +38,8 @@ func _ready() -> void:
 		return # Mitspieler-Bot
 	if CmdLine.has_flag("ohne-text"):
 		add_child(preload("res://tools/ohne_text.gd").new())
+	if CmdLine.has_flag("clip-rundgang"):
+		add_child(preload("res://tools/schau/ubahn_rundgang.gd").new())
 	_dir = CmdLine.get_value("clip", "user://clip")
 	DirAccess.make_dir_recursive_absolute(_dir)
 	var start := CmdLine.get_value("clip-start", "4").to_float()

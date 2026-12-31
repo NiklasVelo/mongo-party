@@ -13,9 +13,9 @@ const Rules := preload("res://minigames/battle_royale/br_rules.gd")
 const Kollision := preload("res://tools/royale_kollision.gd")
 const GameHelp := preload("res://minigames/shared/game_help.gd")
 const CmdLine := preload("res://core/cmdline.gd")
-## Alle Formen der Insel vor dem Umbau der Optik (Task 3464). Wer Deckung oder Wände absichtlich ändert, trägt hier die neue
+## Alle Formen der Insel (zuletzt geändert für die Eingänge der U-Bahn, Task 3634). Wer Deckung oder Wände absichtlich ändert, trägt hier die neue
 ## Zahl ein; wer nur etwas verschönert, darf sie nicht ändern.
-const SHAPES := "f641dcf11108ea74"
+const SHAPES := "6bf28afa3217fa41"
 
 var _failed := 0
 var _checks := 0
