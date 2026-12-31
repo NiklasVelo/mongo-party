@@ -14,7 +14,7 @@ const SHOTS: Array = [
 	[4, -4.6, 15.5, Line.PLATFORM, -2.0, 40.0, -0.03, 0, Line.Step.BRAKE, 0.5],
 ]
 
-var seconds := 2.0
+var seconds := 1.35
 var _game: Minigame
 var _index := -1
 var _left := 0.0
