@@ -400,7 +400,7 @@ func _chest_at(id: int) -> Vector3:
 
 
 func _test_spots(map: RefCounted) -> void:
-	_check(_loot.chests.size() == 40, "%d Kisten" % _loot.chests.size())
+	_check(_loot.chests.size() - _loot._ride_list().size() == 40, "%d Kisten" % _loot.chests.size())
 	_check(_loot.items.size() == 60, "%d Fundstellen" % _loot.items.size())
 	var spots := BrLoot.make_spots(map)
 	var again := BrMap.new()
@@ -691,7 +691,7 @@ func _test_drops() -> void:
 		var pos: Vector3 = _loot.chests[number]["pos"]
 		_check(Vector2(pos.x, pos.z).distance_to(circle[0]) <= circle[1], "Lootdrop außerhalb des nächsten Kreises: %s" % pos)
 		_check(_near(_loot.chests[number]["land"], time + 12.0), "Landezeit")
-	_check(_loot.chests.size() == 43 and _loot.open_drops().size() == 3, "%d Lootdrops" % (_loot.chests.size() - 40))
+	_check(_loot.chests.size() - _loot._ride_list().size() == 43 and _loot.open_drops().size() == 3, "%d Lootdrops" % (_loot.chests.size() - 40))
 	# Erst nach der Landung, aus der Nähe, einmal
 	_loot.server_drop([Vector2(_spot.x, _spot.z), 0.0])
 	var last: int = _loot.chests.keys().max()

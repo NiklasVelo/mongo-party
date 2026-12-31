@@ -24,6 +24,10 @@ var own_yaw := 0.0
 var show_own := false
 ## Mitspieler: [[x/z, Farbe, liegt am Boden?], ...]
 var mates: Array = []
+## U-Bahn: Linie, Haltestellen und Züge (x/z). Dünn und durchscheinend: Die Karte darunter soll lesbar bleiben.
+var metro_line := PackedVector2Array()
+var metro_stops := PackedVector2Array()
+var trains := PackedVector2Array()
 var big := false:
 	set(value):
 		big = value
@@ -106,6 +110,7 @@ func _draw_places() -> void:
 func _draw() -> void:
 	if texture:
 		draw_texture_rect(texture, Rect2(Vector2.ZERO, size), false)
+	_draw_metro()
 	var k := edge() / MAP_SIZE
 	if zone.size() == 2:
 		_shade_outside(_to_map(zone[0]), maxf(1.0, zone[1] * k))
@@ -122,6 +127,7 @@ func _draw() -> void:
 		draw_arc(_to_map(next[0]), maxf(2.0, next[1] * k), 0.0, TAU, 72, Color(0, 0, 0, 0.5), 4.0)
 		draw_arc(_to_map(next[0]), maxf(2.0, next[1] * k), 0.0, TAU, 72, Color.WHITE, 2.0)
 	_draw_places() # über den Linien, unter allen Zeichen
+	_draw_trains()
 	for drop: Vector2 in drops:
 		var at := _to_map(drop)
 		var beat := 1.0 + 0.18 * sin(Time.get_ticks_msec() / 180.0)
@@ -144,6 +150,28 @@ func _draw() -> void:
 		draw_colored_polygon(PackedVector2Array([at + ahead * 8.0, at + side * 5.2 - ahead * 5.0, at - ahead * 2.0, at - side * 5.2 - ahead * 5.0]), Color(1.0, 0.9, 0.2))
 	draw_style_box(Draw.flat(Color.TRANSPARENT, 4, Color(0.09, 0.05, 0.16, 0.95), 4), Rect2(Vector2.ZERO, size))
 	draw_style_box(Draw.flat(Color.TRANSPARENT, 4, Color(1.0, 0.85, 0.45, 0.8), 1), Rect2(Vector2.ONE * 3.0, size - Vector2.ONE * 6.0))
+
+
+func _draw_metro() -> void:
+	if metro_line.size() < 2:
+		return
+	var points := PackedVector2Array()
+	for p in metro_line:
+		points.append(_to_map(p))
+	var k := 1.35 if big else 1.0
+	draw_polyline(points, Color(0.02, 0.05, 0.15, 0.35), 3.0 * k, true)
+	draw_polyline(points, Color(0.55, 0.8, 1.0, 0.7), 1.2 * k, true)
+	for p in metro_stops:
+		draw_circle(_to_map(p), 3.4 * k, Color(0.05, 0.12, 0.35, 0.85))
+		draw_circle(_to_map(p), 2.0 * k, Color(1, 1, 1, 0.9))
+
+
+func _draw_trains() -> void:
+	var k := 1.35 if big else 1.0
+	for p in trains:
+		var at := _to_map(p)
+		draw_rect(Rect2(at - Vector2.ONE * 3.2 * k, Vector2.ONE * 6.4 * k), Color(0, 0, 0, 0.8))
+		draw_rect(Rect2(at - Vector2.ONE * 2.1 * k, Vector2.ONE * 4.2 * k), Color(1.0, 0.82, 0.25))
 
 
 ## Alles außerhalb der Zone rötlich abdunkeln.

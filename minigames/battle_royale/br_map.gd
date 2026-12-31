@@ -11,6 +11,7 @@ extends RefCounted
 
 const BrScenery := preload("res://minigames/battle_royale/br_scenery.gd")
 const Mesher := preload("res://minigames/battle_royale/br_mesher.gd")
+const MetroLine := preload("res://minigames/battle_royale/br_metro_line.gd")
 const GroundShader := preload("res://minigames/battle_royale/br_ground.gdshader")
 const SeaShader := preload("res://minigames/battle_royale/br_sea.gdshader")
 
@@ -133,6 +134,8 @@ const QUAY := Rect2(42, 98, 70, 10)
 ## Häuser nach dem Bauen: [Mitte (Vector3, Bodenhöhe), Breite, Tiefe, Stockwerke] – Plätze für
 ## Kisten und Fundstellen (Schritt 2).
 var house_spots: Array = []
+## Eingänge der U-Bahn: [Treppe (br_metro_line.gd, stairs()), Höhe des Bodens davor]. Dort hat das Gelände ein Loch (is_hole).
+var entrances: Array = []
 ## Messwerte des Aufbaus
 var stats := { "ms": 0, "shapes": 0, "bodies": 0, "meshes": 0, "triangles": 0, "windows": 0 }
 
@@ -146,6 +149,7 @@ var _noise := FastNoiseLite.new()
 var _rough := FastNoiseLite.new()
 var _heights := PackedFloat32Array()
 var _house_pads: Array = []
+var _holes: Array[Rect2] = []
 var _bodies: Dictionary = {}   # Vector2i -> StaticBody3D
 var _scenery: BrScenery # nur mit Bild
 var _taken := PackedByteArray() # je Quadratmeter: steht dort etwas? (nur für den Bewuchs)
@@ -174,6 +178,7 @@ func build(parent: Node3D, visual: bool) -> void:
 			var q := c + Vector2.from_angle(TAU * i / 8.0) * (r + 4.0)
 			level += _base_height(q.x, q.y) / 8.0
 		_house_pads.append([c, r + 1.5, r + 13.0, level])
+	_level_entrances()
 	_build_terrain()
 	if _visual:
 		_scenery = BrScenery.new(self, _parent)
@@ -188,6 +193,8 @@ func build(parent: Node3D, visual: bool) -> void:
 	_build_harbor()
 	_scatter()
 	_build_cover()
+	for entry: Array in entrances:
+		_footprints.append(MetroLine.entrance(entry[0]))
 	for tile: Vector2i in _bodies:
 		_parent.add_child(_bodies[tile])
 	stats["bodies"] = _bodies.size()
@@ -324,6 +331,27 @@ func _height(x: float, z: float) -> float:
 	return h
 
 
+## Rund um jeden Eingang der U-Bahn eben, damit die oberste Stufe bündig ist.
+func _level_entrances() -> void:
+	var pads: Array = []
+	for stair: Array in MetroLine.stairs():
+		var spot := MetroLine.entrance(stair)
+		var level := 0.0
+		for i in 9:
+			var q := spot.position + spot.size * Vector2(i % 3, i / 3) / 2.0
+			level += _height(q.x, q.y) / 9.0
+		level = snappedf(level, 0.1)
+		entrances.append([stair, level])
+		_holes.append(MetroLine.hole(stair))
+		pads.append([spot.get_center(), 7.4, 15.0, level])
+	_house_pads.append_array(pads)
+
+
+## Fehlt das Gelände hier (Treppe zur U-Bahn)?
+func is_hole(x: float, z: float) -> bool:
+	return _holes.any(func(hole: Rect2) -> bool: return hole.has_point(Vector2(x, z)))
+
+
 func _build_terrain() -> void:
 	_heights.resize((CELLS + 1) * (CELLS + 1))
 	for iz in CELLS + 1:
@@ -337,6 +365,8 @@ func _build_terrain() -> void:
 		for ix in CELLS:
 			var x := ix * STEP - HALF
 			var z := iz * STEP - HALF
+			if is_hole(x + STEP / 2.0, z + STEP / 2.0):
+				continue
 			var a := Vector3(x, _h(ix, iz), z)
 			var b := Vector3(x + STEP, _h(ix + 1, iz), z)
 			var c := Vector3(x, _h(ix, iz + 1), z + STEP)
@@ -350,7 +380,7 @@ func _build_terrain() -> void:
 	_parent.add_child(body)
 
 
-## Unsichtbare Wände bis über die Flughöhe und ein Auffangboden unter der Karte.
+## Unsichtbare Wände bis über die Flughöhe und ein Auffangboden unter der Karte und der U-Bahn.
 func _build_border() -> void:
 	var body := _new_body()
 	for s: float in [-1.0, 1.0]:
@@ -360,7 +390,7 @@ func _build_border() -> void:
 		_add_shape(body, wall, Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3(0, 100, s * (EDGE + 10.0))))
 	var floor_shape := BoxShape3D.new()
 	floor_shape.size = Vector3(340, 20, 340)
-	_add_shape(body, floor_shape, Transform3D(Basis.IDENTITY, Vector3(0, SEABED - 11.0, 0)))
+	_add_shape(body, floor_shape, Transform3D(Basis.IDENTITY, Vector3(0, SEABED - 21.0, 0)))
 	_parent.add_child(body)
 
 
@@ -386,7 +416,7 @@ func _build_ground() -> void:
 				Biome.DESERT:
 					tone.b = 1.0
 			tones[iz * line + ix] = tone
-	for pad: Array in _house_pads: # Höfe
+	for pad: Array in _house_pads.slice(0, HOUSES.size()): # Höfe
 		var c: Vector2 = pad[0]
 		var r: float = pad[1]
 		for iz in range(floori((c.y - r - 3.0 + HALF) / STEP), ceili((c.y + r + 3.0 + HALF) / STEP) + 1):
@@ -414,12 +444,20 @@ func _build_ground() -> void:
 					normals.append(Vector3(_h(maxi(ix - 1, 0), iz) - _h(mini(ix + 1, CELLS), iz), STEP * 2.0,
 							_h(ix, maxi(iz - 1, 0)) - _h(ix, mini(iz + 1, CELLS))).normalized())
 					colors.append(tones[iz * line + ix])
+			var used := indices
+			var tile := Rect2(tx * TILE - HALF, tz * TILE - HALF, TILE, TILE)
+			if _holes.any(func(hole: Rect2) -> bool: return hole.intersects(tile)):
+				used = PackedInt32Array()
+				for i in range(0, indices.size(), 6):
+					var corner := verts[indices[i]]
+					if not is_hole(corner.x + STEP / 2.0, corner.z + STEP / 2.0):
+						used.append_array(indices.slice(i, i + 6))
 			var arrays := []
 			arrays.resize(Mesh.ARRAY_MAX)
 			arrays[Mesh.ARRAY_VERTEX] = verts
 			arrays[Mesh.ARRAY_NORMAL] = normals
 			arrays[Mesh.ARRAY_COLOR] = colors
-			arrays[Mesh.ARRAY_INDEX] = indices
+			arrays[Mesh.ARRAY_INDEX] = used
 			var mesh := ArrayMesh.new()
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 			var node := MeshInstance3D.new()
@@ -428,7 +466,7 @@ func _build_ground() -> void:
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_parent.add_child(node)
 			stats["meshes"] += 1
-			stats["triangles"] += indices.size() / 3
+			stats["triangles"] += used.size() / 3
 
 
 func _build_sea() -> void:
@@ -851,6 +889,10 @@ func _scatter() -> void:
 		if rng.randf() > density or y < 0.5 or _blocked(x, z, 1.4):
 			continue
 		placed += 1
+		if _at_entrance(x, z): # erst nach dem Zählen: Alles andere bleibt, wo es war
+			if biome == Biome.FOREST and roll < 0.82:
+				rng.randf()
+			continue
 		match biome:
 			Biome.FOREST:
 				if roll < 0.82:
@@ -910,6 +952,10 @@ func _build_cover() -> void:
 
 
 const HEDGE := Color(0.3, 0.5, 0.22)
+
+
+func _at_entrance(x: float, z: float) -> bool:
+	return entrances.any(func(entry: Array) -> bool: return MetroLine.entrance(entry[0]).grow(1.6).has_point(Vector2(x, z)))
 
 
 func _blocked(x: float, z: float, margin: float) -> bool:

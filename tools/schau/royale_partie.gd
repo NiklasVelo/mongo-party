@@ -172,6 +172,7 @@ class Body:
 			motion = hit.get_remainder().slide(hit.get_normal())
 
 	func _walk(way: Vector2, pace: float, delta: float) -> void:
+		way = game.metro().bot_avoid(_pos(), way) # um die Eingänge der U-Bahn herum
 		var flat := way.limit_length(1.0) * 6.0 * pace
 		# Waagerecht gegen Wände, etwas angehoben über Schwellen und Stufen; die Höhe gibt der Boden darunter vor
 		avatar.global_position.y += 0.35

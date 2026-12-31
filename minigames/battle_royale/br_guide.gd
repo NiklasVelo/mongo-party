@@ -152,6 +152,8 @@ func _nearest_weapon(at: Vector3) -> Dictionary:
 	for index: int in loot.chests:
 		if loot.is_ready(index):
 			var pos: Vector3 = loot.chests[index]["pos"]
+			if pos.y < -3.0: # in der U-Bahn
+				continue
 			var far := at.distance_to(pos) + absf(at.y - pos.y) * 3.0
 			if far < gap:
 				gap = far
@@ -159,6 +161,8 @@ func _nearest_weapon(at: Vector3) -> Dictionary:
 	for id: int in loot.items:
 		if Rules.is_weapon(loot.items[id]["item"]):
 			var pos: Vector3 = loot.items[id]["pos"]
+			if pos.y < -3.0: # in der U-Bahn
+				continue
 			var far := at.distance_to(pos) + absf(at.y - pos.y) * 3.0
 			if far < gap:
 				gap = far

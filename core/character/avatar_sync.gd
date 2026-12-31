@@ -231,9 +231,9 @@ func _physics_process(delta: float) -> void:
 			_send_timer = SEND_INTERVAL
 			var a := local_avatar
 			if NetworkManager.is_server():
-				_store_state(a.player_id, a.global_position, a.facing, a.character.anim, _send_clock.time)
+				_store_state(a.player_id, _own_position(), a.facing, a.character.anim, _send_clock.time)
 			else:
-				_rpc_client_state.rpc_id(1, a.global_position, a.facing, a.character.anim, _send_clock.time)
+				_rpc_client_state.rpc_id(1, _own_position(), a.facing, a.character.anim, _send_clock.time)
 
 	# Server: alle Positionen gebündelt verteilen
 	if NetworkManager.is_server():
@@ -248,6 +248,11 @@ func _physics_process(delta: float) -> void:
 				if NetworkManager.is_peer_connected(peer):
 					_rpc_states.rpc_id(peer, _pending)
 			_pending = {}
+
+
+## Was über das Netz geht (Mongo Royale meldet in der U-Bahn die Stelle im Wagen, siehe PlayerAvatar.from_net).
+func _own_position() -> Vector3:
+	return local_avatar.global_position
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")

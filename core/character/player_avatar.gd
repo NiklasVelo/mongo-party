@@ -111,6 +111,10 @@ var _delay := 0.1
 ## Netz-Sync (Tickets 1997, 2099): Ist das gesetzt und für sein Minispiel ein Modus an, spielt
 ## RemoteMotion die fremde Figur ab statt des Puffers hier. Aus = alles wie bisher.
 var remote_motion: RemoteMotion = null
+## Fremde Figur auf bewegtem Boden (U-Bahn in Mongo Royale): rechnet Positionen aus dem Netz in die Welt um. Abgespielt und
+## geglättet wird davor, in net_position. Leer = beides ist dasselbe.
+var from_net: Callable
+var net_position := Vector3.ZERO
 
 
 ## Neuer Netzwerkzustand für eine fremde Figur. sender_time < 0: ohne Puffer.
@@ -138,6 +142,11 @@ func apply_remote(pos: Vector3, new_facing: float, new_anim: String, sender_time
 func _physics_process(delta: float) -> void:
 	if is_local:
 		_local_physics(delta)
+	elif from_net.is_valid():
+		global_position = net_position
+		_remote_update(delta)
+		net_position = global_position
+		global_position = from_net.call(net_position)
 	else:
 		_remote_update(delta)
 	character.rotation.y = facing
@@ -284,6 +293,7 @@ func knockback(impulse: Vector3) -> void:
 ## Sofort an eine Stelle setzen (z. B. zurück zum Checkpoint).
 func teleport(pos: Vector3, new_facing: float) -> void:
 	global_position = pos
+	net_position = pos
 	velocity = Vector3.ZERO
 	facing = new_facing
 	_knock_time = 0.0

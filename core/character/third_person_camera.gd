@@ -19,6 +19,8 @@ var pitch := -0.45
 var pitch_max := 0.4
 ## Versatz der Kamera gegenüber dem Ziel (z. B. Blick über die Schulter).
 var arm_offset := Vector3.ZERO
+## So schnell zieht die Kamera der Figur nach (1/s); in der Ich-Sicht höher, sonst hinge der Blick hinterher.
+var follow := 12.0
 
 var camera: Camera3D
 var _arm: SpringArm3D
@@ -50,7 +52,7 @@ func _process(delta: float) -> void:
 		if global_position.distance_to(goal) > 15.0:
 			global_position = goal
 		else:
-			global_position = global_position.lerp(goal, 1.0 - exp(-12.0 * delta))
+			global_position = global_position.lerp(goal, 1.0 - exp(-follow * delta))
 	rotation = Vector3(pitch, yaw, 0.0)
 	_arm.position = _arm.position.lerp(arm_offset, 1.0 - exp(-10.0 * delta))
 	# Wackeln und Sichtfeld-Stoß abklingen lassen

@@ -10,7 +10,7 @@ extends Minigame
 ## br_icons.gd (Vorschaubilder), br_loot.gd (Kisten, Beute),
 ## br_fighter.gd (Inventar und Feuerrate eines Spielers), br_revive.gd (am Boden, Wiederbeleben),
 ## br_rules.gd (alle Werte). Aussehen: br_scenery.gd (Insel, dazu br_map.gd), br_models.gd (Waffen, Kisten), br_effects.gd
-## (Schüsse), br_plane.gd, br_status.gd, br_minimap.gd. Führung für Neulinge: br_guide.gd.
+## (Schüsse), br_metro.gd (U-Bahn, dazu br_metro_line.gd und br_metro_view.gd), br_plane.gd, br_status.gd, br_minimap.gd. Führung für Neulinge: br_guide.gd.
 ##
 ## Teams (2er oder 3er, siehe info.tres): _unit_of/_alive_units/same_unit. Wer am Boden liegt
 ## (br_revive.gd), zählt weiter zu _alive und behält seine Phase (auch am Fallschirm kann es einen
@@ -28,6 +28,8 @@ const BrRevive := preload("res://minigames/battle_royale/br_revive.gd")
 const Teams := preload("res://core/teams.gd")
 const BrModels := preload("res://minigames/battle_royale/br_models.gd")
 const BrGuide := preload("res://minigames/battle_royale/br_guide.gd")
+const BrMetro := preload("res://minigames/battle_royale/br_metro.gd")
+const BrMetroView := preload("res://minigames/battle_royale/br_metro_view.gd")
 const BrStatus := preload("res://minigames/battle_royale/br_status.gd")
 const Mesher := preload("res://minigames/battle_royale/br_mesher.gd")
 const StormShader := preload("res://minigames/battle_royale/br_storm.gdshader")
@@ -78,7 +80,7 @@ const ANIMS: Array[String] = ["idle", "run", "jump", "fall", "sit", "cheer", "cr
 
 enum State { WAITING, RUNNING, DONE }
 enum Phase { PLANE, FALL, CHUTE, GROUND, OUT }
-enum Cause { ZONE, PLAYER, LEFT }
+enum Cause { ZONE, PLAYER, LEFT, TRAIN }
 
 @onready var _avatars: BrAvatarSync = $Avatars
 @onready var _map_root: Node3D = $Map
@@ -89,6 +91,8 @@ enum Cause { ZONE, PLAYER, LEFT }
 
 var _map := BrMap.new()
 var _zone := BrZone.new()
+var _metro := BrMetro.new()
+var _metro_view: BrMetroView # nur mit Bild
 var _state := State.WAITING
 ## Sekunden seit Spielbeginn (Server; Clients gleichen sich an)
 var _clock := 0.0
@@ -145,6 +149,12 @@ var _bot_last := Vector3.ZERO
 var _bot_dodge := 0.0
 var _bot_dodge_dir := Vector2.ZERO
 
+# U-Bahn, nur Anzeige
+var _winners_up := 0 # so viele Sieger stehen fürs Schlussbild schon am Eingang
+var _first_person := false
+var _viewed_ride := -1 # Wagen, in dem die gezeigte Figur mitfährt
+var _hidden: PlayerAvatar # in der Ich-Sicht ausgeblendete Figur
+
 
 # --- Lebenszyklus ------------------------------------------------------------------
 
@@ -153,6 +163,9 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_map.build(_map_root, visual)
 	NetworkManager.log_info("Battle Royale: Karte in %d ms, Prüfsumme %d, %d Formen, %d Meshes, %d Dreiecke" % [
 			_map.stats["ms"], _map.checksum(), _map.stats["shapes"], _map.stats["meshes"], _map.stats["triangles"]])
+	_metro.name = "Metro"
+	add_child(_metro)
+	_metro.setup(_map)
 	_choose_route()
 	_alive = p_players.duplicate()
 	var positions: Array[Vector3] = []
@@ -168,6 +181,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	# Netz-Sync: fremde Figuren beim Spieler vorhersagen (Standard Hybrid); Schüsse zählen dort, wo der Schütze sie sieht
 	_avatars.use_remote_motion("battle_royale")
 	_avatars.use_rewind("battle_royale")
+	_avatars.ride_metro(_metro)
 	for id in p_players:
 		var avatar := _avatars.get_avatar(id)
 		avatar.set_physics_process(false) # im Flugzeug: siehe _place_passengers
@@ -210,6 +224,13 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_camera.target = _plane
 	_wind = Sfx.loop("wind", self)
 	_build_zone_wall()
+	_metro_view = BrMetroView.new()
+	add_child(_metro_view)
+	_metro_view.setup(_metro, _map_root, _map)
+	var probe := _metro_view.sample()
+	probe.scale = Vector3.ONE * 0.002
+	probe.position = Vector3(0.1, 1.0, 0)
+	_plane.add_child(probe)
 	_combat.setup_view(_hud, _camera)
 	_build_hud()
 	_fx = Fx.of(self)
@@ -276,10 +297,49 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _state == State.RUNNING:
+		_metro_tick(delta)
 	if is_server() and _state == State.RUNNING:
 		_server_tick(delta)
 	if _own_air and _avatars.local_avatar:
 		_air_tick(delta)
+
+
+# --- U-Bahn ------------------------------------------------------------------------
+
+func _metro_tick(delta: float) -> void:
+	var own := _avatars.local_avatar
+	if own and (not _alive.has(own.player_id) or not on_ground(own.player_id) or _own_air):
+		own = null
+		_metro.ride = -1
+	_metro.step(delta, _clock, own, _camera, _viewed_ride)
+
+
+## Wagen, in dem dieser Spieler mitfährt, oder -1.
+func ride_of(id: int) -> int:
+	if id == local_id() and _avatars.local_avatar:
+		return _metro.ride
+	var avatar := _avatars.get_avatar(id)
+	return _metro.frame_of(_avatars.net_position_of(id) if is_server() or avatar == null else avatar.net_position)
+
+
+## Für br_combat.gd und br_loot.gd: Stellen in der U-Bahn (Netzpositionen, siehe br_metro.gd)
+func metro() -> BrMetro:
+	return _metro
+
+
+## Ist man gerade in der Ich-Sicht (unter der Erde)?
+func first_person() -> bool:
+	return _first_person
+
+
+## Nur Server: Wer auf den Gleisen vor einen fahrenden Zug gerät, ist sofort raus, auch im Team.
+func _run_over_tick() -> void:
+	for id: int in _alive:
+		if on_ground(id) and not _died.has(id) and _metro.frame_of(_avatars.net_position_of(id)) < 0 and _metro.runs_over(_avatars.position_of(id)):
+			_health[id] = 0.0
+			_shield[id] = 0.0
+			_died[id] = [Cause.TRAIN, -1]
 
 
 # --- Flugzeug ------------------------------------------------------------------------
@@ -484,6 +544,7 @@ func _server_tick(delta: float) -> void:
 		for id in _revive.server_tick(delta): # Zeit am Boden ist um
 			_died[id] = [_revive.downed[id]["cause"], _revive.downed[id]["by"]]
 		_zone_tick(delta)
+		_run_over_tick()
 		_flush_deaths()
 	if _known_circles != _zone.known_count(_clock):
 		_send_circles()
@@ -695,7 +756,7 @@ func _flush_deaths() -> void:
 	for id: int in _died:
 		if not _alive.has(id):
 			continue # inzwischen gegangen
-		if not is_down(id) and _has_standing_mate(id):
+		if not is_down(id) and _has_standing_mate(id) and _died[id][0] != Cause.TRAIN:
 			down[id] = _died[id]
 		else:
 			out[id] = _died[id]
@@ -776,6 +837,11 @@ func _finale_figure(id: int) -> Node3D:
 		return null
 	avatar.hide_model = false
 	avatar.character.visible = true
+	if _metro.is_below(avatar.global_position): # in Tunnel und Wagen hat die Kamera keinen Platz: das Bild entsteht oben am Eingang
+		avatar.set_physics_process(false)
+		avatar.global_position = _metro.exit_near(avatar.global_position, _winners_up)
+		_winners_up += 1
+		avatar.character.anim = "cheer"
 	return avatar.character
 
 
@@ -790,7 +856,12 @@ func _check_report(id: int, pos: Vector3, facing: float, anim: String, time: flo
 	if not (pos.is_finite() and is_finite(facing) and is_finite(time)) or not anim in ANIMS:
 		return false
 	var now := Time.get_ticks_usec() / 1000000.0
-	var last := _avatars.position_of(id)
+	var frame := _metro.frame_of(pos)
+	var world := _metro.to_world(pos)
+	var last := _avatars.net_position_of(id) # im selben Wagen zählt nur die Bewegung im Wagen
+	if frame != _metro.frame_of(last):
+		last = _metro.to_world(last)
+		pos = world
 	if not _guard.has(id):
 		_guard[id] = { "now": now, "now0": now, "time": time - 1.0, "time0": time, # letzte/erste Meldung
 				"side": 3.0, "up": 2.0, "down": 10.0, # so weit darf es noch gehen (m)
@@ -814,7 +885,13 @@ func _check_report(id: int, pos: Vector3, facing: float, anim: String, time: flo
 		if _air_time[id] < 1.0:
 			return false # noch unterwegs: Meldung aus dem Flugzeug, kurz vor dem Absprung
 		return _correct(id, "steigt in der Luft") # noloc
-	if absf(pos.x) > BrMap.EDGE or absf(pos.z) > BrMap.EDGE or pos.y < _map.ground_y(pos.x, pos.z) - 0.8:
+	if frame >= 0 and (airborne or not BrMetro.is_inside(BrMetro.inside_of(_metro.to_net(world, frame), frame), 0.1)):
+		return _correct(id, "neben dem Wagen") # noloc
+	var was := ride_of(id)
+	if frame != was and not (_metro.may_change(frame) if frame >= 0 else _metro.may_change(was)):
+		return _correct(id, "Türen zu") # noloc
+	if absf(world.x) > BrMap.EDGE or absf(world.z) > BrMap.EDGE \
+			or (frame < 0 and world.y < _map.ground_y(world.x, world.z) - 0.8 and not _metro.contains(world)):
 		return _correct(id, "außerhalb der Karte") # noloc
 	if side > g["side"] or up > g["up"] or -up > g["down"]:
 		return _correct(id, "zu schnell") # noloc
@@ -832,15 +909,16 @@ func _check_ground(id: int, pos: Vector3, delta: float) -> void:
 		return
 	var g: Dictionary = _guard[id]
 	var space := get_world_3d().direct_space_state
-	var solid: Vector3 = g["solid"]
+	var net := _avatars.net_position_of(id)
+	var solid := _metro.to_world(g["solid"])
 	if g.get("walking", false) and solid.distance_to(pos) > 0.05:
 		var ray := PhysicsRayQueryParameters3D.create(solid + Vector3.UP, pos + Vector3.UP, 1)
 		if not space.intersect_ray(ray).is_empty():
-			_avatars.force_position(id, solid)
+			_avatars.force_position(id, g["solid"])
 			_correct(id, "durch die Wand") # noloc
 			return
 	g["walking"] = true
-	g["solid"] = pos
+	g["solid"] = net
 	var below := PhysicsRayQueryParameters3D.create(pos + Vector3.UP * 0.5, pos + Vector3.DOWN * 2.5, 1)
 	var falling: bool = float(g.get("y", pos.y)) - pos.y > 0.02
 	g["y"] = pos.y
@@ -851,8 +929,8 @@ func _check_ground(id: int, pos: Vector3, delta: float) -> void:
 		if g["hover"] > 1.5:
 			g["hover"] = 0.0
 			var ground := pos + Vector3.DOWN * _altitude(pos)
-			g["solid"] = ground
-			_avatars.force_position(id, ground)
+			g["solid"] = _metro.to_net(ground, _metro.frame_of(net))
+			_avatars.force_position(id, g["solid"])
 			_correct(id, "schwebt")
 	else:
 		g["hover"] = 0.0
@@ -866,7 +944,7 @@ func _correct(id: int, reason: String) -> bool:
 		NetworkManager.log_info("Battle Royale: Position von %s abgelehnt (%s)" % [get_player_name(id), reason])
 	if now - int(_last_correct.get(id, -1000)) >= 250 and NetworkManager.is_peer_connected(id):
 		_last_correct[id] = now
-		rpc_id(id, &"_rpc_correct", _avatars.position_of(id))
+		rpc_id(id, &"_rpc_correct", _avatars.net_position_of(id))
 	return false
 
 
@@ -874,7 +952,8 @@ func _correct(id: int, reason: String) -> bool:
 func _rpc_correct(pos: Vector3) -> void:
 	var own := _avatars.local_avatar
 	if own:
-		own.teleport(pos, own.facing)
+		_metro.ride = _metro.frame_of(pos)
+		own.teleport(_metro.to_world(pos), own.facing)
 
 
 # --- Ereignisse (Server ruft direkt auf, Clients per RPC) -----------------------------------
@@ -925,6 +1004,9 @@ func _on_out(id: int, cause: Cause, by: int) -> void:
 		_kills[by] = kills_of(by) + 1
 	var avatar := _avatars.get_avatar(id)
 	if avatar:
+		if avatar == _hidden: # war in der Ich-Sicht ausgeblendet
+			avatar.hide_model = false
+			avatar.character.visible = true
 		avatar.controls_enabled = false
 		avatar.forced_anim = "fall"
 		var shooter: PlayerAvatar = _avatars.get_avatar(by) if by >= 0 and by != id else null
@@ -937,6 +1019,7 @@ func _on_out(id: int, cause: Cause, by: int) -> void:
 				avatar.visible = false)
 		if avatar.is_local:
 			_own_air = false
+			_metro.ride = -1
 		if _fx and avatar.visible and avatar.global_position.y > -20.0:
 			_fx.ring(avatar.global_position + Vector3.UP * 0.05, NetworkManager.get_player_color(id), 2.4)
 			_fx.splinters(avatar.global_position + Vector3.UP, NetworkManager.get_player_color(id), 14, 0.9)
@@ -947,7 +1030,8 @@ func _on_out(id: int, cause: Cause, by: int) -> void:
 	elif by >= 0:
 		_add_feed("%s  →  %s" % [get_player_name(by), get_player_name(id)], [local_id()].any(func(own: int) -> bool: return own in [by, id]))
 	else:
-		_add_feed((tr("%s ist raus (Zone)") if cause == Cause.ZONE else tr("%s ist raus")) % get_player_name(id))
+		var texts := { Cause.ZONE: "%s ist raus (Zone)", Cause.TRAIN: "%s wurde von der U-Bahn erfasst" } # loc
+		_add_feed(tr(texts.get(cause, "%s ist raus")) % get_player_name(id))
 	if id == local_id():
 		if is_team_mode():
 			var fights_on := _alive_units().has(_unit_of(id))
@@ -1017,6 +1101,7 @@ func _local_tick(delta: float) -> void:
 		_camera.target = _avatars.get_avatar(view)
 		if _phase.get(view) in [Phase.FALL, Phase.CHUTE]:
 			distance = 9.0
+	distance = _update_first_person(view, distance)
 	_camera._arm.spring_length = lerpf(_camera._arm.spring_length, distance, 1.0 - exp((-25.0 if distance <= 0.0 else -8.0) * delta))
 	_update_flyers(delta)
 	if _guide and _state == State.RUNNING:
@@ -1026,6 +1111,28 @@ func _local_tick(delta: float) -> void:
 			_guide.clear()
 	_update_zone(own_alive, delta)
 	_update_hud(own_alive)
+
+
+## Unter der Erde sieht man mit den Augen der Figur (auch beim Zuschauen): In Tunneln und Wagen wäre hinter ihr kein Platz.
+func _update_first_person(view: int, distance: float) -> float:
+	var avatar := _avatars.get_avatar(view) if view >= 0 and _phase.get(view) == Phase.GROUND else null
+	_viewed_ride = ride_of(view) if avatar else -1
+	_first_person = avatar != null and _state == State.RUNNING and (_viewed_ride >= 0 or _metro.is_below(avatar.global_position))
+	if _hidden and is_instance_valid(_hidden) and (not _first_person or _hidden != avatar):
+		_hidden.hide_model = false
+		_hidden = null
+	_camera.follow = 45.0 if _first_person else 12.0
+	var eyes := 1.62
+	if _first_person:
+		_hidden = avatar
+		avatar.hide_model = true
+		_camera.arm_offset = Vector3.ZERO
+		eyes = 0.7 if is_down(view) else (1.15 if avatar.character.anim.begins_with("crouch") else 1.62)
+		if avatar.is_local and not avatar.bot:
+			avatar.face_camera = true
+		distance = 0.0
+	_camera.height = lerpf(_camera.height, eyes if _first_person else 1.6, 0.25)
+	return distance
 
 
 ## Zuschauen: Teamkollegen zuerst, Q/E wechselt.
@@ -1108,6 +1215,8 @@ func _update_zone(own_alive: bool, delta: float) -> void:
 		_hint_label.text = Keybinds.fill(tr("Du bist raus – du schaust zu ({spectate_prev} / {spectate_next}: wechseln)") if is_participant() else tr("Du schaust zu ({spectate_prev} / {spectate_next}: wechseln)"))
 	else:
 		_hint_label.text = ""
+	var eye := get_viewport().get_camera_3d()
+	_metro_view.update(delta, eye.global_position if eye else _camera.camera.global_position, _viewed_ride)
 	if _guide and _guide.current != "": # nicht zweimal dasselbe
 		_hint_label.text = ""
 
@@ -1138,6 +1247,7 @@ func _update_hud(own_alive: bool) -> void:
 	_minimap.route_part = _clock / FLIGHT_TIME
 	_minimap.show_own = own_alive
 	_minimap.drops = _loot.open_drops()
+	_minimap.trains = _metro_view.train_marks()
 	if own_alive:
 		_minimap.own_pos = _avatars.local_avatar.global_position
 		_minimap.own_yaw = _camera.yaw
@@ -1170,6 +1280,7 @@ func _place_map() -> void:
 	_map_note.offset_bottom = _map_note.offset_top + 20.0
 	if _help: # die Erklärungen oben in der Mitte bleiben neben der großen Karte
 		_help.note_width = NOTE_NARROW if _minimap.big else NOTE_WIDE
+	_metro_view.make_room(_minimap.get_viewport_rect().size.x - _minimap.edge() - 32.0)
 	_fit_center()
 
 
@@ -1262,6 +1373,9 @@ func _build_hud() -> void:
 	_minimap = BrMinimap.new()
 	_minimap.texture = ImageTexture.create_from_image(_map.make_image(128)) if DisplayServer.get_name() == "headless" else _photo_map()
 	_hud.add_child(_minimap)
+	_minimap.metro_line = _metro_view.map_line()
+	_minimap.metro_stops = _metro_view.map_stops()
+	_metro_view.setup_board(_hud)
 	_map_note = _make_label(14, Color(1, 1, 1, 0.85))
 	_map_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_hud.add_child(_map_note)
@@ -1385,8 +1499,20 @@ func _make_label(font_size: int, color: Color) -> Label:
 
 # --- Nur Testbots (--bot) --------------------------------------------------------------------
 
-## Läuft in den nächsten Kreis; bleibt er hängen, weicht er springend aus.
+## Läuft um die Eingänge der U-Bahn herum; wer doch unten landet, geht gleich wieder hinauf.
 func _bot_brain(pos: Vector3) -> Vector2:
+	var up := _metro.bot_way(pos, _metro.ride)
+	if up.is_empty():
+		return _metro.bot_avoid(pos, _bot_surface(pos))
+	_combat.bot_think(get_physics_process_delta_time(), pos, _zone.circle(_clock)) # schießen darf er trotzdem
+	if is_down(local_id()):
+		return Vector2.ZERO
+	_avatars.local_avatar.bot_wants_jump = up[1]
+	return up[0]
+
+
+## Läuft in den nächsten Kreis; bleibt er hängen, weicht er springend aus.
+func _bot_surface(pos: Vector3) -> Vector2:
 	var delta := get_physics_process_delta_time()
 	var own := _avatars.local_avatar
 	var rescue := _revive.bot_think(pos)
