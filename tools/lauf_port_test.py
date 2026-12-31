@@ -150,7 +150,7 @@ def test_scripts():
         text = open(path, encoding="utf-8").read()
         name = os.path.basename(path)
         check(re.search(r"^lauf_port\b", text, re.M), "%s ruft lauf_port nicht auf" % name)
-        check(len(re.findall(r"^\s*lauf_server_bereit ", text, re.M)) == len(re.findall(r" --server ", text)),
+        check(len(re.findall(r"^\s*lauf_server_bereit ", text, re.M)) == len(re.findall(r" --server |^[^#\n]*\bstarten .*& lauf=", text, re.M)),  # starten: über das Startskript des Serverpakets
               "%s wartet nicht mit lauf_server_bereit auf den eigenen Server" % name)
         if "konten_dev.sh\"" in text:
             check("lauf_konten_bereit " in text, "%s wartet nicht mit lauf_konten_bereit" % name)

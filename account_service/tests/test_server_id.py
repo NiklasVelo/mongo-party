@@ -188,9 +188,9 @@ def test_foreign_server_counts_nothing(client, register, tmp_path, monkeypatch, 
         ("votes", {"key": "0" * 32, "options": [{"minigame": "a", "votes": 1, "won": True}, {"minigame": "b", "votes": 0}]}),
         ("ratings", {"key": "1" * 32, "minigame": "a", "up": 1, "down": 0}),
     ]
-    paths = {r.path.removeprefix("/v1/server/") for r in _routes(client) if r.path.startswith("/v1/server/") and "POST" in r.methods}
-    # announce und ban (nur bei sich selbst, test_hosting.py) ändern zentral nichts
-    assert paths - {"announce", "ban"} == {c[0] for c in calls}, "neuer Endpunkt für Server: hier aufnehmen"
+    paths = {r.path.removeprefix("/v1/server/") for r in _routes(client) if r.path.startswith("/v1/server/") and r.methods & {"POST", "PUT"}}
+    # announce, ban und settings (nur bei sich selbst, test_hosting.py) ändern zentral nichts
+    assert paths - {"announce", "ban", "settings"} == {c[0] for c in calls}, "neuer Endpunkt für Server: hier aufnehmen"
     before = dump(tmp_path)
     for path, body in calls:
         for headers in [evil.headers, {}, {"X-Server-Key": "geraten"}]:

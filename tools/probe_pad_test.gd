@@ -57,6 +57,14 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # --- Controller ----------------------------------------------------------------------------------------
 
+## Dazu zwei Physikschritte: Manche Modi lesen Knöpfe und schreiben ihre Hinweise in _physics_process, und bei schnellen Bildern
+## liegt zwischen drei Bildern keiner. Das Signal kommt vor dem Schritt, erst beim zweiten ist einer fertig.
+func _frames(count := 2) -> void:
+	await super(count)
+	for i in 2:
+		await get_tree().physics_frame
+
+
 func _press(button: JoyButton, on: bool) -> void:
 	var event := InputEventJoypadButton.new()
 	event.button_index = button
@@ -703,15 +711,16 @@ func _pad_billiard() -> void:
 ## Bauen mit Steuerkreuz und A, dann laufen, schießen, Arm und Modul.
 func _pad_mechs() -> void:
 	var game := _setup("mongo_mechs", 4, true)
-	_go(game)
-	# Die Teile sind gelost, die Arme hier fest: zwei mit Knopf. Erst nach dem Start, der lost neu
+	var arms: Array[Button] = []
+	_go(game) # würfelt die Teile, deshalb erst danach festlegen
 	game._options["arm"] = ["schild", "faust", "duese"]
 	game._fill_build_panel()
-	var arms: Array[Button] = []
 	await _frames(4)
 	_names(game._help.step_text() + game._hint_label.text, ["Steuerkreuz"], "Mechs")
 	for arm: String in ["faust", "duese"]:
-		arms.append(game._option_buttons["arm:" + arm])
+		if game._option_buttons.has("arm:" + arm):
+			arms.append(game._option_buttons["arm:" + arm])
+	_check(arms.size() == 2, "Mechs: kein Arm mit Knopf zur Wahl")
 	for button: Button in arms:
 		_check(button.tooltip_text.begins_with("LT: "), "Mechs: Beschreibung nennt den Knopf nicht: " + button.tooltip_text)
 	await _keyboard()

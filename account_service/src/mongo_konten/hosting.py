@@ -1,7 +1,7 @@
 """Selbst betriebene Server für die Serverliste (docs/serverliste.md): Besitzer, Zugang, Einladungen, Sperren, Meldungen.
 
-Der Server selbst darf nur sagen, dass er läuft (Version, Sprache, Spielerzahl), und Spieler bei sich sperren. Alles andere
-stellt der Besitzer mit seinem Konto ein. Wer hinein darf, entscheidet der Dienst beim Ausstellen des Tickets (admit), nie der
+Der Server selbst darf nur sagen, dass er läuft (Version, Sprache, Spielerzahl), Spieler bei sich sperren und die eigenen Einstellungen
+setzen (Einstellungsdatei des Serverpakets, docs/server-hosten.md). Alles andere stellt der Besitzer mit seinem Konto ein. Wer hinein darf, entscheidet der Dienst beim Ausstellen des Tickets (admit), nie der
 Server und nie über die unverschlüsselte Spielverbindung. Was von Spielern oder Servern kommt, wird gesäubert (clean_title …)."""
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ KEY_PREFIX = "mongo-server-"           # daran erkennt der Dienst einen dauerhaf
 REVOKED = "widerrufen-"                # statt des Hashes: passt zu keinem Schlüssel
 SWITCH = "server_list"
 MAX_PLAYERS = 12                       # wie NetworkManager.MAX_PLAYERS im Spiel
+MIN_PLAYERS = 2                        # wie ServerConfig.MIN_PLAYERS
 MAX_PER_ACCOUNT = 3
 MAX_LISTED = 300
 TITLE_MIN, TITLE_MAX = 3, 32
@@ -161,7 +162,8 @@ def create(conn: sqlite3.Connection, account_id: int, title: str, access: str, p
     return row, key
 
 
-def update(conn: sqlite3.Connection, row: sqlite3.Row, title: str | None, access: str | None, pw_hash: str | None, guests: bool | None) -> None:
+def update(conn: sqlite3.Connection, row: sqlite3.Row, title: str | None, access: str | None, pw_hash: str | None, guests: bool | None,
+           who: str = "") -> None:
     """None = bleibt. Wechsel auf „Passwort“ braucht eines."""
     access = access or row["access"]
     pw_hash = (pw_hash or row["pw_hash"]) if access == "password" else None
@@ -174,7 +176,7 @@ def update(conn: sqlite3.Connection, row: sqlite3.Row, title: str | None, access
     if (access, pw_hash) != (row["access"], row["pw_hash"]):
         _drop_tickets(conn, row["server_id"])
     if new_title != row["title"]:
-        db.audit(conn, f"account:{row['owner_id']}", "server_title", f"{row['public_id']} {new_title}")
+        db.audit(conn, who or f"account:{row['owner_id']}", "server_title", f"{row['public_id']} {new_title}")
 
 
 def delete(conn: sqlite3.Connection, row: sqlite3.Row, who: str) -> None:
@@ -193,10 +195,12 @@ def forget_account(conn: sqlite3.Connection, account_id: int) -> None:
 
 # --- Meldung des Servers --------------------------------------------------------------------
 
-def announced(conn: sqlite3.Connection, host: sqlite3.Row, before: sqlite3.Row, version: str, language: str, players: int) -> None:
+def announced(conn: sqlite3.Connection, host: sqlite3.Row, before: sqlite3.Row, version: str, language: str, players: int,
+              max_players: int = MAX_PLAYERS) -> None:
     """Nach servers.announce. before: Zeile in servers davor."""
-    conn.execute("UPDATE hosted SET version = ?, language = ?, players = ? WHERE server_id = ?",
-                 (clean_version(version), clean_language(language), max(0, min(players, MAX_PLAYERS)), host["server_id"]))
+    conn.execute("UPDATE hosted SET version = ?, language = ?, players = ?, max_players = ? WHERE server_id = ?",
+                 (clean_version(version), clean_language(language), max(0, min(players, MAX_PLAYERS)),
+                  max(MIN_PLAYERS, min(max_players, MAX_PLAYERS)), host["server_id"]))
     if (before["seen_ip"], before["port"]) != (host["seen_ip"], host["port"]):
         conn.execute("UPDATE hosted SET reachable = NULL, checked_at = NULL WHERE server_id = ?", (host["server_id"],))
 
@@ -333,7 +337,7 @@ def _online(r: sqlite3.Row) -> bool:
 def _entry(r: sqlite3.Row) -> dict:
     """Was jeder sieht. Ohne Adresse und ohne Besitzer: Die Adresse gibt es erst mit dem Ticket."""
     return {"server_id": r["public_id"], "title": r["title"], "access": r["access"], "version": r["version"], "language": r["language"],
-            "players": r["players"], "max_players": MAX_PLAYERS, "reachable": None if r["reachable"] is None else bool(r["reachable"])}
+            "players": r["players"], "max_players": r["max_players"], "reachable": None if r["reachable"] is None else bool(r["reachable"])}
 
 
 def listing(conn: sqlite3.Connection, account_id: int) -> dict:

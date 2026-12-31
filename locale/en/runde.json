@@ -229,5 +229,10 @@
 	"Emotes: {emote_menu} öffnet das Rad": "Emotes: {emote_menu} opens the wheel",
 	"{emote_menu}: Emotes": "{emote_menu}: emotes",
 	"Deine Bühne! {emote_menu}: Emote": "Your stage! {emote_menu}: emote",
-	"%s/%s: Seite %d/%d": "%s/%s: page %d/%d"
+	"%s/%s: Seite %d/%d": "%s/%s: page %d/%d",
+	"Server konnte nicht gestartet werden (Port %d belegt?): %s": "Couldn't start the server (port %d already in use?): %s",
+	"FEHLER: ": "ERROR: ",
+	"Der Server startet nicht. Bitte die Einstellungsdatei berichtigen und noch einmal starten.": "The server doesn't start. Please correct the settings file and start again.",
+	"Internet-Adresse laut Router: %s": "Internet address according to the router: %s",
+	"Der Server wird beendet …": "Stopping the server …"
 }

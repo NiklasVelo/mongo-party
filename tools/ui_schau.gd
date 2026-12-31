@@ -247,6 +247,9 @@ func _run_server_list() -> void:
 	Account.hosted = { "reachable": false, "title": "Annas Keller" }
 	Account.server_id = "0011223344556677"
 	NetworkManager.can_moderate = true
+	NetworkManager.port_forward.port = 7777
+	NetworkManager.port_forward.state = NetworkManager.PortForward.State.FAILED
+	NetworkManager.port_forward.problem = NetworkManager.PortForward.Problem.NO_ROUTER
 	var lobby: Node = load("res://lobby/lobby_screen.tscn").instantiate()
 	add_child(lobby)
 	await _shoot("server_lobby", [1.5])
