@@ -38,6 +38,12 @@ const EMOTE_BUTTON := JOY_BUTTON_BACK
 const EMOTE_NAME := "View" # loc
 ## Texte, die nur für Maus und Tastatur stimmen -> dasselbe für den Controller, siehe text()
 const TEXTS := { # loc
+	"*Wähl die charmanteste Antwort* mit der Maus. Die meisten Herzen gewinnen.":
+		"*Wähl die charmanteste Antwort* mit {look} und {primary}. Die meisten Herzen gewinnen.",
+	"Maus: Antwort anklicken":
+		"{look}: Antwort wählen · {primary} nimmt sie",
+	"Klick die Antwort an, die ihr am besten gefällt.":
+		"Wähl mit {look} und {primary} die Antwort, die ihr am besten gefällt.",
 	"{jump} abspringen (im Flugzeug: {emote_menu}/1–8 Emote) · {move} lenken/laufen · {crouch} ducken · {primary} schießen/benutzen/zustechen · Granate: {primary.1} halten zeigt die Flugbahn, loslassen wirft · {aim} zielen · {reload} nachladen · {melee} Messer, 1–5/Mausrad Platz · Tab Inventar (ziehen sortiert um) · {interact} aufheben/öffnen, gedrückt halten: wiederbeleben · {drop} ablegen":
 		"{jump} abspringen (im Flugzeug: {emote_menu} Emote) · {move} lenken/laufen · {crouch} ducken · {primary} schießen/benutzen/zustechen · Granate: {primary} halten zeigt die Flugbahn, loslassen wirft · {aim} zielen · {reload} nachladen · {melee} Messer, {spectate_prev}/{spectate_next} Platz · {interact} aufheben/öffnen, gedrückt halten: wiederbeleben · {drop} ablegen",
 	"Klick oder Taste: weiter":
@@ -112,7 +118,7 @@ const MODES := {
 	"jump_and_run": NAMES, "kissenschlacht": NAMES, "schwerkraft_billard": NAMES, "mongo_mechs": NAMES, "seifenkiste": SOAPBOX, "rocket_mongos": ROCKET, "mongo_fighters": FIGHTERS,
 	"battle_royale": ROYALE, "brueckenbauer": NAMES,
 	"plattform_fallen": NAMES, "sand_run": NAMES, "bodenlava": NAMES, "sumo_ring": NAMES, "malerei": NAMES,
-	"ritterturnier": NAMES, "uboot_sonar": NAMES, "flugabwehr": NAMES, "chaos_minigolf": NAMES,
+	"ritterturnier": NAMES, "uboot_sonar": NAMES, "flugabwehr": NAMES, "chaos_minigolf": NAMES, "mongo_date": CLICKS,
 }
 const DEADZONE := 0.2
 const TRIGGER_ON := 0.5

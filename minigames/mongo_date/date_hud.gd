@@ -6,6 +6,8 @@ extends Control
 ## Der lokale Spieler hat die k-te angezeigte Antwort gewählt.
 signal choice_made(index: int)
 
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
 
 const BUTTON_COLOR := Color(0.27, 0.13, 0.32)
@@ -143,7 +145,7 @@ func _ready() -> void:
 		button.custom_minimum_size = Vector2(535, 58)
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		button.add_theme_font_size_override("font_size", 19)
-		button.focus_mode = Control.FOCUS_NONE
+		MenuPad.reach(button)
 		button.pressed.connect(_on_button.bind(i))
 		_choices.add_child(button)
 		_buttons.append(button)
@@ -185,6 +187,7 @@ func show_line(text: String, feedback := "", feedback_color := Color.WHITE) -> v
 	_hearts.show_points(-1)
 	_set_buttons_visible(false)
 	_locked = true
+	PadPlay.offer(_choices, false)
 	_feedback.text = feedback
 	_feedback.add_theme_color_override("font_color", feedback_color)
 
@@ -200,6 +203,12 @@ func show_question(text: String, answers: Array, can_answer: bool, note: String)
 		button.disabled = not can_answer
 		_style_button(button, BUTTON_COLOR)
 	_locked = not can_answer
+	PadPlay.offer(_choices, can_answer)
+	set_note(note)
+
+
+## Hinweis unter den Antworten, solange noch keine gewählt ist.
+func set_note(note: String) -> void:
 	_feedback.text = note
 	_feedback.add_theme_color_override("font_color", Color(0.85, 0.75, 0.85))
 
@@ -207,6 +216,7 @@ func show_question(text: String, answers: Array, can_answer: bool, note: String)
 ## Eigene Wahl ist eingeloggt: Knopf hervorheben, die anderen sperren.
 func mark_chosen(index: int) -> void:
 	_locked = true
+	PadPlay.offer(_choices, false)
 	for i in _buttons.size():
 		_buttons[i].disabled = true
 		_style_button(_buttons[i], CHOSEN_COLOR if i == index else BUTTON_COLOR.darkened(0.3))

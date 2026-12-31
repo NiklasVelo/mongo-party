@@ -1025,6 +1025,7 @@ Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
 
 ## Mongo Date
 
+- **Controller:** Steuerkreuz wählt die Antwort, A nimmt sie.
 - Visual Novel mit absurden Dates: Jeder hat gleichzeitig sein eigenes Date mit einer anderen
   seltsamen Gestalt (ein Toaster, eine Taube mit Lebenskrise, ein Kaktus, der Mond, ein Leuchtturm, eine Forscherin mit Pferdeohren, ein bärtiger Philosoph, ein schwebender Roboter, der das Spiel entwickelt, ein Politiker mit Rednerpult …). Nur solo,
   1 bis 12 Spieler, jede Figur kommt pro Runde höchstens einmal vor. Inhalt immer jugendfrei: albern und ein bisschen romantisch, nie anzüglich.
