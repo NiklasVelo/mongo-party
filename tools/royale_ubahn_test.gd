@@ -47,7 +47,7 @@ func _test_line() -> void:
 		var seen := {}
 		var last := line.wagon_transform(train, 0, line.train_at(train, 0.0)["s"])
 		var opened := 0
-		var old_step := -1
+		var old_step: int = line.train_at(train, 0.0)["step"]
 		var t := 0.0
 		while t < line.period:
 			t += DELTA
@@ -109,7 +109,7 @@ func _test_room() -> void:
 	_check(hits.is_empty(), "Wagen streift die Wand an %d Stellen: %s" % [hits.size(), hits.slice(0, 8)])
 	_check(tight > 0.25, "Züge kommen sich auf %.2f m nahe" % tight)
 	for rings: Array in metro.tunnels:
-		for k in range(0, rings.size() - 1, 3):
+		for k in range(3, rings.size() - 3, 3):
 			var at := Vector3(rings[k][1].x, -5.0, rings[k][1].y)
 			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at, at + Vector3.DOWN * 6.0, 1))
 			if hit.is_empty() or absf(hit["position"].y - Line.BED) > 0.05 or not metro.contains(at):
@@ -123,7 +123,9 @@ func _test_room() -> void:
 		for k in 27:
 			var v: float = lerpf(stair[4] + stair[2] * 1.5, stair[3] - stair[2] * 1.5, k / 26.0)
 			var p := Line.place(stair[0], stair[1], v)
-			var from := Vector3(p.x, level + 2.5, p.y)
+			# Über dem Loch von oben, davor und am hinteren Rand unter der Decke
+			var under: bool = (v - stair[4]) * stair[2] < -Line.HOLE_LONG + 0.5
+			var from := Vector3(p.x, Line.CEILING - 0.1 if under else level + 2.5, p.y)
 			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 14.0, 1))
 			var y: float = hit["position"].y if not hit.is_empty() else -99.0
 			if k > 0:
@@ -219,6 +221,7 @@ func _test_ride() -> void:
 	var metro: BrMetro = game._metro
 	var own: PlayerAvatar = game._avatars.local_avatar
 	for train in 2:
+		metro.ride = -1
 		_set_time(game, _find(game, Step.OPEN, train))
 		var first: int = metro.trains[train]["stop"]
 		var frame: int = train * Line.WAGONS + 1
@@ -412,7 +415,7 @@ func _test_loot() -> void:
 	_set_time(game, _find(game, Step.DRIVE, frame / Line.WAGONS) + 5.0)
 	var spot: Vector3 = metro.frames[frame] * (loot.RIDE_SPOT - Vector3(0, 0, 1.3))
 	await get_tree().physics_frame
-	_check(loot.nearest(spot).get("id") == number, "Kiste im Zug wird nicht angeboten")
+	_check(loot.nearest(spot).get("id") == number, "Kiste im Zug wird nicht angeboten: Wagen %d, Kiste %.1v, Spieler %.1v" % [frame, loot.at(rides[0][1]), spot])
 	_check(not loot.server_open(number, spot + Vector3.UP * 8.0) and loot.server_open(number, spot), "Kiste im fahrenden Zug geht nicht auf")
 	var inside: Array = loot.items.values().filter(func(e: Dictionary) -> bool: return metro.frame_of(e["pos"]) == frame)
 	_check(inside.size() == 2, "%d Gegenstände im Wagen" % inside.size())

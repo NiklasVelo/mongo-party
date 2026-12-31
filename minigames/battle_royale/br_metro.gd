@@ -215,7 +215,9 @@ func _build_tunnels() -> void:
 		for k in count + 1:
 			var s := from + long * k / count
 			var p := line.at(s)
-			var ring := [s, p[0], p[1], line.track_offset(s) + Line.SIDE_ROOM]
+			# Hinter der Halle etwas breiter: In den Bögen schwenken die Wagen aus
+			var room := lerpf(Line.SIDE_ROOM, Line.SIDE_ROOM + 0.5, smoothstep(0.0, 6.0, minf(k, count - k) * long / count))
+			var ring := [s, p[0], p[1], line.track_offset(s) + room]
 			rings.append(ring)
 			var cell := Vector2i((ring[1] / 8.0).floor())
 			if not _cells.has(cell):
@@ -536,7 +538,11 @@ func _bot_in_hall(pos: Vector3, stop: int) -> Array:
 	if (here.y - best[3]) * best[2] < 0.3 and absf(here.x - best[1]) < 0.9:
 		goal = Vector2(best[1], best[4])
 	elif (here.y - best[3]) * best[2] > -0.8 and pos.y > Line.PLATFORM - 0.3: # neben der Treppe: erst zurück zum Fuß
-		goal = Vector2(here.x, foot.y - best[2] * 0.5)
+		if absf(here.x - best[1]) < Line.STAIR_WIDE / 2.0 + 0.42: # dahinter: erst zur Seite
+			var side := -signf(best[1]) if best[1] != 0.0 else (1.0 if here.x >= 0.0 else -1.0)
+			goal = Vector2(best[1] + side * (Line.STAIR_WIDE / 2.0 + 0.7), here.y)
+		else:
+			goal = Vector2(here.x, foot.y - best[2] * 0.5)
 	return [_flat(_world(stop, goal.x, goal.y) - pos), pos.y < Line.PLATFORM - 0.3]
 
 
@@ -556,11 +562,15 @@ func bot_avoid(pos: Vector3, way: Vector2) -> Vector2:
 	var here := Vector2(pos.x, pos.z)
 	for stair: Array in _stairs:
 		var area := Line.entrance(stair).grow(0.6)
-		if not area.grow(3.0).has_point(here) or area.has_point(here):
+		if not area.grow(3.0).has_point(here):
 			continue
+		if area.has_point(here): # schon davor: weg vom Loch
+			return (here - Line.hole(stair).get_center()).normalized()
 		if not area.has_point(here + way * 1.5) and not area.has_point(here + way * 3.0):
 			continue
 		var out := here - here.clamp(area.position, area.end)
 		var side := Vector2(-out.y, out.x).normalized()
-		return side if side.dot(way) >= 0.0 else -side
+		# Schräg darauf zu: weiter in dieser Richtung; genau darauf zu: um die nähere Ecke, ohne hin und her
+		var sure := absf(side.dot(way)) > 0.6
+		return side if side.dot(way if sure else here - area.get_center()) >= 0.0 else -side
 	return way
