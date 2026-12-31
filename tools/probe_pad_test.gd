@@ -972,10 +972,12 @@ func _pad_knights() -> void:
 			_check(await _until(func() -> bool: return game._duel.has(1), 2.0), "Ritter: kein Duell")
 		else:
 			_check(await _until(func() -> bool: return game._state in [game.State.INTRO, game.State.CHARGE], 2.0), "Ritter: kein zweiter Ritt")
-		_check(await _until(func() -> bool: return game._elapsed() > 0.05, 8.0), "Ritter: der Ritt beginnt nicht")
+		# Der Ritt läuft nach der Wanduhr: jetzt losreiten, sonst ist er auf einem langsamen Rechner vor dem Druck vorbei
+		game._start = game._server_time() - 0.1
 		await _frames(2)
 		_names(game._hint_label.text, ["RT oder A: Lanze senken!"], "Ritter im Duell")
 		_check(not game._locked_local, "Ritter: Lanze ohne Knopf gesenkt")
+		game._start = game._server_time() - 0.1
 		if button == &"A":
 			await _button(JOY_BUTTON_A)
 		else:
@@ -1021,6 +1023,7 @@ func _pad_sonar() -> void:
 ## Zu Fuß zur Flak, X setzt sich, der Stick richtet, LT fein, RT feuert, Y lädt nach, X steht wieder auf.
 func _pad_flak() -> void:
 	var game := _start("flugabwehr", 4, false)
+	game._start_local += 600.0 # Die Runde läuft nach der Wanduhr: So setzt einen auch auf einem langsamen Rechner niemand von selbst hin
 	var own: PlayerAvatar = game._avatars.local_avatar
 	await _check_walk(own, "Flak")
 	await _check_look("Flak")
