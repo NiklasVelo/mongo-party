@@ -198,6 +198,7 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
 
 ## Wissensabfrage
 
+- **Controller:** Steuerkreuz und A; der Regler der Schätzfrage geht gedrückt fein, gehalten immer schneller (`_on_slider_input`).
 - Alle sitzen in Sesseln im Kreis, Teams nebeneinander. Die Kamera schaut von hinter dem
   eigenen Sessel über die Mitte auf die anderen.
 - **Aussehen:** rundes Fernsehstudio (`studio.gd`) mit Publikum im Achteck und Leuchtboden (`leuchtboden.gdshader`). Der äußere
