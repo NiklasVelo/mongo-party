@@ -15,6 +15,7 @@ const PLAYERS := 12
 var _failed := 0
 var _checks := 0
 var _done: Array[String] = []
+var _frame_ends: Array[int] = [0, 0] # wann die letzten beiden Bilder fertig waren (ms), das neueste hinten
 
 
 func _ready() -> void:
@@ -24,6 +25,7 @@ func _ready() -> void:
 		NetworkManager.players[id] = { "name": "Spieler %d" % id, "color": id, "ready": true, "order": id, "cosmetics": {} }
 	GameManager.phase = GameManager.Phase.PLAYING
 	GameManager._phase_time_left = 10000.0
+	process_priority = 1000 # nach dem Spiel, für _frame_ends
 	await _frames(2)
 	_test_info()
 	await _test_without()
@@ -37,6 +39,10 @@ func _ready() -> void:
 	_check(_done.size() == 8, "nicht bis zum Ende gekommen: %s" % [_done])
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
+
+
+func _process(_delta: float) -> void:
+	_frame_ends = [_frame_ends[1], Time.get_ticks_msec()]
 
 
 func _check(ok: bool, what: String) -> void:
@@ -243,8 +249,9 @@ func _test_server_hang() -> void:
 			await get_tree().process_frame
 			game._throw_snowball(Vector3.ZERO, 1.25, Vector3.ZERO)
 			var from := Time.get_ticks_msec()
-			# _fight_time zählt die Dauer des laufenden Bilds noch mit, so viel darf der Server zu früh annehmen
-			var opens := from - ceili(get_process_delta_time() * 1000.0)
+			# _fight_time zählt noch mit, was seit dem Anfang des vorigen Bilds vergangen ist, so viel darf der Server zu früh annehmen.
+			# Gemessen, nicht mit der Dauer des vorigen Bilds geschätzt: Auf einem vollen Rechner stockt auch das laufende.
+			var opens := _frame_ends[0]
 			var ends := from + int(Snowballs.FALL_TIME * 1000.0)
 			if shield:
 				game._snow_live[game._snow_id]["lands"] = game._fight_time # schon unten, hier geht es nur um den Schutz
