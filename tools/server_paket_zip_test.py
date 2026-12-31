@@ -53,16 +53,33 @@ class Package(unittest.TestCase):
             path.read_bytes().decode("ascii")  # sonst zeigt die Konsole vor chcp Buchstabensalat
 
     def test_never_with_secrets(self):
-        for text in ("mongo-server-" + "a1B2" * 10, "password = kuchen", "Password = kuchen", " \tpassword=kuchen", "\ufeffpassword = kuchen", "x\nkey_file=server-key.txt", "-----BEGIN PRIVATE KEY-----"):
+        for text in ("mongo-server-" + "a1B2" * 10, "password = kuchen", "Password = kuchen", " \tpassword=kuchen", "\ufeffpassword = kuchen", "x\nkey_file=server-key.txt", "-----BEGIN PRIVATE KEY-----", "-----BEGIN RSA PRIVATE KEY-----"):
             (self.build / "CREDITS-UND-LIZENZEN.txt").write_text(text)
             with self.assertRaises(SystemExit, msg=text):
                 self.pack()
 
+    def programs(self):
+        for files in packen.FILES.values():
+            for name, source in files.items():
+                if name.endswith(packen.BINARY):
+                    yield self.build / source.removeprefix("build:")
+
     def test_never_with_a_key_in_the_program(self):
-        path = self.build / "windows/MongoParty-Server.pck"
-        path.write_bytes(b"\0\1" + b"mongo-server-" + b"a1B2" * 10 + b"\0")
-        with self.assertRaises(SystemExit):
-            self.pack()
+        for path in self.programs():
+            with self.subTest(path.name):
+                path.write_bytes(b"\0\1" + b"mongo-server-" + b"a1B2" * 10 + b"\0")
+                with self.assertRaises(SystemExit):
+                    self.pack()
+                path.write_bytes(b"Ersatz\n")
+        self.pack()
+
+    def test_program_with_the_texts_of_its_tls_library(self):
+        data = b"\0\1-----BEGIN PRIVATE KEY-----\0-----BEGIN RSA PRIVATE KEY-----\0"  # steht in jeder Godot-Programmdatei
+        for path in self.programs():
+            path.write_bytes(data)
+        packed = self.pack()
+        self.assertEqual(packed["linux"].read("MongoParty-Server-9.9.9/MongoParty-Server.x86_64"), data)
+        self.assertEqual(packed["windows"].read("MongoParty-Server-9.9.9/MongoParty-Server.exe"), data)
 
     def test_same_settings_everywhere(self):
         code = (ROOT / "core/server_config.gd").read_text(encoding="utf-8")
