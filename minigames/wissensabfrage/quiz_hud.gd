@@ -3,10 +3,17 @@ extends Control
 ## Oberfläche der Wissensabfrage: Frage, Zeitbalken, 4 Antwort-Knöpfe oder
 ## Schieberegler, Auflösung und Punktestand. Wird komplett per Code aufgebaut.
 
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 const QuestionBank := preload("res://minigames/wissensabfrage/question_bank.gd")
 
 ## Der lokale Spieler hat geantwortet (Index 0-3 oder geschätzte Zahl).
 signal answer_submitted(value: float)
+
+## Regler am Controller: ein Druck, und um so viel wächst der Schritt mit jeder Wiederholung beim Halten
+const PAD_STEP := 0.002
+const PAD_GROWTH := 1.3
+const PAD_STEP_MAX := 0.05
 
 const LETTERS: Array[String] = ["A", "B", "C", "D"]
 const CHOICE_COLORS: Array[Color] = [
@@ -30,6 +37,8 @@ var _lock_button: Button
 var _status: Label
 var _big: Label
 var _guess_list: GridContainer
+var _bottom: VBoxContainer
+var _pad_steps := 0 # Wiederholungen, seit die Richtung gehalten wird
 
 var _q: Dictionary = {}
 ## Keine Eingabe mehr möglich (eingeloggt, raus oder Auflösung).
@@ -113,6 +122,7 @@ func _ready() -> void:
 	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	bottom.add_theme_constant_override("separation", 10)
 	add_child(bottom)
+	_bottom = bottom
 	_status = _label(22, Color(0.9, 0.9, 0.9))
 	_status.add_theme_stylebox_override("normal", _chip())
 	_status.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -130,7 +140,7 @@ func _ready() -> void:
 		button.add_theme_color_override("font_outline_color", PartyTheme.INK)
 		button.add_theme_constant_override("outline_size", 6)
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		button.focus_mode = Control.FOCUS_NONE
+		MenuPad.reach(button)
 		button.pressed.connect(_on_choice.bind(i))
 		_choice_grid.add_child(button)
 		_choice_buttons.append(button)
@@ -155,6 +165,7 @@ func _ready() -> void:
 	_slider.custom_minimum_size = Vector2(600, 32)
 	_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_slider.value_changed.connect(func(_v: float) -> void: _update_value_label())
+	_slider.gui_input.connect(_on_slider_input)
 	slider_row.add_child(_slider)
 	_max_label = _label(18, Color(0.8, 0.8, 0.8))
 	_max_label.custom_minimum_size.x = 130
@@ -176,6 +187,7 @@ func _ready() -> void:
 
 
 func show_waiting(text: String) -> void:
+	PadPlay.offer(_bottom, false)
 	_question_panel.visible = false
 	_choice_grid.visible = false
 	_estimate_box.visible = false
@@ -190,6 +202,7 @@ func show_waiting(text: String) -> void:
 func show_question(q: Dictionary, can_answer: bool, note: String) -> void:
 	_q = q
 	_locked = not can_answer
+	PadPlay.offer(_bottom, can_answer)
 	var stars := "★".repeat(int(q.get("difficulty", 1)))
 	_info.text = tr("Frage %d von %d   ·   %s   ·   %s") % [q["number"], q["total"], q["category"], stars]
 	if q.get("double", false):
@@ -244,8 +257,35 @@ func _refresh_status() -> void:
 		_status.text = tr("Antwort eingeloggt – warte auf die anderen (%s)") % counter
 	elif _note != "":
 		_status.text = tr("%s   ·   Geantwortet: %s") % [tr(_note), counter]
+	elif MenuPad.pad() >= 0 and not _locked:
+		var how := tr("{look} wählt, {primary} loggt ein") if _q["type"] == "choice" \
+				else tr("{look} stellt den Regler, gehalten schneller")
+		_status.text = tr("%s   ·   Geantwortet: %s") % [Keybinds.fill(how), counter]
 	else:
 		_status.text = tr("Geantwortet: %s") % counter
+
+
+## Anderes Eingabegerät (pad_play.gd)
+func refill_keys() -> void:
+	if _time_bar and _time_bar.visible:
+		_refresh_status()
+
+
+func _process(_delta: float) -> void:
+	if _pad_steps > 0 and not MenuPad.is_held():
+		_pad_steps = 0
+
+
+## Godots Schritt (step) wäre am Controller viel zu klein: fein anfangen und beim Halten schneller werden.
+func _on_slider_input(event: InputEvent) -> void:
+	if not MenuPad.using or not _slider.editable:
+		return
+	var way := int(event.is_action_pressed(&"ui_right", true)) - int(event.is_action_pressed(&"ui_left", true))
+	if way == 0:
+		return
+	_slider.accept_event()
+	_slider.value += way * minf(PAD_STEP * pow(PAD_GROWTH, _pad_steps), PAD_STEP_MAX)
+	_pad_steps += 1
 
 
 func set_scores(text: String) -> void:
@@ -255,6 +295,7 @@ func set_scores(text: String) -> void:
 ## Auflösung. names: [{ name, value, color }]
 func show_reveal(q: Dictionary, result: Dictionary, names: Array, feedback: String) -> void:
 	_locked = true
+	PadPlay.offer(_bottom, false)
 	_own_locked = false
 	_time_bar.visible = false
 	_status.text = feedback
@@ -302,6 +343,7 @@ func _on_choice(index: int) -> void:
 	if _locked:
 		return
 	_locked = true
+	PadPlay.offer(_bottom, false)
 	_own_locked = true
 	for i in 4:
 		_choice_buttons[i].disabled = true
@@ -315,6 +357,7 @@ func _on_lock_estimate() -> void:
 	if _locked:
 		return
 	_locked = true
+	PadPlay.offer(_bottom, false)
 	_own_locked = true
 	_slider.editable = false
 	_lock_button.disabled = true

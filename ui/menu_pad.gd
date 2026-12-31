@@ -128,6 +128,11 @@ static func turn() -> float:
 	return signf(x) * inverse_lerp(REST, 1.0, absf(x)) * 4.0 if absf(x) > REST else 0.0
 
 
+## Hält der Spieler gerade eine Richtung (Steuerkreuz oder Stick)? Für Regler, die dabei schneller werden.
+static func is_held() -> bool:
+	return is_instance_valid(_node) and _node._direction != &""
+
+
 # --- Für die Minispiele -----------------------------------------------------------------------------
 
 ## Controller, der gerade gilt (der zuletzt benutzte), -1 = keiner: Dann zählen nur Maus und Tastatur.

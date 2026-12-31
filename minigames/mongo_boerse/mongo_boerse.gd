@@ -11,6 +11,7 @@ extends Minigame
 ## Ziel), in den ersten Sekunden eine Zeile „Grün? Kaufen! Rot? Verkaufen!“, Erklärung beim ersten
 ## Gerücht jeder Farbe, Rückmeldung jedes eigenen Handels unter dem eigenen Geld.
 
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const Market := preload("res://minigames/mongo_boerse/market.gd")
 const Scenery := preload("res://minigames/mongo_boerse/boersensaal.gd")
 const BoerseHud := preload("res://minigames/mongo_boerse/boerse_hud.gd")
@@ -75,6 +76,7 @@ var _help: CanvasLayer
 # --- Lebenszyklus ----------------------------------------------------------------------
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	PadPlay.make(self)
 	_market = Market.new(p_players, GameManager.round_seed)
 	_price = _market.price
 	_history = PackedFloat32Array([_price])

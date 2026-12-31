@@ -14,6 +14,7 @@ extends Minigame
 ## Clients erst bei der Auflösung. Über das Netz gehen Kennung und Reihenfolge der Antworten, die Texte
 ## setzt jeder Rechner in seiner Sprache ein (QuestionBank.localized).
 
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const QuestionBank := preload("res://minigames/wissensabfrage/question_bank.gd")
 const Teams := preload("res://core/teams.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
@@ -76,6 +77,7 @@ var _bot_timer := -1.0
 # --- Lebenszyklus ------------------------------------------------------------------
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	PadPlay.make(self)
 	_alive = p_players.duplicate()
 	for team in teams:
 		_team_totals.append(0)

@@ -198,6 +198,7 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
 
 ## Wissensabfrage
 
+- **Controller:** Steuerkreuz und A; der Regler der Schätzfrage geht gedrückt fein, gehalten immer schneller (`_on_slider_input`).
 - Alle sitzen in Sesseln im Kreis, Teams nebeneinander. Die Kamera schaut von hinter dem
   eigenen Sessel über die Mitte auf die anderen.
 - **Aussehen:** rundes Fernsehstudio (`studio.gd`) mit Publikum im Achteck und Leuchtboden (`leuchtboden.gdshader`). Der äußere
@@ -957,6 +958,7 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
 
 Kennung `pferderennen`. Glücksspiel, alle gegen alle (nur solo, 1 bis 12 Spieler, kein Rekord).
 
+- **Controller:** Steuerkreuz wählt die Läuferin, A setzt auf sie.
 - **Ablauf:** 15 Sekunden Zeit, heimlich auf eines von fünf Pferden zu tippen (Tasten 1 bis 5 oder
   Mausklick; mehrere dürfen dasselbe Pferd wählen). Der Tipp gilt sofort und endgültig; sind alle
   fertig, geht es früher weiter. Dann läuft das Rennen rund 15 Sekunden mit Führungswechseln und
@@ -1025,6 +1027,7 @@ Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
 
 ## Mongo Date
 
+- **Controller:** Steuerkreuz wählt die Antwort, A nimmt sie.
 - Visual Novel mit absurden Dates: Jeder hat gleichzeitig sein eigenes Date mit einer anderen
   seltsamen Gestalt (ein Toaster, eine Taube mit Lebenskrise, ein Kaktus, der Mond, ein Leuchtturm, eine Forscherin mit Pferdeohren, ein bärtiger Philosoph, ein schwebender Roboter, der das Spiel entwickelt, ein Politiker mit Rednerpult …). Nur solo,
   1 bis 12 Spieler, jede Figur kommt pro Runde höchstens einmal vor. Inhalt immer jugendfrei: albern und ein bisschen romantisch, nie anzüglich.
@@ -1201,6 +1204,7 @@ Kurzes Börsenspiel nach dem Prinzip „ein Knopf, ein Graph, Farben statt Zahle
 `mongo_boerse`, `minigames/mongo_boerse/`). Bis Dezember 2026 gab es fünf Aktien, Eilmeldungen und
 einen Crash-Knopf; Niklas wollte es intuitiver (Inbox #3692), daher die radikale Vereinfachung.
 
+- **Controller:** A kauft und verkauft.
 - **Hilfen im Spiel:** Startmeldung „Kauf tief, verkauf hoch!“, beim ersten Mal drei Schritte
   (Farben, Knopf, Ziel), in den ersten 20 s die Zeile „Grünes Gerücht? Kaufen! Rotes? Verkaufen!“,
   beim ersten Gerücht jeder Farbe eine Erklärung. Jeder eigene Handel steht kurz unter dem eigenen

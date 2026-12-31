@@ -10,6 +10,8 @@ extends Minigame
 ##
 ## Phasen: PICK (Tippen) -> LOCKED (kurze Pause) -> RACE -> REVEAL (Auflösung) -> finish().
 
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const RaceCourse := preload("res://minigames/pferderennen/race_course.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
@@ -79,6 +81,7 @@ var _reveal_box: VBoxContainer
 
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	PadPlay.make(self)
 	_build_track()
 	_scenery = RaceScenery.new()
 	add_child(_scenery)
@@ -533,7 +536,7 @@ func _build_hud() -> void:
 	for i in RaceCourse.COUNT:
 		var button := Button.new()
 		button.text = "%d\n%s" % [i + 1, tr(RaceCourse.HORSES[i])]
-		button.focus_mode = Control.FOCUS_NONE
+		MenuPad.reach(button)
 		button.custom_minimum_size = Vector2(190, 84)
 		button.add_theme_font_override("font", PartyTheme.TitleFont)
 		button.add_theme_font_size_override("font_size", 20)
@@ -582,6 +585,7 @@ func _refresh_ui() -> void:
 		return
 	var can_pick := _state == State.PICK and is_participant()
 	_picker.visible = (_state == State.PICK or _state == State.LOCKED) and is_participant()
+	PadPlay.offer(_picker, can_pick and _my_pick < 0)
 	for i in _buttons.size():
 		_buttons[i].disabled = not can_pick or _my_pick >= 0
 		_buttons[i].modulate = Color.WHITE if _my_pick < 0 or _my_pick == i else Color(1, 1, 1, 0.45)
@@ -622,7 +626,7 @@ func _update_hud() -> void:
 			if not is_participant():
 				_title_label.text = tr("Du schaust zu – %d s") % ceili(_time_left)
 			elif _my_pick < 0:
-				_title_label.text = tr("Auf wen setzt du? (Taste 1–5)   %d s") % ceili(_time_left)
+				_title_label.text = Keybinds.fill(tr(PadPlay.text("Auf wen setzt du? (Taste 1–5)   %d s")) % ceili(_time_left)) # loc
 			else:
 				_title_label.text = tr("Du hast auf %s gesetzt – geheim bis zum Ende!   %d s") % [tr(RaceCourse.HORSES[_my_pick]), ceili(_time_left)]
 		State.LOCKED:

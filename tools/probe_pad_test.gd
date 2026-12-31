@@ -35,7 +35,7 @@ func _ready() -> void:
 		"hot_potato": _pad_potato, "stichfest": _pad_stichfest, "mongo_kueche": _pad_kitchen, "piratenschiffe": _pad_pirates,
 		"kaiju_alarm": _pad_kaiju, "runner_sniper": _pad_sniper, "tung_sahur": _pad_tung, "mongo_imbiss": _pad_imbiss, "mongo_taktik": _pad_taktik,
 		"kissenschlacht": _pad_pillow, "rocket_mongos": _pad_rocket, "schwerkraft_billard": _pad_billiard, "mongo_mechs": _pad_mechs, "brueckenbauer": _pad_bridge,
-		"battle_royale": _pad_royale, "seifenkiste": _pad_soapbox, "jump_and_run": _pad_jump, "wechsel": _pad_switch, "plattform_fallen": _pad_tiles, "sand_run": _pad_sand, "bodenlava": _pad_lava, "sumo_ring": _pad_sumo, "malerei": _pad_paint, "chaos_minigolf": _pad_golf, "flugabwehr": _pad_flak, "uboot_sonar": _pad_sonar, "ritterturnier": _pad_knights, "menue": _pad_menu, "ladescreen": _pad_loading_screen, "emote_rad": _pad_wheel, "texte": _pad_texts,
+		"battle_royale": _pad_royale, "seifenkiste": _pad_soapbox, "jump_and_run": _pad_jump, "wechsel": _pad_switch, "plattform_fallen": _pad_tiles, "sand_run": _pad_sand, "bodenlava": _pad_lava, "sumo_ring": _pad_sumo, "malerei": _pad_paint, "wissensabfrage": _pad_quiz, "pferderennen": _pad_horses, "mongo_boerse": _pad_market, "mongo_date": _pad_date, "chaos_minigolf": _pad_golf, "flugabwehr": _pad_flak, "uboot_sonar": _pad_sonar, "ritterturnier": _pad_knights, "menue": _pad_menu, "ladescreen": _pad_loading_screen, "emote_rad": _pad_wheel, "texte": _pad_texts,
 	}
 	var only := CmdLine.get_value("nur").split(",", false)
 	for id: String in jobs:
@@ -120,7 +120,7 @@ func _names(text: String, buttons: Array, what: String) -> void:
 		_check(text.contains(button), "%s: Hinweis nennt nicht „%s“: %s" % [what, button, text])
 	var keys := ["Linksklick", "Rechtsklick", "Leertaste", "WASD", "Shift", "Maus "]
 	# Ganze Sätze für die Maus gibt es hier nicht mehr (anderswo „Klicken, um zu spielen“, nur ohne gefangene Maus)
-	if ["Stichfest", "Imbiss", "Mechs", "Brücke", "Ladescreen"].any(func(mode: String) -> bool: return what.begins_with(mode)):
+	if ["Stichfest", "Imbiss", "Mechs", "Brücke", "Ladescreen", "Date", "Börse", "Pferde", "Quiz", "Tippzettel"].any(func(mode: String) -> bool: return what.begins_with(mode)):
 		keys += ["Maus:", "Mausrad", "Klick"]
 	for key: String in keys:
 		_check(not text.contains(key), "%s: Hinweis nennt noch die Tastatur: %s" % [what, text])
@@ -177,6 +177,7 @@ func _pad_showdown() -> void:
 
 
 func _pad_fighters() -> void:
+	await _pad_bench_tips()
 	var game := _start("mongo_fighters", 3, false)
 	await _until(func() -> bool: return game._phase == game.Phase.SELECT, 2.0)
 	await _frames(3)
@@ -188,6 +189,17 @@ func _pad_fighters() -> void:
 	_go(game)
 	await _until(func() -> bool: return game._training != null, 5.0)
 	await _frames(3)
+	# Bei hoher Bildrate liegen viele Bilder zwischen zwei Physikschritten: Der Schlag muss bis zum nächsten warten
+	game.set_physics_process(false)
+	var event := InputEventJoypadButton.new()
+	event.button_index = JOY_BUTTON_X
+	event.pressed = true
+	Input.parse_input_event(event)
+	await _frames(5)
+	_check(game._read_input(0.0)["attack"] == "light", "Fighters: Ein Schlag geht zwischen zwei Physikschritten verloren")
+	await _press(JOY_BUTTON_X, false)
+	game._read_input(0.0)
+	game.set_physics_process(true)
 	for step: Array in [["light", JOY_BUTTON_X, "X"], ["heavy", JOY_BUTTON_Y, "Y"], ["special", JOY_BUTTON_B, "B"], ["block", JOY_BUTTON_LEFT_SHOULDER, "LB"]]:
 		_check(game._training.next_step() == step[0], "Fighters: Schritt %s ist nicht dran" % step[0])
 		_names(game._practice_hint() + Keybinds.label(game.Training.ACTIONS[step[0]]), ["[%s]" % step[2]], "Fighters")
@@ -1113,6 +1125,187 @@ func _pad_golf() -> void:
 	await _drop(game)
 
 
+## Der Fokus (und der Leuchtrahmen des Controllers) liegt auf control.
+func _marked(control: Control, what: String) -> void:
+	_check(await _until(func() -> bool: return get_viewport().gui_get_focus_owner() == control and MenuPad._node._active, 1.0),
+			"%s: nicht markiert, sondern %s" % [what, get_viewport().gui_get_focus_owner()])
+
+
+## Ausgeschieden in Mongo Fighters: Stick oder Steuerkreuz links/rechts tippt, LB/RB wechselt weiter die Arena.
+func _pad_bench_tips() -> void:
+	var game := _setup("mongo_fighters", 8, false)
+	_choose_heroes(game)
+	_go(game)
+	await _until(func() -> bool: return game._phase == game.Phase.INTRO, 5.0)
+	for i: int in game._fights.size():
+		var fight: Dictionary = game._fights[i]
+		var loser: int = 1 if 1 in [fight["a"], fight["b"]] else fight["b"]
+		game._end_fight(i, fight["a"] if loser == fight["b"] else fight["b"], loser, "K.O.!")
+	_check(await _until(func() -> bool:
+		if not game._hud.tips.is_open:
+			game._timer = 0.0
+		return game._hud.tips.is_open, 5.0), "Tippzettel: geht nicht auf")
+	game._tips_left = 1000.0 # der Annahmeschluss soll den Test nicht einholen
+	game._timer = 1000.0
+	_check(game._fights.size() == 2, "Tippzettel: %d statt 2 Kämpfe" % game._fights.size())
+	await _shows_all(game._hud.tips.hint, ["Stick links / Stick rechts tippt"], ["Stick links / Stick rechts tippt"], ["Klick oder A / D"], "Tippzettel")
+	await _axis(JOY_AXIS_LEFT_X, -1.0)
+	_check(await _until(func() -> bool: return game._my_picks == { 0: game._fights[0]["a"] }, 1.0), "Tippzettel: Stick links tippt nicht (%s)" % game._my_picks)
+	for i in 5: # gehalten zählt einmal
+		await get_tree().physics_frame
+	_check(game._my_picks.size() == 1, "Tippzettel: der gehaltene Stick tippt weiter")
+	await _axis(JOY_AXIS_LEFT_X, 0.0)
+	await _button(JOY_BUTTON_DPAD_RIGHT)
+	_check(await _until(func() -> bool: return game._my_picks.get(1, -1) == game._fights[1]["b"], 1.0), "Tippzettel: Steuerkreuz rechts tippt nicht (%s)" % game._my_picks)
+	var watch: int = game._watch
+	await _button(JOY_BUTTON_RIGHT_SHOULDER)
+	_check(await _until(func() -> bool: return game._watch != watch, 1.0), "Tippzettel: RB wechselt die Arena nicht mehr")
+	await _drop(game)
+
+
+## Wartet, bis der Text alle Teile nennt (Anzeigen folgen dem Gerät mit dem nächsten Bild oder Physikschritt).
+func _shows(read: Callable, parts: Array, what: String) -> void:
+	await _until(func() -> bool: return parts.all(func(part: String) -> bool: return (read.call() as String).contains(part)), 1.0)
+	_contains(read.call(), parts, what)
+
+
+## Dieselbe Anzeige mit Tastatur, PlayStation- und Xbox-Controller; am Ende gilt der Xbox-Controller.
+func _shows_all(read: Callable, xbox: Array, sony: Array, keys: Array, what: String) -> void:
+	await _shows(read, xbox, what)
+	_names(read.call(), xbox, what)
+	await _keyboard()
+	await _shows(read, keys, what + " Tastatur")
+	MenuPad.sony = true
+	await _button(JOY_BUTTON_Y)
+	await _shows(read, sony, what + " PlayStation")
+	MenuPad.sony = false
+	await _shows(read, xbox, what + " wieder Xbox")
+
+
+## Nichts zu wählen: Die Anzeige hält den Controller nicht fest.
+func _free(what: String) -> void:
+	_check(await _until(func() -> bool: return not MenuPad._node._active, 1.0), what + ": hält den Controller fest")
+
+
+## Steuerkreuz wählt die Antwort, A nimmt sie; zwischen den Fragen ist der Controller frei.
+func _pad_date() -> void:
+	var game := _start("mongo_date", 4, false)
+	var hud: Control = game._hud
+	await _free("Date Begrüßung")
+	for number in 2:
+		while game._state != game.State.QUESTION or game._number != number:
+			game._timer = 0.0
+			await get_tree().physics_frame
+		await _marked(get_viewport().gui_get_focus_owner() if number > 0 else hud.button(0), "Date, Frage %d" % (number + 1))
+		if number == 0:
+			await _shows_all(hud.feedback_text, ["Steuerkreuz und A"], ["Steuerkreuz und Kreuz"], ["Klick die Antwort an"], "Date")
+			await _button(JOY_BUTTON_DPAD_RIGHT)
+			await _marked(hud.button(1), "Date rechts")
+			await _button(JOY_BUTTON_DPAD_DOWN)
+			await _marked(hud.button(3), "Date runter")
+		var wanted: int = hud._buttons.find(get_viewport().gui_get_focus_owner())
+		_check(game._own_choice < 0, "Date: Antwort ohne A eingeloggt")
+		await _button(JOY_BUTTON_A)
+		_check(await _until(func() -> bool: return game._choices.get(1, -1) == wanted, 1.0), "Date: A nimmt die Antwort nicht (%s)" % game._choices)
+		await _free("Date eingeloggt")
+	await _drop(game)
+
+
+## A kauft und verkauft; das Knopfzeichen steht nur am Controller da.
+func _pad_market() -> void:
+	var game := _start("mongo_boerse", 4, false)
+	var hud: Control = game._hud
+	await _free("Börse mit Erklärkarte")
+	game._help.clear() # Karte zugemacht: Die Börse öffnet
+	await _marked(hud.button, "Börse")
+	var glyph: Control = hud.button.get_node("Glyph")
+	_check(glyph.is_visible_in_tree() and glyph.caption() == "A", "Börse: kein Knopfzeichen")
+	await _keyboard()
+	_check(await _until(func() -> bool: return not glyph.visible, 1.0), "Börse: Knopfzeichen auch ohne Controller")
+	MenuPad.sony = true
+	await _button(JOY_BUTTON_Y)
+	_check(glyph.visible and glyph.caption() == "", "Börse: kein PlayStation-Zeichen")
+	MenuPad.sony = false
+	for invested: bool in [true, false]:
+		await _button(JOY_BUTTON_A)
+		_check(await _until(func() -> bool: return game._is_invested() == invested, 1.0), "Börse: A %s nicht" % ("kauft" if invested else "verkauft"))
+	game._running = false
+	game._refresh_hud()
+	await _free("Börse nach Handelsschluss")
+	await _drop(game)
+
+
+## Steuerkreuz wählt das Pferdemädchen, A setzt darauf.
+func _pad_horses() -> void:
+	var game := _start("pferderennen", 4, false)
+	await _marked(game._buttons[0], "Pferde")
+	await _shows_all(func() -> String: return game._title_label.text, ["Steuerkreuz und A"], ["Steuerkreuz und Kreuz"], ["Taste 1–5"], "Pferde")
+	for i: int in [1, 2]:
+		await _button(JOY_BUTTON_DPAD_RIGHT)
+		await _marked(game._buttons[i], "Pferde rechts")
+	_check(game._my_pick < 0, "Pferde: ohne A gesetzt")
+	await _button(JOY_BUTTON_A)
+	_check(await _until(func() -> bool: return game._my_pick == 2 and game._picks.get(1, -1) == 2, 1.0), "Pferde: A setzt nicht (%d)" % game._my_pick)
+	await _free("Pferde gesetzt")
+	await _drop(game)
+
+
+## Antworten mit Steuerkreuz und A; der Regler geht in feinen Schritten und gehalten immer schneller.
+func _pad_quiz() -> void:
+	const Bank := preload("res://minigames/wissensabfrage/question_bank.gd")
+	var game := _start("wissensabfrage", 4, false)
+	var hud: Control = game._hud
+	var kinds := {}
+	while kinds.size() < 2:
+		for q: Dictionary in Bank.pick(10):
+			kinds[q["type"]] = q
+	game._questions = [kinds["choice"], kinds["estimate"], kinds["choice"]]
+	await _free("Quiz vor der Frage")
+	await _quiz_question(game, 1)
+	await _marked(hud._choice_buttons[0], "Quiz")
+	await _shows_all(func() -> String: return hud._status.text, ["Steuerkreuz wählt, A loggt ein"], ["Steuerkreuz wählt, Kreuz loggt ein"], ["Geantwortet: 0/4"], "Quiz")
+	await _keyboard()
+	_check(not hud._status.text.contains("Steuerkreuz"), "Quiz: Hinweis zum Controller mit der Tastatur")
+	await _button(JOY_BUTTON_Y)
+	await _button(JOY_BUTTON_DPAD_RIGHT)
+	await _marked(hud._choice_buttons[1], "Quiz rechts")
+	await _button(JOY_BUTTON_DPAD_DOWN)
+	await _marked(hud._choice_buttons[3], "Quiz runter")
+	_check(game._answers.is_empty(), "Quiz: ohne A eingeloggt")
+	await _button(JOY_BUTTON_A)
+	_check(await _until(func() -> bool: return game._answers.get(1, -1.0) == 3.0, 1.0), "Quiz: A loggt nicht ein (%s)" % game._answers)
+	await _free("Quiz eingeloggt")
+	# Schätzfrage
+	await _quiz_question(game, 2)
+	await _marked(hud._slider, "Quiz Regler")
+	await _shows(func() -> String: return hud._status.text, ["Steuerkreuz stellt den Regler"], "Quiz Schätzfrage")
+	await _button(JOY_BUTTON_DPAD_RIGHT)
+	var fine: float = hud._slider.value - 0.5
+	_check(fine > 0.0005 and fine < 0.01, "Quiz: ein Druck stellt den Regler um %.4f" % fine)
+	await _press(JOY_BUTTON_DPAD_RIGHT, true)
+	_check(await _until(func() -> bool: return hud._slider.value > 0.9, 15.0), "Quiz: Halten stellt den Regler nur auf %.3f" % hud._slider.value)
+	await _press(JOY_BUTTON_DPAD_RIGHT, false)
+	var before: float = hud._slider.value
+	await _button(JOY_BUTTON_DPAD_LEFT)
+	_check(is_equal_approx(before - hud._slider.value, fine), "Quiz: nach dem Halten ist ein Druck nicht wieder fein (%.4f)" % (before - hud._slider.value))
+	await _button(JOY_BUTTON_DPAD_DOWN)
+	await _marked(hud._lock_button, "Quiz Einloggen")
+	var guess: float = Bank.from_slider(hud._q, hud._slider.value)
+	await _button(JOY_BUTTON_A)
+	_check(await _until(func() -> bool: return game._answers.has(1), 1.0) and is_equal_approx(game._answers[1], guess), "Quiz: Schätzung kommt nicht an (%s)" % game._answers)
+	await _free("Quiz Schätzung eingeloggt")
+	await _quiz_question(game, 3)
+	_check(await _until(func() -> bool: return hud._choice_buttons.has(get_viewport().gui_get_focus_owner()), 1.0), "Quiz: nach der Schätzfrage keine Antwort markiert")
+	await _drop(game)
+
+
+func _quiz_question(game: Minigame, number: int) -> void:
+	await _until(func() -> bool:
+		if game._number != number or game._state != game.State.QUESTION:
+			game._timer = 0.0
+		return game._number == number and game._state == game.State.QUESTION, 5.0)
+
+
 ## Laufen, springen, umschauen; der Hinweis unten folgt mitten in der Runde dem Gerät.
 func _pad_jump() -> void:
 	await _keyboard()
@@ -1241,7 +1434,7 @@ func _pad_loading_screen() -> void:
 		_check(not _needs_mouse(overlay), "Ladescreen %s: „Braucht Maus und Tastatur“ trotz Controller" % id)
 	for step: Array in [["stichfest", "Steuerkreuz: Ansage"], ["brueckenbauer", "LB / RB: Baustoff"], ["mongo_imbiss", "Steuerkreuz und A"],
 			["plattform_fallen", "linker Stick laufen · A springen · rechter Stick: Kamera"], ["sand_run", "LB/RB zuschauen"],
-			["bodenlava", "RT stampfen"], ["sumo_ring", "RT oder LB rempeln"], ["malerei", "RT Farbbombe"], ["ritterturnier", "RT oder A: Lanze senken"], ["uboot_sonar", "A Sonar-Ping"], ["flugabwehr", "X an eine freie Flak setzen"], ["chaos_minigolf", "rechter Stick: zielen · RT halten"], ["battle_royale", "LB/RB Platz"]]:
+			["bodenlava", "RT stampfen"], ["sumo_ring", "RT oder LB rempeln"], ["malerei", "RT Farbbombe"], ["ritterturnier", "RT oder A: Lanze senken"], ["uboot_sonar", "A Sonar-Ping"], ["flugabwehr", "X an eine freie Flak setzen"], ["chaos_minigolf", "rechter Stick: zielen · RT halten"], ["mongo_date", "Steuerkreuz: Antwort wählen · A nimmt sie"], ["mongo_boerse", "A: kaufen (all in)"], ["pferderennen", "Steuerkreuz: Läuferin wählen · A setzt"], ["wissensabfrage", "Steuerkreuz: Antwort wählen bzw. Regler"], ["battle_royale", "LB/RB Platz"]]:
 		overlay._show_intro(MinigameRegistry.get_info(step[0]))
 		_names(_texts(overlay._loading_clip), [step[1]], "Ladescreen " + step[0])
 	_check(Keybinds.pad_names.is_empty(), "Ladescreen lässt die Knopfnamen stehen")

@@ -25,5 +25,7 @@
 	"Keine Antwort – %s": "No answer – %s",
 	"Falsch – %s": "Wrong – %s",
 	"Nicht am weitesten daneben – weiter!": "Not the furthest off – you're safe!",
-	"Alle lagen falsch – niemand verliert ein Leben.": "Everyone was wrong – nobody loses a life."
+	"Alle lagen falsch – niemand verliert ein Leben.": "Everyone was wrong – nobody loses a life.",
+	"{look} wählt, {primary} loggt ein": "{look} selects, {primary} locks it in",
+	"{look} stellt den Regler, gehalten schneller": "{look} moves the slider, hold to go faster"
 }

@@ -38,6 +38,26 @@ const EMOTE_BUTTON := JOY_BUTTON_BACK
 const EMOTE_NAME := "View" # loc
 ## Texte, die nur für Maus und Tastatur stimmen -> dasselbe für den Controller, siehe text()
 const TEXTS := { # loc
+	"Klick oder {move_left} / {move_right}":
+		"{move_left} / {move_right} tippt auf den Sieger",
+	"*Klick die richtige Antwort an* – bei Schätzfragen Regler schieben und einloggen. Solo hast du ~3 Leben~.":
+		"*Wähl die richtige Antwort* ({look} und {primary}) – bei Schätzfragen Regler stellen und einloggen. Solo hast du ~3 Leben~.",
+	"Maus: Antwort anklicken bzw. Regler schieben und einloggen":
+		"{look}: Antwort wählen bzw. Regler stellen · {primary} loggt ein",
+	"*Tipp auf die Siegerin* (Tasten 1 bis 5) und schau dem Rennen zu.":
+		"*Tipp auf die Siegerin* ({look} und {primary}) und schau dem Rennen zu.",
+	"Tasten 1 bis 5 oder Mausklick":
+		"{look}: Läuferin wählen · {primary} setzt auf sie",
+	"Auf wen setzt du? (Taste 1–5)   %d s":
+		"Auf wen setzt du? ({look} und {primary})   %d s",
+	"Maus: ein Knopf, kaufen (all in) oder alles verkaufen":
+		"{primary}: kaufen (all in) oder alles verkaufen",
+	"*Wähl die charmanteste Antwort* mit der Maus. Die meisten Herzen gewinnen.":
+		"*Wähl die charmanteste Antwort* mit {look} und {primary}. Die meisten Herzen gewinnen.",
+	"Maus: Antwort anklicken":
+		"{look}: Antwort wählen · {primary} nimmt sie",
+	"Klick die Antwort an, die ihr am besten gefällt.":
+		"Wähl mit {look} und {primary} die Antwort, die ihr am besten gefällt.",
 	"{jump} abspringen (im Flugzeug: {emote_menu}/1–8 Emote) · {move} lenken/laufen · {crouch} ducken · {primary} schießen/benutzen/zustechen · Granate: {primary.1} halten zeigt die Flugbahn, loslassen wirft · {aim} zielen · {reload} nachladen · {melee} Messer, 1–5/Mausrad Platz · Tab Inventar (ziehen sortiert um) · {interact} aufheben/öffnen, gedrückt halten: wiederbeleben · {drop} ablegen":
 		"{jump} abspringen (im Flugzeug: {emote_menu} Emote) · {move} lenken/laufen · {crouch} ducken · {primary} schießen/benutzen/zustechen · Granate: {primary} halten zeigt die Flugbahn, loslassen wirft · {aim} zielen · {reload} nachladen · {melee} Messer, {spectate_prev}/{spectate_next} Platz · {interact} aufheben/öffnen, gedrückt halten: wiederbeleben · {drop} ablegen",
 	"Klick oder Taste: weiter":
@@ -112,7 +132,7 @@ const MODES := {
 	"jump_and_run": NAMES, "kissenschlacht": NAMES, "schwerkraft_billard": NAMES, "mongo_mechs": NAMES, "seifenkiste": SOAPBOX, "rocket_mongos": ROCKET, "mongo_fighters": FIGHTERS,
 	"battle_royale": ROYALE, "brueckenbauer": NAMES,
 	"plattform_fallen": NAMES, "sand_run": NAMES, "bodenlava": NAMES, "sumo_ring": NAMES, "malerei": NAMES,
-	"ritterturnier": NAMES, "uboot_sonar": NAMES, "flugabwehr": NAMES, "chaos_minigolf": NAMES,
+	"ritterturnier": NAMES, "uboot_sonar": NAMES, "flugabwehr": NAMES, "chaos_minigolf": NAMES, "mongo_date": CLICKS, "mongo_boerse": CLICKS, "pferderennen": CLICKS, "wissensabfrage": CLICKS,
 }
 const DEADZONE := 0.2
 const TRIGGER_ON := 0.5
@@ -179,6 +199,17 @@ static func make(game: Minigame, p_drives := true) -> Node:
 	node.name = "PadPlay"
 	game.add_child(node)
 	return node
+
+
+## Knöpfe zum Anklicken anbieten: Solange on gilt, wählt das Steuerkreuz darin und A drückt, B tut nichts. Aus, sobald es nichts
+## zu wählen gibt, sonst hält die Anzeige den Controller fest. Die Knöpfe vorher mit MenuPad.reach() anmelden.
+static func offer(control: Control, on: bool) -> void:
+	if on == control.is_in_group(MenuPad.WINDOW):
+		return
+	if on:
+		MenuPad.window(control, func() -> void: pass)
+	else:
+		control.remove_from_group(MenuPad.WINDOW)
 
 
 func _ready() -> void:

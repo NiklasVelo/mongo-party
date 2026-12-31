@@ -12,6 +12,7 @@ extends Minigame
 ## Die Date-Texte liest jeder in seiner Sprache (_text, locale/<Kennung>/content/mongo_date.json), sonst in der
 ## Serversprache, sonst deutsch. Der Plan enthält immer die deutschen Texte, übersetzt wird erst beim Anzeigen.
 
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const DateBook := preload("res://minigames/mongo_date/dates.gd")
 const DateFigure := preload("res://minigames/mongo_date/date_figure.gd")
 const Scenery := preload("res://minigames/mongo_date/dachterrasse.gd")
@@ -78,6 +79,7 @@ var _bot_timer := -1.0
 # --- Lebenszyklus ------------------------------------------------------------------
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	PadPlay.make(self)
 	_plan = DateBook.make_plan(p_players, GameManager.round_seed)
 	_active = p_players.duplicate()
 	for id in p_players:
@@ -379,6 +381,16 @@ func _text(german: String) -> String:
 	return LanguageContent.text(CONTENT, german, GameManager.server_language)
 
 
+func _note() -> String:
+	return Keybinds.fill(tr(PadPlay.text("Klick die Antwort an, die ihr am besten gefällt."))) if _view_id == local_id() else tr("Du schaust zu.")
+
+
+## Anderes Eingabegerät (pad_play.gd)
+func refill_keys() -> void:
+	if _hud and _state == State.QUESTION and _own_choice < 0:
+		_hud.set_note(_note())
+
+
 ## Zeigt im Textfeld, was beim gerade sichtbaren Date passiert.
 func _show_view() -> void:
 	if not _plan.has(_view_id):
@@ -400,8 +412,7 @@ func _show_view() -> void:
 			var answers: Array = []
 			for k in 4:
 				answers.append(_text(DateBook.shown_answer(entry, _number, k)[0]))
-			var note := tr("Klick die Antwort an, die ihr am besten gefällt.") if own else tr("Du schaust zu.")
-			_hud.show_question(_text(entry["questions"][_number]["q"]), answers, own and _active.has(local_id()), note)
+			_hud.show_question(_text(entry["questions"][_number]["q"]), answers, own and _active.has(local_id()), _note())
 			if own and _own_choice >= 0:
 				_hud.mark_chosen(_own_choice)
 		State.REACTION:
