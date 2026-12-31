@@ -35,7 +35,7 @@ func _ready() -> void:
 		"hot_potato": _pad_potato, "stichfest": _pad_stichfest, "mongo_kueche": _pad_kitchen, "piratenschiffe": _pad_pirates,
 		"kaiju_alarm": _pad_kaiju, "runner_sniper": _pad_sniper, "tung_sahur": _pad_tung, "mongo_imbiss": _pad_imbiss, "mongo_taktik": _pad_taktik,
 		"kissenschlacht": _pad_pillow, "rocket_mongos": _pad_rocket, "schwerkraft_billard": _pad_billiard, "mongo_mechs": _pad_mechs, "brueckenbauer": _pad_bridge,
-		"battle_royale": _pad_royale, "seifenkiste": _pad_soapbox, "jump_and_run": _pad_jump, "wechsel": _pad_switch, "plattform_fallen": _pad_tiles, "sand_run": _pad_sand, "bodenlava": _pad_lava, "sumo_ring": _pad_sumo, "malerei": _pad_paint, "menue": _pad_menu, "ladescreen": _pad_loading_screen, "emote_rad": _pad_wheel, "texte": _pad_texts,
+		"battle_royale": _pad_royale, "seifenkiste": _pad_soapbox, "jump_and_run": _pad_jump, "wechsel": _pad_switch, "plattform_fallen": _pad_tiles, "sand_run": _pad_sand, "bodenlava": _pad_lava, "sumo_ring": _pad_sumo, "malerei": _pad_paint, "chaos_minigolf": _pad_golf, "flugabwehr": _pad_flak, "uboot_sonar": _pad_sonar, "ritterturnier": _pad_knights, "menue": _pad_menu, "ladescreen": _pad_loading_screen, "emote_rad": _pad_wheel, "texte": _pad_texts,
 	}
 	var only := CmdLine.get_value("nur").split(",", false)
 	for id: String in jobs:
@@ -177,7 +177,13 @@ func _pad_showdown() -> void:
 
 
 func _pad_fighters() -> void:
-	var game := _setup("mongo_fighters", 3, true)
+	var game := _start("mongo_fighters", 3, false)
+	await _until(func() -> bool: return game._phase == game.Phase.SELECT, 2.0)
+	await _frames(3)
+	_names(game._hud._hint.text, ["Stick links/Stick rechts Held wählen", "A bestätigen"], "Fighters Heldenwahl")
+	_check(not game._hud._hint.text.contains("Gamepad"), "Fighters: feste Knöpfe in der Heldenwahl: " + game._hud._hint.text)
+	await _drop(game)
+	game = _setup("mongo_fighters", 3, true)
 	_choose_heroes(game)
 	_go(game)
 	await _until(func() -> bool: return game._training != null, 5.0)
@@ -875,9 +881,11 @@ func _pad_tiles() -> void:
 
 ## Dieser Hinweis steht nur bis zum Start da.
 func _pad_hint_before_start(game: Minigame, wanted: Array) -> void:
-	await _frames(3)
+	# Der Hinweis folgt mit dem nächsten Physikschritt, auf einem ausgelasteten Rechner vergehen Bilder ohne einen
+	await _until(func() -> bool: return game._hint_label.text.contains("linker Stick"), 1.0)
 	_names(game._hint_label.text, wanted, "Plattform")
 	await _keyboard()
+	await _until(func() -> bool: return game._hint_label.text.contains("WASD"), 1.0)
 	_contains(game._hint_label.text, ["WASD laufen", "Leertaste springen", "Maus: Kamera"], "Plattform Tastatur")
 	await _button(JOY_BUTTON_Y)
 
@@ -941,6 +949,167 @@ func _pad_paint() -> void:
 	await _check_walk(game._avatars.local_avatar, "Malerei")
 	await _check_look("Malerei")
 	await _pad_primary("Malerei", func() -> bool: return game._bomb_cooldown > 0.0)
+	await _drop(game)
+
+
+## RT oder A senkt die Lanze: im Probe-Ritt und im Duell.
+func _pad_knights() -> void:
+	var game := _setup("ritterturnier", 2, true)
+	_go(game)
+	await _frames(3)
+	_check(game._state == game.State.PRACTICE, "Ritter: kein Probe-Ritt")
+	_names(game._hint_label.text, ["RT oder A drücken"], "Ritter")
+	_names(_texts(game._help._card), ["RT oder A drücken"], "Ritter Karte")
+	await _keyboard()
+	_contains(game._hint_label.text, ["Linksklick oder Leertaste drücken"], "Ritter Tastatur")
+	_contains(_texts(game._help._card), ["Linksklick oder Leertaste drücken"], "Ritter Karte Tastatur")
+	MenuPad.sony = true
+	await _button(JOY_BUTTON_Y)
+	_contains(game._hint_label.text, ["R2 oder Kreuz drücken"], "Ritter PlayStation")
+	MenuPad.sony = false
+	for button: StringName in [&"A", &"RT"]:
+		game._practice_shown = 0.0
+		if button == &"A":
+			await _button(JOY_BUTTON_A)
+		else:
+			await _trigger()
+		_check(game._practice_shown > 0.0, "Ritter: %s senkt die Lanze im Probe-Ritt nicht" % button)
+	for button: StringName in [&"RT", &"A"]: # zwei Ritte
+		game._timer = 0.0
+		if game._state == game.State.PRACTICE:
+			_check(await _until(func() -> bool: return game._duel.has(1), 2.0), "Ritter: kein Duell")
+		else:
+			_check(await _until(func() -> bool: return game._state in [game.State.INTRO, game.State.CHARGE], 2.0), "Ritter: kein zweiter Ritt")
+		# Der Ritt läuft nach der Wanduhr: jetzt losreiten, sonst ist er auf einem langsamen Rechner vor dem Druck vorbei
+		game._start = game._server_time() - 0.1
+		await _frames(2)
+		_names(game._hint_label.text, ["RT oder A: Lanze senken!"], "Ritter im Duell")
+		_check(not game._locked_local, "Ritter: Lanze ohne Knopf gesenkt")
+		game._start = game._server_time() - 0.1
+		if button == &"A":
+			await _button(JOY_BUTTON_A)
+		else:
+			await _trigger()
+		_check(game._locked_local, "Ritter: %s senkt die Lanze im Duell nicht" % button)
+		_check(await _until(func() -> bool: return game._state in [game.State.PASS_RESULT, game.State.RESULT], 10.0), "Ritter: der Ritt endet nicht")
+		if game._state == game.State.RESULT: # Volltreffer: kein zweiter Ritt
+			break
+	await _drop(game)
+
+
+## Stick steuert (hinten = rückwärts), A pingt, RT schießt; wer zuschaut, wechselt mit LB/RB das Boot.
+func _pad_sonar() -> void:
+	var game := _start("uboot_sonar", 4, false)
+	await _frames(3)
+	_names(game._hint_label.text, ["linker Stick steuern", "A Sonar-Ping", "RT Torpedo"], "Sonar")
+	await _keyboard()
+	_contains(game._hint_label.text, ["WASD steuern", "Leertaste Sonar-Ping", "Linksklick Torpedo"], "Sonar Tastatur")
+	MenuPad.sony = true
+	await _button(JOY_BUTTON_Y)
+	_contains(game._hint_label.text, ["linker Stick steuern", "Kreuz Sonar-Ping", "R2 Torpedo"], "Sonar PlayStation")
+	MenuPad.sony = false
+	await _frames(2)
+	var boat: Dictionary = game._subs[1]
+	for step: Array in [[JOY_AXIS_LEFT_Y, -1.0, "throttle", 1.0], [JOY_AXIS_LEFT_Y, 1.0, "throttle", -1.0],
+			[JOY_AXIS_LEFT_X, 1.0, "rudder", 1.0], [JOY_AXIS_LEFT_X, -1.0, "rudder", -1.0]]:
+		await _axis(step[0], step[1])
+		_check(await _until(func() -> bool: return boat[step[2]] * step[3] > 0.5, 1.0), "Sonar: Stick %s wirkt nicht (%s)" % [step, boat[step[2]]])
+		await _axis(step[0], 0.0)
+	await _button(JOY_BUTTON_A)
+	_check(game._ping_cooldown > 0.0 and game.event_counts["ping"] == 1, "Sonar: A pingt nicht")
+	await _trigger()
+	_check(game._fire_cooldown > 0.0 and game.event_counts["torpedo"] == 1, "Sonar: RT schießt nicht")
+	game.players.erase(1) # ab hier nur Zuschauer
+	await _frames(2)
+	_names(game._hint_label.text, ["LB / RB"], "Sonar zuschauen")
+	for step: Array in [[JOY_BUTTON_RIGHT_SHOULDER, 1], [JOY_BUTTON_RIGHT_SHOULDER, 2], [JOY_BUTTON_LEFT_SHOULDER, 1]]:
+		await _button(step[0])
+		_check(game._spectate == step[1], "Sonar: Zuschauen steht auf %d statt %d" % [game._spectate, step[1]])
+	await _drop(game)
+
+
+## Zu Fuß zur Flak, X setzt sich, der Stick richtet, LT fein, RT feuert, Y lädt nach, X steht wieder auf.
+func _pad_flak() -> void:
+	var game := _start("flugabwehr", 4, false)
+	game._start_local += 600.0 # Die Runde läuft nach der Wanduhr: So setzt einen auch auf einem langsamen Rechner niemand von selbst hin
+	var own: PlayerAvatar = game._avatars.local_avatar
+	await _check_walk(own, "Flak")
+	await _check_look("Flak")
+	var free := -1
+	for i: int in game._rules.stations.size():
+		if game._rules.stations[i]["team"] == game._team and game._rules.stations[i]["id"] < 0:
+			free = i
+	own.teleport(game._rules.stations[free]["pos"] + game.LEAVE_OFFSET, 0.0)
+	_check(await _until(func() -> bool: return game._status_label.text.contains("an die Flak setzen"), 1.0), "Flak: steht nicht am Geschütz")
+	_names(game._status_label.text, ["X: an die Flak"], "Flak")
+	await _button(JOY_BUTTON_X)
+	_check(game._own >= 0, "Flak: X setzt sich nicht")
+	_names(game._role_label.text, ["X: verlassen"], "Flak am Gerät")
+	await _keyboard()
+	_contains(game._role_label.text, ["E: verlassen"], "Flak am Gerät, Tastatur")
+	MenuPad.sony = true
+	await _button(JOY_BUTTON_X)
+	_contains(game._role_label.text, ["Quadrat: verlassen"], "Flak am Gerät, PlayStation")
+	MenuPad.sony = false
+	await _frames(2)
+	_check(game._own >= 0, "Flak: ein Druck gleich nach dem Hinsetzen steht wieder auf")
+	var gun: int = game._own
+	for step: Array in [[JOY_AXIS_LEFT_X, 1.0, 0, -1.0], [JOY_AXIS_LEFT_X, -1.0, 0, 1.0], [JOY_AXIS_LEFT_Y, -1.0, 1, 1.0], [JOY_AXIS_LEFT_Y, 1.0, 1, -1.0]]:
+		await _axis(step[0], step[1])
+		_check(await _until(func() -> bool: return game._own_speed[step[2]] * step[3] > 0.5, 1.0), "Flak: Stick %s richtet nicht (%s)" % [step, game._own_speed])
+		await _axis(step[0], 0.0)
+		await _until(func() -> bool: return game._own_speed.length() < 0.01, 1.0)
+	await _axis(JOY_AXIS_LEFT_X, 1.0)
+	await _until(func() -> bool: return absf(game._own_speed.x) > 1.0, 1.0)
+	await _axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	_check(await _until(func() -> bool: return absf(game._own_speed.x) < 0.5 and absf(game._own_speed.x) > 0.2, 1.0), "Flak: LT richtet nicht fein (%s)" % game._own_speed)
+	await _axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	await _axis(JOY_AXIS_LEFT_X, 0.0)
+	await _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	_check(await _until(func() -> bool: return game._mag < game.Rules.MAGAZINE, 1.0), "Flak: RT feuert nicht")
+	await _axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	var rounds: int = game._mag
+	await _frames(20)
+	_check(game._mag == rounds, "Flak: feuert nach dem Loslassen weiter")
+	await _button(JOY_BUTTON_Y)
+	_check(game._reload_left > 0.0, "Flak: Y lädt nicht nach")
+	await _until(func() -> bool: return game._seat_lock_left <= 0.0 and not game._seat_locked(1), 2.0)
+	await _button(JOY_BUTTON_X)
+	_check(game._own < 0 and game._rules.stations[gun]["id"] < 0, "Flak: X steht nicht auf")
+	await _drop(game)
+
+
+## Rechter Stick zielt, RT halten und loslassen schlägt, LT bricht ab; nach dem Einlochen wechseln LB/RB den Ball.
+func _pad_golf() -> void:
+	var game := _start("chaos_minigolf", 4, false)
+	await _frames(3)
+	_names(game._hint_label.text, ["rechter Stick: zielen", "RT halten", "LT: abbrechen"], "Minigolf")
+	await _keyboard()
+	_contains(game._hint_label.text, ["Maus: zielen", "Linksklick halten", "Rechtsklick: abbrechen"], "Minigolf Tastatur")
+	MenuPad.sony = true
+	await _button(JOY_BUTTON_Y)
+	_contains(game._hint_label.text, ["rechter Stick: zielen", "R2 halten", "L2: abbrechen"], "Minigolf PlayStation")
+	MenuPad.sony = false
+	await _frames(2)
+	var yaw: float = game._camera.yaw
+	await _check_look("Minigolf")
+	_check(not _screen or absf(angle_difference(yaw, game._camera.yaw)) > 0.01, "Minigolf: rechter Stick zielt nicht")
+	await _until(func() -> bool: return game._can_shoot(1), 2.0)
+	await _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	_check(Input.is_action_pressed(&"primary") and (not _screen or game._charging), "Minigolf: RT lädt nicht")
+	await _axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	_check(Input.is_action_pressed(&"aim") and not game._charging, "Minigolf: LT bricht nicht ab")
+	await _axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	await _axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	_check(game._balls[0].strokes == 0, "Minigolf: abgebrochener Schlag zählt")
+	await _trigger()
+	_check(not _screen or await _until(func() -> bool: return game._balls[0].strokes == 1, 1.0), "Minigolf: Loslassen schlägt nicht")
+	game._balls[0].state = game.Course.State.HOLED
+	await _frames(2)
+	_names(game._hint_label.text, ["LB/RB: zuschauen"], "Minigolf eingelocht")
+	for step: Array in [[JOY_BUTTON_RIGHT_SHOULDER, 1], [JOY_BUTTON_RIGHT_SHOULDER, 2], [JOY_BUTTON_LEFT_SHOULDER, 1]]:
+		await _button(step[0])
+		_check(game._view == step[1] and game._followed() == step[1], "Minigolf: Zuschauen steht auf %d statt %d" % [game._view, step[1]])
 	await _drop(game)
 
 
@@ -1047,18 +1216,24 @@ func _pad_loading_screen() -> void:
 		overlay._show_intro(MinigameRegistry.get_info(id))
 		var text := _texts(overlay._loading_clip)
 		_names(text.get_slice("Steuerung:", 1).get_slice("Emotes", 0), ["Stick", "A springen"] if id != "piratenschiffe" else ["linker Stick", "RT", "X Station"], "Ladescreen " + id)
-	overlay._show_intro(MinigameRegistry.get_info("chaos_minigolf"))
+	for sony: bool in [true, false]:
+		MenuPad.sony = sony
+		overlay._show_intro(MinigameRegistry.get_info("mongo_fighters"))
+		var line := _texts(overlay._loading_clip).get_slice("Steuerung:", 1)
+		_names(line, ["Kreuz springen", "L1 blocken", "Quadrat leicht", "Dreieck schwer", "Kreis Spezial"] if sony else ["A springen", "LB blocken", "X leicht", "Y schwer", "B Spezial"], "Ladescreen mongo_fighters")
+		_check(not line.contains("Gamepad"), "Ladescreen mongo_fighters: feste Xbox-Knöpfe: " + line)
+	overlay._show_intro(MinigameRegistry.get_info("schleuder_mongos"))
 	_check(_texts(overlay._loading_clip).contains("Linksklick"), "Ladescreen: Knöpfe in einem Modus ohne Controller")
 	_check(_texts(overlay._loading_clip).contains("Emotes: View öffnet"), "Ladescreen: Emote-Knopf fehlt")
 	_check(_needs_mouse(overlay), "Ladescreen: „Braucht Maus und Tastatur“ fehlt in einem Modus ohne Controller")
 	await _keyboard()
 	_check(not _needs_mouse(overlay), "Ladescreen: „Braucht Maus und Tastatur“ steht auch ohne Controller da")
-	overlay._show_intro(MinigameRegistry.get_info("chaos_minigolf"))
+	overlay._show_intro(MinigameRegistry.get_info("schleuder_mongos"))
 	_check(not _needs_mouse(overlay) and _texts(overlay._loading_clip).contains("T halten"), "Ladescreen mit Tastatur: Hinweise zum Controller")
 	await _button(JOY_BUTTON_Y)
 	_check(_needs_mouse(overlay), "Ladescreen: Hinweis kommt nicht, wenn der Controller übernommen wird")
 	Languages.apply("en")
-	overlay._show_intro(MinigameRegistry.get_info("chaos_minigolf"))
+	overlay._show_intro(MinigameRegistry.get_info("schleuder_mongos"))
 	_check(tr("Braucht Maus und Tastatur") == "Needs mouse and keyboard", "Ladescreen: Hinweis nicht übersetzt")
 	Languages.apply("de")
 	for id: String in PadPlay.MODES:
@@ -1066,7 +1241,7 @@ func _pad_loading_screen() -> void:
 		_check(not _needs_mouse(overlay), "Ladescreen %s: „Braucht Maus und Tastatur“ trotz Controller" % id)
 	for step: Array in [["stichfest", "Steuerkreuz: Ansage"], ["brueckenbauer", "LB / RB: Baustoff"], ["mongo_imbiss", "Steuerkreuz und A"],
 			["plattform_fallen", "linker Stick laufen · A springen · rechter Stick: Kamera"], ["sand_run", "LB/RB zuschauen"],
-			["bodenlava", "RT stampfen"], ["sumo_ring", "RT oder LB rempeln"], ["malerei", "RT Farbbombe"], ["battle_royale", "LB/RB Platz"]]:
+			["bodenlava", "RT stampfen"], ["sumo_ring", "RT oder LB rempeln"], ["malerei", "RT Farbbombe"], ["ritterturnier", "RT oder A: Lanze senken"], ["uboot_sonar", "A Sonar-Ping"], ["flugabwehr", "X an eine freie Flak setzen"], ["chaos_minigolf", "rechter Stick: zielen · RT halten"], ["battle_royale", "LB/RB Platz"]]:
 		overlay._show_intro(MinigameRegistry.get_info(step[0]))
 		_names(_texts(overlay._loading_clip), [step[1]], "Ladescreen " + step[0])
 	_check(Keybinds.pad_names.is_empty(), "Ladescreen lässt die Knopfnamen stehen")

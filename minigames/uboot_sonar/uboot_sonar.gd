@@ -19,6 +19,7 @@ extends Minigame
 ## schickt. Was ein Ping aufdeckt, rechnet jeder Rechner selbst aus den gezeigten Positionen
 ## (Regeln gleich auf allen Rechnern); es ist nur Anzeige und ändert nichts am Spielstand.
 
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const Rules := preload("res://minigames/uboot_sonar/sonar_rules.gd")
 const Look := preload("res://minigames/uboot_sonar/sonar_look.gd")
 const Sounds := preload("res://minigames/uboot_sonar/sonar_sounds.gd")
@@ -130,6 +131,7 @@ var _bot_wander := Vector3.INF
 # --- Lebenszyklus ------------------------------------------------------------------
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	PadPlay.make(self)
 	_bot = CmdLine.has_flag("bot") and not NetworkManager.is_dedicated_server()
 	_order = p_players.duplicate()
 	_order.sort()

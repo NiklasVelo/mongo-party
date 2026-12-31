@@ -21,6 +21,7 @@ extends Minigame
 ## wäre. Das zählt nicht und ändert die Turnierregeln nicht; so fliegt niemand raus, bevor er den
 ## Zeiger einmal ausprobiert hat.
 
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const TeamDuels := preload("res://minigames/shared/team_duels.gd")
 const TournamentBye := preload("res://minigames/shared/tournament_bye.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
@@ -118,6 +119,7 @@ var _scenery: Scenery
 # --- Lebenszyklus ----------------------------------------------------------------------
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	PadPlay.make(self)
 	_is_bot = CmdLine.has_flag("bot") and not NetworkManager.is_dedicated_server()
 	process_priority = 1 # nach den Figuren, deren Beine die Reithaltung überschreibt
 	_scenery = Scenery.new()

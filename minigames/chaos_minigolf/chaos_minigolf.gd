@@ -10,6 +10,7 @@ extends Minigame
 ## Clients rechnen die Bälle zwischen den Zuständen mit derselben Physik voraus (ohne Regeln) und
 ## gleichen sanft an; Loch, Lava und Looping melden nur die Ereignisse des Servers.
 
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const Course := preload("res://minigames/chaos_minigolf/golf_course.gd")
 const Look := preload("res://minigames/chaos_minigolf/golf_look.gd")
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
@@ -79,6 +80,7 @@ var _message_left := 0.0
 # --- Lebenszyklus ------------------------------------------------------------------
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	PadPlay.make(self)
 	_bot_rng.randomize()
 	var plan := Course.round_plan(GameManager.round_seed, CmdLine.get_value("map"))
 	Course.use_plan(plan[0], plan[1])
@@ -885,4 +887,4 @@ func _update_hud() -> void:
 	elif _balls[me].strokes >= Course.MAX_STROKES and _balls[me].resting():
 		_hint_label.text = tr("Keine Schläge mehr auf dieser Bahn (%d Punkte Strafe)") % Course.MISS_SCORE
 	else:
-		_hint_label.text = Keybinds.fill(tr("Maus: zielen · {primary} halten: Kraft wählen, loslassen: schlagen · {aim}: abbrechen"))
+		_hint_label.text = Keybinds.fill(tr("{look}: zielen · {primary} halten: Kraft wählen, loslassen: schlagen · {aim}: abbrechen"))

@@ -988,6 +988,7 @@ Spieler, kein Rekord). Paarungen lost der Server, bei ungerader Zahl gibt es ein
 an denselben, solange ein anderer noch keins hatte; steht in der Ansage des nächsten Duells); der
 Turnierbaum steht links oben, der Punktestand des Duells oben in der Mitte.
 
+- **Controller:** RT oder A senkt die Lanze.
 - **Hilfen im Spiel** (`minigames/shared/game_help.gd`, siehe `docs/framework.md`, „Hilfen im Spiel“): Startmeldung „Senk die Lanze, wenn der Zeiger in der blauen Mitte steht!“ samt Hinweis aufs K.-o. Kennt ein Teilnehmer das Turnier noch nicht (sein Rechner meldet das in `setup()`), gibt es vor dem ersten Duell einen **Probe-Ritt** für alle (`PRACTICE_TIME` = 10 s): Jeder sieht den eigenen Zeiger, {primary}/{jump} zeigt „Volltreffer“, „Treffer“ … Das zählt nicht, die Turnierregeln bleiben gleich. Dazu Erklärungen beim eigenen ersten Duell, beim ersten Abwurf und beim Ausscheiden.
 - **Aussehen** (`burgfest.gd`): Burgfest im späten Nachmittagslicht mit Burg, Dorf, Zelten, Marktbuden, Königsloge und Publikum an der ganzen
   Bahn; Fahnen wehen über `banner.gdshader`. Die Hufe wirbeln Staub auf, die Pferde tragen Turnierdecken in Spielerfarbe. Anzeigen
@@ -1710,6 +1711,7 @@ Sich selbst per Schleuder in wackelige Bauwerke schießen (Kennung `schleuder_mo
 Alle putten gleichzeitig auf derselben Bahn, und die Bälle stoßen sich gegenseitig weg (Kennung
 `chaos_minigolf`, `minigames/chaos_minigolf/`). Idee 19 aus der Ideenliste vom 13.12.2026.
 
+- **Controller:** rechter Stick zielt, RT halten und loslassen schlägt, LT bricht ab, LB/RB wechselt beim Zuschauen den Ball.
 - **Spieler:** 2 bis 12, solo und im Team (die Schläge eines Teams zählen zusammen). Jeder hat einen
   Ball in seiner Farbe; die eigene Figur steht mit Schläger daneben, läuft dem Ball nach und jubelt
   am Rand, wenn er drin ist. Third-Person-Kamera hinter dem eigenen Ball.
@@ -1819,6 +1821,7 @@ Sonar-Pings. Jeder Ping zeigt einem kurz die Karte, verrät aber auch die eigene
 „Leck im U-Boot“ nur das Wort U-Boot gemein: dort läuft man zu Fuß durch ein sinkendes Boot, hier
 fährt jeder sein eigenes.
 
+- **Controller:** linker Stick steuert, A Sonar-Ping, RT Torpedo, LB/RB wechselt beim Zuschauen das Boot.
 - **Becken:** rund, Radius 20 m + 4,5 m je Spieler (29 m zu zweit, 47 m bei 6, 74 m bei 12), also
   etwa 1200 m² je Spieler: Kleine Runden sind eng, zu zweit liegen die Startplätze näher als die
   Ping-Reichweite; große Runden haben Platz. Felssäulen: 4 + eine je 900 m² (7 zu zweit, 23 bei 12),
@@ -2938,6 +2941,7 @@ Nachtangriff auf das zerstörte Berlin (Kennung `flugabwehr`, `minigames/flugabw
 einem Gelände zwischen Reichstag und Brandenburger Tor und holen mit 2-cm-Flak so viele Flugzeuge herunter wie möglich.
 2:30 Minuten, dann gewinnt das Team mit den meisten Punkten.
 
+- **Controller:** X setzt sich ans Gerät und steht auf, linker Stick richtet, LT fein, RT Dauerfeuer, Y nachladen.
 - **Ablauf:** Zum Start heult die Sirene (echte Aufnahme), jedes Team steht zu Fuß in der Mitte
   seiner Geräte (`Rules.spawn_points`). Über jedem freien Geschütz des eigenen Teams steht „Flak“; jeder sucht sich eins aus und setzt sich mit **E** (`interact`) daran. Der Server
   nimmt das nächste freie Gerät des Teams im Umkreis von 3,4 m; wer zuerst kommt, sitzt. Nach 20 s
