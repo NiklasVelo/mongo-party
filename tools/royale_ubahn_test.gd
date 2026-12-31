@@ -66,6 +66,9 @@ func _test_line() -> void:
 			last = now
 		_check(seen.size() == Line.STATIONS.size() and opened == Line.STATIONS.size(), "Zug %d hält an %d Orten, %d-mal" % [train, seen.size(), opened])
 		_check(absf(line.wait_for(train, line.train_at(train, 12.0)["stop"], 12.0) - line.train_at(train, 12.0)["eta"]) < 0.01, "Anzeige zählt falsch")
+	# Ein Fehler im Shader fiele sonst erst am Bildschirm auf; auch ohne Grafik übersetzt Godot ihn und kennt dann seine Werte
+	var shader: Shader = load("res://minigames/battle_royale/br_metro.gdshader")
+	_check(shader.get_shader_uniform_list().size() == 3, "Shader der U-Bahn übersetzt nicht")
 	_done.append("line")
 
 
