@@ -38,6 +38,12 @@ const EMOTE_BUTTON := JOY_BUTTON_BACK
 const EMOTE_NAME := "View" # loc
 ## Texte, die nur für Maus und Tastatur stimmen -> dasselbe für den Controller, siehe text()
 const TEXTS := { # loc
+	"*Tipp auf die Siegerin* (Tasten 1 bis 5) und schau dem Rennen zu.":
+		"*Tipp auf die Siegerin* ({look} und {primary}) und schau dem Rennen zu.",
+	"Tasten 1 bis 5 oder Mausklick":
+		"{look}: Läuferin wählen · {primary} setzt auf sie",
+	"Auf wen setzt du? (Taste 1–5)   %d s":
+		"Auf wen setzt du? ({look} und {primary})   %d s",
 	"Maus: ein Knopf, kaufen (all in) oder alles verkaufen":
 		"{primary}: kaufen (all in) oder alles verkaufen",
 	"*Wähl die charmanteste Antwort* mit der Maus. Die meisten Herzen gewinnen.":
@@ -120,7 +126,7 @@ const MODES := {
 	"jump_and_run": NAMES, "kissenschlacht": NAMES, "schwerkraft_billard": NAMES, "mongo_mechs": NAMES, "seifenkiste": SOAPBOX, "rocket_mongos": ROCKET, "mongo_fighters": FIGHTERS,
 	"battle_royale": ROYALE, "brueckenbauer": NAMES,
 	"plattform_fallen": NAMES, "sand_run": NAMES, "bodenlava": NAMES, "sumo_ring": NAMES, "malerei": NAMES,
-	"ritterturnier": NAMES, "uboot_sonar": NAMES, "flugabwehr": NAMES, "chaos_minigolf": NAMES, "mongo_date": CLICKS, "mongo_boerse": CLICKS,
+	"ritterturnier": NAMES, "uboot_sonar": NAMES, "flugabwehr": NAMES, "chaos_minigolf": NAMES, "mongo_date": CLICKS, "mongo_boerse": CLICKS, "pferderennen": CLICKS,
 }
 const DEADZONE := 0.2
 const TRIGGER_ON := 0.5

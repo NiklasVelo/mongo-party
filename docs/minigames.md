@@ -957,6 +957,7 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
 
 Kennung `pferderennen`. Glücksspiel, alle gegen alle (nur solo, 1 bis 12 Spieler, kein Rekord).
 
+- **Controller:** Steuerkreuz wählt die Läuferin, A setzt auf sie.
 - **Ablauf:** 15 Sekunden Zeit, heimlich auf eines von fünf Pferden zu tippen (Tasten 1 bis 5 oder
   Mausklick; mehrere dürfen dasselbe Pferd wählen). Der Tipp gilt sofort und endgültig; sind alle
   fertig, geht es früher weiter. Dann läuft das Rennen rund 15 Sekunden mit Führungswechseln und
