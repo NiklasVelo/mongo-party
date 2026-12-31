@@ -1,6 +1,6 @@
 extends Node
 ## Rundgang durch die U-Bahn von Mongo Royale für Prüffilme: stellt die eigene Figur nacheinander an die Stellen in SHOTS.
-## Aufruf über tools/lade_clip.gd mit --clip-rundgang (nur Host mit Bot, siehe tools/lade_clips.sh).
+## Aufruf: in der Liste von tools/lade_clips.sh die Zeile „battle_royale 3 4 --clip-rundgang“ statt der üblichen, dann aufnehmen.
 
 const Line := preload("res://minigames/battle_royale/br_metro_line.gd")
 const Rules := preload("res://minigames/battle_royale/br_rules.gd")
@@ -10,7 +10,7 @@ const SHOTS: Array = [
 	[4, -4.6, 15.5, Line.PLATFORM, -2.0, 40.0, -0.03, 0, Line.Step.BRAKE, 0.2],
 	[0, 5.0, 24.0, INF, 0.0, 9.0, -0.12, 0, Line.Step.DRIVE, 2.0],
 	[5, 9.0, 24.0, INF, 0.0, 6.0, -0.12, 0, Line.Step.DRIVE, 3.0],
-	[3, 0.0, 16.5, Line.PLATFORM, 5.0, 40.0, -0.03, 1, Line.Step.BRAKE, 0.6],
+	[3, 0.0, 16.5, Line.PLATFORM, 5.0, 40.0, -0.03, 0, Line.Step.BRAKE, 0.6],
 	[-1, 0.0, -1.0, 0.0, 0.1, 5.0, -0.18, 0, Line.Step.DRIVE, 4.0],
 ]
 

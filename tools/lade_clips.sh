@@ -60,7 +60,7 @@ runner_sniper 3 6
 tasten_duell 3 4
 tasten_duell/zufallstasten 3 4
 mongo_date 3 4
-battle_royale 3 4 --clip-rundgang
+battle_royale 3 35
 woolblock 3 8
 pferderennen 3 10
 tung_sahur 3 6

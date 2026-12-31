@@ -2209,7 +2209,8 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   - `br_metro_view.gd` mit `br_metro.gdshader`: Tageslicht gibt es unten nicht, der Shader rechnet Lampen und den Schein der Züge selbst.
     Durchsagen sind Gong und Text. Geräusche: `tools/ubahn_sounds.gd`, Quellen in `assets/sounds/QUELLEN.md`.
   - Bots laufen um die Eingänge herum (`bot_avoid`) und gehen, wenn sie doch unten landen, wieder hinauf (`bot_way`).
-  - Test: `tools/royale_ubahn_test.tscn`. Wer eine Haltestelle verschiebt, braucht oben einen freien Platz auf dem 2-m-Raster.
+  - Tests: `tools/royale_ubahn_test.tscn`, über das Netz mit schlechter Leitung `tools/royale_ubahn_lauf.sh` (beide im Standardlauf). Prüffilm:
+    `tools/schau/ubahn_rundgang.gd`. Wer eine Haltestelle verschiebt, braucht oben einen freien Platz auf dem 2-m-Raster.
 - **Aussehen** (nur Optik, getrennt von der Kollision): `br_map.gd` sagt, was wo steht und fest ist, und ruft je Teil ein
   passendes Bild in `br_scenery.gd` auf (`look`), das genau seinen Kasten füllt. Zierde ohne Kollision ist flach (unter 45 cm),
   hängt an etwas Festem oder hoch über den Köpfen; das prüft `tools/royale_optik_test.tscn` für jede Fläche und vergleicht die Kollision
