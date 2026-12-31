@@ -38,6 +38,28 @@ const EMOTE_BUTTON := JOY_BUTTON_BACK
 const EMOTE_NAME := "View" # loc
 ## Texte, die nur für Maus und Tastatur stimmen -> dasselbe für den Controller, siehe text()
 const TEXTS := { # loc
+	"Die Leertaste zählt diesmal nicht: Klick die ganze Runde mit der linken Maustaste, so schnell du kannst!":
+		"Diesmal zählt ein anderer Knopf! Drück ihn die ganze Runde, so schnell du kannst!",
+	"Jede Taste zählt! Hau so schnell du kannst auf der ganzen Tastatur herum.":
+		"Jeder Knopf zählt! Drück sie alle, so schnell du kannst.",
+	"Drück immer die Taste, die angezeigt wird! Wer sich verdrückt, ist 1,5 Sekunden gesperrt.":
+		"Drück immer den Knopf, der angezeigt wird! Wer sich verdrückt, ist 1,5 Sekunden gesperrt.",
+	"*Nur {primary} zählt* – ~die Leertaste diesmal nicht~!":
+		"*Nur {primary} zählt* – ~{jump} diesmal nicht~!",
+	"*Jede Taste zählt* – hau auf die ganze Tastatur!":
+		"*Jeder Knopf zählt* – drück sie alle, so schnell du kannst!",
+	"*Drück immer die angezeigte Taste!* ~Falsche Taste: 1,5 s gesperrt.~":
+		"*Drück immer den angezeigten Knopf!* ~Falscher Knopf: 1,5 s gesperrt.~",
+	"{move_forward.1}, {move_left.1}, {move_back.1}, {move_right.1} und {jump}":
+		"Steuerkreuz und {jump}",
+	"Jede Taste":
+		"Jeder Knopf",
+	"JEDE TASTE! %d×   –   noch %.1f s":
+		"JEDER KNOPF! %d×   –   noch %.1f s",
+	"Gleich geht's los: hau dann auf jede Taste, so schnell du kannst!":
+		"Gleich geht's los: drück dann jeden Knopf, so schnell du kannst!",
+	"Gleich geht's los: drück immer die Taste, die unten erscheint!":
+		"Gleich geht's los: drück immer, was unten erscheint (Steuerkreuz und {jump})!",
 	"*Merk dir, welche Lampen blinken*, und klick sie in derselben Reihenfolge nach. ~Ein Fehler, und du bist raus.~":
 		"*Merk dir, welche Lampen blinken*, und drück sie in derselben Reihenfolge ({look} und {primary}). ~Ein Fehler, und du bist raus.~",
 	"Maus: Lampen anklicken":
@@ -115,6 +137,10 @@ const FLIGHT := { # loc
 	&"look": "rechter Stick", &"move_left": "Stick links", &"move_right": "Stick rechts", &"move_forward": "Stick hoch", &"move_back": "Stick runter",
 	&"primary": "RT", &"reload": "Y", &"look_back": "RB", &"spectate_prev": "LB", &"spectate_next": "RB",
 }
+## Tasten-Duell liest die Knöpfe selbst (tasten_duell.gd, _press_pad); die Richtungen sind die des Steuerkreuzes.
+const DUEL := { # loc
+	&"move_forward": "hoch", &"move_left": "links", &"move_back": "runter", &"move_right": "rechts", &"jump": "A", &"primary": "X",
+}
 const ROCKET := { # loc
 	&"move_left": "Stick links", &"move_right": "Stick rechts", &"move_forward": "RT", &"move_back": "LT",
 	&"aim": "A", &"dash": "B", &"jump": "Y", &"look_back": "RB",
@@ -157,7 +183,7 @@ const MODES := {
 	"jump_and_run": NAMES, "kissenschlacht": NAMES, "schwerkraft_billard": NAMES, "mongo_mechs": NAMES, "seifenkiste": SOAPBOX, "rocket_mongos": ROCKET, "mongo_fighters": FIGHTERS,
 	"battle_royale": ROYALE, "brueckenbauer": NAMES,
 	"plattform_fallen": NAMES, "sand_run": NAMES, "bodenlava": NAMES, "sumo_ring": NAMES, "malerei": NAMES,
-	"ritterturnier": NAMES, "uboot_sonar": NAMES, "flugabwehr": NAMES, "chaos_minigolf": NAMES, "mongo_date": CLICKS, "mongo_boerse": CLICKS, "pferderennen": CLICKS, "wissensabfrage": CLICKS, "lasertag": NAMES, "scharfschuetzen": NAMES, "verstecken": NAMES, "kartrennen": KART, "flieger": FLIGHT, "mongo_panzer": NAMES, "schleuder_mongos": NAMES, "lampenfieber": CLICKS,
+	"ritterturnier": NAMES, "uboot_sonar": NAMES, "flugabwehr": NAMES, "chaos_minigolf": NAMES, "mongo_date": CLICKS, "mongo_boerse": CLICKS, "pferderennen": CLICKS, "wissensabfrage": CLICKS, "lasertag": NAMES, "scharfschuetzen": NAMES, "verstecken": NAMES, "kartrennen": KART, "flieger": FLIGHT, "mongo_panzer": NAMES, "schleuder_mongos": NAMES, "lampenfieber": CLICKS, "tasten_duell": DUEL,
 }
 const DEADZONE := 0.2
 const TRIGGER_ON := 0.5

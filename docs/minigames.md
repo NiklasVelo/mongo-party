@@ -99,6 +99,7 @@ Mutationen: [framework.md](framework.md#mutationen).
 **Schutz gegen Autoklicker** (nur Server, `minigames/tasten_duell/press_guard.gd`, Test
 `tools/tasten_duell_autoklicker_test.gd`), gilt für Leertaste, „Linksklick“ und „Jede Taste“:
 
+- **Controller:** A statt Leertaste, „Linksklick“ zählt X, „Zufallstasten“ Steuerkreuz und A, „Jede Taste“ jeden Knopf außer Start und View. Jeder Druck zählt einzeln (`_press_pad`), der Schutz gegen Autoklicker gilt genauso.
 - *Ratendeckel*: höchstens 16 gezählte Drücke pro Sekunde (bei „Jede Taste“ 25), als Eimer, der
   1,5 s Drücke fasst und sich mit der Zeit füllt. Kurze Spurts und vom Netz gebündelt zugestellte
   Drücke nach einem Lag zählen also, auf Dauer nicht mehr als die Grenze. Der alte Schnitt-Deckel

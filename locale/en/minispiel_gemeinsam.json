@@ -124,5 +124,20 @@
 	"{primary} halten, {look} nach hinten ziehen, {primary} loslassen: Abschuss · {aim} abbrechen · {move_left}/{move_right} Kamera · Steuerkreuz Zoom · {spectate_prev}/{spectate_next} Bahn wechseln": "Hold {primary}, pull {look} back, release {primary}: launch · {aim} cancel · {move_left}/{move_right} camera · D-pad zoom · {spectate_prev}/{spectate_next} switch lanes",
 	"{primary} halten, {look} *nach hinten ziehen und* {primary} *loslassen*: Alle Pokale mit möglichst wenigen Schüssen holen!": "Hold {primary}, *pull* {look} *back and let go of* {primary}: get every trophy in as few shots as possible!",
 	"{look}: Lampe wählen · {primary} drückt sie": "{look}: choose a light · {primary} presses it",
-	"*Merk dir, welche Lampen blinken*, und drück sie in derselben Reihenfolge ({look} und {primary}). ~Ein Fehler, und du bist raus.~": "*Remember which lights flash* and press them in the same order ({look} and {primary}). ~One mistake and you're out.~"
+	"*Merk dir, welche Lampen blinken*, und drück sie in derselben Reihenfolge ({look} und {primary}). ~Ein Fehler, und du bist raus.~": "*Remember which lights flash* and press them in the same order ({look} and {primary}). ~One mistake and you're out.~",
+	"hoch": "up",
+	"links": "left",
+	"runter": "down",
+	"rechts": "right",
+	"Gleich geht's los: drück immer, was unten erscheint (Steuerkreuz und {jump})!": "Here we go: always press what shows up below (D-pad and {jump})!",
+	"Gleich geht's los: drück dann jeden Knopf, so schnell du kannst!": "Here we go: press every button as fast as you can!",
+	"JEDER KNOPF! %d×   –   noch %.1f s": "ANY BUTTON! %d×   –   %.1f s left",
+	"Jeder Knopf": "Any button",
+	"Steuerkreuz und {jump}": "D-pad and {jump}",
+	"*Drück immer den angezeigten Knopf!* ~Falscher Knopf: 1,5 s gesperrt.~": "*Always press the button shown!* ~Wrong button: locked for 1.5 s.~",
+	"*Jeder Knopf zählt* – drück sie alle, so schnell du kannst!": "*Every button counts* – press them all as fast as you can!",
+	"*Nur {primary} zählt* – ~{jump} diesmal nicht~!": "*Only {primary} counts* – ~not {jump} this time~!",
+	"Drück immer den Knopf, der angezeigt wird! Wer sich verdrückt, ist 1,5 Sekunden gesperrt.": "Always press the button shown! Press the wrong one and you're locked for 1.5 seconds.",
+	"Jeder Knopf zählt! Drück sie alle, so schnell du kannst.": "Every button counts! Press them all as fast as you can.",
+	"Diesmal zählt ein anderer Knopf! Drück ihn die ganze Runde, so schnell du kannst!": "A different button counts this time! Press it the whole round, as fast as you can!"
 }

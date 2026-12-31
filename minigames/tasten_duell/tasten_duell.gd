@@ -15,6 +15,8 @@ extends Minigame
 ## gleichmäßigen Takt (`press_guard.gd`, dort stehen die Schwellen und ihre Begründung). Solche
 ## Drücke zählen nicht, der Betroffene sieht kurz einen Hinweis.
 
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 const CmdLine := preload("res://core/cmdline.gd")
 const BotLevel := preload("res://core/bot_level.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
@@ -45,6 +47,8 @@ const LEFT_CLICK := "linksklick"
 const KEY_ACTIONS: Array[StringName] = [&"move_forward", &"move_left", &"move_back", &"move_right", &"jump"]
 ## So lange ist man nach einem falschen Druck gesperrt (Sekunden).
 const STUN_TIME := 1.5
+## Dieselben am Controller (Namen: PadPlay.DUEL)
+const PAD_KEYS: Array[JoyButton] = [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_A]
 ## So viel früher nimmt der Server die nächste Taste an, weil Pakete nicht gleichmäßig
 ## ankommen (Sekunden).
 const STUN_TOLERANCE := 0.15
@@ -97,6 +101,7 @@ var _key_label: Label
 
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	PadPlay.make(self, false) # nur die Namen: gezählt wird hier jedes Ereignis, wie bei der Tastatur (_press_pad)
 	if has_mutation(MARATHON):
 		_duration = MARATHON_DURATION
 		_time_left = _duration
@@ -210,6 +215,10 @@ func _end_game() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not _running or not is_participant() or event.is_echo():
 		return
+	if event is InputEventJoypadButton:
+		if event.pressed and not GameManager.local_menu_open and not MenuPad.skips(event):
+			_press_pad(event.button_index)
+		return
 	if _random_keys:
 		for key in KEY_ACTIONS.size():
 			if event.is_action_pressed(KEY_ACTIONS[key]) and not GameManager.local_menu_open:
@@ -222,6 +231,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.is_action_pressed(&"primary") and not GameManager.local_menu_open:
 			_press()
 	elif event.is_action_pressed("jump"):
+		_press()
+
+
+## Controller: genau ein Knopf je Taste und jeder Druck einzeln. Über pad_play.gd liefe er durch die Abfrage je Bild, dabei gingen
+## bei wenigen Bildern je Sekunde schnelle Drücke verloren. Der Schutz gegen Autoklicker (Turbo-Knöpfe) gilt genauso.
+func _press_pad(button: JoyButton) -> void:
+	if _random_keys:
+		var key := PAD_KEYS.find(button)
+		if key >= 0:
+			_press_key(key)
+	elif _any_key:
+		if button not in [JOY_BUTTON_START, JOY_BUTTON_BACK, JOY_BUTTON_GUIDE]:
+			_press()
+	elif button == (JOY_BUTTON_X if _left_click else JOY_BUTTON_A):
 		_press()
 
 
@@ -503,15 +526,15 @@ func _update_hud() -> void:
 	if not is_participant():
 		_hud_label.text = tr("Du schaust zu – %.1f s") % _time_left
 	elif not _running and _time_left > 0.0:
-		_hud_label.text = "Gleich geht's los: drück immer die Taste, die unten erscheint!" if _random_keys \
-				else "Gleich geht's los: hau dann auf jede Taste, so schnell du kannst!" if _any_key \
+		_hud_label.text = PadPlay.text("Gleich geht's los: drück immer die Taste, die unten erscheint!") if _random_keys \
+				else PadPlay.text("Gleich geht's los: hau dann auf jede Taste, so schnell du kannst!") if _any_key \
 				else tr("Gleich geht's los: %s statt %s, so oft du kannst!") % [Keybinds.label(&"primary").to_upper(),
 						Keybinds.label(&"jump").to_upper()] if _left_click \
-				else tr("Gleich geht's los: drück dann %s so oft du kannst!") % Keybinds.label(&"jump").to_upper()
+				else tr("Gleich geht's los: drück dann %s so oft du kannst!") % Keybinds.label(&"jump").to_upper() # loc
 	elif _random_keys:
 		_hud_label.text = tr("%d richtig   –   noch %.1f s") % [_my_count, _time_left]
 	elif _any_key:
-		_hud_label.text = tr("JEDE TASTE! %d×   –   noch %.1f s") % [_my_count, _time_left]
+		_hud_label.text = tr(PadPlay.text("JEDE TASTE! %d×   –   noch %.1f s")) % [_my_count, _time_left] # loc
 	elif _left_click:
 		_hud_label.text = tr("%s! (nicht %s) %d×   –   noch %.1f s") % [Keybinds.label(&"primary").to_upper(),
 				Keybinds.label(&"jump"), _my_count, _time_left]
