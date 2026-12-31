@@ -181,6 +181,17 @@ static func make(game: Minigame, p_drives := true) -> Node:
 	return node
 
 
+## Knöpfe zum Anklicken anbieten: Solange on gilt, wählt das Steuerkreuz darin und A drückt, B tut nichts. Aus, sobald es nichts
+## zu wählen gibt, sonst hält die Anzeige den Controller fest. Die Knöpfe vorher mit MenuPad.reach() anmelden.
+static func offer(control: Control, on: bool) -> void:
+	if on == control.is_in_group(MenuPad.WINDOW):
+		return
+	if on:
+		MenuPad.window(control, func() -> void: pass)
+	else:
+		control.remove_from_group(MenuPad.WINDOW)
+
+
 func _ready() -> void:
 	process_priority = -800 # nach MenuPad, vor den Minispielen
 	if NetworkManager.is_dedicated_server() or CmdLine.has_flag("bot"):

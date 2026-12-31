@@ -112,7 +112,7 @@ func _names(text: String, buttons: Array, what: String) -> void:
 		_check(text.contains(button), "%s: Hinweis nennt nicht „%s“: %s" % [what, button, text])
 	var keys := ["Linksklick", "Rechtsklick", "Leertaste", "WASD", "Shift", "Maus "]
 	# Ganze Sätze für die Maus gibt es hier nicht mehr (anderswo „Klicken, um zu spielen“, nur ohne gefangene Maus)
-	if ["Stichfest", "Imbiss", "Mechs", "Brücke", "Ladescreen"].any(func(mode: String) -> bool: return what.begins_with(mode)):
+	if ["Stichfest", "Imbiss", "Mechs", "Brücke", "Ladescreen", "Date", "Börse", "Pferde", "Quiz", "Tippzettel"].any(func(mode: String) -> bool: return what.begins_with(mode)):
 		keys += ["Maus:", "Mausrad", "Klick"]
 	for key: String in keys:
 		_check(not text.contains(key), "%s: Hinweis nennt noch die Tastatur: %s" % [what, text])
@@ -1103,6 +1103,36 @@ func _pad_golf() -> void:
 		await _button(step[0])
 		_check(game._view == step[1] and game._followed() == step[1], "Minigolf: Zuschauen steht auf %d statt %d" % [game._view, step[1]])
 	await _drop(game)
+
+
+## Der Fokus (und der Leuchtrahmen des Controllers) liegt auf control.
+func _marked(control: Control, what: String) -> void:
+	_check(await _until(func() -> bool: return get_viewport().gui_get_focus_owner() == control and MenuPad._node._active, 1.0),
+			"%s: nicht markiert, sondern %s" % [what, get_viewport().gui_get_focus_owner()])
+
+
+## Wartet, bis der Text alle Teile nennt (Anzeigen folgen dem Gerät mit dem nächsten Bild oder Physikschritt).
+func _shows(read: Callable, parts: Array, what: String) -> void:
+	await _until(func() -> bool: return parts.all(func(part: String) -> bool: return (read.call() as String).contains(part)), 1.0)
+	_contains(read.call(), parts, what)
+
+
+## Dieselbe Anzeige mit Tastatur, PlayStation- und Xbox-Controller; am Ende gilt der Xbox-Controller.
+func _shows_all(read: Callable, xbox: Array, sony: Array, keys: Array, what: String) -> void:
+	await _shows(read, xbox, what)
+	_names(read.call(), xbox, what)
+	await _keyboard()
+	await _shows(read, keys, what + " Tastatur")
+	MenuPad.sony = true
+	await _button(JOY_BUTTON_Y)
+	await _shows(read, sony, what + " PlayStation")
+	MenuPad.sony = false
+	await _shows(read, xbox, what + " wieder Xbox")
+
+
+## Nichts zu wählen: Die Anzeige hält den Controller nicht fest.
+func _free(what: String) -> void:
+	_check(await _until(func() -> bool: return not MenuPad._node._active, 1.0), what + ": hält den Controller fest")
 
 
 ## Laufen, springen, umschauen; der Hinweis unten folgt mitten in der Runde dem Gerät.
