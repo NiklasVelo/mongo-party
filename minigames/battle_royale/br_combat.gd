@@ -87,6 +87,8 @@ var _target := {}
 var effects: BrEffects
 var _fx: Fx
 var _hud: BrHud
+var _in_hand: Node3D # nur in der Ich-Sicht zu sehen
+var _in_hand_key: Array = []
 var _inventory: BrInventory
 var _scope: ScopeOverlay
 var _camera: ThirdPersonCamera
@@ -202,7 +204,7 @@ func _may_act(id: int) -> bool:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_primary(point: Vector3, aiming: bool, claims: Array = []) -> void:
 	if point.is_finite():
-		server_primary(_game.get_sender_id(), point, aiming, claims)
+		server_primary(_game.get_sender_id(), _game.metro().to_world(point), aiming, claims)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -347,7 +349,7 @@ func _server_shot(id: int, item: Dictionary, origin: Vector3, dir: Vector3, aimi
 			var crouched := String(hit["pose"][2]).begins_with("crouch")
 			var head: bool = hit["position"].y - hit["pose"][0].y > (HEAD_CROUCH if crouched else HEAD)
 			damages[victim] = float(damages.get(victim, 0.0)) + Rules.damage(item["kind"], item["rarity"], head)
-	_shots.append([id, Rules.KINDS.find(item["kind"]), ends])
+	_shots.append([id, Rules.KINDS.find(item["kind"]), _ends_for(id, ends)])
 	for victim: int in damages:
 		_hurt(victim, damages[victim], id)
 
@@ -381,7 +383,16 @@ func _server_stab(id: int, origin: Vector3, dir: Vector3) -> void:
 	if best >= 0:
 		ends.append(best_point)
 		_hurt(best, Rules.knife_damage(), id)
-	_shots.append([id, Rules.KINDS.find("knife"), ends])
+	_shots.append([id, Rules.KINDS.find("knife"), _ends_for(id, ends)])
+
+
+## Einschläge für die Anzeige: Wer im Zug schießt, dessen Schüsse sieht jeder Rechner in seinem Wagen (Netzpositionen).
+func _ends_for(id: int, ends: PackedVector3Array) -> PackedVector3Array:
+	var frame: int = _game.ride_of(id)
+	if frame >= 0:
+		for i in ends.size():
+			ends[i] = _game.metro().to_net(ends[i], frame)
+	return ends
 
 
 func _ray(from: Vector3, to: Vector3, shooter: int) -> Dictionary:
@@ -430,12 +441,12 @@ func _launch(kind: String, pos: Vector3, vel: Vector3, fuse: float, by: int, rar
 	_next_projectile += 1
 	_on_launched(number, kind, pos, vel)
 	_projectiles[number].merge({ "fuse": fuse, "by": by, "rarity": rarity })
-	_broadcast(&"_rpc_launched", [number, kind, pos, vel])
+	_broadcast(&"_rpc_launched", [number, kind, _game.metro().net_of(pos), vel])
 
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_launched(number: int, kind: String, pos: Vector3, vel: Vector3) -> void:
-	_on_launched(number, kind, pos, vel)
+	_on_launched(number, kind, _game.metro().to_world(pos), vel)
 
 
 func _on_launched(number: int, kind: String, pos: Vector3, vel: Vector3) -> void:
@@ -500,6 +511,7 @@ func throw_path(origin: Vector3, point: Vector3) -> Dictionary:
 
 ## Einen Schritt weiter. Granaten prallen an der Karte ab, Raketen fliegen geradeaus.
 func _fly(p: Dictionary, delta: float) -> void:
+	p["pos"] = _game.metro().carry(p["pos"]) # im Wagen fliegt sie mit
 	if p["kind"] == "grenade":
 		_grenade_step(p, delta)
 	else:
@@ -528,12 +540,12 @@ func _server_projectiles(delta: float) -> void:
 			var damage := Rules.GRENADE_DAMAGE if p["kind"] == "grenade" else Rules.damage("rocket", p["rarity"])
 			explode(p["pos"] + Vector3.UP * (0.15 if p["kind"] == "grenade" else 0.0), damage, p["by"])
 			_on_exploded(number, p["pos"])
-			_broadcast(&"_rpc_exploded", [number, p["pos"]])
+			_broadcast(&"_rpc_exploded", [number, _game.metro().net_of(p["pos"])])
 
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_exploded(number: int, pos: Vector3) -> void:
-	_on_exploded(number, pos)
+	_on_exploded(number, _game.metro().to_world(pos))
 
 
 func _on_exploded(number: int, pos: Vector3) -> void:
@@ -676,23 +688,26 @@ func _on_shots(shots: Array) -> void:
 		return
 	for shot: Array in shots:
 		var id: int = shot[0]
+		var ends := PackedVector3Array()
+		for end: Vector3 in shot[2]:
+			ends.append(_game.metro().to_world(end))
 		var avatar := _avatars.get_avatar(id)
 		if avatar == null:
 			continue
 		if Rules.KINDS[shot[1]] == "knife":
 			if id != _game.local_id(): # den eigenen Schlag zeigt der Klick schon
 				_swing(avatar)
-			if not shot[2].is_empty():
-				Sfx.play_at("tung_schlag", shot[2][0], -4.0, 14.0, 0.1, 1.7)
+			if not ends.is_empty():
+				Sfx.play_at("tung_schlag", ends[0], -4.0, 14.0, 0.1, 1.7)
 			continue
 		var from := _muzzle_view(id)
 		if id != _game.local_id(): # den eigenen Schuss hört man schon beim Klick
 			_shot_sound(Rules.KINDS[shot[1]], from)
 		var kind := Rules.KINDS[shot[1]]
-		if shot[2].is_empty(): # Rakete: nur das Feuer am Rohr
+		if ends.is_empty(): # Rakete: nur das Feuer am Rohr
 			effects.add_shot(from, from - avatar.character.global_basis.z * 0.4, kind)
-		for i in shot[2].size():
-			effects.add_shot(from, shot[2][i], kind, i == 0, _impact_at(id, from, shot[2][i], kind))
+		for i in ends.size():
+			effects.add_shot(from, ends[i], kind, i == 0, _impact_at(id, from, ends[i], kind))
 
 
 ## Was der Schuss dort getroffen hat, nach dem, was dieser Rechner sieht (nur für den Funken).
@@ -706,7 +721,7 @@ func _impact_at(shooter: int, from: Vector3, to: Vector3, kind: String) -> BrEff
 
 
 func _muzzle_view(id: int) -> Vector3:
-	if id == _game.local_id() and _camera and _scope.visible:
+	if id == _game.local_id() and _camera and (_scope.visible or _game.first_person()):
 		return _camera.camera.global_transform * Vector3(0.2, -0.2, -0.8)
 	var holder: Node3D = _holders.get(id)
 	return holder.global_transform * Vector3(0, 0.02, -0.7) if is_instance_valid(holder) else _avatars.get_avatar(id).global_position
@@ -908,6 +923,8 @@ func local_tick(delta: float, active: bool) -> void:
 		_trigger = false
 		_clicked = false
 	if own == null or not active:
+		if _in_hand:
+			_in_hand.visible = false
 		_aiming = false
 		_trigger = false
 		_clicked = false
@@ -940,6 +957,7 @@ func local_tick(delta: float, active: bool) -> void:
 		_throwing = false
 	own.face_camera = _aiming or _face_time > 0.0 or _preview.visible
 	own.speed_factor = Rules.RUN_SPEED * (Rules.USE_SPEED if _own_use >= 0.0 else (Rules.AIM_SPEED if _aiming else 1.0))
+	_show_in_hand(item, scoped)
 	_target = _loot.nearest(own.global_position)
 	var holds: bool = Rules.is_knife(item) or (weapon and Rules.WEAPONS[item["kind"]]["auto"]) # gedrückt halten geht
 	if free and not own.bot and not grenade and (_clicked or (_trigger and holds)):
@@ -950,6 +968,24 @@ func local_tick(delta: float, active: bool) -> void:
 	if free and not own.bot:
 		_pad_slots()
 	_update_hud(item, weapon, scoped)
+
+
+## Ich-Sicht (U-Bahn): Die eigene Figur ist ausgeblendet, also hängt das, was sie in der Hand hat, vor der Kamera.
+func _show_in_hand(item: Dictionary, scoped: bool) -> void:
+	var key: Array = [item.get("kind", ""), item.get("rarity", -1)]
+	if _in_hand == null:
+		_in_hand = Node3D.new()
+		_camera.camera.add_child(_in_hand)
+	if key != _in_hand_key:
+		_in_hand_key = key
+		for child in _in_hand.get_children():
+			child.queue_free()
+		if not item.is_empty():
+			_in_hand.add_child(Models.make_item(key[0], key[1]))
+	var knife := Rules.is_knife(item)
+	_in_hand.visible = _game.first_person() and not scoped
+	_in_hand.position = Vector3(0.0 if _aiming else 0.24, -0.2 if _aiming else -0.27, -0.55)
+	_in_hand.rotation = Vector3(0.5 - 1.2 * clampf(_fire_wait / 0.5, 0.0, 1.0), 0.2, 0) if knife else Vector3(0.12 * minf(_fire_wait, 0.4), 0, 0)
 
 
 ## Granate in der Hand: Gedrückt halten (oder zielen) zeigt die Flugbahn, Loslassen wirft; ein kurzer Druck wirft also gleich.
@@ -1007,7 +1043,7 @@ func primary(point: Vector3) -> bool:
 		_fire_wait = Rules.GRENADE_COOLDOWN
 		_face_time = 0.7
 	var eye := own.global_position + Vector3.UP * MUZZLE
-	_request(&"_rpc_primary", [point, _aiming, _avatars.view_claims(eye, (point - eye).normalized())])
+	_request(&"_rpc_primary", [_game.metro().to_net(point, _game.ride_of(own.player_id)), _aiming, _avatars.view_claims(eye, (point - eye).normalized())])
 	return true
 
 
@@ -1169,6 +1205,8 @@ func _bot_pick_loot(pos: Vector3, zone: Array) -> Dictionary:
 		var list := _loot.chests if is_chest else _loot.items
 		for id: int in list:
 			var at: Vector3 = list[id]["pos"]
+			if at.y < -3.0: # in der U-Bahn: Bots bleiben oben
+				continue
 			if _bot_avoid.has([is_chest, id]) or (is_chest and not _loot.is_ready(id)) \
 					or Vector2(at.x, at.z).distance_to(zone[0]) > zone[1]:
 				continue

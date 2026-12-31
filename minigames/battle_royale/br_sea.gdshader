@@ -24,6 +24,9 @@ void fragment() {
 	vec2 off = max(abs(p) - half_size, 0.0);
 	float beyond = length(off);
 	float depth = level - texture(heights, (clamp(at, 0.0, 1.0) * 128.0 + 0.5) / 129.0).r + beyond * 0.03;
+	if (depth < -0.9) {
+		discard; // unter dem Land: sonst stünde Wasser in den Treppen der U-Bahn
+	}
 	vec3 col = mix(vec3(0.1, 0.52, 0.5), vec3(0.02, 0.2, 0.36), smoothstep(0.1, 0.95, depth));
 	col = mix(col, vec3(0.012, 0.085, 0.21), smoothstep(0.9, 3.0, depth));
 	float wave = smoothstep(0.5, 0.62, (a + b) * 0.5 + (c - 0.5) * 0.12);
