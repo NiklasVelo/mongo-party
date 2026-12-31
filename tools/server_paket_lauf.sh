@@ -60,9 +60,9 @@ check "kein Programm bleibt übrig" '! pgrep -f -- "--main-pack $PCK" > /dev/nul
 
 # Strg+C, während der Server noch startet, geht nicht verloren
 begin=$SECONDS
-NAME=gleich_beendet; starten & lauf=$!
+NAME=gleich_beendet; starten & kurz=$! # wartet absichtlich nicht auf den Server
 warte 10 'pgrep -f -- "--main-pack $PCK" > /dev/null'
-kill -TERM "$(pgrep -P $lauf | head -1)"; wait $lauf; rc=$?
+kill -TERM "$(pgrep -P $kurz | head -1)"; wait $kurz; rc=$?
 check "beim Start beendet: sauber, nicht erst abgeschossen ($rc, $((SECONDS - begin)) s)" '[ $rc = 0 ] && grep -q "wird beendet" "$O/gleich_beendet.log"'
 
 # 3. Vorlage ohne Schlüssel, nur Port und Plätze geändert: zwei Gäste, der dritte nicht

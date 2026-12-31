@@ -82,7 +82,7 @@ class Package(unittest.TestCase):
         for name, game in (("Linux Server", "Linux"), ("Windows Server", "Windows")):
             self.assertEqual(names[name]["dedicated_server"], "true")
             self.assertEqual(names[name]["include_filter"], names[game]["include_filter"], "neue Dateien des Spiels auch hier")
-            for folder in ("tools/*", "account_service/*", "docs/*", "server_paket/*"):
+            for folder in ("tools/*", "account_service/*", "docs/*", "server_paket/*", "assets/lade*/*.ogv"):  # anders geschrieben als beim Schalter tools/vorschau_im_release.sh, der nur das Spiel meint
                 self.assertIn(folder, names[name]["exclude_filter"])
 
 
