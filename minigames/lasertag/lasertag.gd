@@ -6,6 +6,7 @@ extends Minigame
 ## Server: wählt Startplätze, prüft jeden Schuss per Strahl, zählt Punkte.
 ## Clients: steuern ihre Figur (client-autoritativ) und schicken Schüsse.
 
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const BotLevel := preload("res://core/bot_level.gd")
 const LaserMap := preload("res://minigames/lasertag/laser_map.gd")
 const LaserHud := preload("res://minigames/lasertag/laser_hud.gd")
@@ -101,6 +102,7 @@ var _bot_path_age := 0 # Physikschritte seit der letzten Suche
 # --- Lebenszyklus ------------------------------------------------------------------
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	PadPlay.make(self)
 	# Arena passend zur Spielerzahl (alle Rechner kennen dieselbe Liste, bauen also dieselbe)
 	_map = LaserMap.new(p_players.size())
 	_map.build(_map_root, not NetworkManager.is_dedicated_server())

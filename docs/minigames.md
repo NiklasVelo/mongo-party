@@ -279,6 +279,7 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
 
 ## Flieger
 
+- **Controller:** rechter Stick lenkt, linker Stick hoch/runter Gas und links/rechts rollen, RT MG, Y nachladen, RB zurückschauen, nach dem Absturz LB/RB wechseln (`PadPlay.BINDINGS`).
 - Luftkampf mit Doppeldeckern (1. Weltkrieg) in der Ego-Perspektive. Im Cockpit sieht man
   Tacho, Höhenmesser, die zwei MGs und den drehenden Propeller (Shader
   `minigames/flieger/propeller.gdshader`).
@@ -399,6 +400,7 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
 
 ## Verstecken
 
+- **Controller:** X verwandelt, Y pfeift, RT tippt an, rechter Stick schaut um, LB/RB wechselt beim Zuschauen.
 - Prop Hunt auf einer von drei Karten, je 78,4 x 78,4 m (`Maps.HALF_SIZE`; `minigames/verstecken/`, Karten in `maps.gd`).
   Welche drankommt, entscheidet pro Runde der Zufall: `Maps.pick(GameManager.round_seed)`, den
   Zufallswert lost der Server beim Rundenstart aus und schickt ihn an alle Clients (auch an später
@@ -493,6 +495,7 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
 
 ## Kartrennen
 
+- **Controller:** RT Gas, LT Bremse und rückwärts, linker Stick lenkt, A driftet, X hupt, RB zurückschauen, rechter Stick umschauen; im Ziel wechselt LB/RB den Fahrer (`PadPlay.BINDINGS`).
 - Drei Rundkurse (`minigames/kartrennen/track.gd`, `LAYOUTS`), jede Runde zufällig einer: Der
   Index ist `Track.pick(GameManager.round_seed)`, die Rundensaat kennen Server und alle Clients,
   also fahren alle dieselbe Strecke. Zum Testen erzwingt `--course 0/1/2` eine (auf Server und
@@ -1962,6 +1965,7 @@ Ideenliste vom 13.12.2026.
 
 ## Scharfschützen
 
+- **Controller:** rechter Stick zielt, LT Zielfernrohr, RT schießt, Y lädt nach, B duckt, LB/RB zuschauen.
 - Ego-Perspektive mit dem Kar98k (siehe unten „Das Kar98k der Sniper-Modi“): 5 Schuss, nach
   jedem Schuss repetieren (knapp 0,9 s), Patronen einzeln nachladen (von selbst, wenn leer, oder
   mit R; Linksklick oder Rechtsklick bricht ab). Ein Treffer reicht.
@@ -2060,6 +2064,7 @@ eines Teams bekommen deshalb dieselben Punkte.
 
 ## Lasertag
 
+- **Controller:** rechter Stick zielt, RT halten schießt, Y lädt nach, B duckt, LB/RB zuschauen.
 - Ego-Perspektive, solo oder Team (kein Eigenbeschuss, Strahlen gehen durch Teamkollegen),
   ab 2 Spielern. Ein Durchgang von 2,5 Minuten. Jeder hat 3 Leben ohne Regeneration;
   der dritte Treffer schaltet aus und gibt dem Schützen einen Punkt.

@@ -9,6 +9,8 @@ extends Minigame
 ## Rutschen, nach oben als Hüpfer).
 ## Aufholbonus (Gummiband): Wer weit hinter dem Führenden liegt, fährt etwas schneller (COMEBACK_…).
 
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 const Scenery := preload("res://minigames/kartrennen/kart_kulisse.gd")
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const Track := preload("res://minigames/kartrennen/track.gd")
@@ -218,6 +220,7 @@ var _message_time := 0.0
 # --- Lebenszyklus ------------------------------------------------------------------
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	PadPlay.make(self)
 	_mixed_up = has_mutation(MIXED_UP)
 	_lap_count = MIXED_UP_LAPS if _mixed_up else LAPS
 	_track = Track.new(_pick_track())
@@ -1002,7 +1005,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_watch_next(1)
 	elif event.is_action_pressed("interact"):
 		_try_horn()
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	# Der rechte Stick (pad_play.gd) braucht keine gefangene Maus: Hier fängt sie erst ein Klick
+	if event is InputEventMouseMotion and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or event.device == MenuPad.STICK_MOUSE):
 		_look_yaw = clampf(_look_yaw - event.relative.x * 0.004 * Settings.mouse("kart"), -2.6, 2.6)
 		_look_idle = 0.0
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:

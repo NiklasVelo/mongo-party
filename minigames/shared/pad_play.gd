@@ -7,7 +7,7 @@ extends Node
 ##   PadPlay.make(self)                       # in setup(), vor der Anzeige; dazu die Kennung in MODES
 ##
 ## Belegung: linker Stick laufen, rechter Stick umschauen und zielen (als Mausbewegung, wenn das Spiel die Maus fängt),
-## A springen, X benutzen, Y nachladen oder trommeln, RT schießen/Aktion, LT zielen, LB sprinten, B ducken, zuschauen LB/RB.
+## A springen, X benutzen, Y nachladen, trommeln oder pfeifen, RT schießen/Aktion, LT zielen, LB sprinten, B ducken, zuschauen LB/RB.
 ## View (PlayStation: Share/Create) öffnet das Emote-Rad. Welches Gerät gilt, entscheidet MenuPad. Bei offenem Pausenmenü und außerhalb der Runde ist nichts gedrückt.
 ## Was ohne Controller gedrückt wird, bleibt unberührt.
 
@@ -16,7 +16,7 @@ const CmdLine := preload("res://core/cmdline.gd")
 
 const BUTTONS := {
 	&"jump": JOY_BUTTON_A, &"interact": JOY_BUTTON_X, &"crouch": JOY_BUTTON_B, &"dash": JOY_BUTTON_LEFT_SHOULDER,
-	&"reload": JOY_BUTTON_Y, &"drum": JOY_BUTTON_Y, # nie im selben Modus
+	&"reload": JOY_BUTTON_Y, &"drum": JOY_BUTTON_Y, &"whistle": JOY_BUTTON_Y, # nie im selben Modus
 	&"spectate_prev": JOY_BUTTON_LEFT_SHOULDER, &"spectate_next": JOY_BUTTON_RIGHT_SHOULDER,
 }
 const TRIGGERS := { &"primary": JOY_AXIS_TRIGGER_RIGHT, &"aim": JOY_AXIS_TRIGGER_LEFT }
@@ -25,7 +25,7 @@ const NAMES := { # loc
 	&"move": "linker Stick", &"look": "rechter Stick",
 	&"move_left": "Stick links", &"move_right": "Stick rechts", &"move_forward": "Stick hoch", &"move_back": "Stick runter",
 	&"jump": "A", &"interact": "X", &"crouch": "B", &"dash": "LB", &"primary": "RT", &"aim": "LT",
-	&"reload": "Y", &"drum": "Y", &"spectate_prev": "LB", &"spectate_next": "RB",
+	&"reload": "Y", &"drum": "Y", &"whistle": "Y", &"spectate_prev": "LB", &"spectate_next": "RB",
 }
 ## Am PlayStation-Controller (MenuPad.sony) heißen die Knöpfe in allen Hinweisen so, wie sie dort beschriftet sind (im Menü zeichnet
 ## sie ui/pad_glyph.gd). Das Steuerkreuz steht ausgeschrieben, „Kreuz“ allein ist der Knopf.
@@ -95,6 +95,14 @@ const DRIVE_MOVES := { &"move_left": Vector2.LEFT, &"move_right": Vector2.RIGHT 
 const SOAPBOX := { # loc
 	&"move_left": "Stick links", &"move_right": "Stick rechts", &"move_forward": "RT", &"move_back": "LT", &"jump": "A", &"look_back": "RB",
 }
+const KART := { # loc
+	&"move_left": "Stick links", &"move_right": "Stick rechts", &"move_forward": "RT", &"move_back": "LT", &"look": "rechter Stick",
+	&"jump": "A", &"interact": "X", &"look_back": "RB", &"spectate_prev": "LB", &"spectate_next": "RB",
+}
+const FLIGHT := { # loc
+	&"look": "rechter Stick", &"move_left": "Stick links", &"move_right": "Stick rechts", &"move_forward": "Stick hoch", &"move_back": "Stick runter",
+	&"primary": "RT", &"reload": "Y", &"look_back": "RB", &"spectate_prev": "LB", &"spectate_next": "RB",
+}
 const ROCKET := { # loc
 	&"move_left": "Stick links", &"move_right": "Stick rechts", &"move_forward": "RT", &"move_back": "LT",
 	&"aim": "A", &"dash": "B", &"jump": "Y", &"look_back": "RB",
@@ -109,6 +117,11 @@ const ROYALE := { # loc
 const BINDINGS := {
 	"seifenkiste": { "buttons": { &"jump": JOY_BUTTON_A, &"look_back": JOY_BUTTON_RIGHT_SHOULDER },
 			"triggers": DRIVE_TRIGGERS, "moves": DRIVE_MOVES },
+	"kartrennen": { "buttons": { &"jump": JOY_BUTTON_A, &"interact": JOY_BUTTON_X, &"look_back": JOY_BUTTON_RIGHT_SHOULDER, # RB erst im Ziel: wechseln
+			&"spectate_prev": JOY_BUTTON_LEFT_SHOULDER, &"spectate_next": JOY_BUTTON_RIGHT_SHOULDER },
+			"triggers": DRIVE_TRIGGERS, "moves": DRIVE_MOVES },
+	"flieger": { "buttons": { &"reload": JOY_BUTTON_Y, &"look_back": JOY_BUTTON_RIGHT_SHOULDER, # RB erst nach dem Absturz: wechseln
+			&"spectate_prev": JOY_BUTTON_LEFT_SHOULDER, &"spectate_next": JOY_BUTTON_RIGHT_SHOULDER }, "triggers": TRIGGERS, "moves": MOVES },
 	"rocket_mongos": { "buttons": { &"aim": JOY_BUTTON_A, &"dash": JOY_BUTTON_B, &"jump": JOY_BUTTON_Y,
 			&"look_back": JOY_BUTTON_RIGHT_SHOULDER }, "triggers": DRIVE_TRIGGERS, "moves": DRIVE_MOVES },
 	"battle_royale": { "buttons": { &"jump": JOY_BUTTON_A, &"interact": JOY_BUTTON_X, &"crouch": JOY_BUTTON_B, # LB/RB: br_combat.gd
@@ -132,7 +145,7 @@ const MODES := {
 	"jump_and_run": NAMES, "kissenschlacht": NAMES, "schwerkraft_billard": NAMES, "mongo_mechs": NAMES, "seifenkiste": SOAPBOX, "rocket_mongos": ROCKET, "mongo_fighters": FIGHTERS,
 	"battle_royale": ROYALE, "brueckenbauer": NAMES,
 	"plattform_fallen": NAMES, "sand_run": NAMES, "bodenlava": NAMES, "sumo_ring": NAMES, "malerei": NAMES,
-	"ritterturnier": NAMES, "uboot_sonar": NAMES, "flugabwehr": NAMES, "chaos_minigolf": NAMES, "mongo_date": CLICKS, "mongo_boerse": CLICKS, "pferderennen": CLICKS, "wissensabfrage": CLICKS,
+	"ritterturnier": NAMES, "uboot_sonar": NAMES, "flugabwehr": NAMES, "chaos_minigolf": NAMES, "mongo_date": CLICKS, "mongo_boerse": CLICKS, "pferderennen": CLICKS, "wissensabfrage": CLICKS, "lasertag": NAMES, "scharfschuetzen": NAMES, "verstecken": NAMES, "kartrennen": KART, "flieger": FLIGHT,
 }
 const DEADZONE := 0.2
 const TRIGGER_ON := 0.5
