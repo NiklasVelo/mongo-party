@@ -1067,6 +1067,10 @@ Aufgefallen ist das an den Motoren in Rocket Mongos (drei Schleifen je Kart). St
 „propagate_notification() on /root“ direkt vor „crashed with signal“, ist der Absturz nicht im Hauptthread passiert; die
 Meldung selbst kommt nur vom Absturz-Melder. Prüft `tools/audio_guard_test.tscn`.
 
+**Jeden `VideoStreamPlayer` vor `add_child` mit `guard_video(player)` aus `core/audio_guard.gd` anmelden** (so der Clip im Ladescreen):
+Godot löscht ihn sonst, während der Ton-Thread noch in seiner Funktion steckt, auch wenn er stumm ist. Das war ein seltener
+Absturz beim Schließen des Ladescreens, gegen den das Warten je Bild nicht hilft.
+
 Hintergrundmusik für ein Minispiel: `MinigameMusic.play(self, MinigameMusic.RACE)` in `start()`
 (`minigames/shared/minigame_music.gd`, Bus „Musik“). `RACE` läuft in Kartrennen und
 Seifenkistenrennen (Schleife), `JUMP` in Jump and Run, Bodenlava und Sand Run (ohne Schleife), `SUBMARINE` in Leck im U-Boot (Schleife, `-8.9` dB: lauter abgemischt und auf Wunsch 40 % leiser). `SUMO` im Sumo-Ring
