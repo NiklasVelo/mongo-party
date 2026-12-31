@@ -1962,6 +1962,7 @@ Ideenliste vom 13.12.2026.
 
 ## Scharfschützen
 
+- **Controller:** rechter Stick zielt, LT Zielfernrohr, RT schießt, Y lädt nach, B duckt, LB/RB zuschauen.
 - Ego-Perspektive mit dem Kar98k (siehe unten „Das Kar98k der Sniper-Modi“): 5 Schuss, nach
   jedem Schuss repetieren (knapp 0,9 s), Patronen einzeln nachladen (von selbst, wenn leer, oder
   mit R; Linksklick oder Rechtsklick bricht ab). Ein Treffer reicht.

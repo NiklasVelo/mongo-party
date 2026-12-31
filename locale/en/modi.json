@@ -132,7 +132,7 @@
 	"Runner: {move} laufen · {jump} springen · {crouch} ducken · {dash} Dash   |   Sniper: {aim} (halten) zielen · {primary} schießen · {reload} nachladen": "Runner: {move} move · {jump} jump · {crouch} crouch · {dash} dash   |   Sniper: {aim} (hold) aim · {primary} shoot · {reload} reload",
 	"Scharfschützen": "Snipers",
 	"Sniper-Duell in der Ego-Perspektive! Ein Treffer reicht, nach 5 Schuss wird nachgeladen. Versteck dich gut. 3 Durchgänge.": "A first-person sniper duel! One hit is enough, and you reload after 5 shots. Hide well. 3 rounds.",
-	"{move} laufen · {jump} springen · {crouch} ducken · Maus zielen · {primary} schießen · {aim} (halten) Zielfernrohr · {reload} nachladen": "{move} move · {jump} jump · {crouch} crouch · Mouse aims · {primary} shoot · {aim} (hold) scope · {reload} reload",
+	"{move} laufen · {jump} springen · {crouch} ducken · {look} zielen · {primary} schießen · {aim} (halten) Zielfernrohr · {reload} nachladen": "{move} move · {jump} jump · {crouch} crouch · {look} aim · {primary} shoot · {aim} (hold) scope · {reload} reload",
 	"Schleuder-Mongos": "Slingshot Mongos",
 	"Schieß dich mit der Schleuder in wackelige Bauwerke! Drei Level mit je fünf Schüssen: Wer die goldenen Pokale mit den wenigsten Schüssen erwischt, gewinnt.": "Launch yourself from a slingshot into wobbly buildings! Three levels with five shots each: whoever gets the golden trophies in the fewest shots wins.",
 	"{primary} halten und nach hinten ziehen, loslassen: Abschuss · {aim} abbrechen · {move_left}/{move_right} Kamera · Mausrad Zoom · {spectate_prev}/{spectate_next} Bahn wechseln": "Hold {primary} and pull back, release: launch · {aim} cancel · {move_left}/{move_right} camera · Mouse wheel zoom · {spectate_prev}/{spectate_next} switch lanes",
