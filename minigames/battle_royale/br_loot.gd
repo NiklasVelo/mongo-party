@@ -13,7 +13,7 @@ const Fx := preload("res://minigames/shared/fx.gd")
 const SEED := 1940
 const FIRST_DROP := 1000
 ## Kisten in der U-Bahn: zu Beginn in RIDE_START Wagen, danach alle RIDE_EVERY Sekunden eine in einem leeren Wagen
-const FIRST_RIDE := 2000
+const FIRST_RIDE := 500
 const RIDE_START := 2
 const RIDE_EVERY := 50.0
 const RIDE_SPOT := Vector3(0, 0, 4.7)
@@ -22,7 +22,7 @@ const HUM_RANGE := 14.0
 const CHEST_SIZE := Vector3(1.0, 0.7, 0.62)
 
 ## Kisten: Index -> { "pos", "open", "node" }. Lootdrops stehen ab FIRST_DROP mit darin und haben
-## zusätzlich "land": Spielzeit, zu der sie aufsetzen. Kisten in der U-Bahn: ab FIRST_RIDE.
+## zusätzlich "land": Spielzeit, zu der sie aufsetzen. Kisten in der U-Bahn: ab FIRST_RIDE (is_ride).
 ## „pos“ von Kisten und Beute im Zug ist eine Netzposition (br_metro.gd), in der Welt liegt sie bei at(pos).
 var chests: Dictionary = {}
 ## Herumliegendes: Nummer -> { "item", "pos", "node" }
@@ -192,12 +192,16 @@ func _drop_list() -> Array:
 
 
 func is_drop(index: int) -> bool:
-	return index >= FIRST_DROP and index < FIRST_RIDE
+	return index >= FIRST_DROP
+
+
+func is_ride(index: int) -> bool:
+	return index >= FIRST_RIDE and index < FIRST_DROP and _game.metro().frame_of(chests[index]["pos"]) >= 0
 
 
 ## Kisten im Zug als [[Nummer, Netzposition], ...]
 func _ride_list() -> Array:
-	return chests.keys().filter(func(i: int) -> bool: return i >= FIRST_RIDE).map(func(i: int) -> Array: return [i, chests[i]["pos"]])
+	return chests.keys().filter(is_ride).map(func(i: int) -> Array: return [i, chests[i]["pos"]])
 
 
 ## Kann man sie öffnen? (zu, und als Lootdrop schon unten)
@@ -286,7 +290,7 @@ func _on_ride_chest(number: int, pos: Vector3) -> void:
 	if chests.has(number):
 		return
 	for old: int in chests.keys():
-		if old >= FIRST_RIDE and chests[old]["pos"].is_equal_approx(pos):
+		if is_ride(old) and chests[old]["pos"].is_equal_approx(pos):
 			if chests[old]["node"]:
 				chests[old]["node"].queue_free()
 			chests.erase(old)

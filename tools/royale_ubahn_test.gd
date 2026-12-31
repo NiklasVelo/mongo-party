@@ -473,7 +473,7 @@ func _test_bots() -> void:
 			var to: Vector2 = area.get_center() + way * 10.0
 			var here := from
 			var fell := false
-			for i in 700:
+			for i in 900:
 				here += metro.bot_avoid(Vector3(here.x, entry[1], here.y), (to - here).normalized()) * 0.05
 				fell = fell or Line.hole(entry[0]).has_point(here)
 			_check(not fell and here.distance_to(to) < 1.0, "Bot läuft in den Eingang bei %s (%s)" % [Line.STATIONS[entry[0][0]]["place"], way])

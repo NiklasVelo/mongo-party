@@ -555,22 +555,23 @@ static func _flat(way: Vector3) -> Vector2:
 	return Vector2(way.x, way.z).normalized()
 
 
-## Bots an der Oberfläche laufen um die Eingänge herum, statt hineinzufallen.
+## Bots an der Oberfläche laufen um die Eingänge herum, statt hineinzufallen: Führt ihr Weg durch die Ellipse um das Loch, folgen
+## sie deren Rand auf der Seite, auf der sie ohnehin vorbeikämen.
 func bot_avoid(pos: Vector3, way: Vector2) -> Vector2:
 	if way == Vector2.ZERO or pos.y < -1.0:
 		return way
-	var here := Vector2(pos.x, pos.z)
+	const RIM := 1.45 # gut die Wurzel aus 2: Die Ellipse schließt die Ecken ein
 	for stair: Array in _stairs:
 		var area := Line.entrance(stair).grow(0.6)
-		if not area.grow(3.0).has_point(here):
+		var half := area.size / 2.0
+		var here := (Vector2(pos.x, pos.z) - area.get_center()) / half
+		var far := here.length()
+		if far > 2.4:
 			continue
-		if area.has_point(here): # schon davor: weg vom Loch
-			return (here - Line.hole(stair).get_center()).normalized()
-		if not area.has_point(here + way * 1.5) and not area.has_point(here + way * 3.0):
+		var ahead := (way / half).normalized()
+		var miss := here.cross(ahead)
+		if here.dot(ahead) >= 0.0 or absf(miss) >= RIM:
 			continue
-		var out := here - here.clamp(area.position, area.end)
-		var side := Vector2(-out.y, out.x).normalized()
-		# Schräg darauf zu: weiter in dieser Richtung; genau darauf zu: um die nähere Ecke, ohne hin und her
-		var sure := absf(side.dot(way)) > 0.6
-		return side if side.dot(way if sure else here - area.get_center()) >= 0.0 else -side
+		var along := Vector2(-here.y, here.x) * (1.0 if miss >= 0.0 else -1.0)
+		return ((along + here * maxf(0.0, RIM - far) * 1.5) * half).normalized()
 	return way
