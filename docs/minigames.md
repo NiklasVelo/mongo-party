@@ -2527,6 +2527,7 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
 
 ## Mongo-Panzer
 
+- **Controller:** linker Stick fährt, rechter Stick zielt (losgelassen bleibt der Turm stehen, `_stick_target`), RT schießt, LT oder A legt eine Mine.
 - Solo und Team, 2 bis 12 Spieler (`minigames/mongo_panzer/`). Jeder fährt einen kleinen Panzer in
   Spielerfarbe, die eigene Figur schaut oben aus der Luke und dreht sich mit dem Turm. Die Kamera
   steht fest schräg über der ganzen Arena (Draufsicht), gezielt wird mit der Maus.

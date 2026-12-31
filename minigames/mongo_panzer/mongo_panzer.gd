@@ -11,6 +11,8 @@ extends Minigame
 ## rechnet jeder Rechner selbst aus denselben Angaben (panzer_rules.gd, exakt an den Zellkanten),
 ## der eigene Schuss erscheint sofort und wird vom Server bestätigt.
 
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 const Rules := preload("res://minigames/mongo_panzer/panzer_rules.gd")
 const Look := preload("res://minigames/mongo_panzer/panzer_look.gd")
 const Sandbox := preload("res://minigames/mongo_panzer/sandkasten.gd")
@@ -23,6 +25,7 @@ const Explosion := preload("res://core/explosion.gd")
 const DURCHGAENGE := 3
 const ROUND_TIME := 60.0
 const PREP_TIME := 3.0
+const AIM_STICK := 0.5
 const END_TIME := 4.0
 
 # Panzer
@@ -146,6 +149,7 @@ var _bot_mine_wait := 3.0
 # --- Lebenszyklus ------------------------------------------------------------------
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	PadPlay.make(self)
 	_map_count = p_players.size()
 	_build_map(_start_seed(p_players))
 	_sandbox = Sandbox.new()
@@ -1133,7 +1137,7 @@ func _local_tick(delta: float) -> void:
 		if _state == State.FIGHT:
 			_bot_tick(delta)
 	elif _camera and not GameManager.local_menu_open and _state != State.END:
-		var target := _mouse_on_ground()
+		var target := _mouse_on_ground() if MenuPad.pad() < 0 else _stick_target(own.global_position)
 		if target.is_finite():
 			var flat := Vector3(target.x - own.global_position.x, 0, target.z - own.global_position.z)
 			if flat.length() > 0.2:
@@ -1172,6 +1176,13 @@ func _local_tick(delta: float) -> void:
 		var distance := offset.length()
 		if distance < BODY_DISTANCE and distance > 0.01:
 			own.global_position += offset / distance * (BODY_DISTANCE - distance) * 0.5
+
+
+## Controller: Punkt in der Richtung des rechten Sticks (INF = losgelassen, dann bleibt der Turm stehen). Erst ab halbem
+## Ausschlag, sonst verreißt der zurückfedernde Stick das Ziel. Die Kamera ist nie gedreht: rechts ist +X, unten +Z.
+func _stick_target(from: Vector3) -> Vector3:
+	var stick := PadPlay.stick_of(MenuPad.pad(), JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y)
+	return from + Vector3(stick.x, 0.0, stick.y) if stick.length() >= AIM_STICK else Vector3.INF
 
 
 ## Punkt auf Höhe der Geschosse unter dem Mauszeiger (INF, wenn keiner)
@@ -1453,7 +1464,7 @@ func _update_hud() -> void:
 			mines -= 1
 	_ammo.set_ammo(shots, MAX_BULLETS, mines, MAX_MINES)
 	if _state == State.PREP:
-		_hint_label.text = Keybinds.fill(tr("{move} fahren  ·  Maus zielen  ·  {primary} schießen  ·  {aim} / {jump} Mine legen"))
+		_hint_label.text = Keybinds.fill(tr("{move} fahren  ·  {look} zielen  ·  {primary} schießen  ·  {aim} / {jump} Mine legen"))
 	else:
 		_hint_label.text = ""
 
