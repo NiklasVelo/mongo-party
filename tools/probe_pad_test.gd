@@ -169,6 +169,7 @@ func _pad_showdown() -> void:
 
 
 func _pad_fighters() -> void:
+	await _pad_bench_tips()
 	var game := _start("mongo_fighters", 3, false)
 	await _until(func() -> bool: return game._phase == game.Phase.SELECT, 2.0)
 	await _frames(3)
@@ -1109,6 +1110,38 @@ func _pad_golf() -> void:
 func _marked(control: Control, what: String) -> void:
 	_check(await _until(func() -> bool: return get_viewport().gui_get_focus_owner() == control and MenuPad._node._active, 1.0),
 			"%s: nicht markiert, sondern %s" % [what, get_viewport().gui_get_focus_owner()])
+
+
+## Ausgeschieden in Mongo Fighters: Stick oder Steuerkreuz links/rechts tippt, LB/RB wechselt weiter die Arena.
+func _pad_bench_tips() -> void:
+	var game := _setup("mongo_fighters", 8, false)
+	_choose_heroes(game)
+	_go(game)
+	await _until(func() -> bool: return game._phase == game.Phase.INTRO, 5.0)
+	for i: int in game._fights.size():
+		var fight: Dictionary = game._fights[i]
+		var loser: int = 1 if 1 in [fight["a"], fight["b"]] else fight["b"]
+		game._end_fight(i, fight["a"] if loser == fight["b"] else fight["b"], loser, "K.O.!")
+	_check(await _until(func() -> bool:
+		if not game._hud.tips.is_open:
+			game._timer = 0.0
+		return game._hud.tips.is_open, 5.0), "Tippzettel: geht nicht auf")
+	game._tips_left = 1000.0 # der Annahmeschluss soll den Test nicht einholen
+	game._timer = 1000.0
+	_check(game._fights.size() == 2, "Tippzettel: %d statt 2 Kämpfe" % game._fights.size())
+	await _shows_all(game._hud.tips.hint, ["Stick links / Stick rechts tippt"], ["Stick links / Stick rechts tippt"], ["Klick oder A / D"], "Tippzettel")
+	await _axis(JOY_AXIS_LEFT_X, -1.0)
+	_check(await _until(func() -> bool: return game._my_picks == { 0: game._fights[0]["a"] }, 1.0), "Tippzettel: Stick links tippt nicht (%s)" % game._my_picks)
+	for i in 5: # gehalten zählt einmal
+		await get_tree().physics_frame
+	_check(game._my_picks.size() == 1, "Tippzettel: der gehaltene Stick tippt weiter")
+	await _axis(JOY_AXIS_LEFT_X, 0.0)
+	await _button(JOY_BUTTON_DPAD_RIGHT)
+	_check(await _until(func() -> bool: return game._my_picks.get(1, -1) == game._fights[1]["b"], 1.0), "Tippzettel: Steuerkreuz rechts tippt nicht (%s)" % game._my_picks)
+	var watch: int = game._watch
+	await _button(JOY_BUTTON_RIGHT_SHOULDER)
+	_check(await _until(func() -> bool: return game._watch != watch, 1.0), "Tippzettel: RB wechselt die Arena nicht mehr")
+	await _drop(game)
 
 
 ## Wartet, bis der Text alle Teile nennt (Anzeigen folgen dem Gerät mit dem nächsten Bild oder Physikschritt).

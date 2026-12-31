@@ -3,6 +3,7 @@ extends "res://minigames/shared/hud_kit.gd".Widget
 ## Tippen schrumpft er auf die eigenen Tipps mit Haken oder Kreuz.
 
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const WIDTH := 620.0
 const ROW := 50.0
 const HEAD := 48.0
@@ -148,8 +149,12 @@ func _draw_open() -> void:
 			if chosen:
 				Draw.symbol(self, &"check", Vector2(box.end.x - 20 if side == 0 else box.position.x + 20, box.get_center().y), 9, PartyTheme.GOLD)
 		Draw.title(self, Vector2(size.x / 2.0 - 22, HEAD + i * ROW + 28), "vs", 16, PartyTheme.SOFT, 44, HORIZONTAL_ALIGNMENT_CENTER)
-	Draw.text(self, Vector2(16, size.y - 10), Keybinds.fill(Loc.t("Klick oder {move_left} / {move_right}")), 14, PartyTheme.SOFT, size.x - 32,
+	Draw.text(self, Vector2(16, size.y - 10), hint(), 14, PartyTheme.SOFT, size.x - 32,
 			HORIZONTAL_ALIGNMENT_CENTER)
+
+
+func hint() -> String:
+	return Keybinds.fill(Loc.t(PadPlay.text("Klick oder {move_left} / {move_right}"))) # loc
 
 
 func _draw_small() -> void:

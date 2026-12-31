@@ -117,5 +117,6 @@
 	"{look}: Läuferin wählen · {primary} setzt auf sie": "{look}: choose a runner · {primary} bets on her",
 	"*Tipp auf die Siegerin* ({look} und {primary}) und schau dem Rennen zu.": "*Bet on the winner* ({look} and {primary}) and watch the race.",
 	"{look}: Antwort wählen bzw. Regler stellen · {primary} loggt ein": "{look}: choose an answer or move the slider · {primary} locks it in",
-	"*Wähl die richtige Antwort* ({look} und {primary}) – bei Schätzfragen Regler stellen und einloggen. Solo hast du ~3 Leben~.": "*Choose the right answer* ({look} and {primary}) – for estimates, move the slider and lock it in. Solo you have ~3 lives~."
+	"*Wähl die richtige Antwort* ({look} und {primary}) – bei Schätzfragen Regler stellen und einloggen. Solo hast du ~3 Leben~.": "*Choose the right answer* ({look} and {primary}) – for estimates, move the slider and lock it in. Solo you have ~3 lives~.",
+	"{move_left} / {move_right} tippt auf den Sieger": "{move_left} / {move_right} picks the winner"
 }

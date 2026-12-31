@@ -38,6 +38,8 @@ const EMOTE_BUTTON := JOY_BUTTON_BACK
 const EMOTE_NAME := "View" # loc
 ## Texte, die nur für Maus und Tastatur stimmen -> dasselbe für den Controller, siehe text()
 const TEXTS := { # loc
+	"Klick oder {move_left} / {move_right}":
+		"{move_left} / {move_right} tippt auf den Sieger",
 	"*Klick die richtige Antwort an* – bei Schätzfragen Regler schieben und einloggen. Solo hast du ~3 Leben~.":
 		"*Wähl die richtige Antwort* ({look} und {primary}) – bei Schätzfragen Regler stellen und einloggen. Solo hast du ~3 Leben~.",
 	"Maus: Antwort anklicken bzw. Regler schieben und einloggen":
