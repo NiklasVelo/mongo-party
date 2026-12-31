@@ -95,6 +95,10 @@ const DRIVE_MOVES := { &"move_left": Vector2.LEFT, &"move_right": Vector2.RIGHT 
 const SOAPBOX := { # loc
 	&"move_left": "Stick links", &"move_right": "Stick rechts", &"move_forward": "RT", &"move_back": "LT", &"jump": "A", &"look_back": "RB",
 }
+const KART := { # loc
+	&"move_left": "Stick links", &"move_right": "Stick rechts", &"move_forward": "RT", &"move_back": "LT", &"look": "rechter Stick",
+	&"jump": "A", &"interact": "X", &"look_back": "RB", &"spectate_prev": "LB", &"spectate_next": "RB",
+}
 const ROCKET := { # loc
 	&"move_left": "Stick links", &"move_right": "Stick rechts", &"move_forward": "RT", &"move_back": "LT",
 	&"aim": "A", &"dash": "B", &"jump": "Y", &"look_back": "RB",
@@ -108,6 +112,9 @@ const ROYALE := { # loc
 ## Modi mit eigener Belegung, alle anderen nehmen BUTTONS, TRIGGERS und MOVES.
 const BINDINGS := {
 	"seifenkiste": { "buttons": { &"jump": JOY_BUTTON_A, &"look_back": JOY_BUTTON_RIGHT_SHOULDER },
+			"triggers": DRIVE_TRIGGERS, "moves": DRIVE_MOVES },
+	"kartrennen": { "buttons": { &"jump": JOY_BUTTON_A, &"interact": JOY_BUTTON_X, &"look_back": JOY_BUTTON_RIGHT_SHOULDER, # RB erst im Ziel: wechseln
+			&"spectate_prev": JOY_BUTTON_LEFT_SHOULDER, &"spectate_next": JOY_BUTTON_RIGHT_SHOULDER },
 			"triggers": DRIVE_TRIGGERS, "moves": DRIVE_MOVES },
 	"rocket_mongos": { "buttons": { &"aim": JOY_BUTTON_A, &"dash": JOY_BUTTON_B, &"jump": JOY_BUTTON_Y,
 			&"look_back": JOY_BUTTON_RIGHT_SHOULDER }, "triggers": DRIVE_TRIGGERS, "moves": DRIVE_MOVES },
@@ -132,7 +139,7 @@ const MODES := {
 	"jump_and_run": NAMES, "kissenschlacht": NAMES, "schwerkraft_billard": NAMES, "mongo_mechs": NAMES, "seifenkiste": SOAPBOX, "rocket_mongos": ROCKET, "mongo_fighters": FIGHTERS,
 	"battle_royale": ROYALE, "brueckenbauer": NAMES,
 	"plattform_fallen": NAMES, "sand_run": NAMES, "bodenlava": NAMES, "sumo_ring": NAMES, "malerei": NAMES,
-	"ritterturnier": NAMES, "uboot_sonar": NAMES, "flugabwehr": NAMES, "chaos_minigolf": NAMES, "mongo_date": CLICKS, "mongo_boerse": CLICKS, "pferderennen": CLICKS, "wissensabfrage": CLICKS, "lasertag": NAMES, "scharfschuetzen": NAMES, "verstecken": NAMES,
+	"ritterturnier": NAMES, "uboot_sonar": NAMES, "flugabwehr": NAMES, "chaos_minigolf": NAMES, "mongo_date": CLICKS, "mongo_boerse": CLICKS, "pferderennen": CLICKS, "wissensabfrage": CLICKS, "lasertag": NAMES, "scharfschuetzen": NAMES, "verstecken": NAMES, "kartrennen": KART,
 }
 const DEADZONE := 0.2
 const TRIGGER_ON := 0.5

@@ -494,6 +494,7 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
 
 ## Kartrennen
 
+- **Controller:** RT Gas, LT Bremse und rückwärts, linker Stick lenkt, A driftet, X hupt, RB zurückschauen, rechter Stick umschauen; im Ziel wechselt LB/RB den Fahrer (`PadPlay.BINDINGS`).
 - Drei Rundkurse (`minigames/kartrennen/track.gd`, `LAYOUTS`), jede Runde zufällig einer: Der
   Index ist `Track.pick(GameManager.round_seed)`, die Rundensaat kennen Server und alle Clients,
   also fahren alle dieselbe Strecke. Zum Testen erzwingt `--course 0/1/2` eine (auf Server und
