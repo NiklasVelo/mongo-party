@@ -38,6 +38,10 @@ const EMOTE_BUTTON := JOY_BUTTON_BACK
 const EMOTE_NAME := "View" # loc
 ## Texte, die nur für Maus und Tastatur stimmen -> dasselbe für den Controller, siehe text()
 const TEXTS := { # loc
+	"*Merk dir, welche Lampen blinken*, und klick sie in derselben Reihenfolge nach. ~Ein Fehler, und du bist raus.~":
+		"*Merk dir, welche Lampen blinken*, und drück sie in derselben Reihenfolge ({look} und {primary}). ~Ein Fehler, und du bist raus.~",
+	"Maus: Lampen anklicken":
+		"{look}: Lampe wählen · {primary} drückt sie",
 	"{primary} halten, *nach hinten ziehen und loslassen*: Alle Pokale mit möglichst wenigen Schüssen holen!":
 		"{primary} halten, {look} *nach hinten ziehen und* {primary} *loslassen*: Alle Pokale mit möglichst wenigen Schüssen holen!",
 	"{primary} halten und nach hinten ziehen, loslassen: Abschuss · {aim} abbrechen · {move_left}/{move_right} Kamera · Mausrad Zoom · {spectate_prev}/{spectate_next} Bahn wechseln":
@@ -153,7 +157,7 @@ const MODES := {
 	"jump_and_run": NAMES, "kissenschlacht": NAMES, "schwerkraft_billard": NAMES, "mongo_mechs": NAMES, "seifenkiste": SOAPBOX, "rocket_mongos": ROCKET, "mongo_fighters": FIGHTERS,
 	"battle_royale": ROYALE, "brueckenbauer": NAMES,
 	"plattform_fallen": NAMES, "sand_run": NAMES, "bodenlava": NAMES, "sumo_ring": NAMES, "malerei": NAMES,
-	"ritterturnier": NAMES, "uboot_sonar": NAMES, "flugabwehr": NAMES, "chaos_minigolf": NAMES, "mongo_date": CLICKS, "mongo_boerse": CLICKS, "pferderennen": CLICKS, "wissensabfrage": CLICKS, "lasertag": NAMES, "scharfschuetzen": NAMES, "verstecken": NAMES, "kartrennen": KART, "flieger": FLIGHT, "mongo_panzer": NAMES, "schleuder_mongos": NAMES,
+	"ritterturnier": NAMES, "uboot_sonar": NAMES, "flugabwehr": NAMES, "chaos_minigolf": NAMES, "mongo_date": CLICKS, "mongo_boerse": CLICKS, "pferderennen": CLICKS, "wissensabfrage": CLICKS, "lasertag": NAMES, "scharfschuetzen": NAMES, "verstecken": NAMES, "kartrennen": KART, "flieger": FLIGHT, "mongo_panzer": NAMES, "schleuder_mongos": NAMES, "lampenfieber": CLICKS,
 }
 const DEADZONE := 0.2
 const TRIGGER_ON := 0.5

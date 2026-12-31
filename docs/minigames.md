@@ -228,6 +228,7 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
 
 ## Lampenfieber
 
+- **Controller:** Steuerkreuz oder Stick wählt die Lampe (unsichtbare Knöpfe darüber, `_build_pads`), A drückt sie. Zeit und Regeln sind dieselben.
 - Jeder sieht nur seine eigene Wand mit 4×4 Lampen, die eigene Figur steht daneben.
 - Eine Reihenfolge blinkt auf (für alle dieselbe), danach klickt man sie nach.
   Stufe 1: 2 Lampen, Stufe 2: 3 Lampen usw. Mit jeder Stufe blinkt es etwas schneller.

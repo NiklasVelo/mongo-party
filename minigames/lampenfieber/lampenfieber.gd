@@ -8,6 +8,8 @@ extends Minigame
 ## Server: würfelt die Reihenfolge, prüft jeden Klick und entscheidet, wer raus ist.
 ## Clients: zeigen das Blinken, geben sofortiges Feedback und schicken jeden Klick.
 
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const Theater := preload("res://minigames/lampenfieber/theater.gd")
 const CmdLine := preload("res://core/cmdline.gd")
@@ -92,6 +94,7 @@ var _bot_timer := -1.0
 # --- Lebenszyklus ------------------------------------------------------------------
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	PadPlay.make(self)
 	_grid = SMALL_GRID if has_mutation(SMALL) else GRID
 	_alive = p_players.duplicate()
 	for id in p_players:
@@ -104,6 +107,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_theater.build($Wall)
 	_build_hud()
 	_build_lamps()
+	_build_pads()
 	# Die eigene Figur steht links neben der Wand und schaut zu ihr.
 	if is_participant():
 		_character = CharacterScene.instantiate()
@@ -523,6 +527,44 @@ func _build_lamps() -> void:
 
 
 var _flash_colors: Array = []
+## Am Controller: über jeder Lampe ein unsichtbarer Knopf, den das Steuerkreuz findet (ui/menu_pad.gd). Mit der Maus nicht da.
+var _pads: Control
+
+
+func _build_pads() -> void:
+	_pads = Control.new()
+	_pads.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud.add_child(_pads)
+	_pads.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for cell in _grid * _grid:
+		var button := Button.new()
+		button.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		button.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS # wie der Mausklick: schon beim Drücken
+		for state: String in ["normal", "hover", "pressed", "disabled", "focus"]:
+			button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+		button.pressed.connect(_click.bind(cell))
+		button.focus_entered.connect(_on_lamp_hover.bind(cell, true))
+		button.focus_exited.connect(_on_lamp_hover.bind(cell, false))
+		_pads.add_child(button)
+		MenuPad.reach(button)
+		if cell == _grid * _grid / 2:
+			MenuPad.first(button)
+
+
+## Die Knöpfe liegen genau auf den Lampen (jedes Bild: Das Fenster darf sich ändern).
+func _place_pads() -> void:
+	var camera := get_viewport().get_camera_3d()
+	PadPlay.offer(_pads, _can_click())
+	if camera == null or not _can_click():
+		return
+	var half := LAMP_SIZE * float(GRID) / _grid / 2.0
+	for cell in _pads.get_child_count():
+		var at := _lamp_nodes[cell].global_position
+		var a := camera.unproject_position(at + Vector3(-half, half, 0))
+		var b := camera.unproject_position(at + Vector3(half, -half, 0))
+		var button: Button = _pads.get_child(cell)
+		button.position = a
+		button.size = b - a
 
 
 ## Lampe für eine Weile in einer Farbe leuchten lassen.
@@ -550,6 +592,7 @@ func _update_lamp_colors() -> void:
 		return
 	var now := Time.get_ticks_msec() / 1000.0
 	var clickable := _can_click()
+	_place_pads()
 	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if clickable and _hovered >= 0 else Input.CURSOR_ARROW)
 	for cell in _lamp_nodes.size():
 		var mat := _lamp_mats[cell]
