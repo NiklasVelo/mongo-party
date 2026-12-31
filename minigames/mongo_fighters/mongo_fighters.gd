@@ -1063,7 +1063,7 @@ func _local_input_menu() -> void:
 			_pick(posmod(_select_index + 1, count), false)
 		elif Input.is_action_just_pressed(&"jump") or joy["jump"] or joy["light"]:
 			_pick(_select_index, true)
-	if _watching_others():
+	if _phase != Phase.PRACTICE and _watching_others(): # in der Probe kämpft man selbst, dort liest _read_input den Controller
 		var joy := _joy_state() # nur einmal je Bild: Er merkt sich, was schon gedrückt war
 		var row: int = _hud.tips.next_row() if _hud.tips.is_open else -1
 		if row >= 0 and not _is_bot and (joy["left"] or joy["right"]):

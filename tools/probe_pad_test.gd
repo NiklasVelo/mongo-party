@@ -189,6 +189,17 @@ func _pad_fighters() -> void:
 	_go(game)
 	await _until(func() -> bool: return game._training != null, 5.0)
 	await _frames(3)
+	# Bei hoher Bildrate liegen viele Bilder zwischen zwei Physikschritten: Der Schlag muss bis zum nächsten warten
+	game.set_physics_process(false)
+	var event := InputEventJoypadButton.new()
+	event.button_index = JOY_BUTTON_X
+	event.pressed = true
+	Input.parse_input_event(event)
+	await _frames(5)
+	_check(game._read_input(0.0)["attack"] == "light", "Fighters: Ein Schlag geht zwischen zwei Physikschritten verloren")
+	await _press(JOY_BUTTON_X, false)
+	game._read_input(0.0)
+	game.set_physics_process(true)
 	for step: Array in [["light", JOY_BUTTON_X, "X"], ["heavy", JOY_BUTTON_Y, "Y"], ["special", JOY_BUTTON_B, "B"], ["block", JOY_BUTTON_LEFT_SHOULDER, "LB"]]:
 		_check(game._training.next_step() == step[0], "Fighters: Schritt %s ist nicht dran" % step[0])
 		_names(game._practice_hint() + Keybinds.label(game.Training.ACTIONS[step[0]]), ["[%s]" % step[2]], "Fighters")
