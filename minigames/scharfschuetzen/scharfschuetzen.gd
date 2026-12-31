@@ -14,6 +14,7 @@ extends Minigame
 ## Hier steht nur Ablauf, Netz und Waffe. Karten: sniper_karten.gd, sniper_map.gd, sniper_bau.gd, karten/. Kulisse:
 ## sniper_kulisse.gd. Anzeigen: sniper_hud.gd. Schüsse, Zone, Kugelkamera: sniper_effekte.gd. Bots: sniper_bots.gd.
 
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const SniperMap := preload("res://minigames/scharfschuetzen/sniper_map.gd")
 const Karten := preload("res://minigames/scharfschuetzen/sniper_karten.gd")
 const Bau := preload("res://minigames/scharfschuetzen/sniper_bau.gd")
@@ -137,6 +138,7 @@ func _ready() -> void:
 
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	PadPlay.make(self)
 	_map.build(_map_root, _map_info["id"])
 	NetworkManager.log_info("Scharfschützen: Karte %s" % _map.id)
 	var kulisse := Kulisse.new()

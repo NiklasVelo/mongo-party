@@ -16,6 +16,7 @@ extends Minigame
 ## Spielleiters ist die alte Vorhersage in _update_remote_planes. Prüfungen des Servers rechnen
 ## weiter mit den gemeldeten Zuständen (_net), nie mit dem Gezeigten.
 
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const Terrain := preload("res://minigames/flieger/terrain.gd")
 const Countryside := preload("res://minigames/flieger/landschaft.gd")
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
@@ -139,6 +140,7 @@ var _gas_bar: HudKit.Bar
 var _board: HudKit.Board
 var _feed: VBoxContainer
 var _reticle: Control
+var _hint_label: Label
 var _hit_flash := 0.0
 
 # Nur Server
@@ -159,6 +161,7 @@ var _is_bot := false
 # --- Lebenszyklus ------------------------------------------------------------------
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	PadPlay.make(self)
 	_durchgaenge = 1 if p_players.size() >= 5 else 2
 	_terrain.build(_world)
 	if not NetworkManager.is_dedicated_server():
@@ -1177,11 +1180,18 @@ func _build_hud() -> void:
 	kit.add(_board, HudKit.TOP_RIGHT)
 	var hint := _label(root, 16, Control.PRESET_CENTER_BOTTOM, Vector2(0, -24))
 	hint.add_theme_color_override("font_color", PartyTheme.SOFT)
-	hint.text = Keybinds.fill(tr("Maus lenken · {move_forward.1}/{move_back.1} Gas · {move_left.1}/{move_right.1} rollen · {primary} MG · {reload} nachladen"))
+	_hint_label = hint
+	refill_keys()
 	_feed = VBoxContainer.new()
 	_feed.position = Vector2(20, 80)
 	root.add_child(_feed)
 	_update_scores()
+
+
+## Anderes Eingabegerät (pad_play.gd): Der Hinweis steht die ganze Runde.
+func refill_keys() -> void:
+	if _hint_label:
+		_hint_label.text = Keybinds.fill(tr("{look} lenken · {move_forward.1}/{move_back.1} Gas · {move_left.1}/{move_right.1} rollen · {primary} MG · {reload} nachladen"))
 
 
 func _label(root: Control, size: int, preset: Control.LayoutPreset, offset: Vector2) -> Label:
