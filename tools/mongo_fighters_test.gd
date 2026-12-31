@@ -637,6 +637,7 @@ func _test_bench() -> void:
 					var what := "Tribüne, %d Spieler, selbst %s, Kampf %s, Kämpfer bei %s" % [count, own, fighting, spots]
 					var rects: Array = game._bench_names.rects.values()
 					_check(rects.size() == count - 2 or absf(spots[0] + spots[1]) > 0.1, what + ": nur %d Namen zu sehen" % rects.size())
+					_check(not _name_on_text(game), what + ": Name auf Held und Rolle oder auf „Du schaust zu“")
 					for i in rects.size():
 						for j in i:
 							_check(not rects[i].intersects(rects[j]), what + ": zwei Namen übereinander")
@@ -644,6 +645,17 @@ func _test_bench() -> void:
 							_check(not rects[i].intersects(board), what + ": Name unter einer Anzeige")
 						for id: int in [fight["a"], fight["b"]]:
 							_check(not rects[i].intersects(game._bench_names.fighter_rect(game._views[id], game._camera)), what + ": Name auf dem eines Kämpfers")
+			# Beide laufen hin und her: Auch unterwegs darf kein Name über einen anderen gleiten
+			var crossed := 0
+			for step in 240:
+				for side in 2:
+					var x := 5.5 * sin(step / 60.0 * (1.7 if side else 2.6)) + side
+					(game._views[fight["b" if side else "a"]] as FighterView).show_at(Vector3.ZERO, Vector2(x, 0), 1 - 2 * side, 1)
+				game._update_camera(DT)
+				var places := _shown_names(game)
+				for i in places.size():
+					crossed += 1 if range(i).any(func(j: int) -> bool: return places[i].grow(-2.0).intersects(places[j])) else 0
+			_check(crossed == 0, "Tribüne, %d Spieler, selbst %s: Namen laufen im Kampf %d-mal übereinander" % [count, own, crossed])
 			game._end_fight(0, fight["a"], fight["b"], "K.O.!") # Ergebnis: ohne Uhr, aber mit dem Namen der Runde
 			game._update_hud()
 			game._snap_camera()
@@ -651,6 +663,16 @@ func _test_bench() -> void:
 			title = Rect2(title.get_center() - game._hud._round.get_minimum_size() / 2.0, game._hud._round.get_minimum_size())
 			for id: int in game._bench_names.rects:
 				_check(not game._bench_names.rects[id].intersects(title), "Tribüne, %d Spieler: Name %d auf der Runde" % [count, id])
+			_check(not _name_on_text(game), "Tribüne, %d Spieler, selbst %s: Name beim Ergebnis auf Held und Rolle oder auf „Du schaust zu“" % [count, own])
+			(game._views[game._next[0]] as FighterView).cheer_to_camera() # im Spiel jubelt er da schon eine Weile
+			game._finish_tournament()
+			game._finale._process(3.0) # Kamera beim Sieger
+			game._snap_camera()
+			var names: Array = game._bench_names.rects.values()
+			_check(game._finale.is_shown() and (count < 12 or not names.is_empty()), "Schlussbild, %d Spieler: keine Namen auf der Tribüne" % count)
+			for i in names.size():
+				_check(names[i].position.y >= 54.0, "Schlussbild, %d Spieler: Name unter dem Balken oben" % count)
+				_check(range(i).all(func(j: int) -> bool: return not names[i].intersects(names[j])), "Schlussbild, %d Spieler: zwei Namen übereinander" % count)
 			var xs: Array = game._out.filter(func(id: int) -> bool: return game._views[id].seated).map(func(id: int) -> float: return game._views[id].position.x)
 			xs.sort()
 			if count > 3:
@@ -659,6 +681,31 @@ func _test_bench() -> void:
 			await _frames(2)
 	_check(gaps[4] > gaps[12] + 1.0, "Tribüne: wenige sitzen so eng wie viele %s" % gaps)
 	get_window().size = before
+
+
+## Wo die Namen der Tribüne gerade wirklich stehen (aus den Schildern gelesen, nicht aus der Rechnung).
+func _shown_names(game: Node) -> Array[Rect2]:
+	var places: Array[Rect2] = []
+	for id: int in game._bench_names.rects:
+		var tag: Label3D = game._views[id].character.get_node("Model/NameTag")
+		var size: Vector2 = game._bench_names.rects[id].size
+		var middle: Vector2 = game._camera.unproject_position(tag.global_position) - Vector2(0, tag.offset.y * game._bench_names._letter(tag, game._camera))
+		places.append(Rect2(middle - size / 2.0, size))
+	return places
+
+
+## Liegt ein Name der Tribüne auf „Ritter Rüdiger · …“ unter den Balken oder auf „Du schaust zu: …“?
+func _name_on_text(game: Node) -> bool:
+	var texts: Array[Rect2] = []
+	for side in 2:
+		var label: Label = game._hud._heroes[side]
+		var width := label.get_minimum_size().x
+		var place := label.get_global_rect()
+		texts.append(Rect2(place.end.x - width if side else place.position.x, place.position.y, width, place.size.y))
+	if game._spectate_banner and game._spectate_banner.visible:
+		texts.append(game._spectate_banner.rect())
+	return game._bench_names.rects.values().any(func(name_rect: Rect2) -> bool:
+		return texts.any(func(text: Rect2) -> bool: return text.intersects(name_rect)))
 
 
 func _test_tip_count() -> void:

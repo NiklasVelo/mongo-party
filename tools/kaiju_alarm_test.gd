@@ -3,7 +3,7 @@ extends Node
 ##   godot --headless --path . res://tools/kaiju_alarm_test.tscn
 ## Endet mit 0 (alles gut) oder 1. Der Weg über das echte Netz: tools/kaiju_alarm_lauf.sh AUSGABEORDNER [PORT [BOTS [STÄRKE]]]
 ## Geprüft: Anmeldung, Stadt (Saat, Straßen frei, Startplätze), Trefferzylinder, Schüsse (Treffer,
-## Abklingzeit, auch wenn der Server hängt, Häuser im Weg), Prankenhieb, Laternenstrahl (Ankündigung, Treffer erst nach
+## Abklingzeit, auch wenn der Server hängt, Häuser im Weg), Sperre beim Ein- und Aussteigen (auch wenn der Server hängt), Prankenhieb, Laternenstrahl (Ankündigung, Treffer erst nach
 ## der Ladezeit), Stampfen, Zertrampeln, Rückkehr, Panzer
 ## (Leuchten und Hinweis, Einsteigen, Fahren mit der Panzer-Vorlage, Lackierung, Aussteigen in der
 ## alten Richtung, Lebensbalken blitzt), Flugzeug (Skin des Spielers, Abheben, Zielhilfe, Treibstoff,
@@ -40,6 +40,7 @@ func _ready() -> void:
 	await _test_setup()
 	await _test_fire()
 	await _test_server_hang()
+	await _test_switch_lock()
 	await _test_swipe()
 	await _test_beam()
 	await _test_beam_charge()
@@ -56,7 +57,7 @@ func _ready() -> void:
 	await _test_bot_dodge()
 	await _test_twelve()
 	# Ein Skriptfehler bricht nur die eine Funktion ab, das darf nicht als bestanden gelten
-	_check(_done.size() == 21, "nicht bis zum Ende gekommen: %s" % [_done])
+	_check(_done.size() == 22, "nicht bis zum Ende gekommen: %s" % [_done])
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -305,6 +306,64 @@ func _under_hang(game: Kaiju, report: Callable, sent: Array, every: int, cooldow
 			await get_tree().create_timer(0.0).timeout # nach der Arbeit dieses Bilds
 			OS.delay_msec(hang)
 	return game.event_counts["schuss"] + game.event_counts["angriff"] - before
+
+
+## Wer ein- oder aussteigt, darf es SWITCH_LOCK lang nicht noch einmal. Hängt der Server in dieser Zeit, zählt sie trotzdem weiter:
+## Der nächste Tastendruck danach muss gelten. Ohne Hänger kommt keiner zu früh durch.
+func _test_switch_lock() -> void:
+	var game := _start(4, 2)
+	_park(game, [1])
+	_put(game, 1, Rules.TANK_SPOTS[0] + Vector3(2, 0, 0))
+	var lock := int(game.SWITCH_LOCK * 1000.0)
+	var lost := []
+	# Dauer des Hängers und wann er nach dem Einsteigen beginnt (ms)
+	for case: Array in [[0, 0], [200, 700], [500, 100], [500, 1300], [1000, 700], [2500, 700]]:
+		await _board(game)
+		var began := Time.get_ticks_msec()
+		while Time.get_ticks_msec() < began + case[1]:
+			await get_tree().process_frame
+		await get_tree().create_timer(0.0).timeout # nach der Arbeit dieses Bilds
+		OS.delay_msec(case[0])
+		await get_tree().process_frame # hier kommen Meldungen aus dem Hänger an
+		while Time.get_ticks_msec() < began + lock + 40: # gut zwei Bilder Luft: Ohne Hänger gilt die Sperre nach Bildern
+			await get_tree().process_frame
+		game._server_interact(1)
+		if game._unit[1] != Rules.Unit.FOOT:
+			lost.append(case[0])
+	print("  Aussteigen %d ms nach dem Einsteigen: verworfen nach Hängern (ms) %s" % [lock + 40, lost])
+	_check(lost.is_empty(), "Aussteigen nach einem Serverhänger verworfen (ms): %s" % [lost])
+	# Dauerdrücken ohne Hänger: Der Wechsel kommt erst, wenn die Sperre nach einer der beiden Uhren ganz um ist
+	await _board(game)
+	var from := Time.get_ticks_msec()
+	var elapsed := game._elapsed
+	game._server_interact(1)
+	_check(game._unit[1] == Rules.Unit.TANK, "zwei Tastendrücke im selben Bild: beide gelten")
+	from = mini(from, _boarded)
+	while game._unit[1] == Rules.Unit.TANK and Time.get_ticks_msec() < from + 4 * lock:
+		await get_tree().process_frame
+		game._server_interact(1)
+	var waited := Time.get_ticks_msec() - from
+	print("  Dauerdrücken: ausgestiegen nach %d ms" % waited)
+	_check(game._unit[1] == Rules.Unit.FOOT and (waited >= lock or game._elapsed - elapsed >= game.SWITCH_LOCK - 0.001),
+			"Sperre ohne Hänger zu kurz oder ohne Ende (%d ms)" % waited)
+	await _stop(game)
+	_done.append("sperre")
+
+
+var _boarded := 0 # Wanduhr (ms) kurz vor dem Einsteigen
+
+
+## Spieler 1 steigt in den ersten Panzer; eine alte Sperre ist da längst um.
+func _board(game: Kaiju) -> void:
+	if game._unit[1] != Rules.Unit.FOOT:
+		game._switch_ready.clear()
+		game._server_interact(1)
+	game._switch_ready.clear()
+	_put(game, 1, (game._tanks[0]["pos"] as Vector3) + Vector3(2, 0, 0))
+	await _frames(2)
+	_boarded = Time.get_ticks_msec()
+	game._server_interact(1)
+	_check(game._unit[1] == Rules.Unit.TANK, "Einsteigen klappt nicht")
 
 
 func _test_swipe() -> void:

@@ -114,6 +114,7 @@ var _beam_shot := {} # Strahl, der gerade lädt: { at (_elapsed), pos, yaw, pitc
 var _respawn_at := {}
 var _protect_until := {}
 var _switch_ready := {} # Spieler-ID -> _elapsed, ab wann er wieder ein- oder aussteigen darf
+var _switch_msec := {} # dasselbe nach der Wanduhr (ms)
 var _fuel := {}
 var _vehicle_wait := {} # "tank0", "jet1", "mecha" -> _elapsed, ab wann wieder bereit
 
@@ -560,7 +561,9 @@ func _rpc_interact() -> void:
 func _server_interact(id: int) -> void:
 	if not is_server() or not _running or _game_over or not _army.has(id):
 		return
-	if _elapsed < float(_switch_ready.get(id, 0.0)):
+	# Hängt der Server, geht _elapsed nach (siehe _cooled_down), dann gilt die Wanduhr. Anders als dort ohne Nachsicht: Sie zählt
+	# erst ab dem Wechsel selbst, so ist die Sperre ohne Hänger nie kürzer als vorgesehen.
+	if _elapsed < float(_switch_ready.get(id, 0.0)) and Time.get_ticks_msec() < int(_switch_msec.get(id, 0)):
 		return
 	var pos := _unit_pos(id)
 	var before: int = _unit[id]
@@ -604,6 +607,7 @@ func _server_interact(id: int) -> void:
 			_set_unit_all(id, FOOT, Rules.UNIT_HP[FOOT], true, _free_spot(Vector3(pos.x, 0, pos.z) + Vector3(0, 0, 3.5)))
 	if _unit[id] != before:
 		_switch_ready[id] = _elapsed + SWITCH_LOCK
+		_switch_msec[id] = Time.get_ticks_msec() + int(SWITCH_LOCK * 1000.0)
 		if before != FOOT:
 			_protect_until.erase(id) # Schutz nur beim Einsteigen und bei der Rückkehr
 

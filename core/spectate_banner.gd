@@ -46,6 +46,14 @@ func show_name(text: String, color: Color) -> void:
 	_panel.position.y = _free_y()
 
 
+## Platz auf dem Bildschirm (leer, wenn ausgeblendet). Aus dem Text gerechnet: Der Kasten selbst wächst erst im nächsten Bild mit.
+func rect() -> Rect2:
+	if not visible:
+		return Rect2()
+	var need := _panel.get_combined_minimum_size()
+	return Rect2((_panel.get_viewport_rect().size.x - need.x) / 2.0, _panel.position.y, need.x, need.y)
+
+
 func _process(_delta: float) -> void:
 	if visible and Time.get_ticks_msec() > _until:
 		visible = false
