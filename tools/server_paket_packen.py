@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Packt das Serverpaket (Aufruf aus tools/server_paket.sh): server_paket_packen.py BAUORDNER AUSGABEORDNER VERSION
 
-FILES nennt jede Datei, sonst kommt nichts hinein. Vor dem Schreiben wird jede Datei auf Schlüssel geprüft, Textdateien auch auf Passwörter."""
+FILES nennt jede Datei, sonst kommt nichts hinein. Vor dem Schreiben wird jede Datei auf Server-Schlüssel geprüft, Textdateien auch auf private Schlüssel und Passwörter."""
 import hashlib, pathlib, re, stat, sys, zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -23,7 +23,7 @@ FILES = {
 }
 PROGRAM = (".x86_64", ".sh")               # nach dem Entpacken gleich ausführbar
 BINARY = (".x86_64", ".exe", ".pck")
-KEY = re.compile(rb"mongo-server-[A-Za-z0-9_-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY")
+KEY = re.compile(rb"mongo-server-[A-Za-z0-9_-]{20,}")  # in jeder Datei; „PRIVATE KEY“ nur in Textdateien, denn Godots TLS-Bibliothek bringt den Text in jede Programmdatei
 SECRET = re.compile(rb"PRIVATE KEY|^(?:\xef\xbb\xbf)?[ \t]*(?:password|key_file)[ \t]*=[ \t]*[^\s]", re.M | re.I)  # wie ServerConfig liest
 
 
