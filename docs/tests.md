@@ -113,3 +113,25 @@ Drei Fallen, die schon wackelige Tests gemacht haben:
   ewig mit. Das Spiel selbst lädt Minispiele deshalb im Hauptthread (`GameManager._begin_loading`).
 - **Drei `physics_frame` sind nicht drei Bilder.** Nach einem Hänger holt Godot mehrere Physikschritte in einem Bild nach, `_process`
   lief dann noch gar nicht (in `battle_royale_test` zielte die Kamera noch in die alte Richtung). Wer beides braucht, wartet auf beides.
+
+## Absturz oder Hänger im Log lesen
+
+Beides tritt nur alle paar hundert Läufe auf. **Vor dem Wiederholen das Log wegkopieren** (`logs/<test>.log`): Der nächste
+Lauf in denselben Ordner löscht es, und ohne die Adressen darin ist die Stelle nicht mehr zu finden.
+
+**Absturz** („Program crashed with signal …“): Die Zeile „/root: The caller thread can't call … `propagate_notification()`“ davor
+ist nicht die Ursache. Sie kommt von Godots Absturz-Melder und heißt nur: Es war nicht der Hauptthread. Welcher es war, sagen
+die Adressen darunter (Godot 4.7.2, Linux, offizielles Programm; sie sind bei jedem Lauf gleich):
+
+| Im Rückverfolgen steht | Es war |
+|---|---|
+| `4406195` | der Ton-Thread ohne Tonausgabe (`--headless`) |
+| `3b19889` und darüber `48f7c18` oder `48f7c21`, dazu `4406195` | der bekannte Fehler godot#124217, den `core/audio_guard.gd` abfängt. Dann hat der Wächter eine Lücke |
+| `3b19652`, dazu `4406195` | ein `VideoStreamPlayer` (Clip im Ladescreen) wurde gelöscht, während der Ton-Thread noch darin steckte: Er wurde nicht mit `guard_video` aus `core/audio_guard.gd` angemeldet |
+| kein `4406195` | nicht der Ton: Physik (Jolt), Namensauflösung oder ein anderer Hilfsthread |
+
+**Hänger**: Ein Test, der ohne Ausgabe stehen bleiben kann, startet `tools/haenger_melder.gd` (so `kosmetik_menue_test`). Steht der
+Hauptthread 40 s, schreibt ein eigener Thread „HÄNGER“ ins Log: den Schritt, je Thread Zustand und Rechenzeit und die
+Adressen auf dem Stapel des Hauptthreads. „S“ mit 0 Takten heißt, er wartet (Sperre, Verklemmung); „R“ mit rund
+50 Takten, er dreht sich im Kreis. „LANGSAM ODER WARTET“ heißt, Bilder laufen, aber ein Schritt dauert über 200 s: Bei
+wenigen Bildern war der Rechner überlastet, bei vielen wartet der Test auf etwas, das nicht kommt. Fehlt schon der erste Schritt, hing Godot vor dem Test, beim Starten oder Laden.

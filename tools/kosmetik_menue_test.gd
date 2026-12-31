@@ -5,6 +5,7 @@ extends Node
 ## springen und der Fokus nicht verloren gehen. Endet mit 0 (alles gut) oder 1.
 ## Testlauf-Zeit: 600   (rund 180 s reine Rechenzeit, auf vollem Rechner 230 bis über 300 s Wanduhr)
 
+const HaengerMelder := preload("res://tools/haenger_melder.gd")
 const Wardrobe := preload("res://ui/wardrobe.gd")
 const Cosmetic := preload("res://core/cosmetics/cosmetic.gd")
 const CosmeticRegistry := preload("res://core/cosmetics/cosmetic_registry.gd")
@@ -13,12 +14,14 @@ const CosmeticStats := preload("res://core/cosmetics/cosmetic_stats.gd")
 const ME := 1
 
 var _menu: Wardrobe
+var _watch_stall: HaengerMelder # Task 3632: blieb einmal ohne Ausgabe bis zum Zeitlimit stehen
 var _scroll: ScrollContainer
 var _failed := 0
 var _checks := 0
 
 
 func _ready() -> void:
+	_watch_stall = HaengerMelder.start(self)
 	# Host ohne Netzwerk: Die Auswahl landet direkt beim „Server“
 	NetworkManager.mode = NetworkManager.Mode.HOST
 	NetworkManager.set("_joined", true)
@@ -37,12 +40,22 @@ func _ready() -> void:
 	_check(Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size).encloses(
 			_menu.find_child("*PanelContainer*", false, false).get_global_rect()), "Fenster passt nicht in 1280x720")
 	for slot: String in Cosmetic.SLOTS:
+		_step("Kategorie " + slot)
 		await _test_slot(slot)
+	_step("Tasten")
 	await _test_keys()
+	_step("Gesperrte")
 	await _test_locked()
+	_step("Freischalten")
 	await _test_unlock()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
+
+
+## Steht sofort im Log: Bei einem Hänger sieht man, wie weit der Test kam.
+func _step(what: String) -> void:
+	_watch_stall.step = what
+	print("%.1f s: %s" % [Time.get_ticks_msec() / 1000.0, what])
 
 
 func _check(ok: bool, what: String) -> void:

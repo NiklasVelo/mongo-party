@@ -10,6 +10,7 @@ extends HBoxContainer
 ## Auszeichnung in den Texten: *Ziel* gold, {aktion} Taste hellblau (wie Keybinds.fill), ~Gefahr~ rot.
 
 const PadPlay := preload("res://minigames/shared/pad_play.gd")
+const MixGuard := preload("res://core/audio_guard.gd")
 const TIPS_PATH := "res://assets/ladeclips/tipps.json"
 const CLIP_DIR := "res://assets/ladeclips/"
 ## Größe des Clips im Ladescreen (Aufnahme 960×540, wird verkleinert und bleibt so auch auf großen Bildschirmen scharf).
@@ -64,6 +65,7 @@ func _build(info: MinigameInfo, mutation: MutationInfo, notes: Array[String], in
 	var path := clip_path(info, mutation)
 	if path != "":
 		player = VideoStreamPlayer.new()
+		MixGuard.guard_video(player) # sonst stürzt der Ton-Thread ab und zu beim Schließen des Ladescreens ab
 		player.stream = load_stream(path)
 		player.expand = true
 		player.loop = true
