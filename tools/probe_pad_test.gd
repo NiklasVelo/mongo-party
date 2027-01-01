@@ -35,7 +35,7 @@ func _ready() -> void:
 		"hot_potato": _pad_potato, "stichfest": _pad_stichfest, "mongo_kueche": _pad_kitchen, "piratenschiffe": _pad_pirates,
 		"kaiju_alarm": _pad_kaiju, "runner_sniper": _pad_sniper, "tung_sahur": _pad_tung, "mongo_imbiss": _pad_imbiss, "mongo_taktik": _pad_taktik,
 		"kissenschlacht": _pad_pillow, "rocket_mongos": _pad_rocket, "schwerkraft_billard": _pad_billiard, "mongo_mechs": _pad_mechs, "brueckenbauer": _pad_bridge,
-		"battle_royale": _pad_royale, "seifenkiste": _pad_soapbox, "jump_and_run": _pad_jump, "wechsel": _pad_switch, "plattform_fallen": _pad_tiles, "sand_run": _pad_sand, "bodenlava": _pad_lava, "sumo_ring": _pad_sumo, "malerei": _pad_paint, "tasten_duell": _pad_mash, "klavier_hero": _pad_piano, "pointen_battle": _pad_punchline, "kritzel_raten": _pad_scribble, "lampenfieber": _pad_lamps, "schleuder_mongos": _pad_sling, "mongo_panzer": _pad_tank, "flieger": _pad_plane, "kartrennen": _pad_kart, "verstecken": _pad_hide, "scharfschuetzen": _pad_snipers, "lasertag": _pad_laser, "wissensabfrage": _pad_quiz, "pferderennen": _pad_horses, "mongo_boerse": _pad_market, "mongo_date": _pad_date, "chaos_minigolf": _pad_golf, "flugabwehr": _pad_flak, "uboot_sonar": _pad_sonar, "ritterturnier": _pad_knights, "menue": _pad_menu, "ladescreen": _pad_loading_screen, "emote_rad": _pad_wheel, "texte": _pad_texts,
+		"battle_royale": _pad_royale, "seifenkiste": _pad_soapbox, "jump_and_run": _pad_jump, "wechsel": _pad_switch, "plattform_fallen": _pad_tiles, "sand_run": _pad_sand, "bodenlava": _pad_lava, "sumo_ring": _pad_sumo, "malerei": _pad_paint, "tasten_duell": _pad_mash, "klavier_hero": _pad_piano, "pointen_battle": _pad_punchline, "kritzel_raten": _pad_scribble, "lampenfieber": _pad_lamps, "schleuder_mongos": _pad_sling, "mongo_panzer": _pad_tank, "flieger": _pad_plane, "kartrennen": _pad_kart, "verstecken": _pad_hide, "scharfschuetzen": _pad_snipers, "lasertag": _pad_laser, "wissensabfrage": _pad_quiz, "pferderennen": _pad_horses, "mongo_boerse": _pad_market, "mongo_date": _pad_date, "chaos_minigolf": _pad_golf, "flugabwehr": _pad_flak, "uboot_sonar": _pad_sonar, "ritterturnier": _pad_knights, "menue": _pad_menu, "ladescreen": _pad_loading_screen, "emote_rad": _pad_wheel, "texte": _pad_texts, "bildschirmtastatur": _pad_layout,
 	}
 	var only := CmdLine.get_value("nur").split(",", false)
 	for id: String in jobs:
@@ -2099,6 +2099,35 @@ func _drawn_rect(game: Minigame, control: Control) -> Rect2:
 	var zoom := minf(rect.size.x / game.CANVAS.x, rect.size.y / game.CANVAS.y)
 	var drawn := Vector2(game.CANVAS) * zoom
 	return Rect2(rect.get_center() - drawn / 2.0, drawn)
+
+
+## Die Bildschirmtastatur ist angeordnet wie eine Tastatur der Menüsprache, auch wenn sie schon offen ist.
+func _pad_layout() -> void:
+	var edit := LineEdit.new()
+	add_child(edit)
+	var board := preload("res://ui/pad_keyboard.gd").new()
+	board.setup(edit)
+	add_child(board)
+	var rows := func() -> Array:
+		var text := "".join(board._keys.map(func(key: Button) -> String: return key.text))
+		return [text.substr(10, 10), text.substr(20, 10), text.substr(30)]
+	_check(rows.call() == ["qwertzuiop", "asdfghjklü", "yxcvbnmöäß"], "Bildschirmtastatur deutsch: %s" % [rows.call()])
+	Languages.apply("en")
+	await _frames(2)
+	_check(rows.call() == ["qwertyuiop", "asdfghjkl'", "zxcvbnm,.-"], "Bildschirmtastatur englisch: %s" % [rows.call()])
+	board._keys[15].pressed.emit()
+	board._toggle_case()
+	board._keys[30].pressed.emit()
+	_check(edit.text == "yZ", "Bildschirmtastatur englisch tippt „%s“" % edit.text)
+	board._toggle_signs()
+	_check(rows.call()[0] == "!?.,:;-_+*", "Bildschirmtastatur: Zeichen auf Englisch: %s" % rows.call()[0])
+	board._toggle_signs()
+	board._toggle_case()
+	Languages.apply("de")
+	await _frames(2)
+	_check(rows.call()[0] == "qwertzuiop", "Bildschirmtastatur: wieder deutsch: %s" % rows.call()[0])
+	board.free()
+	edit.free()
 
 
 func hud_of(game: Minigame) -> Callable:

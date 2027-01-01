@@ -4,6 +4,8 @@ extends VBoxContainer
 
 const MenuPad := preload("res://ui/menu_pad.gd")
 const LETTERS := ["1234567890", "qwertzuiop", "asdfghjklü", "yxcvbnmöäß"]
+## Auf Englisch wie auf einer englischen Tastatur, statt der Umlaute das, was in Wörtern vorkommt
+const LETTERS_ENGLISH := ["1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm,.-"]
 const SIGNS := ["1234567890", "!?.,:;-_+*", "/\\()=&%$§#", "@€\"'<>|~^°"]
 const KEY_SIZE := Vector2(48, 34)
 
@@ -54,6 +56,11 @@ func _process(_delta: float) -> void:
 	visible = MenuPad.using
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and not _keys.is_empty():
+		_label_keys()
+
+
 func _line() -> HBoxContainer:
 	var line := HBoxContainer.new()
 	line.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -71,7 +78,8 @@ func _key(text: String, minimum: Vector2) -> Button:
 
 
 func _label_keys() -> void:
-	var rows: Array = SIGNS if _signs else LETTERS
+	var letters := LETTERS if Languages.active() == Languages.ORIGINAL else LETTERS_ENGLISH
+	var rows: Array = SIGNS if _signs else letters
 	for i in _keys.size():
 		var ch: String = rows[i / 10][i % 10]
 		_keys[i].text = ch.to_upper() if _upper and ch != "ß" else ch
