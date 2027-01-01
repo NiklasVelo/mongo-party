@@ -6,14 +6,14 @@ const BrMap := preload("res://minigames/battle_royale/br_map.gd")
 const MAP_SIZE := BrMap.HALF * 2.0
 
 ## "at": Mitte des Ortes (x/z in Metern), Berg und See ein Stück auseinandergerückt, damit beide Schilder Platz haben.
-## Namen mit Stabreim; im Englischen eigene, keine Übersetzung.
+## Namen mit Stabreim; im Englischen eigene, keine Übersetzung. Jeder nennt etwas, das man dort sieht.
 const PLACES: Array[Dictionary] = [ # loc
-	{ "id": "town", "at": Vector2(0, 0), "name": "Mietwucher-Meile" },
-	{ "id": "forest", "at": Vector2(-72, -62), "name": "Funkloch-Fürstentum" },
-	{ "id": "mountain", "at": Vector2(80, -62), "name": "Luxus-Latrinen" },
+	{ "id": "town", "at": Vector2(0, 0), "name": "Moneten-Markt" },
+	{ "id": "forest", "at": Vector2(-72, -62), "name": "Holzkopf-Hütten" },
+	{ "id": "mountain", "at": Vector2(80, -62), "name": "Goldklo-Gipfel" },
 	{ "id": "lake", "at": Vector2(26, -110), "name": "Bibber-Badeparadies" },
-	{ "id": "western", "at": Vector2(-76, 75), "name": "Pleite-Palast" },
-	{ "id": "harbor", "at": Vector2(80, 76), "name": "Dauerbaustellen-Dorf" },
+	{ "id": "western", "at": Vector2(-76, 75), "name": "Pleite-Prärie" },
+	{ "id": "harbor", "at": Vector2(80, 76), "name": "Kran-Kai" },
 ]
 
 ## Schriftgröße: Auf dem Bildschirm sollen es auch im kleinen Fenster MIN_PIXELS sein.
