@@ -9,6 +9,7 @@ const WIDTH := 860.0
 const LIST_HEIGHT := 270.0
 const PLACE_WIDTH := 64.0
 const NUMBER_WIDTH := 92.0
+const ROW_INSET := 14 # Innenabstand der Zeilen (add_row)
 const MEDALS := [Color(1.0, 0.82, 0.2), Color(0.8, 0.85, 0.95), Color(0.9, 0.6, 0.35)]
 
 var tabs: Array[Button] = []
@@ -20,6 +21,7 @@ var retry: Button
 var shown := 0
 var _about: Label
 var _head: Control
+var _own_margin: MarginContainer
 ## Steigt mit jeder Anfrage: Antworten auf ältere zählen nicht mehr
 var _attempt := 0
 
@@ -48,7 +50,10 @@ func _ready() -> void:
 	box.add_child(list.get_parent())
 	own = VBoxContainer.new()
 	own.custom_minimum_size.y = 46
-	box.add_child(own)
+	_own_margin = MarginContainer.new()
+	_own_margin.add_child(own)
+	box.add_child(_own_margin)
+	list.resized.connect(_align)
 	add_footer()
 	retry = make_button("Noch einmal laden", func() -> void:
 		tabs[shown].grab_focus() # der Knopf verschwindet gleich
@@ -58,6 +63,13 @@ func _ready() -> void:
 	MenuPad.first(tabs[0])
 	tabs[0].grab_focus.call_deferred()
 	show_period(0)
+
+
+## Kopf und eigene Zeile so breit wie die Liste: Der Rollbalken nimmt ihr rechts Platz weg, solange er da ist.
+func _align() -> void:
+	var bar := maxi(0, roundi((list.get_parent() as ScrollContainer).size.x - list.size.x))
+	_head.add_theme_constant_override("margin_right", ROW_INSET + bar)
+	_own_margin.add_theme_constant_override("margin_right", bar)
 
 
 func show_period(index: int) -> void:
@@ -162,7 +174,7 @@ func _fill(row: HBoxContainer, entry: Dictionary) -> void:
 func _make_head() -> Control:
 	var margin := MarginContainer.new() # so weit eingerückt wie die Zeilen
 	for side in ["left", "right"]:
-		margin.add_theme_constant_override("margin_" + side, 16)
+		margin.add_theme_constant_override("margin_" + side, ROW_INSET)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	margin.add_child(row)
