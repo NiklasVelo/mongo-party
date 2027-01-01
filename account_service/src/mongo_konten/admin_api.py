@@ -16,7 +16,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel, Field
 
-from . import accounts, db, hosting, identities, joining, mood, origins, progress, security, shop
+from . import accounts, db, hosting, identities, joining, mood, origins, overall, progress, security, shop
 from .api import Conn
 from .errors import ApiError
 from .messages import text
@@ -137,6 +137,7 @@ def _status(conn, ident: str, status: str) -> dict:
         conn.execute("UPDATE accounts SET status = ? WHERE id = ?", (status, account["id"]))
         if status == "banned":
             accounts.end_sessions(conn, account["id"])
+        overall.account_changed(conn, account["id"])
         db.audit(conn, WHO, status, account["player_id"])
     return {"ok": True}
 

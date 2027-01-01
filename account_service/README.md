@@ -60,6 +60,9 @@ Spiele vor der Server-ID (ungesetzt = ohne Ende). Der ältere Dienst läuft auf 
 Serverliste und selbst betriebene Server (Migration 017, `hosting.py`, `reach.py`): [`docs/serverliste.md`](../docs/serverliste.md). Ab Werk aus. Der
 ältere Dienst läuft auf derselben Datenbank weiter; selbst betriebene Server nehmen so lange niemanden auf (er prüft weder Passwort noch Sperren).
 
+Gesamtrangliste (Migration 019, `overall.py`): [`docs/gesamtrangliste.md`](../docs/gesamtrangliste.md). Der ältere Dienst läuft auf derselben
+Datenbank weiter; was er in der Zeit annimmt, fehlt danach in der Rangliste.
+
 Private Runden (Migration 015, `rounds.py`): [`docs/private-runden.md`](../docs/private-runden.md). Der ältere Dienst läuft auf derselben
 Datenbank weiter.
 

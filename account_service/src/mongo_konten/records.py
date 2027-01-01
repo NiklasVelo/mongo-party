@@ -108,11 +108,27 @@ def all_records(conn: sqlite3.Connection) -> dict:
 
 # --- Melden --------------------------------------------------------------------------------------
 
+def direction(conn: sqlite3.Connection, table: str, key: str, fastest: bool) -> bool:
+    """Ist in dieser Liste kleiner besser? Die Richtung legt der erste Eintrag fest."""
+    row = conn.execute(f"SELECT fastest FROM {table} WHERE key = ? LIMIT 1", (key,)).fetchone()
+    return fastest if row is None else bool(row["fastest"])
+
+
+def account_values(conn: sqlite3.Connection, entries: list[dict], allow_number: bool) -> list[tuple[int, float]]:
+    """(Konto, Wert) für die Gesamtrangliste; entries wie bei submit_record. Gäste und unmögliche Werte fallen weg."""
+    out = []
+    for entry in entries:
+        holders = [_holder(conn, p, allow_number) for p in entry["players"]]
+        if is_valid(float(entry["value"])) and all(h is not None for h in holders):
+            out += [(h["account_id"], snap(float(entry["value"]))) for h in holders if h is not None and h["account_id"] is not None]
+    return out
+
+
 def _date(raw: str) -> str:
     return raw if _DATE.match(raw or "") else _today()
 
 
-def _version(raw: str) -> str:
+def version(raw: str) -> str:
     """Spielversion des meldenden Servers, "" = unbekannt. Zu lang wird gekürzt: Daran soll kein Rekord scheitern."""
     return security.clean_name(raw)[:VERSION_LENGTH]
 
@@ -146,7 +162,7 @@ def submit_record(conn: sqlite3.Connection, server_id: int, key: str, fastest: b
         "INSERT INTO records (key, value, fastest, holders, date, server_id, at, game_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
         "ON CONFLICT(key) DO UPDATE SET value = excluded.value, holders = excluded.holders, date = excluded.date, "
         "server_id = excluded.server_id, at = excluded.at, game_version = excluded.game_version",
-        (key, best, int(fastest), json.dumps(holders), _date(date), server_id, db.now(), _version(game_version)),
+        (key, best, int(fastest), json.dumps(holders), _date(date), server_id, db.now(), version(game_version)),
     )
     return {"broken": True, "record": get_record(conn, key), "old": old}
 
@@ -174,7 +190,7 @@ def submit_board(conn: sqlite3.Connection, server_id: int, key: str, fastest: bo
             "name = excluded.name, date = excluded.date, at = excluded.at, server_id = excluded.server_id, "
             "game_version = excluded.game_version",
             (key, hkey, holder["account_id"], holder["name"], snap(value), int(fastest), _date(date), db.now(),
-             server_id, _version(game_version)),
+             server_id, version(game_version)),
         )
         changed.add(hkey)
     new = [i for i, r in enumerate(_ordered(conn, key)[:BOARD_SIZE]) if r["holder"] in changed]

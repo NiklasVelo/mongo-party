@@ -178,6 +178,7 @@ Client (mit `Authorization: Bearer <Sitzungs-Token>`, außer Register/Login):
 | GET | `/v1/shop` | Angebot: Stücke mit `source: shop` und Preis, „schon im Besitz“ markiert |
 | POST | `/v1/shop/buy` | `{item, price}` → neuer Münzstand; Preis muss zum Angebot passen (gegen veraltete Anzeige) |
 | GET | `/v1/records` | Rekorde (öffentlich lesbar) |
+| GET | `/v1/overall` | Gesamtrangliste ([gesamtrangliste.md](gesamtrangliste.md)) |
 | POST | `/v1/join-ticket` | `{server: "host:port", ip}` oder `{server_id}` → `{ticket, expires_in: 60, server_id, official, address, port}`; `unknown_server`, wenn der Dienst dort keinen Server kennt; abgelehnt, wenn eine andere Sitzung anwesend ist |
 | POST | `/v1/presence` | Herzschlag des Clients alle 3 s (bis 3.2: 30 s), solange er mit einem Server verbunden ist; `{server, instance, interval}`, `server: null` beim Trennen. Nach drei ausgefallenen Meldungen (9 s) gilt das Konto als weg. Beim Schließen meldet sich das Spiel sofort ab |
 

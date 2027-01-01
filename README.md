@@ -71,6 +71,7 @@ Für KI-Agenten gilt zusätzlich [AGENTS.md](AGENTS.md).
 | [docs/release.md](docs/release.md) | Bauen, Version, Release, experimenteller Build, Server betreiben |
 | [docs/server-hosten.md](docs/server-hosten.md) ([English](docs/server-hosting.en.md)) | Eigenen Server betreiben: Anleitung für alle, ohne Vorwissen |
 | [docs/serverliste.md](docs/serverliste.md) | Serverliste und selbst betriebene Server: Aufbau, Regeln, Portfreigabe, Serverpaket |
+| [docs/gesamtrangliste.md](docs/gesamtrangliste.md) | Gesamtrangliste über alle Minispiele: Punkte, Zeiträume, falsche Einträge entfernen |
 | [docs/kosmetik.md](docs/kosmetik.md), [docs/emotes.md](docs/emotes.md), [docs/klavier.md](docs/klavier.md) | Kosmetik, Emotes, Klavierstücke anlegen |
 | [docs/sprachen.md](docs/sprachen.md) | Sprachen: neue Sprache hinzufügen, Regeln für Texte, Serversprache |
 | [docs/battle_pass.md](docs/battle_pass.md) | Battle Pass: Stufen, Erfahrung, Belohnungen, Mongo-Münzen |
