@@ -6,7 +6,7 @@ import os
 
 from fastapi import FastAPI
 
-from . import API_VERSION, accounts, api, beats, config, db, errors, hashing, hosting_api, origins, progress, reach, throttle, admin_api
+from . import API_VERSION, accounts, api, beats, config, db, errors, hashing, hosting_api, origins, overall, progress, reach, throttle, admin_api
 
 # Festes Testkonto für tools/konten_dev.sh (nur Testmodus mit MONGO_KONTEN_SEED=1): Benutzername tester.
 TEST_ACCOUNT_NUMBER = "1000000000000001"
@@ -52,6 +52,8 @@ def create_app(settings: config.Settings | None = None) -> FastAPI:
     conn = db.connect(settings.db_path)
     try:
         origins.backfill(conn, app.state.rules)
+        with db.Tx(conn):
+            overall.rebuild(conn)
     finally:
         conn.close()
     errors.install(app)

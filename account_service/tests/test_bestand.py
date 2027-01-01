@@ -12,6 +12,7 @@ from mongo_konten import admin, backfill, config, db, origins, progress, rotatio
 
 NOW = 1_800_000_000
 HOSTING = {"switches", "hosted", "server_invites", "server_bans", "server_reports"}
+OVERALL = {"overall_rounds", "overall_values", "overall_places", "overall_scores"}
 OLD = 10                    # letzte Migration vor diesem Umbau
 TOKEN = "sitzung-anna"
 SERVER_KEY = "schluessel-vps"
@@ -101,7 +102,7 @@ def test_nothing_is_lost(old_db, tmp_path):
     for table, rows in before.items():
         kept = [{k: r[k] for k in old} for old, r in zip(rows, after[table])]
         assert kept == rows and len(after[table]) == len(rows), table
-    assert set(after) - set(before) == {"account_identities", "unlock_origins", "round_hosts", "rounds", *HOSTING}
+    assert set(after) - set(before) == {"account_identities", "unlock_origins", "round_hosts", "rounds", *HOSTING, *OVERALL}
     assert all(after[t] == [] for t in HOSTING)  # auch der Schalter der Serverliste: ab Werk aus
     assert after["account_identities"] == after["round_hosts"] == after["rounds"] == []
     assert all(r["server_id"] is None and r["game_version"] == "" for r in after["board_entries"])
@@ -126,6 +127,41 @@ def test_old_accounts_work_as_before(old_db, tmp_path):
     assert boards["records"]["kart"] == {"value": 61.2, "name": "Anna", "date": "2026-12-01"}
     assert [(e["name"], e["value"]) for e in boards["boards"]["kart/runde"]] == [
         ("Anna", 30.5), ("gelöschter Spieler", 31), ("Bot1", 32)]
+
+
+def test_overall_starts_with_what_is_stored(old_db, tmp_path):
+    """Migration 019: „gesamt“ beginnt mit Rekorden, Bestenlisten und Siegen, die gespeichert sind; Woche und Monat leer."""
+    client = make_client(tmp_path, test_mode=False)
+    got = client.get("/v1/overall", params={"period": "all"}, headers=auth(TOKEN)).json()
+    # Anna: Rekord und schnellste Runde in kart (bester Platz zählt), 2 Siege in flieger; 1 Sieg ohne Minispiel gibt keine Punkte.
+    # Carl ist gesperrt, Dora gelöscht; beide fehlen.
+    assert [(e["place"], e["name"], e["points"], e["wins"], e["rounds"]) for e in got["entries"]] == [(1, "Anna", 12, 3, 40), (2, "Bert", 10, 0, 0)]
+    assert got["me"] == {"place": 1, "points": 12, "wins": 3, "rounds": 40}
+    for period in ("week", "month"):
+        assert client.get("/v1/overall", params={"period": period}).json()["entries"] == []
+    after = dump(old_db)
+    assert {(r["account_id"], r["list"]) for r in after["overall_values"]} == {(1, "record:kart"), (1, "board:kart/runde"), (2, "record:imbiss")}
+    assert all(r["server"] == after["servers"][0]["public_id"] for r in after["overall_values"] if r["list"].startswith("record:"))
+    make_client(tmp_path, test_mode=False)  # zweiter Start ändert nichts
+    assert dump(old_db) == after
+
+
+def test_overall_from_database_018(old_db, tmp_path):
+    """Nur der letzte Schritt (018 auf 019), dazu ein Fortschritt, der kein gültiges JSON ist."""
+    conn = db.connect(old_db)
+    for file in sorted(db.MIGRATIONS.glob("*.sql")):
+        if OLD < int(file.name[:3]) <= 18:
+            conn.executescript(f"BEGIN;\n{file.read_text()}\nCOMMIT;")
+    conn.execute("PRAGMA user_version = 18")
+    conn.execute("UPDATE progress SET data = 'kaputt{' WHERE account_id = 2")
+    conn.close()
+    before = dump(old_db)
+    assert db.migrate(old_db) >= 19
+    after = dump(old_db)
+    untouched = set(before) - {"accounts"}  # dort ergänzt backfill.py Fehlendes
+    assert {t: after[t] for t in untouched} == {t: before[t] for t in untouched}
+    rounds = sorted((r["account_id"], r["minigame"], r["wins"], r["rounds"]) for r in after["overall_rounds"])
+    assert rounds == [(1, "", 1, 40), (1, "flieger", 2, 0), (3, "", 6, 40), (5, "", 0, 40)]
 
 
 def sources(path, account_id) -> dict:

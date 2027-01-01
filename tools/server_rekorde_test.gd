@@ -30,9 +30,14 @@ var _reporter := FakeReporter.new()
 
 class FakeReporter extends AccountReporter:
 	var sent: Array = []
+	var bodies := {} # Pfad -> letzte Meldung
+	var round_body := {}
 
-	func send(path: String, _body: Dictionary) -> void:
+	func send(path: String, body: Dictionary) -> void:
 		sent.append(path)
+		bodies[path] = body
+		if body.get("kind") == "round":
+			round_body = body
 
 
 func _ready() -> void:
@@ -206,6 +211,9 @@ func _test_rounds() -> void:
 	GameManager._set_phase(GameManager.Phase.FINAL_RESULTS)
 	for path: String in ["/v1/server/records", "/v1/server/results", "/v1/server/events"]:
 		_check(_reporter.sent.has(path), "Gegenprobe: offiziell meldet %s: %s" % [path, _reporter.sent])
+	for body: Dictionary in [_reporter.bodies["/v1/server/records"], _reporter.round_body]: # für die Gesamtrangliste (overall.py)
+		_check(body.get("game_version") == GameVersion.current() and absf(body.get("finished_at", 0) - Time.get_unix_time_from_system()) < 60.0,
+				"Meldung nennt Version und Zeit: %s" % body)
 	_check(central.get_record("tasten_duell")["name"] == "S2", "Gegenprobe: offiziell zählt zentral")
 	_check(FileAccess.get_file_as_string(ServerRecords.file_of(ID)) == file, "offiziell ändert keine eigene Liste")
 	Account._server_key = ""

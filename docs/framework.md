@@ -217,6 +217,7 @@ für die sofortige Anzeige lokal und meldet als offizieller Server über die War
 wird der aktuelle Name (gelöschte Konten: „gelöschter Spieler“). Der Dienst merkt sich zu jedem Eintrag auch den
 meldenden Server und dessen Spielversion (`game_version`; bei älteren Einträgen unbekannt). Inoffizielle Server zeigen Rekorde nur an;
 Server der Serverliste führen stattdessen ihre eigene Liste ([`serverliste.md`](serverliste.md), „Eigene Rekordliste“).
+Dieselben Meldungen und die Siege ergeben die zentrale **Gesamtrangliste** über alle Minispiele ([`gesamtrangliste.md`](gesamtrangliste.md)).
 
 | Minispiel | Rekord | getrennt nach |
 |---|---|---|

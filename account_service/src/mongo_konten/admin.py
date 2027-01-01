@@ -14,6 +14,8 @@ KONTO = Spieler-ID, Benutzername oder (alte) Kontonummer.
   uv run mongo-konten serverliste [an|aus]                (Serverliste im Spiel; ohne Angabe: Schalter, Server, Meldungen)
   uv run mongo-konten server-ausblenden SERVER-ID | server-einblenden SERVER-ID
   uv run mongo-konten runden                                (private Runden, die gerade laufen)
+  uv run mongo-konten rangliste-entfernen SERVER [VERSION]  (aus der Gesamtrangliste: alles, was dieser Server gemeldet hat;
+                                                             SERVER = Name oder Server-ID)
   uv run mongo-konten fortschritt KONTO                     (Pass, Zähler, Freigeschaltetes anzeigen)
   uv run mongo-konten freischalten KONTO KENNUNG...         (Kosmetik von Hand)
   uv run mongo-konten fortschritt-reset KONTO
@@ -30,7 +32,7 @@ from pathlib import Path
 
 import json
 
-from . import accounts, config, db, hosting, origins, progress, security, servers, shop
+from . import accounts, config, db, hosting, origins, overall, progress, security, servers, shop
 from .rules import stats
 
 
@@ -77,6 +79,7 @@ def _set_status(conn, args: list[str], status: str) -> None:
         conn.execute("UPDATE accounts SET status = ? WHERE id = ?", (status, account["id"]))
         if status == "banned":
             accounts.end_sessions(conn, account["id"])
+        overall.account_changed(conn, account["id"])
         db.audit(conn, "admin", status, account["player_id"])
     print(f"{account['display_name']}: {'gesperrt' if status == 'banned' else 'entsperrt'}.")
 
@@ -192,6 +195,17 @@ def cmd_runden(conn, args: list[str]) -> None:
     print(f"{len(rows)} Runde(n)")
 
 
+def cmd_rangliste_entfernen(conn, args: list[str]) -> None:
+    if not 1 <= len(args) <= 2:
+        raise SystemExit("Aufruf: rangliste-entfernen SERVER [VERSION]")
+    with db.Tx(conn):
+        row = conn.execute("SELECT public_id FROM servers WHERE name = ?", (args[0],)).fetchone()
+        server = row["public_id"] if row else args[0]  # Entfernte Server gibt es nur noch als Server-ID
+        n = overall.remove(conn, server, args[1] if len(args) > 1 else None)
+        db.audit(conn, "admin", "overall_remove", " ".join([server, *args[1:]]))
+    print(f"{n} Einträge aus der Gesamtrangliste entfernt. Rekorde und Fortschritt bleiben, wie sie sind.")
+
+
 def _rules():
     return progress.Rules(config.load().assets_dir)
 
@@ -242,6 +256,7 @@ def cmd_muenzen(conn, args: list[str]) -> None:
 
 
 COMMANDS = {
+    "rangliste-entfernen": cmd_rangliste_entfernen,
     "fortschritt": cmd_fortschritt,
     "freischalten": cmd_freischalten,
     "fortschritt-reset": cmd_fortschritt_reset,
