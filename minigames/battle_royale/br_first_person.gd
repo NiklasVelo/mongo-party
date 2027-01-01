@@ -135,6 +135,7 @@ func _take(key: Array) -> void:
 		var part := Mesher.Part.new()
 		part.block(MAGAZINES[key[0]][1], Vector3.ZERO, MAGAZINES[key[0]][2], Mesher.Kind.METAL, Vector3.ZERO, Models.FAR)
 		_magazine.mesh = part.commit()
+		_magazine.position.y = 0.1 # oben aus der Hand
 		_magazine.material_override = Models.material()
 		_magazine.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 

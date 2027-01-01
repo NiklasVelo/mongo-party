@@ -50,6 +50,7 @@ var _places: Dictionary = {} # Kennung -> Name (deutsch)
 var _material: ShaderMaterial
 var _root := Node3D.new() # alles Unterirdische außer den Wagen
 var _halls: Array[Node3D] = [] # je Haltestelle ihr Teil von _root
+var _open: Array[bool] = [] # je Tunnel: Sieht man hindurch?
 var _tubes: Array[Node3D] = [] # je Tunnel (von Haltestelle i zur nächsten)
 var _leaves: Array = [] # je Wagen [[Knoten, Seite, Richtung], ...]
 var _leds: Array = [] # [[Zug, Label3D], ...]
@@ -57,6 +58,7 @@ var _rolling: Array = [] # je Zug ein AudioStreamPlayer3D
 var _arriving: Array = [] # je Zug der laufende AudioStreamPlayer3D „Zug fährt ein“ oder null
 var _called: Array[int] = [] # je Zug die Haltestelle, an der seine Einfahrt schon angesagt ist, oder -1
 var _boards: Array = [] # [[Haltestelle, Züge, Label3D der Ziele, Label3D der Sekunden], ...]
+var _names: Array[Label3D] = [] # Haltestellennamen an den Wänden
 var _detail: Detail
 var _wagon_meshes: Dictionary = {} # Art des Wagens -> Netze, beide Züge teilen sie
 var _last: Array = [] # je Zug der letzte Stand
@@ -78,6 +80,7 @@ func setup(metro: BrMetro, map_root: Node3D, map: BrMap) -> void:
 	_material.shader = MetroShader
 	_material.set_shader_parameter(&"noise_tex", Mesher.noise())
 	_detail = Detail.new(metro, COLORS)
+	var start := Time.get_ticks_msec()
 	add_child(_root)
 	for stop in Line.STATIONS.size():
 		for list: Array[Node3D] in [_halls, _tubes]:
@@ -85,9 +88,11 @@ func setup(metro: BrMetro, map_root: Node3D, map: BrMap) -> void:
 			_root.add_child(list[-1])
 		_draw_hall(stop)
 		_draw_tunnel(stop)
+		_open.append(_is_open(stop))
 	_draw_entrances(map)
 	for frame in metro.frames.size():
 		_draw_wagon(frame)
+	NetworkManager.log_info("U-Bahn: Bild in %d ms" % (Time.get_ticks_msec() - start))
 	for train in Line.TRAINS:
 		var middle := metro.wagon_node(train * Line.WAGONS + 1)
 		_rolling.append(Sfx.attach_loop("ubahn_fahrt", middle, -60.0, 12.0))
@@ -285,6 +290,7 @@ func _wall_name(stop: int, u: float, v: float, y: float, way: float, tall: float
 	label.position = _at(stop, u, v, y)
 	label.rotation.y = _facing(stop, Vector2(way, 0))
 	_halls[stop].add_child(label)
+	_names.append(label)
 
 
 ## Gleise in der Halle; im Hauptbahnhof auch die, die ins Nichts führen.
@@ -626,7 +632,8 @@ func update(delta: float, eye: Vector3, ride: int) -> void:
 		_panel.visible = _panel_left > 0.0
 
 
-## Zeichnet nur, was man von hier sehen kann: Kein Tunnel ist gerade, also sieht man aus einer Haltestelle nie bis in die nächste.
+## Zeichnet nur, was man von hier sehen kann: Die meisten Tunnel biegen so weit ab, dass man nicht bis in die nächste
+## Haltestelle sieht.
 func _show_near(eye: Vector3, ride: int, below: bool) -> void:
 	var count := Line.STATIONS.size()
 	var halls: Array[int] = []
@@ -659,6 +666,10 @@ func _show_near(eye: Vector3, ride: int, below: bool) -> void:
 			else: # unklar: lieber alles
 				halls.assign(range(count))
 				tubes.assign(range(count))
+		for tube: int in tubes.duplicate(): # fast gerade Tunnel: dahinter liegt die nächste Haltestelle samt ihrem anderen Tunnel
+			if _open[tube]:
+				halls.append_array([tube, (tube + 1) % count])
+				tubes.append_array([posmod(tube - 1, count), (tube + 1) % count])
 	for i in count:
 		_halls[i].visible = i in halls
 		_tubes[i].visible = i in tubes
@@ -666,6 +677,20 @@ func _show_near(eye: Vector3, ride: int, below: bool) -> void:
 		var at := _metro.frames[frame].origin
 		var hall := _metro.hall_at(at + Vector3.UP)
 		_metro.wagon_node(frame).visible = frame == ride or (hall in halls if hall >= 0 else tube_of(_metro.trains[frame / Line.WAGONS]["s"]) in tubes) or hall in halls
+
+
+## Sieht man durch diesen Tunnel von einem Ende bis zum anderen?
+func _is_open(index: int) -> bool:
+	var rings: Array = _metro.tunnels[index]
+	for a: float in [-0.95, 0.0, 0.95]:
+		for b: float in [-0.95, 0.0, 0.95]:
+			var from := _metro.line.beside(rings[0][0], rings[0][3] * a)
+			var to := _metro.line.beside(rings[-1][0], rings[-1][3] * b)
+			if range(1, 60).all(func(k: int) -> bool:
+				var p := from.lerp(to, k / 60.0)
+				return not _metro.ring_at(Vector3(p.x, Line.BED, p.y)).is_empty()):
+				return true
+	return false
 
 
 ## Tunnel, in dessen Abschnitt diese Stelle der Strecke liegt (ab der Mitte der Haltestelle davor)
@@ -751,14 +776,16 @@ func _write_boards(eye: Vector3) -> void:
 	for entry: Array in _leds:
 		var state: Dictionary = _metro.trains[entry[0]]
 		var label: Label3D = entry[1]
+		if not _turned_to(label, eye) or label.text == _name_of(state["stop"]):
+			continue
 		label.text = _name_of(state["stop"])
 		var long := label.font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.font_size).x
 		label.pixel_size = minf(0.0029, float(entry[2]) / maxf(long, 1.0))
+	for label in _names:
+		_turned_to(label, eye)
 	for entry: Array in _boards:
 		var names: Label3D = entry[2]
-		var front := names.is_visible_in_tree() and (eye - names.global_position).dot(names.global_basis.z) > 0.0
-		(entry[3] as Label3D).transparency = 0.0
-		if not front:
+		if not _turned_to(names, eye, entry[3]):
 			continue
 		var goals := PackedStringArray()
 		var waits := PackedStringArray()
@@ -767,6 +794,14 @@ func _write_boards(eye: Vector3) -> void:
 			waits.append(wait_text(_metro.line.wait_for(train, entry[0], _metro.time)))
 		_fill(names, goals, float(entry[4]) * 0.7 - 0.2)
 		_fill(entry[3], waits, float(entry[4]) * 0.3 - 0.1)
+
+
+## Schilder, die einem den Rücken zeigen, kosten sonst trotzdem einen Zeichenaufruf.
+static func _turned_to(label: Label3D, eye: Vector3, second: Label3D = null) -> bool:
+	label.visible = (eye - label.global_position).dot(label.global_basis.z) > 0.0
+	if second:
+		second.visible = label.visible
+	return label.is_visible_in_tree()
 
 
 ## So steht die Wartezeit auf den Anzeigern: in Sekunden, auch über eine Minute.

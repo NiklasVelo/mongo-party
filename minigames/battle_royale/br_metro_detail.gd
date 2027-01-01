@@ -791,9 +791,9 @@ func _cab(end: Transform3D, body: Color, stripe: Color) -> void:
 	_put(end, Vector3(0, 0.02, 0.1), Vector3(2.5, 0.2, 0.24), DARK, METAL) # Stoßfänger
 	_put(end, Vector3(0, 0.02, 0.225), Vector3(2.3, 0.07, 0.03), YELLOW, HAZARD)
 	_put(end, Vector3(0, 0.74, 0.03), Vector3(2.6, 0.17, 0.08), stripe, PLAIN)
-	_put(end, Vector3(0, 0.45, 0.025), Vector3(2.5, 0.36, 0.07), body.darkened(0.12), METAL)
+	_put(end, Vector3(0, 0.45, 0.0), Vector3(2.5, 0.36, 0.06), body.darkened(0.12), METAL)
 	for side: float in [-1.0, 1.0]:
-		_put(end, Vector3(side * 0.95, 0.45, 0.0), Vector3(0.5, 0.34, 0.07), DARK, METAL) # um die Scheinwerfer
+		_put(end, Vector3(side * 0.95, 0.45, 0.0), Vector3(0.5, 0.34, 0.076), DARK, METAL) # um die Scheinwerfer
 		_put(end, Vector3(side * 1.25, 1.1, 0.04), Vector3(0.12, 2.1, 0.1), body.darkened(0.08), METAL)
 		_put(end, Vector3(side * 0.42, 1.22, 0.05), Vector3(0.025, 0.56, 0.025), DARK, METAL, Vector3(0, 0, side * 0.45)) # Scheibenwischer
 		_put(end, Vector3(side * 0.95, 2.28, 0.04), Vector3(0.24, 0.12, 0.06), DARK, PLAIN)
