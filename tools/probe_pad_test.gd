@@ -590,7 +590,7 @@ func _pad_pillow() -> void:
 func _pad_royale() -> void:
 	var game := _setup("battle_royale", 2, true)
 	_go(game)
-	_names(Keybinds.fill(PadPlay.text(game.info.controls)), ["View Emote", "LB/RB Platz", "RT halten", "Kreuz hoch Messer", "Kreuz runter ablegen", "X aufheben"], "Royale")
+	_names(Keybinds.fill(PadPlay.text(game.info.controls)), ["View Emote", "LB/RB Platz", "RT halten", "Kreuz hoch Messer", "Kreuz runter ablegen", "Kreuz rechts Inventar", "X aufheben"], "Royale")
 	var spot := Vector3(26, game._map.ground_y(26, -104) + 0.02, -104)
 	for id: int in game.players:
 		game._phase[id] = game.Phase.GROUND
@@ -606,6 +606,7 @@ func _pad_royale() -> void:
 	combat.fighters[1].select(0)
 	await _frames(20)
 	await _check_look("Royale")
+	await _pad_inventory(game)
 	if _screen:
 		combat._select(0)
 		await _button(JOY_BUTTON_RIGHT_SHOULDER)
@@ -626,6 +627,101 @@ func _pad_royale() -> void:
 		await _axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
 		_check(combat.own_selected == 0 and combat.fighters[1].slots[1]["count"] == 2, "Royale: LB bricht den Wurf nicht ab")
 	await _drop(game)
+
+
+## Inventar: Steuerkreuz rechts öffnet, alles darin geht mit Knöpfen, und im Spiel löst dabei keiner etwas aus.
+func _pad_inventory(game: Minigame) -> void:
+	const Rules := preload("res://minigames/battle_royale/br_rules.gd")
+	var combat: Node3D = game._combat
+	var inventory: Control = combat._inventory
+	var fighter: RefCounted = combat.fighters[1]
+	fighter.take_in(Rules.make_item("rifle", Rules.Rarity.GOLD))
+	fighter.take_in(Rules.make_item("shotgun", 1))
+	fighter.select(1)
+	_check(await _until(func() -> bool: return combat.own_slots[3].get("kind") == "shotgun" and combat.own_selected == 1 and inventory.can_open, 2.0),
+			"Inventar: der Test hat nicht, was er braucht (%s)" % [combat.own_slots])
+	var kinds := func() -> Array: return [1, 2, 3, 4].map(func(i: int) -> String: return combat.own_slots[i].get("kind", ""))
+	var at_server := func() -> Array: return [1, 2, 3, 4].map(func(i: int) -> String: return fighter.slots[i].get("kind", ""))
+	_check(kinds.call() == ["grenade", "rifle", "shotgun", ""], "Inventar: Anfang %s" % [kinds.call()])
+	await _button(JOY_BUTTON_DPAD_RIGHT)
+	_check(inventory.is_open(), "Inventar: Steuerkreuz rechts öffnet es nicht")
+	_check(inventory.hovered() == 1, "Inventar: gewählt ist %d statt des Platzes in der Hand" % inventory.hovered())
+	# Nichts davon kommt im Spiel an, und gehalten zählt auch nach dem Schließen nicht
+	for button: Array in [[JOY_BUTTON_DPAD_UP, &"melee"], [JOY_BUTTON_DPAD_DOWN, &"drop"], [JOY_BUTTON_DPAD_LEFT, &"map"], [JOY_BUTTON_Y, &"reload"],
+			[JOY_BUTTON_A, &"jump"], [JOY_BUTTON_X, &"interact"]]:
+		inventory._cursor = 4 # leerer Platz: auch im Fenster passiert nichts
+		await _press(button[0], true)
+		_check(not Input.is_action_pressed(button[1]), "Inventar: %s wirkt auch im Spiel" % button[1])
+		await _press(button[0], false)
+	_check(combat.own_selected == 4, "Inventar: A nimmt den leeren Platz nicht in die Hand (%d)" % combat.own_selected)
+	for trigger: Array in [[JOY_AXIS_TRIGGER_RIGHT, &"primary"], [JOY_AXIS_TRIGGER_LEFT, &"aim"]]:
+		await _axis(trigger[0], 1.0)
+		_check(not Input.is_action_pressed(trigger[1]), "Inventar: %s wirkt auch im Spiel" % trigger[1])
+		await _axis(trigger[0], 0.0)
+	_check(at_server.call() == ["grenade", "rifle", "shotgun", ""] and combat._projectiles.is_empty(), "Inventar: etwas ist passiert: %s" % [at_server.call()])
+	# In die Hand nehmen
+	inventory._cursor = 1
+	await _button(JOY_BUTTON_DPAD_RIGHT)
+	_check(inventory.hovered() == 2 and combat.own_selected == 4, "Inventar: Steuerkreuz wählt nicht nur (%d)" % inventory.hovered())
+	await _button(JOY_BUTTON_A)
+	_check(await _until(func() -> bool: return combat.own_selected == 2 and fighter.selected == 2, 1.0), "Inventar: A nimmt nicht in die Hand")
+	# Tauschen: aufheben, hinüber, absetzen; die Waffe bleibt in der Hand
+	await _button(JOY_BUTTON_X)
+	await _button(JOY_BUTTON_DPAD_RIGHT)
+	_check(kinds.call() == ["grenade", "rifle", "shotgun", ""], "Inventar: tauscht schon beim Wählen")
+	await _button(JOY_BUTTON_X)
+	_check(await _until(func() -> bool: return at_server.call() == ["grenade", "shotgun", "rifle", ""], 1.0) and kinds.call() == at_server.call(), "Inventar: Tausch kam nicht an: %s" % [at_server.call()])
+	_check(combat.own_selected == 3, "Inventar: nach dem Tausch ist Platz %d in der Hand" % combat.own_selected)
+	# Auf das Messer geht es nicht, B legt zurück, ein zweites Mal B schließt
+	await _button(JOY_BUTTON_X)
+	for i in 3:
+		await _button(JOY_BUTTON_DPAD_LEFT)
+	await _button(JOY_BUTTON_X)
+	_check(at_server.call() == ["grenade", "shotgun", "rifle", ""] and inventory._carried == 3, "Inventar: Waffe liegt auf dem Messer")
+	await _button(JOY_BUTTON_B)
+	_check(inventory.is_open() and inventory._carried < 0, "Inventar: B legt nicht zurück")
+	# Ablegen, auch was man nicht in der Hand hat; das Messer bleibt
+	await _button(JOY_BUTTON_Y)
+	inventory._cursor = 1
+	await _button(JOY_BUTTON_Y)
+	_check(await _until(func() -> bool: return at_server.call() == ["", "shotgun", "rifle", ""], 1.0), "Inventar: Y legt nicht ab: %s" % [at_server.call()])
+	_check(not fighter.slots[0].is_empty(), "Inventar: Messer abgelegt")
+	# Mit der Maus: kein Controller-Platz mehr, und der erste Druck danach tut noch nichts
+	await _keyboard()
+	_check(inventory.hovered() == inventory._slot_at(inventory._mouse), "Inventar: Controller-Platz gilt noch mit der Maus")
+	inventory._cursor = 2
+	await _button(JOY_BUTTON_Y)
+	_check(at_server.call() == ["", "shotgun", "rifle", ""], "Inventar: der erste Druck legt schon etwas ab")
+	# Der linke Stick läuft weiter; B schließt, duckt aber nicht
+	var own: PlayerAvatar = game._avatars.local_avatar
+	var from := own.global_position
+	await _axis(JOY_AXIS_LEFT_X, -0.9)
+	_check(await _until(func() -> bool: return own.global_position.distance_to(from) > 0.3, 2.0), "Inventar: mit offenem Fenster läuft man nicht")
+	await _axis(JOY_AXIS_LEFT_X, 0.0)
+	await _press(JOY_BUTTON_B, true)
+	await _frames(3)
+	_check(not inventory.is_open() and not Input.is_action_pressed("crouch"), "Inventar: B schließt nicht oder duckt dabei")
+	await _press(JOY_BUTTON_B, false)
+	await _press(JOY_BUTTON_B, true)
+	_check(Input.is_action_pressed("crouch"), "Inventar: danach duckt B nicht mehr")
+	await _press(JOY_BUTTON_B, false)
+	# Start schließt nur das Fenster, im Pausenmenü geht es nicht auf
+	await _button(JOY_BUTTON_DPAD_RIGHT)
+	await _button(JOY_BUTTON_START)
+	_check(not inventory.is_open(), "Inventar: Start schließt es nicht")
+	GameManager.local_menu_open = true
+	await _button(JOY_BUTTON_DPAD_RIGHT)
+	_check(not inventory.is_open(), "Inventar: geht im Pausenmenü auf")
+	GameManager.local_menu_open = false
+	# Hinweise
+	for entry: Array in [["Tab: Inventar", "Kreuz rechts: Inventar", "Steuerkreuz rechts: Inventar"], ["Tab: zurück ins Spiel", "B: zurück", "Kreis: zurück"],
+			["Ziehen: umsortieren   ·   Klick: in die Hand   ·   1–5 über einem Gegenstand: auf diesen Platz", "A: in die Hand   ·   X: aufheben", "Kreuz: in die Hand   ·   Quadrat: aufheben"]]:
+		await _shows_all(func() -> String: return Keybinds.fill(Loc.t(PadPlay.text(entry[0]))), [entry[1]], [entry[2]], [entry[0]], "Royale Inventar")
+	fighter.slots[2] = {}
+	fighter.slots[3] = {}
+	fighter.take_in(Rules.make_item("grenade", -1, 3))
+	fighter.select(0)
+	await _until(func() -> bool: return combat.own_slots[1].get("kind") == "grenade" and combat.own_selected == 0, 2.0)
 
 
 ## RT Gas, LT Bremse, Stick lenkt, A springt, B Boost, Y Ballkamera, RB zurückschauen.

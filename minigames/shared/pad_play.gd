@@ -32,12 +32,19 @@ const NAMES := { # loc
 const SONY := { # loc
 	"A": "Kreuz", "B": "Kreis", "X": "Quadrat", "Y": "Dreieck", "LB": "L1", "RB": "R1", "LT": "L2", "RT": "R2", "View": "Share/Create",
 	"Kreuz hoch": "Steuerkreuz hoch", "Kreuz runter": "Steuerkreuz runter", "Kreuz links": "Steuerkreuz links",
+	"Kreuz rechts": "Steuerkreuz rechts",
 }
 ## Öffnet das Emote-Rad (ui/emote_wheel.gd). Kein Modus belegt ihn, auch die mit eigener Belegung nicht.
 const EMOTE_BUTTON := JOY_BUTTON_BACK
 const EMOTE_NAME := "View" # loc
 ## Texte, die nur für Maus und Tastatur stimmen -> dasselbe für den Controller, siehe text()
 const TEXTS := { # loc
+	"Tab: Inventar":
+		"{inventory}: Inventar",
+	"Tab: zurück ins Spiel":
+		"{crouch}: zurück ins Spiel",
+	"Ziehen: umsortieren   ·   Klick: in die Hand   ·   1–5 über einem Gegenstand: auf diesen Platz":
+		"Steuerkreuz: Platz wählen   ·   {jump}: in die Hand   ·   {interact}: aufheben und umsortieren   ·   {reload}: ablegen",
 	"Tastatur: Pointe tippen + Enter · Maus: lustigere Pointe anklicken":
 		"{look} und {primary}: Pointe tippen, später die lustigere wählen · {interact} löscht · {reload} Leerzeichen · {aim} schickt ab",
 	"Deine Pointe eintippen + Enter":
@@ -121,7 +128,7 @@ const TEXTS := { # loc
 	"Klick die Antwort an, die ihr am besten gefällt.":
 		"Wähl mit {look} und {primary} die Antwort, die ihr am besten gefällt.",
 	"{jump} abspringen (im Flugzeug: {emote_menu}/1–8 Emote) · {move} lenken/laufen · {crouch} ducken · {primary} schießen/benutzen/zustechen · Granate: {primary.1} halten zeigt die Flugbahn, loslassen wirft · {aim} zielen · {reload} nachladen · {melee} Messer, 1–5/Mausrad Platz · Tab Inventar (ziehen sortiert um) · {interact} aufheben/öffnen, gedrückt halten: wiederbeleben · {drop} ablegen":
-		"{jump} abspringen (im Flugzeug: {emote_menu} Emote) · {move} lenken/laufen · {crouch} ducken · {primary} schießen/benutzen/zustechen · Granate: {primary} halten zeigt die Flugbahn, loslassen wirft · {aim} zielen · {reload} nachladen · {melee} Messer, {spectate_prev}/{spectate_next} Platz · {interact} aufheben/öffnen, gedrückt halten: wiederbeleben · {drop} ablegen",
+		"{jump} abspringen (im Flugzeug: {emote_menu} Emote) · {move} lenken/laufen · {crouch} ducken · {primary} schießen/benutzen/zustechen · Granate: {primary} halten zeigt die Flugbahn, loslassen wirft · {aim} zielen · {reload} nachladen · {melee} Messer, {spectate_prev}/{spectate_next} Platz · {inventory} Inventar (sortieren, ablegen) · {interact} aufheben/öffnen, gedrückt halten: wiederbeleben · {drop} ablegen",
 	"Klick oder Taste: weiter":
 		"Beliebiger Knopf: weiter",
 	"Ein Stich: Jeder legt eine Karte, die stärkste gewinnt ihn. Klick deine Zahl an.":
@@ -177,7 +184,7 @@ const ROYALE := { # loc
 	&"move": "linker Stick", &"look": "rechter Stick",
 	&"move_left": "Stick links", &"move_right": "Stick rechts", &"move_forward": "Stick hoch", &"move_back": "Stick runter",
 	&"jump": "A", &"interact": "X", &"crouch": "B", &"reload": "Y", &"primary": "RT", &"aim": "LT",
-	&"melee": "Kreuz hoch", &"drop": "Kreuz runter", &"map": "Kreuz links", &"spectate_prev": "LB", &"spectate_next": "RB",
+	&"melee": "Kreuz hoch", &"drop": "Kreuz runter", &"map": "Kreuz links", &"inventory": "Kreuz rechts", &"spectate_prev": "LB", &"spectate_next": "RB",
 }
 ## Modi mit eigener Belegung, alle anderen nehmen BUTTONS, TRIGGERS und MOVES.
 const BINDINGS := {
@@ -229,6 +236,9 @@ signal changed
 
 ## false: Das Minispiel liest den Controller selbst, hier kommen nur die Namen her.
 var drives := true
+## Im Spiel ist ein Fenster offen, das die Knöpfe selbst liest (Inventar in Mongo Royale): Nur der linke Stick läuft weiter. Was beim
+## Schließen noch gedrückt ist, zählt erst nach dem Loslassen.
+var window_open := false
 var names: Dictionary = NAMES
 var buttons: Dictionary = BUTTONS
 var triggers: Dictionary = TRIGGERS
@@ -239,6 +249,7 @@ var _shown_sony := false
 var _down: Dictionary = {} # Aktion -> true: von hier gedrückt
 var _captured := false # hat das Minispiel die Maus in dieser Runde schon gefangen?
 var _spent: Dictionary = {} # Trigger, die schon im Menü gehalten wurden
+var _kept: Dictionary = {} # Knöpfe, die schon bei window_open gehalten wurden
 
 
 ## Namen der Knöpfe für die Hinweise dieses Minispiels, leer, wenn gerade Tasten gelten.
@@ -318,7 +329,7 @@ func _process(delta: float) -> void:
 	var playing := GameManager.phase == GameManager.Phase.PLAYING and not GameManager.local_menu_open and not MenuPad.wheel_open
 	if playing and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_captured = true
-	elif playing and pad >= 0 and _captured: # nach dem Pausenmenü, sonst wartet das Spiel auf einen Mausklick
+	elif playing and pad >= 0 and _captured and not window_open: # nach dem Pausenmenü, sonst wartet das Spiel auf einen Mausklick
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if pad < 0 or not playing:
 		_release_all()
@@ -327,9 +338,17 @@ func _process(delta: float) -> void:
 				_spent[action] = true
 		return
 	for action: StringName in buttons:
-		_set_down(action, MenuPad.is_down(pad, buttons[action]))
+		var button: JoyButton = buttons[action]
+		var held := MenuPad.is_down(pad, button)
+		if not held:
+			_kept.erase(button)
+		elif window_open:
+			_kept[button] = true
+		_set_down(action, held and not _kept.has(button))
 	for action: StringName in triggers:
 		var value := Input.get_joy_axis(pad, triggers[action])
+		if window_open and value > TRIGGER_OFF:
+			_spent[action] = true
 		if value < TRIGGER_OFF:
 			_spent.erase(action)
 		_set_down(action, value > (TRIGGER_OFF if _down.has(action) else TRIGGER_ON) and not _spent.has(action))
@@ -341,7 +360,8 @@ func _process(delta: float) -> void:
 			Input.action_press(action, strength)
 		elif _down.erase(action):
 			Input.action_release(action)
-	_look(stick_of(pad, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y), delta)
+	if not window_open:
+		_look(stick_of(pad, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y), delta)
 
 
 ## Stick ohne tote Zone (auch für Minispiele, die eine Richtung statt einer Mausbewegung brauchen), Länge 0 bis 1.

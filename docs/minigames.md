@@ -2286,7 +2286,9 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   Aufprall, Loslassen wirft; ein kurzer Druck wirft gleich. Platzwechsel, Inventar oder Menü brechen ab, ohne zu werfen. Nur der
   Werfer sieht es. Gerechnet wird mit demselben Schritt wie beim echten Wurf (`throw_path`, `_grenade_step` in `br_combat.gd`).
 - **Controller:** `PadPlay` mit eigener Belegung: LB/RB wechselt den Platz (`_pad_slots`), Steuerkreuz hoch Messer, runter ablegen.
-  Das Inventarfenster braucht weiter die Maus.
+  **Inventar am Controller:** Steuerkreuz rechts öffnet es, darin wählt das Steuerkreuz (oder LB/RB) einen Platz, A nimmt ihn in die Hand, X hebt
+  auf und setzt ab (Tausch), Y legt ab, B oder Start schließt. Solange meldet `pad_play.gd` keinen Knopf ans Spiel (`window_open`), nur der linke
+  Stick läuft weiter; was beim Schließen noch gedrückt ist, zählt erst nach dem Loslassen.
 - **Beute** (`br_loot.gd`): 40 Kisten (je eine Waffe und ein Gegenstand) und 60 Fundstellen. Die Plätze
   stehen fest, den Inhalt würfelt der Server jede Runde neu; übers Netz gehen nur Änderungen.
 - **Lootdrops:** zwei oder drei je Runde (`DROP_TIMES`), am Fallschirm in den Kreis, in den die Zone

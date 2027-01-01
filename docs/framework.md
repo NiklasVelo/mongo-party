@@ -572,6 +572,8 @@ PadPlay.make(self)      # in setup(), vor der Anzeige; Kennung in PadPlay.MODES 
 - View (PlayStation: Share/Create, `PadPlay.EMOTE_BUTTON`) öffnet überall das Emote-Rad und bleibt deshalb in jedem Modus frei. Solange es offen ist
   (`MenuPad.wheel_open`), bekommt das Minispiel nichts vom Controller.
 - Fehlt ein Modus in `PadPlay.MODES`, sagt der Ladescreen dem, der gerade den Controller benutzt: „Braucht Maus und Tastatur“.
+- Öffnet ein Modus mitten im Spiel ein eigenes Fenster, das die Knöpfe selbst liest (Inventar in Mongo Royale), setzt er so lange
+  `window_open` am Knoten aus `PadPlay.make`: Dann löst kein Knopf und kein Trigger eine Aktion aus.
 - Der rechte Stick kommt als `InputEventMouseMotion` an, also mit gefangener Maus wie eine Maus, samt deren Empfindlichkeit.
 - Klickt man Knöpfe (Stichfest, Mongo-Imbiss, Mongo-Taktik, Mongo Date …), gehören sie als `MenuPad.window` angemeldet (`PadPlay.offer(anzeige, an)`); es darf nur sichtbar sein, solange es etwas zu wählen gibt.
 - Eingebaut in Showdown, Woolblock, Leck im U-Boot, Heiße Kartoffel, Stichfest, Mongo-Küche, Piratenschiffe, Kaiju-Alarm, Sniper vs Runner,

@@ -2,6 +2,8 @@ extends Control
 ## Anzeige der eigenen Waffen: fünf Plätze, Leben und Schild, Fadenkreuz, Munition, Fortschritt
 ## beim Nachladen/Heilen, Treffer. Zeichnet nur, was br_combat.gd hier einträgt.
 
+const MenuPad := preload("res://ui/menu_pad.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const Rules := preload("res://minigames/battle_royale/br_rules.gd")
 const BrIcons := preload("res://minigames/battle_royale/br_icons.gd")
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
@@ -139,7 +141,7 @@ func _draw_inventory() -> void:
 	for i in mini(slots.size(), Rules.SLOTS):
 		var raised := -8.0 if i == selected else 0.0
 		draw_slot(self, Rect2(start + Vector2(i * (SLOT.x + GAP), raised), SLOT), i, slots[i], i == selected)
-	_text(Vector2(start.x - 112.0, size.y - 22.0), Loc.t("Tab: Inventar"), 14, Color(1, 1, 1, 0.75), 100.0, HORIZONTAL_ALIGNMENT_RIGHT)
+	_text(Vector2(start.x - 232.0, size.y - 22.0), Keybinds.fill(Loc.t(PadPlay.text("Tab: Inventar"))), 14, Color(1, 1, 1, 0.75), 220.0, HORIZONTAL_ALIGNMENT_RIGHT) # loc
 	# Leben und Schild darüber, mit dem Namen des gewählten Gegenstands
 	var y := start.y - 32.0
 	var tone := HEALTH if health >= 30.0 else HEALTH_LOW
@@ -174,7 +176,9 @@ func _skull(at: Vector2, r: float) -> void:
 
 ## Beschriftung eines Platzes: das Messer zeigt seine Taste, die Beuteplätze 1 bis 5.
 static func _slot_key(index: int) -> String:
-	return Keybinds.first_label(&"melee") if index == Rules.KNIFE_SLOT else str(index)
+	if index == Rules.KNIFE_SLOT:
+		return Keybinds.first_label(&"melee") if MenuPad.pad() < 0 else "" # „Kreuz hoch“ passt nicht in das Kästchen
+	return str(index)
 
 
 ## Ein Platz mit Vorschaubild, Nummer, Farbe der Stufe und Munition oder Stückzahl. Große Felder

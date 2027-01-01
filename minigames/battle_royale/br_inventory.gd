@@ -3,8 +3,14 @@ extends Control
 ## Platz in die Hand, eine Zifferntaste über einem Gegenstand legt ihn auf diesen Platz (das
 ## übernimmt br_combat.gd, siehe hovered()). Laufen kann man weiter; Schießen und die Kamera ruhen,
 ## weil die Maus frei ist und dieses Fenster alle Klicks schluckt.
+##
+## Controller: Steuerkreuz rechts öffnet es. Darin wählt das Steuerkreuz (oder LB/RB) einen Platz, A nimmt ihn in die Hand, X hebt den
+## Gegenstand auf und setzt ihn auf dem nächsten Platz ab (Tausch), Y legt ihn auf den Boden, B schließt. Solange es offen ist, löst im
+## Spiel kein Knopf etwas aus (pad_play.gd, window_open); der linke Stick läuft weiter.
 
 const Rules := preload("res://minigames/battle_royale/br_rules.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const BrHud := preload("res://minigames/battle_royale/br_hud.gd")
 
 const SLOT := Vector2(132, 108)
@@ -21,6 +27,8 @@ const HOLD_TIME := 0.35
 signal moved(from: int, to: int)
 ## Platz in die Hand nehmen
 signal picked(slot: int)
+## Auf den Boden legen (nur Controller; mit der Tastatur geht es über die Aktion „drop“)
+signal dropped(slot: int)
 
 ## Trägt br_combat.gd jedes Bild ein.
 var can_open := false
@@ -30,6 +38,10 @@ var selected := 0
 var _pressed := -1
 var _mouse := Vector2.ZERO
 var _opened_at := 0
+# Controller
+var _cursor := 0 # gewählter Platz
+var _carried := -1 # aufgehobener Platz, -1 = nichts
+var _padded := false # galt der Controller schon im letzten Bild?
 
 
 func _ready() -> void:
@@ -51,6 +63,8 @@ func open() -> void:
 	_opened_at = Time.get_ticks_msec()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_mouse = get_local_mouse_position()
+	_cursor = clampi(selected, 0, Rules.SLOTS - 1)
+	_carried = -1
 	Sfx.play("lampe_klick", -12.0)
 
 
@@ -64,22 +78,34 @@ func close() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
-## Platz unter der Maus oder -1.
+## Platz unter der Maus bzw. am Controller der gewählte, oder -1.
 func hovered() -> int:
-	return _slot_at(_mouse) if visible else -1
+	return _over() if visible else -1
+
+
+func _over() -> int:
+	return _cursor if MenuPad.pad() >= 0 else _slot_at(_mouse)
 
 
 func _process(_delta: float) -> void:
+	_padded = MenuPad.pad() >= 0
 	if not visible:
 		return
 	if not can_open or GameManager.local_menu_open:
 		close()
 		return
+	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN if _padded else Input.MOUSE_MODE_VISIBLE
+	if _carried >= 0 and (not _padded or _item(_carried).is_empty()):
+		_carried = -1
 	queue_redraw()
 
 
 ## Vor allen anderen, damit ESC hier nur das Fenster schließt.
 func _input(event: InputEvent) -> void:
+	if visible and event is InputEventAction and event.is_action_pressed("ui_cancel"): # Start am Controller
+		close()
+		get_viewport().set_input_as_handled()
+		return
 	var key := event as InputEventKey
 	if key == null:
 		return
@@ -98,6 +124,50 @@ func _input(event: InputEvent) -> void:
 	else:
 		return
 	get_viewport().set_input_as_handled()
+
+
+## Controller. Der Druck, mit dem man erst zu ihm greift, tut noch nichts.
+func _unhandled_input(event: InputEvent) -> void:
+	var press := event as InputEventJoypadButton
+	if press == null or not press.pressed or not _padded or MenuPad.skips(event) or GameManager.local_menu_open or MenuPad.wheel_open:
+		return
+	if not visible:
+		if press.button_index == JOY_BUTTON_DPAD_RIGHT:
+			open()
+		return
+	match press.button_index:
+		JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_RIGHT_SHOULDER:
+			_cursor = posmod(_cursor + 1, Rules.SLOTS)
+		JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_LEFT_SHOULDER:
+			_cursor = posmod(_cursor - 1, Rules.SLOTS)
+		JOY_BUTTON_A:
+			if _carried >= 0:
+				_put()
+			else:
+				picked.emit(_cursor)
+		JOY_BUTTON_X:
+			if _carried >= 0:
+				_put()
+			elif not _item(_cursor).is_empty() and not _fixed(_cursor):
+				_carried = _cursor
+		JOY_BUTTON_Y:
+			if _carried < 0 and not _item(_cursor).is_empty() and not _fixed(_cursor):
+				dropped.emit(_cursor)
+		JOY_BUTTON_B:
+			if _carried >= 0:
+				_carried = -1
+			else:
+				close()
+
+
+## Den aufgehobenen Gegenstand auf dem gewählten Platz absetzen; auf das Messer geht es nicht.
+func _put() -> void:
+	if _fixed(_cursor):
+		return
+	var from := _carried
+	_carried = -1
+	if from != _cursor:
+		moved.emit(from, _cursor)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -151,17 +221,22 @@ func _draw() -> void:
 	var x := panel.position.x + EDGE
 	var wide := panel.size.x - EDGE * 2.0
 	BrHud.Draw.title(self, Vector2(x, panel.position.y + 25), Loc.t("Inventar"), 20, PartyTheme.GOLD)
-	BrHud.text(self, Vector2(x, panel.position.y + 24), Loc.t("Tab: zurück ins Spiel"), 15, Color(1, 1, 1, 0.8), wide, HORIZONTAL_ALIGNMENT_RIGHT)
-	BrHud.text(self, Vector2(x, panel.end.y - 9), Loc.t("Ziehen: umsortieren   ·   Klick: in die Hand   ·   1–5 über einem Gegenstand: auf diesen Platz"),
-			14, Color(1, 1, 1, 0.8), wide, HORIZONTAL_ALIGNMENT_CENTER)
-	var over := _slot_at(_mouse)
-	var dragging := _pressed >= 0 and not _item(_pressed).is_empty() and not _fixed(_pressed) and over != _pressed
+	BrHud.text(self, Vector2(x, panel.position.y + 24), Keybinds.fill(Loc.t(PadPlay.text("Tab: zurück ins Spiel"))), # loc
+			 15, Color(1, 1, 1, 0.8), wide, HORIZONTAL_ALIGNMENT_RIGHT)
+	var hint := PadPlay.text("Ziehen: umsortieren   ·   Klick: in die Hand   ·   1–5 über einem Gegenstand: auf diesen Platz") # loc
+	if _carried >= 0:
+		hint = "Steuerkreuz: anderen Platz wählen   ·   {interact}: hier absetzen   ·   {crouch}: zurücklegen" # loc
+	BrHud.text(self, Vector2(x, panel.end.y - 9), Keybinds.fill(Loc.t(hint)), 14, Color(1, 1, 1, 0.8), wide, HORIZONTAL_ALIGNMENT_CENTER)
+	var over := _over()
+	var source := _carried if _carried >= 0 else _pressed
+	var dragging := source >= 0 and not _item(source).is_empty() and not _fixed(source) and (over != source or _carried >= 0)
 	for i in Rules.SLOTS:
 		var rect := slot_rect(i)
-		BrHud.draw_slot(self, rect, i, _item(i) if not (dragging and i == _pressed) else {}, i == selected)
+		BrHud.draw_slot(self, rect, i, _item(i) if not (dragging and i == source) else {}, i == selected)
 		if i == over:
 			draw_style_box(BrHud.Draw.flat(Color(1, 1, 1, 0.14), 9), rect)
 			if dragging:
 				draw_style_box(BrHud.Draw.flat(Color.TRANSPARENT, 11, PartyTheme.GOLD, 4), rect.grow(3.0))
 	if dragging:
-		BrHud.draw_slot(self, Rect2(_mouse - SLOT / 2.0, SLOT), _pressed, _item(_pressed), false)
+		var at := slot_rect(_cursor).position - Vector2(0, 22) if _carried >= 0 else _mouse - SLOT / 2.0
+		BrHud.draw_slot(self, Rect2(at, SLOT), source, _item(source), false)

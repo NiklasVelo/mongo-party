@@ -307,6 +307,8 @@ static func fill(text: String) -> String:
 		text = text.replace("{move}", move_label())
 	if text.contains("{look}"):
 		text = text.replace("{look}", look_label())
+	if text.contains("{inventory}"): # keine Aktion: Tab ist fest
+		text = text.replace("{inventory}", Loc.t(pad_names.get(&"inventory", "Tab")))
 	for entry: Dictionary in ACTIONS:
 		var id: String = entry["id"]
 		if not text.contains("{" + id):
