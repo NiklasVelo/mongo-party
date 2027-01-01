@@ -35,7 +35,7 @@ func _ready() -> void:
 		"hot_potato": _pad_potato, "stichfest": _pad_stichfest, "mongo_kueche": _pad_kitchen, "piratenschiffe": _pad_pirates,
 		"kaiju_alarm": _pad_kaiju, "runner_sniper": _pad_sniper, "tung_sahur": _pad_tung, "mongo_imbiss": _pad_imbiss, "mongo_taktik": _pad_taktik,
 		"kissenschlacht": _pad_pillow, "rocket_mongos": _pad_rocket, "schwerkraft_billard": _pad_billiard, "mongo_mechs": _pad_mechs, "brueckenbauer": _pad_bridge,
-		"battle_royale": _pad_royale, "seifenkiste": _pad_soapbox, "jump_and_run": _pad_jump, "wechsel": _pad_switch, "plattform_fallen": _pad_tiles, "sand_run": _pad_sand, "bodenlava": _pad_lava, "sumo_ring": _pad_sumo, "malerei": _pad_paint, "tasten_duell": _pad_mash, "lampenfieber": _pad_lamps, "schleuder_mongos": _pad_sling, "mongo_panzer": _pad_tank, "flieger": _pad_plane, "kartrennen": _pad_kart, "verstecken": _pad_hide, "scharfschuetzen": _pad_snipers, "lasertag": _pad_laser, "wissensabfrage": _pad_quiz, "pferderennen": _pad_horses, "mongo_boerse": _pad_market, "mongo_date": _pad_date, "chaos_minigolf": _pad_golf, "flugabwehr": _pad_flak, "uboot_sonar": _pad_sonar, "ritterturnier": _pad_knights, "menue": _pad_menu, "ladescreen": _pad_loading_screen, "emote_rad": _pad_wheel, "texte": _pad_texts,
+		"battle_royale": _pad_royale, "seifenkiste": _pad_soapbox, "jump_and_run": _pad_jump, "wechsel": _pad_switch, "plattform_fallen": _pad_tiles, "sand_run": _pad_sand, "bodenlava": _pad_lava, "sumo_ring": _pad_sumo, "malerei": _pad_paint, "tasten_duell": _pad_mash, "klavier_hero": _pad_piano, "lampenfieber": _pad_lamps, "schleuder_mongos": _pad_sling, "mongo_panzer": _pad_tank, "flieger": _pad_plane, "kartrennen": _pad_kart, "verstecken": _pad_hide, "scharfschuetzen": _pad_snipers, "lasertag": _pad_laser, "wissensabfrage": _pad_quiz, "pferderennen": _pad_horses, "mongo_boerse": _pad_market, "mongo_date": _pad_date, "chaos_minigolf": _pad_golf, "flugabwehr": _pad_flak, "uboot_sonar": _pad_sonar, "ritterturnier": _pad_knights, "menue": _pad_menu, "ladescreen": _pad_loading_screen, "emote_rad": _pad_wheel, "texte": _pad_texts,
 	}
 	var only := CmdLine.get_value("nur").split(",", false)
 	for id: String in jobs:
@@ -1731,6 +1731,129 @@ func _pad_mash() -> void:
 	await _drop(game)
 
 
+## Vier Tasten, vier Finger: jeder Griff geht, auch alle vier im selben Bild, mit denselben Zeitfenstern wie die Tastatur.
+func _pad_piano() -> void:
+	var game := _start("klavier_hero", 4, false)
+	_piano_song(game, [0, 1, 2, 3], 0)
+	game._song_ms = -1000 # noch im Vorlauf
+	var center := func() -> String: return game._center_label.text
+	var keys := func() -> String: return " ".join(game._key_labels.map(func(label: Label3D) -> String: return label.text))
+	await _shows_all(keys, ["LT LB RB RT"], ["L2 L1 R1 R2"], ["D F J K"], "Klavier Tasten")
+	await _shows_all(center, ["Finger auf LT  LB  RB  RT!"], ["L2  L1  R1  R2!"], ["D  F  J  K"], "Klavier")
+	var label: Label = game._center_label # links und rechts davon stehen Tafeln
+	var wide := label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x
+	_check(wide > 100.0 and wide < 640.0, "Klavier: Zeile im Vorlauf ist %d breit und liegt unter den Tafeln" % wide)
+	await _shows_all(func() -> String: return game._points._note, ["(rechter Stick)"], ["(rechter Stick)"], ["(Bild auf/ab)"], "Klavier Ton-Versatz")
+	# Alle vier Tasten in einem Bild: Trigger und Schultertasten, dann Steuerkreuz mit A und B (X und rechts wie ihre Nachbarn)
+	for chord: Array in [[JOY_AXIS_TRIGGER_LEFT, JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER, JOY_AXIS_TRIGGER_RIGHT],
+			[JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_A, JOY_BUTTON_B], [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_X, JOY_BUTTON_B]]:
+		_piano_song(game, [0, 1, 2, 3], 0)
+		var triggers: bool = chord[0] == JOY_AXIS_TRIGGER_LEFT
+		for on: bool in [true, false]:
+			for finger in 4:
+				_piano_event(triggers and finger in [0, 3], chord[finger], on)
+			await _frames(1)
+			_check(game._judge.hits == 4 and game._judge.wrong == 0, "Klavier: Griff %s trifft %d von 4 (%d daneben)" % [chord, game._judge.hits, game._judge.wrong])
+		_check(await _until(func() -> bool: return game._judges[1].hits == 4 and game._judges[1].score == game._judge.score, 1.0),
+				"Klavier: auf dem Server zählen %d von 4" % game._judges[1].hits)
+	# Schneller Druck: an und aus in einem Bild zählt trotzdem; Halten wiederholt nichts
+	_piano_song(game, [2, 2, 2], 0)
+	for i in 3:
+		_piano_event(false, JOY_BUTTON_RIGHT_SHOULDER, true)
+		_piano_event(false, JOY_BUTTON_RIGHT_SHOULDER, false)
+	await _frames(1)
+	_check(game._judge.hits == 3, "Klavier: von drei schnellen Drücken zählen %d" % game._judge.hits)
+	_piano_song(game, [2, 2, 2], 0)
+	await _press(JOY_BUTTON_RIGHT_SHOULDER, true)
+	_check(game._judge.hits == 1 and game._judge.wrong == 0, "Klavier: gehaltener Knopf schlägt %d-mal an" % game._judge.hits)
+	await _press(JOY_BUTTON_RIGHT_SHOULDER, false)
+	# Ein Trigger, der beim Halten zittert, schlägt nicht neu an
+	_piano_song(game, [3, 3], 0)
+	for value: float in [0.2, 0.45, 0.36, 0.42, 0.34, 0.9]:
+		await _axis(JOY_AXIS_TRIGGER_RIGHT, value)
+	_check(game._judge.hits == 1, "Klavier: zitternder Trigger schlägt %d-mal an" % game._judge.hits)
+	await _axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	# Dieselbe Zeit gibt dieselben Punkte wie auf der Tastatur: perfekt, gut, daneben, gehalten, zu früh los
+	for step: Array in [[0, 0, 100], [45, 0, 100], [-90, 0, 50], [105, 0, 50], [115, 0, 0], [0, 400, 200], [0, 200, 100]]:
+		var scores: Array = []
+		for pad: bool in [true, false]:
+			_piano_song(game, [0], 400 if step[1] > 0 else 0)
+			game._song_ms = 1000 + step[0]
+			for on: bool in [true, false]:
+				if pad:
+					_piano_event(true, JOY_AXIS_TRIGGER_LEFT, on)
+				else:
+					var key := InputEventKey.new()
+					key.physical_keycode = KEY_D
+					key.pressed = on
+					Input.parse_input_event(key)
+				await _frames(1)
+				game._song_ms += step[1]
+			scores.append(game._judge.score)
+		_check(scores == [step[2], step[2]], "Klavier %s: Controller und Tastatur zählen %s" % [step, scores])
+	await _button(JOY_BUTTON_Y)
+	# Pausenmenü: kein Anschlag, aber Loslassen zählt; danach löst derselbe Druck nichts aus
+	_piano_song(game, [1, 1], 400)
+	await _press(JOY_BUTTON_LEFT_SHOULDER, true)
+	GameManager.local_menu_open = true
+	await _press(JOY_BUTTON_RIGHT_SHOULDER, true)
+	_check(game._judge.wrong == 0, "Klavier: im Pausenmenü schlägt RB an")
+	game._song_ms += 400
+	await _press(JOY_BUTTON_LEFT_SHOULDER, false)
+	_check(game._judge.score == 200, "Klavier: Loslassen im Pausenmenü zählt nicht (%d)" % game._judge.score)
+	GameManager.local_menu_open = false
+	await _frames(3)
+	_check(game._judge.wrong == 0, "Klavier: der im Menü gedrückte Knopf schlägt danach an")
+	await _press(JOY_BUTTON_RIGHT_SHOULDER, false)
+	# Ton-Versatz: ein Ausschlag, ein Schritt
+	var delay := Settings.audio_delay_ms
+	for step: Array in [[-1.0, 10], [1.0, 0]]:
+		await _axis(JOY_AXIS_RIGHT_Y, step[0])
+		await _axis(JOY_AXIS_RIGHT_Y, step[0] * 0.9)
+		_check(Settings.audio_delay_ms == delay + step[1], "Klavier: Ton-Versatz %d statt %d" % [Settings.audio_delay_ms, delay + step[1]])
+		await _axis(JOY_AXIS_RIGHT_Y, 0.0)
+	await _free("Klavier")
+	await _drop(game)
+
+
+## Eigene Noten, alle bei 1000 ms, und die Uhr steht dort: So hängt nichts an der Geschwindigkeit des Rechners.
+func _piano_song(game: Minigame, lanes: Array, length: int) -> void:
+	var times := PackedInt32Array()
+	times.resize(lanes.size())
+	times.fill(1000)
+	var lengths := PackedInt32Array()
+	lengths.resize(lanes.size())
+	lengths.fill(length)
+	for i in lanes.size():
+		game._track.times[i] = 1000
+		game._track.lengths[i] = length
+		if length > 0 and game._notes[i].get_child_count() == 0: # eine Note mit Schweif an ihre Stelle
+			var long: int = range(lanes.size(), game._notes.size()).filter(func(n: int) -> bool: return game._notes[n].get_child_count() > 0)[0]
+			var short: MeshInstance3D = game._notes[i]
+			game._notes[i] = game._notes[long]
+			game._notes[long] = short
+			game._track.lengths[long] = 0
+	game._report.clear()
+	game._judge = game.Judge.new(times, PackedInt32Array(lanes), lengths)
+	game._judges[1] = game.Judge.new(times, PackedInt32Array(lanes), lengths)
+	game._t0_usec = Time.get_ticks_usec() + 3600000000
+	game._start_usec = Time.get_ticks_usec() - 4000000
+	game._song_ms = 1000
+
+
+func _piano_event(trigger: bool, id: int, on: bool) -> void:
+	var event: InputEvent
+	if trigger:
+		event = InputEventJoypadMotion.new()
+		event.axis = id
+		event.axis_value = 1.0 if on else 0.0
+	else:
+		event = InputEventJoypadButton.new()
+		event.button_index = id
+		event.pressed = on
+	Input.parse_input_event(event)
+
+
 func hud_of(game: Minigame) -> Callable:
 	return func() -> String: return game._hud_label.text
 
@@ -1887,7 +2010,7 @@ func _pad_loading_screen() -> void:
 		_check(not _needs_mouse(overlay), "Ladescreen %s: „Braucht Maus und Tastatur“ trotz Controller" % id)
 	for step: Array in [["stichfest", "Steuerkreuz: Ansage"], ["brueckenbauer", "LB / RB: Baustoff"], ["mongo_imbiss", "Steuerkreuz und A"],
 			["plattform_fallen", "linker Stick laufen · A springen · rechter Stick: Kamera"], ["sand_run", "LB/RB zuschauen"],
-			["bodenlava", "RT stampfen"], ["sumo_ring", "RT oder LB rempeln"], ["malerei", "RT Farbbombe"], ["ritterturnier", "RT oder A: Lanze senken"], ["uboot_sonar", "A Sonar-Ping"], ["flugabwehr", "X an eine freie Flak setzen"], ["chaos_minigolf", "rechter Stick: zielen · RT halten"], ["mongo_date", "Steuerkreuz: Antwort wählen · A nimmt sie"], ["mongo_boerse", "A: kaufen (all in)"], ["pferderennen", "Steuerkreuz: Läuferin wählen · A setzt"], ["wissensabfrage", "Steuerkreuz: Antwort wählen bzw. Regler"], ["lasertag", "rechter Stick zielen · RT (halten) schießen"], ["scharfschuetzen", "rechter Stick zielen · RT schießen · LT (halten) Zielfernrohr"], ["verstecken", "rechter Stick umsehen · X: in angeschautes"], ["kartrennen", "RT Gas · LT Bremse"], ["flieger", "rechter Stick lenken · Stick hoch/Stick runter Gas"], ["mongo_panzer", "rechter Stick zielen · RT schießen · LT oder A Mine legen"], ["schleuder_mongos", "RT halten, rechter Stick nach hinten ziehen"], ["lampenfieber", "Steuerkreuz: Lampe wählen · A drückt sie"], ["tasten_duell", "Steuerung: A"], ["battle_royale", "LB/RB Platz"]]:
+			["bodenlava", "RT stampfen"], ["sumo_ring", "RT oder LB rempeln"], ["malerei", "RT Farbbombe"], ["ritterturnier", "RT oder A: Lanze senken"], ["uboot_sonar", "A Sonar-Ping"], ["flugabwehr", "X an eine freie Flak setzen"], ["chaos_minigolf", "rechter Stick: zielen · RT halten"], ["mongo_date", "Steuerkreuz: Antwort wählen · A nimmt sie"], ["mongo_boerse", "A: kaufen (all in)"], ["pferderennen", "Steuerkreuz: Läuferin wählen · A setzt"], ["wissensabfrage", "Steuerkreuz: Antwort wählen bzw. Regler"], ["lasertag", "rechter Stick zielen · RT (halten) schießen"], ["scharfschuetzen", "rechter Stick zielen · RT schießen · LT (halten) Zielfernrohr"], ["verstecken", "rechter Stick umsehen · X: in angeschautes"], ["kartrennen", "RT Gas · LT Bremse"], ["flieger", "rechter Stick lenken · Stick hoch/Stick runter Gas"], ["mongo_panzer", "rechter Stick zielen · RT schießen · LT oder A Mine legen"], ["schleuder_mongos", "RT halten, rechter Stick nach hinten ziehen"], ["lampenfieber", "Steuerkreuz: Lampe wählen · A drückt sie"], ["tasten_duell", "Steuerung: A"], ["klavier_hero", "LT  LB  RB  RT"], ["battle_royale", "LB/RB Platz"]]:
 		overlay._show_intro(MinigameRegistry.get_info(step[0]))
 		_names(_texts(overlay._loading_clip), [step[1]], "Ladescreen " + step[0])
 	_check(Keybinds.pad_names.is_empty(), "Ladescreen lässt die Knopfnamen stehen")

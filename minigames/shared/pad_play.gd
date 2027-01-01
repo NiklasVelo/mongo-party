@@ -38,6 +38,18 @@ const EMOTE_BUTTON := JOY_BUTTON_BACK
 const EMOTE_NAME := "View" # loc
 ## Texte, die nur für Maus und Tastatur stimmen -> dasselbe für den Controller, siehe text()
 const TEXTS := { # loc
+	"D  F  J  K  oder Pfeiltasten (links, runter, hoch, rechts) – Bild auf/ab: Ton-Versatz (z. B. bei Funkkopfhörern)":
+		"{aim}  {spectate_prev}  {spectate_next}  {primary}  oder Steuerkreuz links, runter, {jump}, {crouch} – {look} hoch/runter: Ton-Versatz (z. B. bei Funkkopfhörern)",
+	"*Schlag die Taste an, wenn die Note unten ankommt* (D F J K). Serien ohne Fehler zählen mehr.":
+		"*Schlag an, wenn die Note unten ankommt* ({aim} {spectate_prev} {spectate_next} {primary}). Serien ohne Fehler zählen mehr.",
+	"Finger auf D  F  J  K  oder die Pfeiltasten!":
+		"Finger auf {aim}  {spectate_prev}  {spectate_next}  {primary}!",
+	"Ton-Versatz: %d ms  (Bild auf/ab)":
+		"Ton-Versatz: %d ms  ({look})",
+	"Du bist im Schnitt %d ms zu spät: Ton-Versatz mit Bild auf ändern":
+		"Du bist im Schnitt %d ms zu spät: Ton-Versatz ändern ({look} hoch)",
+	"Du bist im Schnitt %d ms zu früh: Ton-Versatz mit Bild ab ändern":
+		"Du bist im Schnitt %d ms zu früh: Ton-Versatz ändern ({look} runter)",
 	"Die Leertaste zählt diesmal nicht: Klick die ganze Runde mit der linken Maustaste, so schnell du kannst!":
 		"Diesmal zählt ein anderer Knopf! Drück ihn die ganze Runde, so schnell du kannst!",
 	"Jede Taste zählt! Hau so schnell du kannst auf der ganzen Tastatur herum.":
@@ -183,7 +195,7 @@ const MODES := {
 	"jump_and_run": NAMES, "kissenschlacht": NAMES, "schwerkraft_billard": NAMES, "mongo_mechs": NAMES, "seifenkiste": SOAPBOX, "rocket_mongos": ROCKET, "mongo_fighters": FIGHTERS,
 	"battle_royale": ROYALE, "brueckenbauer": NAMES,
 	"plattform_fallen": NAMES, "sand_run": NAMES, "bodenlava": NAMES, "sumo_ring": NAMES, "malerei": NAMES,
-	"ritterturnier": NAMES, "uboot_sonar": NAMES, "flugabwehr": NAMES, "chaos_minigolf": NAMES, "mongo_date": CLICKS, "mongo_boerse": CLICKS, "pferderennen": CLICKS, "wissensabfrage": CLICKS, "lasertag": NAMES, "scharfschuetzen": NAMES, "verstecken": NAMES, "kartrennen": KART, "flieger": FLIGHT, "mongo_panzer": NAMES, "schleuder_mongos": NAMES, "lampenfieber": CLICKS, "tasten_duell": DUEL,
+	"ritterturnier": NAMES, "uboot_sonar": NAMES, "flugabwehr": NAMES, "chaos_minigolf": NAMES, "mongo_date": CLICKS, "mongo_boerse": CLICKS, "pferderennen": CLICKS, "wissensabfrage": CLICKS, "lasertag": NAMES, "scharfschuetzen": NAMES, "verstecken": NAMES, "kartrennen": KART, "flieger": FLIGHT, "mongo_panzer": NAMES, "schleuder_mongos": NAMES, "lampenfieber": CLICKS, "tasten_duell": DUEL, "klavier_hero": NAMES,
 }
 const DEADZONE := 0.2
 const TRIGGER_ON := 0.5

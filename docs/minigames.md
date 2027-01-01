@@ -866,6 +866,9 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
   Anschlags noch einmal. Falsch losgelassen kostet nur diese Punkte, nicht die Serie.
 - Wer verpasst, hört die Melodie nicht mehr, bis er wieder trifft; die Begleitung läuft weiter.
 - Eine falsche Taste klingt schief. Wer die Musik stumm gestellt hat, bekommt einen Hinweis.
+- **Controller:** LT, LB, RB und RT sind die vier Tasten, für jede ein eigener Finger; mit den Daumen gehen auch Steuerkreuz links und
+  runter, A und B. Jeder Druck zählt als einzelnes Ereignis wie eine Taste (`_pad_input`), die Zeitfenster sind dieselben. Ein Trigger
+  schlägt ab 40 % an und ist unter 30 % losgelassen. Rechter Stick hoch/runter: Ton-Versatz. Die Namen stehen auf den Tasten.
 - Testbots treffen rund 80 % der Noten.
 - Rechts steht der Punktestand aller. Die Figuren stehen als Band auf Podesten (`stage.gd`): Wer trifft,
   rockt, wer verpasst, stolpert. Ab einer Serie von 25 jubelt die Figur, und alle 25 Treffer das Publikum.

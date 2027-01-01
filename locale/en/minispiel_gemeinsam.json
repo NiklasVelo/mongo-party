@@ -139,5 +139,11 @@
 	"*Nur {primary} zählt* – ~{jump} diesmal nicht~!": "*Only {primary} counts* – ~not {jump} this time~!",
 	"Drück immer den Knopf, der angezeigt wird! Wer sich verdrückt, ist 1,5 Sekunden gesperrt.": "Always press the button shown! Press the wrong one and you're locked for 1.5 seconds.",
 	"Jeder Knopf zählt! Drück sie alle, so schnell du kannst.": "Every button counts! Press them all as fast as you can.",
-	"Diesmal zählt ein anderer Knopf! Drück ihn die ganze Runde, so schnell du kannst!": "A different button counts this time! Press it the whole round, as fast as you can!"
+	"Diesmal zählt ein anderer Knopf! Drück ihn die ganze Runde, so schnell du kannst!": "A different button counts this time! Press it the whole round, as fast as you can!",
+	"{aim}  {spectate_prev}  {spectate_next}  {primary}  oder Steuerkreuz links, runter, {jump}, {crouch} – {look} hoch/runter: Ton-Versatz (z. B. bei Funkkopfhörern)": "{aim}  {spectate_prev}  {spectate_next}  {primary}  or D-pad left, down, {jump}, {crouch} – {look} up/down: audio delay (e.g. for wireless headphones)",
+	"*Schlag an, wenn die Note unten ankommt* ({aim} {spectate_prev} {spectate_next} {primary}). Serien ohne Fehler zählen mehr.": "*Hit the key when the note reaches the bottom* ({aim} {spectate_prev} {spectate_next} {primary}). Streaks without mistakes score more.",
+	"Finger auf {aim}  {spectate_prev}  {spectate_next}  {primary}!": "Fingers on {aim}  {spectate_prev}  {spectate_next}  {primary}!",
+	"Ton-Versatz: %d ms  ({look})": "Audio offset: %d ms  ({look})",
+	"Du bist im Schnitt %d ms zu spät: Ton-Versatz ändern ({look} hoch)": "You're %d ms late on average: adjust the audio offset ({look} up)",
+	"Du bist im Schnitt %d ms zu früh: Ton-Versatz ändern ({look} runter)": "You're %d ms early on average: adjust the audio offset ({look} down)"
 }
