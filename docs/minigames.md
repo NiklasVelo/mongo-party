@@ -2773,6 +2773,12 @@ an in der Auslosung (seit 28.12.2026, vorher ab Werk aus), aber nur bei 4, 6, 8,
   wirken die Fähigkeiten: Taste halten zeigt Reichweite und Ziel, loslassen wirkt (kurz tippen = sofort
   Richtung Maus). **S** bleibt stehen, **Leertaste** zentriert die Kamera, das **Mausrad** zoomt.
   WASD und Springen sind aus. Die Tasten stehen noch nicht im Fenster „Tastenbelegung“: Sie teilen sich S, W, E, R, Leertaste und Rechtsklick mit Spielaktionen, dafür braucht `Keybinds.conflicts()` eine eigene Gruppe (wie beim Zuschauen), eine Kernänderung nach Absprache mit Josh; die Anzeigen der Liga lesen die Taste schon aus der InputMap.
+- **Controller** (`moba_pad.gd`, Knöpfe in `PadPlay.BINDINGS`): linker Stick läuft; **A** greift den Gegner in Richtung des rechten Sticks
+  an (ohne ihn den nächsten, bis 12 m) und läuft hin, gehalten geht es mit dem nächsten weiter, und der linke Stick ruht so lange. **LT LB RB RT** sind Q W E R:
+  halten, mit dem rechten Stick zielen (ganz ausgelenkt = volle Reichweite), loslassen. Ohne rechten Stick geht die Fähigkeit auf den nächsten Gegner
+  (Champions zuerst), eine Heilung auf den mit dem wenigsten Leben, ein Sprung in Laufrichtung. **B** bleibt stehen, **Y** setzt die Kamera zurück, Steuerkreuz hoch/runter
+  zoomt. Champion-Wahl: Steuerkreuz und A, LB/RB erklären die Fähigkeiten. Der Controller liefert nur den Punkt, auf den sonst die Maus zeigt;
+  Reichweiten, Abklingzeiten und Prüfung auf dem Server sind dieselben.
 - **Karte** (`liga_map.gd`, 56 × 26 m, spiegelsymmetrisch): eine Bahn von links (Team Sonne) nach rechts.
   Je Team von hinten nach vorn: **Kern** (x = ±25), Startplätze/Basis (±21), **Turm** (±13). Zwei
   Steinwände begrenzen die Bahn, in der Mitte liegen zwei neutrale **Heilpakete** (z = ±11,4).

@@ -12,6 +12,7 @@ const GameHelp := preload("res://minigames/shared/game_help.gd")
 const MobaActions := preload("res://minigames/liga_der_mongos/moba/moba_actions.gd")
 const MobaArena := preload("res://minigames/liga_der_mongos/moba/moba_arena.gd")
 const MobaFx := preload("res://minigames/liga_der_mongos/moba/moba_fx.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const MobaUnit := preload("res://minigames/liga_der_mongos/moba/moba_unit.gd")
 
 const WALK := "liga_laufen"
@@ -129,7 +130,7 @@ func _fight(me: MobaUnit, avatar: PlayerAvatar) -> void:
 func _cast(me: MobaUnit) -> void:
 	for slot in 4:
 		if me.cd_left[slot] <= 0.0:
-			_help.point(_arena.hud.bar.card_top(slot), Loc.t("%s halten: zielen · loslassen: wirken") % MobaActions.ability_label(slot))
+			_help.point(_arena.hud.bar.card_top(slot), Loc.t(PadPlay.text("%s halten: zielen · loslassen: wirken")) % MobaActions.ability_label(slot)) # loc
 			return
 	_help.point_off()
 

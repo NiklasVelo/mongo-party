@@ -12,6 +12,8 @@ extends "res://tools/probe_test.gd"
 const MenuPad := preload("res://ui/menu_pad.gd")
 const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const EmoteWheel := preload("res://ui/emote_wheel.gd")
+const LigaActions := preload("res://minigames/liga_der_mongos/moba/moba_actions.gd")
+const LigaChampions := preload("res://minigames/liga_der_mongos/moba/champions.gd")
 
 var _screen := DisplayServer.get_name() != "headless"
 var _looked := Vector2.ZERO
@@ -35,7 +37,7 @@ func _ready() -> void:
 		"hot_potato": _pad_potato, "stichfest": _pad_stichfest, "mongo_kueche": _pad_kitchen, "piratenschiffe": _pad_pirates,
 		"kaiju_alarm": _pad_kaiju, "runner_sniper": _pad_sniper, "tung_sahur": _pad_tung, "mongo_imbiss": _pad_imbiss, "mongo_taktik": _pad_taktik,
 		"kissenschlacht": _pad_pillow, "rocket_mongos": _pad_rocket, "schwerkraft_billard": _pad_billiard, "mongo_mechs": _pad_mechs, "brueckenbauer": _pad_bridge,
-		"battle_royale": _pad_royale, "seifenkiste": _pad_soapbox, "jump_and_run": _pad_jump, "wechsel": _pad_switch, "plattform_fallen": _pad_tiles, "sand_run": _pad_sand, "bodenlava": _pad_lava, "sumo_ring": _pad_sumo, "malerei": _pad_paint, "tasten_duell": _pad_mash, "klavier_hero": _pad_piano, "pointen_battle": _pad_punchline, "kritzel_raten": _pad_scribble, "lampenfieber": _pad_lamps, "schleuder_mongos": _pad_sling, "mongo_panzer": _pad_tank, "flieger": _pad_plane, "kartrennen": _pad_kart, "verstecken": _pad_hide, "scharfschuetzen": _pad_snipers, "lasertag": _pad_laser, "wissensabfrage": _pad_quiz, "pferderennen": _pad_horses, "mongo_boerse": _pad_market, "mongo_date": _pad_date, "chaos_minigolf": _pad_golf, "flugabwehr": _pad_flak, "uboot_sonar": _pad_sonar, "ritterturnier": _pad_knights, "menue": _pad_menu, "ladescreen": _pad_loading_screen, "emote_rad": _pad_wheel, "texte": _pad_texts, "bildschirmtastatur": _pad_layout,
+		"battle_royale": _pad_royale, "seifenkiste": _pad_soapbox, "jump_and_run": _pad_jump, "wechsel": _pad_switch, "plattform_fallen": _pad_tiles, "sand_run": _pad_sand, "bodenlava": _pad_lava, "sumo_ring": _pad_sumo, "malerei": _pad_paint, "tasten_duell": _pad_mash, "klavier_hero": _pad_piano, "pointen_battle": _pad_punchline, "kritzel_raten": _pad_scribble, "liga_der_mongos": _pad_liga, "lampenfieber": _pad_lamps, "schleuder_mongos": _pad_sling, "mongo_panzer": _pad_tank, "flieger": _pad_plane, "kartrennen": _pad_kart, "verstecken": _pad_hide, "scharfschuetzen": _pad_snipers, "lasertag": _pad_laser, "wissensabfrage": _pad_quiz, "pferderennen": _pad_horses, "mongo_boerse": _pad_market, "mongo_date": _pad_date, "chaos_minigolf": _pad_golf, "flugabwehr": _pad_flak, "uboot_sonar": _pad_sonar, "ritterturnier": _pad_knights, "menue": _pad_menu, "ladescreen": _pad_loading_screen, "emote_rad": _pad_wheel, "texte": _pad_texts, "bildschirmtastatur": _pad_layout, "breiten": _pad_widths,
 	}
 	var only := CmdLine.get_value("nur").split(",", false)
 	for id: String in jobs:
@@ -2197,6 +2199,26 @@ func _drawn_rect(game: Minigame, control: Control) -> Rect2:
 	return Rect2(rect.get_center() - drawn / 2.0, drawn)
 
 
+## Gezeichnete Zeilen brechen nicht um: Sie passen in beiden Sprachen und mit den längeren Namen von PlayStation auf ihren Platz.
+func _pad_widths() -> void:
+	const LINES := [ # Modus, Text mit der Tastatur, Schrift, Platz
+		["liga_der_mongos", "Taste halten: zielen · loslassen: wirken", 13, 264.0], ["liga_der_mongos", "Wer nicht wählt, bekommt einen zufälligen Champion.", 16, 1150.0],
+		["battle_royale", "Tab: Inventar", 14, 220.0], ["battle_royale", "Tab: zurück ins Spiel", 15, 600.0],
+		["battle_royale", "Ziehen: umsortieren   ·   Klick: in die Hand   ·   1–5 über einem Gegenstand: auf diesen Platz", 14, 840.0],
+		["battle_royale", "Steuerkreuz: anderen Platz wählen   ·   {interact}: hier absetzen   ·   {crouch}: zurücklegen", 14, 840.0]]
+	for lang: String in ["de", "en"]:
+		Languages.apply(lang)
+		for sony: bool in [true, false]:
+			MenuPad.sony = sony
+			for line: Array in LINES:
+				Keybinds.pad_names = PadPlay.names_for(line[0])
+				var text := Keybinds.fill(Loc.t(PadPlay.text(line[1])))
+				var wide := ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, line[2]).x
+				_check(wide > 20.0 and wide <= line[3] and not text.contains("{"), "%s (%s, PlayStation %s): „%s“ ist %d breit, Platz ist für %d" % [line[0], lang, sony, text, wide, line[3]])
+	Languages.apply("de")
+	Keybinds.pad_names = {}
+
+
 ## Die Bildschirmtastatur ist angeordnet wie eine Tastatur der Menüsprache, auch wenn sie schon offen ist.
 func _pad_layout() -> void:
 	var edit := LineEdit.new()
@@ -2224,6 +2246,178 @@ func _pad_layout() -> void:
 	_check(rows.call()[0] == "qwertzuiop", "Bildschirmtastatur: wieder deutsch: %s" % rows.call()[0])
 	board.free()
 	edit.free()
+
+
+## Champion wählen, laufen, angreifen, alle vier Fähigkeiten mit und ohne Zielen, stehen bleiben, Kamera.
+func _pad_liga() -> void:
+	var game := _start("liga_der_mongos", 4, true)
+	var arena: Node3D = game._arena
+	arena.lane = null # keine Vasallen dazwischen
+	arena._server_pick_left = 1000.0
+	arena.pick_left = 1000.0
+	var panel: Control = arena.pick_panel
+	_check(panel != null, "Liga: keine Champion-Wahl")
+	var list := LigaChampions.all()
+	await _marked(panel._buttons[list[0].id], "Liga Wahl")
+	_check(panel._cards[list[0].id]._hover, "Liga: markierte Karte ist nicht hervorgehoben")
+	await _button(JOY_BUTTON_RIGHT_SHOULDER)
+	_check(panel._info._text.begins_with("LT  ") and panel._info._text.contains(list[0].abilities[0].name), "Liga: RB erklärt die erste Fähigkeit nicht: „%s“" % panel._info._text)
+	await _button(JOY_BUTTON_LEFT_SHOULDER)
+	_check(panel._info._text.begins_with("RT  ") and panel._info._text.contains(list[0].abilities[3].name), "Liga: LB blättert nicht zurück: „%s“" % panel._info._text)
+	_check(arena.picks.is_empty(), "Liga: gewählt ohne A")
+	await _button(JOY_BUTTON_DPAD_RIGHT)
+	await _marked(panel._buttons[list[1].id], "Liga zweite Karte")
+	_check(panel._info._text == "", "Liga: Erklärung der vorigen Karte bleibt stehen")
+	await _button(JOY_BUTTON_A)
+	_check(await _until(func() -> bool: return arena.picks.get(1) == list[1].id, 1.0), "Liga: A wählt nicht (%s)" % arena.picks)
+	await _button(JOY_BUTTON_DPAD_LEFT)
+	await _button(JOY_BUTTON_A)
+	_check(await _until(func() -> bool: return arena.picks.get(1) == list[0].id, 1.0), "Liga: umentscheiden geht nicht (%s)" % arena.picks)
+	await _keyboard()
+	_check(panel._buttons.values().all(func(b: Button) -> bool: return b.focus_mode == Control.FOCUS_NONE), "Liga: Karten nehmen mit der Maus den Fokus")
+	await _button(JOY_BUTTON_Y)
+	arena.picks[1] = "zunder"
+	arena.server_finish_pick()
+	arena.set_physics_process(false) # der Server steht: Geschosse und Flächen bleiben liegen und lassen sich messen
+	await _free("Liga nach der Wahl")
+	game._time_left = 100000.0
+	var own: PlayerAvatar = game._avatars.local_avatar
+	var place := func(id: int, at: Vector3) -> void:
+		var figure: PlayerAvatar = game._avatars.get_avatar(id)
+		if figure.is_local:
+			figure.teleport(at, figure.facing)
+		else:
+			figure.hold_pose(at, figure.facing, "idle") # ohne Netz holte sie sonst ihren alten Platz zurück
+		game._avatars._latest[id][0] = at
+	var own_team: int = arena.team_of(1)
+	var foes: Array = [2, 3, 4].filter(func(id: int) -> bool: return arena.team_of(id) != own_team)
+	var mate: int = [2, 3, 4].filter(func(id: int) -> bool: return arena.team_of(id) == own_team)[0]
+	var fresh := func(champion: String) -> void: # alles bereit, niemand in der Nähe
+		arena.units[1].assign(LigaChampions.get_def(champion))
+		arena.units[1].cd_left.fill(0.0)
+		arena.units[1].cd_ready.fill(0.0)
+		arena._cast_lock = 0.0
+		arena._projectiles.clear()
+		arena._areas.clear()
+		arena.local_stop()
+		place.call(1, Vector3(0, 0, -3.4))
+		place.call(mate, Vector3(-20, 0, 8))
+		place.call(foes[0], Vector3(20, 0, 8))
+		place.call(foes[1], Vector3(20, 0, -8))
+	# Hinweise
+	var guide := func() -> String: return game._help._pointer._text
+	await _shows_all(guide, ["linker Stick: hierhin laufen"], ["linker Stick: hierhin laufen"], ["Rechtsklick: hierhin laufen"], "Liga Führung")
+	fresh.call("zunder")
+	await _frames(3)
+	await _shows_all(func() -> String: return " ".join(range(4).map(LigaActions.ability_label)), ["LT LB RB RT"], ["L2 L1 R1 R2"], ["Q W E R"], "Liga Karten")
+	# Laufen: geradewegs, und nach dem Loslassen steht man
+	for way: Array in [[JOY_AXIS_LEFT_X, Vector3.RIGHT], [JOY_AXIS_LEFT_Y, Vector3.BACK]]:
+		var from := own.global_position
+		await _axis(way[0], 1.0)
+		_check(await _until(func() -> bool: return (own.global_position - from).dot(way[1]) > 1.0, 3.0), "Liga: linker Stick läuft nicht (%s)" % (own.global_position - from))
+		await _axis(way[0], 0.0)
+	_check(not arena.mover.is_moving() and arena.mover.stick == Vector2.ZERO, "Liga: läuft nach dem Loslassen weiter")
+	# Angreifen: der nächste; mit dem rechten Stick der in dieser Richtung; gehalten ruht der linke Stick
+	fresh.call("zunder")
+	place.call(foes[0], Vector3(3, 0, -3.4))
+	place.call(foes[1], Vector3(-4.5, 0, -3.4))
+	var health: float = arena.units[foes[0]].hp
+	await _press(JOY_BUTTON_A, true)
+	_check(arena.attack_target() == foes[0], "Liga: A greift nicht den nächsten an (%d)" % arena.attack_target())
+	_check(await _until(func() -> bool: return arena.units[foes[0]].hp < health, 2.0), "Liga: der Angriff trifft nicht")
+	await _axis(JOY_AXIS_LEFT_X, -1.0)
+	_check(arena.attack_target() == foes[0] and arena.mover.stick == Vector2.ZERO, "Liga: mit gehaltenem A läuft man davon")
+	await _press(JOY_BUTTON_A, false)
+	_check(arena.attack_target() == arena.NO_TARGET and arena.mover.stick.x < -0.9, "Liga: nach A geht es mit dem linken Stick nicht weiter")
+	await _axis(JOY_AXIS_LEFT_X, 0.0)
+	place.call(1, Vector3(0, 0, -3.4))
+	await _axis(JOY_AXIS_RIGHT_X, -1.0)
+	_check(arena.hovered_enemy() and arena.hovered_enemy().id == foes[1], "Liga: markiert nicht den Gegner in Richtung des rechten Sticks")
+	await _button(JOY_BUTTON_A)
+	_check(arena.attack_target() == foes[1], "Liga: A greift nicht den in Richtung des rechten Sticks an")
+	await _axis(JOY_AXIS_RIGHT_X, 0.0)
+	_check(arena.attack_target() == foes[1], "Liga: kurz gedrückt greift man nicht weiter an")
+	await _button(JOY_BUTTON_B)
+	_check(arena.attack_target() == arena.NO_TARGET, "Liga: B bleibt nicht stehen")
+	# Geschoss: halten zielt, loslassen wirkt; auch wenn der Daumen kurz vorher vom Stick ist
+	fresh.call("zunder")
+	var casts: int = arena.cast_count
+	await _axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	_check(arena.held_slot() == 0 and arena.cast_count == casts, "Liga: LT zielt nicht erst")
+	await _axis(JOY_AXIS_RIGHT_Y, -1.0)
+	_check((arena.mouse_ground() - own.global_position).normalized().dot(Vector3.FORWARD) > 0.99, "Liga: rechter Stick zielt nicht nach oben")
+	await _axis(JOY_AXIS_RIGHT_Y, 0.0)
+	await _axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	_check(arena.cast_count == casts + 1 and arena._projectiles.size() == 1 and arena._projectiles[0]["dir"].dot(Vector3.FORWARD) > 0.99, "Liga: LT wirkt nicht nach oben: %s" % [arena._projectiles])
+	# Fläche: der halbe Ausschlag zielt näher, ohne Stick auf den Gegner
+	fresh.call("zunder")
+	arena._cast_lock = 0.0
+	await _press(JOY_BUTTON_LEFT_SHOULDER, true)
+	await _axis(JOY_AXIS_RIGHT_X, 0.575)
+	await _press(JOY_BUTTON_LEFT_SHOULDER, false)
+	await _axis(JOY_AXIS_RIGHT_X, 0.0)
+	_check(arena._areas.size() == 1 and absf(arena._areas[0]["pos"].distance_to(own.global_position) - 5.0) < 0.6 and arena._areas[0]["pos"].x > 4.0, "Liga: LB zielt nicht halb so weit: %s" % [arena._areas])
+	fresh.call("zunder")
+	place.call(foes[1], Vector3(-4, 0, -6))
+	await _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	await _axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	_check(arena._areas.size() == 1 and arena._areas[0]["pos"].distance_to(Vector3(-4, 0, -6)) < 0.5, "Liga: RT zielt ohne Stick nicht auf den Gegner: %s" % [arena._areas])
+	# Sprung: ohne rechten Stick dorthin, wohin man läuft
+	fresh.call("zunder")
+	await _axis(JOY_AXIS_LEFT_Y, 1.0)
+	await _press(JOY_BUTTON_RIGHT_SHOULDER, true)
+	var before := own.global_position
+	await _press(JOY_BUTTON_RIGHT_SHOULDER, false)
+	_check(await _until(func() -> bool: return own.global_position.z - before.z > 4.0, 2.0), "Liga: RB springt nicht in Laufrichtung (%s)" % (own.global_position - before))
+	await _axis(JOY_AXIS_LEFT_Y, 0.0)
+	# Helfen: ohne Stick dem mit dem wenigsten Leben
+	fresh.call("pflaster")
+	place.call(mate, Vector3(3, 0, -3.4))
+	arena.units[mate].hp = 50.0
+	await _axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	await _axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	_check(arena.units[mate].hp > 51.0, "Liga: LT heilt nicht den Schwächsten (%s)" % arena.units[mate].hp)
+	# Pausenmenü und Emote-Rad: nichts wirkt, auch nicht beim Loslassen
+	fresh.call("zunder")
+	casts = arena.cast_count
+	await _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	GameManager.local_menu_open = true
+	await _frames(2)
+	await _axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	GameManager.local_menu_open = false
+	await _frames(2)
+	await _press(JOY_BUTTON_LEFT_SHOULDER, true)
+	MenuPad.wheel_open = true
+	await _frames(3)
+	await _press(JOY_BUTTON_LEFT_SHOULDER, false)
+	MenuPad.wheel_open = false
+	await _frames(3)
+	_check(arena.cast_count == casts, "Liga: im Menü oder mit offenem Emote-Rad wirkt eine Fähigkeit")
+	# Kamera
+	await _button(JOY_BUTTON_DPAD_UP)
+	_check(arena.camera.zoom < 0.95, "Liga: Steuerkreuz hoch zoomt nicht (%s)" % arena.camera.zoom)
+	await _button(JOY_BUTTON_DPAD_DOWN)
+	await _button(JOY_BUTTON_DPAD_DOWN)
+	_check(arena.camera.zoom > 1.05, "Liga: Steuerkreuz runter zoomt nicht (%s)" % arena.camera.zoom)
+	await _button(JOY_BUTTON_Y)
+	_check(arena.camera.zoom == 1.0, "Liga: Y setzt die Kamera nicht zurück")
+	# Zurück zur Tastatur: Q wirkt mit der Maus wie immer, der Stick gilt nicht mehr
+	await _axis(JOY_AXIS_LEFT_X, 1.0)
+	await _keyboard()
+	await _frames(2)
+	_check(arena.mover.stick == Vector2.ZERO, "Liga: der Stick läuft mit der Tastatur weiter")
+	await _axis(JOY_AXIS_LEFT_X, 0.0)
+	await _keyboard()
+	casts = arena.cast_count
+	for on: bool in [true, false]:
+		var key := InputEventKey.new()
+		key.physical_keycode = KEY_Q
+		key.pressed = on
+		Input.parse_input_event(key)
+		await _frames(2)
+	_check(arena.cast_count == casts + 1, "Liga: Q wirkt nicht mehr")
+	await _button(JOY_BUTTON_Y)
+	await _drop(game)
 
 
 func hud_of(game: Minigame) -> Callable:
@@ -2357,12 +2551,12 @@ func _pad_loading_screen() -> void:
 		var line := _texts(overlay._loading_clip).get_slice("Steuerung:", 1)
 		_names(line, ["Kreuz springen", "L1 blocken", "Quadrat leicht", "Dreieck schwer", "Kreis Spezial"] if sony else ["A springen", "LB blocken", "X leicht", "Y schwer", "B Spezial"], "Ladescreen mongo_fighters")
 		_check(not line.contains("Gamepad"), "Ladescreen mongo_fighters: feste Xbox-Knöpfe: " + line)
-	overlay._show_intro(MinigameRegistry.get_info("liga_der_mongos"))
-	_check(_texts(overlay._loading_clip).contains("Rechtsklick"), "Ladescreen: Knöpfe in einem Modus ohne Controller")
+	overlay._show_intro(MinigameRegistry.get_info("spelling_bee"))
+	_check(_texts(overlay._loading_clip).contains("Tastatur: Wort tippen"), "Ladescreen: Knöpfe in einem Modus ohne Controller")
 	_check(_needs_mouse(overlay), "Ladescreen: „Braucht Maus und Tastatur“ fehlt in einem Modus ohne Controller")
 	await _keyboard()
 	_check(not _needs_mouse(overlay), "Ladescreen: „Braucht Maus und Tastatur“ steht auch ohne Controller da")
-	overlay._show_intro(MinigameRegistry.get_info("liga_der_mongos"))
+	overlay._show_intro(MinigameRegistry.get_info("spelling_bee"))
 	_check(not _needs_mouse(overlay), "Ladescreen mit Tastatur: Hinweis zum Controller")
 	overlay._show_intro(MinigameRegistry.get_info("hot_potato"))
 	_check(_texts(overlay._loading_clip).contains("T halten"), "Ladescreen mit Tastatur: Taste fürs Emote-Rad fehlt")
@@ -2370,11 +2564,11 @@ func _pad_loading_screen() -> void:
 	overlay._show_intro(MinigameRegistry.get_info("hot_potato"))
 	_check(_texts(overlay._loading_clip).contains("Emotes: View öffnet"), "Ladescreen: Emote-Knopf fehlt")
 	await _keyboard()
-	overlay._show_intro(MinigameRegistry.get_info("liga_der_mongos"))
+	overlay._show_intro(MinigameRegistry.get_info("spelling_bee"))
 	await _button(JOY_BUTTON_Y)
 	_check(_needs_mouse(overlay), "Ladescreen: Hinweis kommt nicht, wenn der Controller übernommen wird")
 	Languages.apply("en")
-	overlay._show_intro(MinigameRegistry.get_info("liga_der_mongos"))
+	overlay._show_intro(MinigameRegistry.get_info("spelling_bee"))
 	_check(tr("Braucht Maus und Tastatur") == "Needs mouse and keyboard", "Ladescreen: Hinweis nicht übersetzt")
 	Languages.apply("de")
 	for id: String in PadPlay.MODES:
@@ -2382,7 +2576,7 @@ func _pad_loading_screen() -> void:
 		_check(not _needs_mouse(overlay), "Ladescreen %s: „Braucht Maus und Tastatur“ trotz Controller" % id)
 	for step: Array in [["stichfest", "Steuerkreuz: Ansage"], ["brueckenbauer", "LB / RB: Baustoff"], ["mongo_imbiss", "Steuerkreuz und A"],
 			["plattform_fallen", "linker Stick laufen · A springen · rechter Stick: Kamera"], ["sand_run", "LB/RB zuschauen"],
-			["bodenlava", "RT stampfen"], ["sumo_ring", "RT oder LB rempeln"], ["malerei", "RT Farbbombe"], ["ritterturnier", "RT oder A: Lanze senken"], ["uboot_sonar", "A Sonar-Ping"], ["flugabwehr", "X an eine freie Flak setzen"], ["chaos_minigolf", "rechter Stick: zielen · RT halten"], ["mongo_date", "Steuerkreuz: Antwort wählen · A nimmt sie"], ["mongo_boerse", "A: kaufen (all in)"], ["pferderennen", "Steuerkreuz: Läuferin wählen · A setzt"], ["wissensabfrage", "Steuerkreuz: Antwort wählen bzw. Regler"], ["lasertag", "rechter Stick zielen · RT (halten) schießen"], ["scharfschuetzen", "rechter Stick zielen · RT schießen · LT (halten) Zielfernrohr"], ["verstecken", "rechter Stick umsehen · X: in angeschautes"], ["kartrennen", "RT Gas · LT Bremse"], ["flieger", "rechter Stick lenken · Stick hoch/Stick runter Gas"], ["mongo_panzer", "rechter Stick zielen · RT schießen · LT oder A Mine legen"], ["schleuder_mongos", "RT halten, rechter Stick nach hinten ziehen"], ["lampenfieber", "Steuerkreuz: Lampe wählen · A drückt sie"], ["tasten_duell", "Steuerung: A"], ["klavier_hero", "LT  LB  RB  RT"], ["pointen_battle", "Steuerkreuz und A: Pointe tippen"], ["kritzel_raten", "RT halten malt"], ["battle_royale", "LB/RB Platz"]]:
+			["bodenlava", "RT stampfen"], ["sumo_ring", "RT oder LB rempeln"], ["malerei", "RT Farbbombe"], ["ritterturnier", "RT oder A: Lanze senken"], ["uboot_sonar", "A Sonar-Ping"], ["flugabwehr", "X an eine freie Flak setzen"], ["chaos_minigolf", "rechter Stick: zielen · RT halten"], ["mongo_date", "Steuerkreuz: Antwort wählen · A nimmt sie"], ["mongo_boerse", "A: kaufen (all in)"], ["pferderennen", "Steuerkreuz: Läuferin wählen · A setzt"], ["wissensabfrage", "Steuerkreuz: Antwort wählen bzw. Regler"], ["lasertag", "rechter Stick zielen · RT (halten) schießen"], ["scharfschuetzen", "rechter Stick zielen · RT schießen · LT (halten) Zielfernrohr"], ["verstecken", "rechter Stick umsehen · X: in angeschautes"], ["kartrennen", "RT Gas · LT Bremse"], ["flieger", "rechter Stick lenken · Stick hoch/Stick runter Gas"], ["mongo_panzer", "rechter Stick zielen · RT schießen · LT oder A Mine legen"], ["schleuder_mongos", "RT halten, rechter Stick nach hinten ziehen"], ["lampenfieber", "Steuerkreuz: Lampe wählen · A drückt sie"], ["tasten_duell", "Steuerung: A"], ["klavier_hero", "LT  LB  RB  RT"], ["pointen_battle", "Steuerkreuz und A: Pointe tippen"], ["kritzel_raten", "RT halten malt"], ["liga_der_mongos", "linker Stick laufen · A (halten) angreifen · LT LB RB RT Fähigkeit"], ["battle_royale", "LB/RB Platz"]]:
 		overlay._show_intro(MinigameRegistry.get_info(step[0]))
 		_names(_texts(overlay._loading_clip), [step[1]], "Ladescreen " + step[0])
 	_check(Keybinds.pad_names.is_empty(), "Ladescreen lässt die Knopfnamen stehen")

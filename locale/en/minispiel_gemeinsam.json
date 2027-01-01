@@ -159,5 +159,15 @@
 	"Steuerkreuz rechts": "D-pad right",
 	"{inventory}: Inventar": "{inventory}: inventory",
 	"{crouch}: zurück ins Spiel": "{crouch}: back to the game",
-	"Steuerkreuz: Platz wählen   ·   {jump}: in die Hand   ·   {interact}: aufheben und umsortieren   ·   {reload}: ablegen": "D-pad: choose a slot   ·   {jump}: take in hand   ·   {interact}: pick up and rearrange   ·   {reload}: drop"
+	"Steuerkreuz: Platz wählen   ·   {jump}: in die Hand   ·   {interact}: aufheben und umsortieren   ·   {reload}: ablegen": "D-pad: choose a slot   ·   {jump}: take in hand   ·   {interact}: pick up and rearrange   ·   {reload}: drop",
+	"{move} laufen · {jump} (halten) angreifen · {aim} {spectate_prev} {spectate_next} {primary} Fähigkeit (halten = mit {look} zielen, loslassen = wirken) · {crouch} stehen bleiben · {reload} Kamera · Steuerkreuz hoch/runter zoomen": "{move} move · {jump} (hold) attack · {aim} {spectate_prev} {spectate_next} {primary} ability (hold = aim with {look}, let go = cast) · {crouch} stop · {reload} camera · D-pad up/down zoom",
+	"*Zerstört den gegnerischen Kern!* {move} läuft, {jump} greift an, {aim} {spectate_prev} {spectate_next} {primary} sind Fähigkeiten.": "*Destroy the enemy core!* {move} moves, {jump} attacks, {aim} {spectate_prev} {spectate_next} {primary} are your abilities.",
+	"Steuerkreuz und {jump}: wählen   ·   {spectate_prev}/{spectate_next}: Fähigkeiten ansehen   ·   Wer nicht wählt, bekommt einen zufälligen Champion.": "D-pad and {jump}: choose   ·   {spectate_prev}/{spectate_next}: look at abilities   ·   If you don't choose, you get a random champion.",
+	"{look} zielt · loslassen: wirken": "aim with {look} · let go to cast",
+	"%s halten, {look} zielen, loslassen: wirken": "Hold %s, aim with {look}, let go to cast",
+	"{move}: hierhin laufen": "{move}: walk here",
+	"{jump} (halten): angreifen": "{jump} (hold): attack",
+	"Ein Feuerball fliegt, wohin du zielst, und trifft den Ersten.": "A fireball flies where you aim and hits the first in its way.",
+	"Großer Schaden an dem Gegner, auf den du zielst, mehr bei wenig Leben.": "Heavy damage to the enemy you aim at, more if they're low on health.",
+	"Heilt den Verbündeten, auf den du zielst (oder dich selbst).": "Heals the ally you aim at (or yourself)."
 }

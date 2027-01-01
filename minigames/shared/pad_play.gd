@@ -39,6 +39,26 @@ const EMOTE_BUTTON := JOY_BUTTON_BACK
 const EMOTE_NAME := "View" # loc
 ## Texte, die nur für Maus und Tastatur stimmen -> dasselbe für den Controller, siehe text()
 const TEXTS := { # loc
+	"Rechtsklick laufen/angreifen · Q W E R Fähigkeit (halten = zielen, loslassen = wirken) · S stehen bleiben · Leertaste Kamera · Mausrad zoomen":
+		"{move} laufen · {jump} (halten) angreifen · {aim} {spectate_prev} {spectate_next} {primary} Fähigkeit (halten = mit {look} zielen, loslassen = wirken) · {crouch} stehen bleiben · {reload} Kamera · Steuerkreuz hoch/runter zoomen",
+	"*Zerstört den gegnerischen Kern!* Rechtsklick läuft und greift an, Q W E R sind Fähigkeiten.":
+		"*Zerstört den gegnerischen Kern!* {move} läuft, {jump} greift an, {aim} {spectate_prev} {spectate_next} {primary} sind Fähigkeiten.",
+	"Wer nicht wählt, bekommt einen zufälligen Champion.":
+		"Steuerkreuz und {jump}: wählen   ·   {spectate_prev}/{spectate_next}: Fähigkeiten ansehen   ·   Wer nicht wählt, bekommt einen zufälligen Champion.",
+	"Taste halten: zielen · loslassen: wirken":
+		"{look} zielt · loslassen: wirken",
+	"%s halten: zielen · loslassen: wirken":
+		"%s halten, {look} zielen, loslassen: wirken",
+	"Rechtsklick: hierhin laufen":
+		"{move}: hierhin laufen",
+	"Rechtsklick auf den Gegner: angreifen":
+		"{jump} (halten): angreifen",
+	"Ein Feuerball fliegt in Mausrichtung und trifft den Ersten.":
+		"Ein Feuerball fliegt, wohin du zielst, und trifft den Ersten.",
+	"Großer Schaden an einem Gegner nahe der Maus, mehr bei wenig Leben.":
+		"Großer Schaden an dem Gegner, auf den du zielst, mehr bei wenig Leben.",
+	"Heilt einen Verbündeten nahe der Maus (oder dich selbst).":
+		"Heilt den Verbündeten, auf den du zielst (oder dich selbst).",
 	"Tab: Inventar":
 		"{inventory}: Inventar",
 	"Tab: zurück ins Spiel":
@@ -197,6 +217,10 @@ const BINDINGS := {
 			&"spectate_prev": JOY_BUTTON_LEFT_SHOULDER, &"spectate_next": JOY_BUTTON_RIGHT_SHOULDER }, "triggers": TRIGGERS, "moves": MOVES },
 	"rocket_mongos": { "buttons": { &"aim": JOY_BUTTON_A, &"dash": JOY_BUTTON_B, &"jump": JOY_BUTTON_Y,
 			&"look_back": JOY_BUTTON_RIGHT_SHOULDER }, "triggers": DRIVE_TRIGGERS, "moves": DRIVE_MOVES },
+	"liga_der_mongos": { "buttons": { &"moba_attack": JOY_BUTTON_A, &"moba_stop": JOY_BUTTON_B, &"moba_center": JOY_BUTTON_Y, # Sticks: moba_pad.gd
+			&"moba_ability_2": JOY_BUTTON_LEFT_SHOULDER, &"moba_ability_3": JOY_BUTTON_RIGHT_SHOULDER,
+			&"spectate_prev": JOY_BUTTON_LEFT_SHOULDER, &"spectate_next": JOY_BUTTON_RIGHT_SHOULDER }, # nur wer zuschaut
+			"triggers": { &"moba_ability_1": JOY_AXIS_TRIGGER_LEFT, &"moba_ability_4": JOY_AXIS_TRIGGER_RIGHT }, "moves": {}, "look": false },
 	"battle_royale": { "buttons": { &"jump": JOY_BUTTON_A, &"interact": JOY_BUTTON_X, &"crouch": JOY_BUTTON_B, # LB/RB: br_combat.gd
 			&"reload": JOY_BUTTON_Y, &"melee": JOY_BUTTON_DPAD_UP, &"drop": JOY_BUTTON_DPAD_DOWN, &"map": JOY_BUTTON_DPAD_LEFT,
 			&"spectate_prev": JOY_BUTTON_LEFT_SHOULDER, &"spectate_next": JOY_BUTTON_RIGHT_SHOULDER },
@@ -223,7 +247,7 @@ const MODES := {
 	"jump_and_run": NAMES, "kissenschlacht": NAMES, "schwerkraft_billard": NAMES, "mongo_mechs": NAMES, "seifenkiste": SOAPBOX, "rocket_mongos": ROCKET, "mongo_fighters": FIGHTERS,
 	"battle_royale": ROYALE, "brueckenbauer": NAMES,
 	"plattform_fallen": NAMES, "sand_run": NAMES, "bodenlava": NAMES, "sumo_ring": NAMES, "malerei": NAMES,
-	"ritterturnier": NAMES, "uboot_sonar": NAMES, "flugabwehr": NAMES, "chaos_minigolf": NAMES, "mongo_date": CLICKS, "mongo_boerse": CLICKS, "pferderennen": CLICKS, "wissensabfrage": CLICKS, "lasertag": NAMES, "scharfschuetzen": NAMES, "verstecken": NAMES, "kartrennen": KART, "flieger": FLIGHT, "mongo_panzer": NAMES, "schleuder_mongos": NAMES, "lampenfieber": CLICKS, "tasten_duell": DUEL, "klavier_hero": NAMES, "pointen_battle": TYPING, "kritzel_raten": TYPING,
+	"ritterturnier": NAMES, "uboot_sonar": NAMES, "flugabwehr": NAMES, "chaos_minigolf": NAMES, "mongo_date": CLICKS, "mongo_boerse": CLICKS, "pferderennen": CLICKS, "wissensabfrage": CLICKS, "lasertag": NAMES, "scharfschuetzen": NAMES, "verstecken": NAMES, "kartrennen": KART, "flieger": FLIGHT, "mongo_panzer": NAMES, "schleuder_mongos": NAMES, "lampenfieber": CLICKS, "tasten_duell": DUEL, "klavier_hero": NAMES, "pointen_battle": TYPING, "kritzel_raten": TYPING, "liga_der_mongos": NAMES,
 }
 const DEADZONE := 0.2
 const TRIGGER_ON := 0.5
@@ -243,6 +267,8 @@ var names: Dictionary = NAMES
 var buttons: Dictionary = BUTTONS
 var triggers: Dictionary = TRIGGERS
 var moves: Dictionary = MOVES
+## Rechter Stick als Mausbewegung?
+var looks := true
 
 var _shown := false
 var _shown_sony := false
@@ -291,6 +317,7 @@ static func make(game: Minigame, p_drives := true) -> Node:
 		node.buttons = own["buttons"]
 		node.triggers = own["triggers"]
 		node.moves = own["moves"]
+		node.looks = own.get("look", true)
 	node.name = "PadPlay"
 	game.add_child(node)
 	return node
@@ -360,7 +387,7 @@ func _process(delta: float) -> void:
 			Input.action_press(action, strength)
 		elif _down.erase(action):
 			Input.action_release(action)
-	if not window_open:
+	if looks and not window_open:
 		_look(stick_of(pad, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y), delta)
 
 
