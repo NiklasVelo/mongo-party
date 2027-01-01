@@ -66,7 +66,9 @@ var _out_stage: Dictionary = {}
 # Lampen (nur mit Bildschirm)
 var _lamp_nodes: Array[Node3D] = []
 var _lamp_mats: Array[StandardMaterial3D] = []
-var _hovered := -1
+var _hovered := -1 # Lampe unter dem Mauszeiger bzw. am Controller die gewählte
+var _mouse_on := -1
+var _pad_on := -1
 var _flash_until: Array[float] = []
 var _my_clicks := 0
 var _show_tween: Tween
@@ -454,9 +456,16 @@ func _click(cell: int) -> void:
 
 func _on_lamp_hover(cell: int, inside: bool) -> void:
 	if inside:
-		_hovered = cell
-	elif _hovered == cell:
-		_hovered = -1
+		_mouse_on = cell
+	elif _mouse_on == cell:
+		_mouse_on = -1
+
+
+func _on_pad_hover(cell: int, inside: bool) -> void:
+	if inside:
+		_pad_on = cell
+	elif _pad_on == cell:
+		_pad_on = -1
 
 
 ## Nur Testbots (--bot): klickt nach und nach, liegt manchmal daneben.
@@ -543,8 +552,8 @@ func _build_pads() -> void:
 		for state: String in ["normal", "hover", "pressed", "disabled", "focus"]:
 			button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 		button.pressed.connect(_click.bind(cell))
-		button.focus_entered.connect(_on_lamp_hover.bind(cell, true))
-		button.focus_exited.connect(_on_lamp_hover.bind(cell, false))
+		button.focus_entered.connect(_on_pad_hover.bind(cell, true))
+		button.focus_exited.connect(_on_pad_hover.bind(cell, false))
 		_pads.add_child(button)
 		MenuPad.reach(button)
 		if cell == _grid * _grid / 2:
@@ -593,6 +602,7 @@ func _update_lamp_colors() -> void:
 	var now := Time.get_ticks_msec() / 1000.0
 	var clickable := _can_click()
 	_place_pads()
+	_hovered = _pad_on if MenuPad.pad() >= 0 else _mouse_on # ein liegen gebliebener Mauszeiger zählt am Controller nicht
 	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if clickable and _hovered >= 0 else Input.CURSOR_ARROW)
 	for cell in _lamp_nodes.size():
 		var mat := _lamp_mats[cell]

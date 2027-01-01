@@ -21,6 +21,8 @@ const Hud := preload("res://minigames/klavier_hero/klavier_hud.gd")
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const LowPoly := preload("res://minigames/shared/low_poly.gd")
 const Finale := preload("res://minigames/shared/finale.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 const RoadShader := preload("res://minigames/klavier_hero/bahn.gdshader")
 const FlashShader := preload("res://minigames/klavier_hero/anschlag.gdshader")
 
@@ -28,6 +30,19 @@ const LANES := Judge.LANES
 const KEYS: Array[Key] = [KEY_D, KEY_F, KEY_J, KEY_K]
 const ARROWS: Array[Key] = [KEY_LEFT, KEY_DOWN, KEY_UP, KEY_RIGHT]
 const KEY_NAMES: Array[String] = ["D", "F", "J", "K"]
+## Controller: je Taste ein eigener Finger (LT, LB, RB, RT), so geht jeder Griff. Mit den Daumen: Steuerkreuz links/runter, A, B.
+const PAD_LANES := {
+	JOY_BUTTON_LEFT_SHOULDER: 1, JOY_BUTTON_RIGHT_SHOULDER: 2,
+	JOY_BUTTON_DPAD_LEFT: 0, JOY_BUTTON_DPAD_DOWN: 1, JOY_BUTTON_DPAD_RIGHT: 1, JOY_BUTTON_X: 2, JOY_BUTTON_A: 2, JOY_BUTTON_B: 3,
+}
+const PAD_TRIGGERS := { JOY_AXIS_TRIGGER_LEFT: 0, JOY_AXIS_TRIGGER_RIGHT: 3 }
+const PAD_NAMES: Array[String] = ["LT", "LB", "RB", "RT"]
+## Trigger: ab hier angeschlagen, ab hier losgelassen
+const TRIGGER_ON := 0.4
+const TRIGGER_OFF := 0.3
+## Rechter Stick hoch/runter stellt den Ton-Versatz; der nächste Schritt geht erst, wenn er wieder in der Mitte war.
+const DELAY_ON := 0.8
+const DELAY_OFF := 0.4
 const COLORS: Array[Color] = [Color(0.95, 0.25, 0.35), Color(0.95, 0.9, 0.3),
 	Color(0.25, 0.85, 0.45), Color(0.3, 0.6, 1.0)]
 ## Farbe der Serie bei einfachen, doppelten, dreifachen und vierfachen Punkten
@@ -78,6 +93,9 @@ var _output_latency := 0.0
 # Eigenes Spiel
 var _judge: Judge
 var _report: PackedInt32Array = []
+var _pad_keys: Dictionary = {} # gedrückte Knöpfe -> Taste
+var _pad_triggers: Dictionary = {} # durchgedrückte Trigger -> Taste
+var _delay_stick := false # rechter Stick steht oben oder unten
 var _report_timer := 0.0
 var _delta_sum := 0
 var _bot_plan: Array = []
@@ -102,6 +120,7 @@ var _missed_mat: StandardMaterial3D
 var _held_mats: Array[StandardMaterial3D] = []
 var _road := ShaderMaterial.new()
 var _keys: Array[Node3D] = []
+var _key_labels: Array[Label3D] = []
 var _flashes: Array[ShaderMaterial] = []
 var _flash_power: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _characters: Dictionary = {}
@@ -122,6 +141,7 @@ var _wrong_sound: AudioStreamPlayer
 # --- Lebenszyklus ------------------------------------------------------------------
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	PadPlay.make(self, false) # nur die Namen: jeder Anschlag zählt als Ereignis, wie bei der Tastatur (_pad_input)
 	# --track ID erzwingt einen Track (nur zum Testen, für Server und alle Clients angeben)
 	_track = Tracks.pick(GameManager.round_seed, CmdLine.get_value("track"))
 	for id in p_players:
@@ -181,6 +201,7 @@ func _process(delta: float) -> void:
 		_update_clock()
 		if _judge and _state == State.RUNNING:
 			_play_bot()
+			_drop_lost_buttons()
 			_on_missed(_judge.advance(_song_ms))
 			_report_timer -= delta
 			if _report_timer <= 0.0:
@@ -259,13 +280,15 @@ func _catch_up(server_ms: int) -> void:
 # --- Eigenes Spiel ----------------------------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+		_pad_input(event)
+		return
 	var key := event as InputEventKey
 	if key == null or key.echo or _judge == null or _state != State.RUNNING:
 		return
 	var lane := maxi(KEYS.find(key.physical_keycode), ARROWS.find(key.physical_keycode))
 	if not key.pressed: # zählt auch bei offenem Menü, sonst hinge die Taste
-		if lane >= 0 and not Input.is_physical_key_pressed(KEYS[lane]) \
-				and not Input.is_physical_key_pressed(ARROWS[lane]):
+		if lane >= 0 and not _is_lane_down(lane):
 			_release(lane)
 		return
 	if GameManager.local_menu_open:
@@ -279,6 +302,65 @@ func _unhandled_input(event: InputEvent) -> void:
 	else:
 		return
 	get_viewport().set_input_as_handled()
+
+
+## Wird die Taste noch von irgendwo gehalten (D und Pfeil, Trigger und Steuerkreuz)?
+func _is_lane_down(lane: int) -> bool:
+	return Input.is_physical_key_pressed(KEYS[lane]) or Input.is_physical_key_pressed(ARROWS[lane]) \
+			or _pad_keys.values().has(lane) or _pad_triggers.values().has(lane)
+
+
+## Controller: jedes Ereignis einzeln und sofort, wie eine Taste. Über die Abfrage je Bild (pad_play.gd) käme der Anschlag bis zu
+## ein Bild später, und ein schneller ginge verloren.
+func _pad_input(event: InputEvent) -> void:
+	if _judge == null or MenuPad.skips(event):
+		return
+	var button := event as InputEventJoypadButton
+	if button:
+		if PAD_LANES.has(button.button_index):
+			_pad_lane(_pad_keys, button.button_index, PAD_LANES[button.button_index], button.pressed)
+		return
+	var motion := event as InputEventJoypadMotion
+	if PAD_TRIGGERS.has(motion.axis):
+		var limit := TRIGGER_OFF if _pad_triggers.has(motion.axis) else TRIGGER_ON
+		_pad_lane(_pad_triggers, motion.axis, PAD_TRIGGERS[motion.axis], motion.axis_value > limit)
+	elif motion.axis == JOY_AXIS_RIGHT_Y:
+		var tilt := absf(motion.axis_value)
+		if tilt < DELAY_OFF:
+			_delay_stick = false
+		elif tilt > DELAY_ON and not _delay_stick:
+			_delay_stick = true
+			if not _pad_busy():
+				_change_delay(DELAY_STEP if motion.axis_value < 0.0 else -DELAY_STEP)
+
+
+## Noch nicht oder nicht mehr im Stück, Pausenmenü oder Emote-Rad offen: Dann zählt kein Anschlag.
+func _pad_busy() -> bool:
+	return _state != State.RUNNING or GameManager.local_menu_open or MenuPad.wheel_open
+
+
+func _pad_lane(down: Dictionary, id: int, lane: int, on: bool) -> void:
+	if on == down.has(id):
+		return
+	if on:
+		down[id] = lane
+		if not _pad_busy():
+			_press(lane)
+	else:
+		down.erase(id) # Loslassen zählt auch bei offenem Menü
+		if _state == State.RUNNING and not _is_lane_down(lane):
+			_release(lane)
+
+
+## Loslassen, das nicht hier ankam (Emote-Rad offen, Controller abgezogen): sonst hinge die Taste.
+func _drop_lost_buttons() -> void:
+	var pad := MenuPad.pad()
+	for id: JoyButton in _pad_keys.keys():
+		if pad < 0 or not Input.is_joy_button_pressed(pad, id):
+			_pad_lane(_pad_keys, id, _pad_keys[id], false)
+	for axis: JoyAxis in _pad_triggers.keys():
+		if pad < 0 or Input.get_joy_axis(pad, axis) <= TRIGGER_OFF:
+			_pad_lane(_pad_triggers, axis, _pad_triggers[axis], false)
 
 
 func _press(lane: int) -> void:
@@ -556,8 +638,8 @@ func _on_game_over(winners: Array) -> void:
 		text = tr("%d von %d Noten, längste Serie %d") % [_judge.hits, _track.times.size(), _judge.best_streak]
 		var average := _average_delta()
 		if absi(average) >= 25:
-			text += "\n" + (tr("Du bist im Schnitt %d ms zu spät: Ton-Versatz mit Bild auf ändern") if average > 0
-					else tr("Du bist im Schnitt %d ms zu früh: Ton-Versatz mit Bild ab ändern")) % absi(average)
+			text += "\n" + Keybinds.fill(tr(PadPlay.text("Du bist im Schnitt %d ms zu spät: Ton-Versatz mit Bild auf ändern" if average > 0
+					else "Du bist im Schnitt %d ms zu früh: Ton-Versatz mit Bild ab ändern"))) % absi(average) # loc
 	_center_label.text = text
 	_center_label.offset_top = 60.0 # unter dem Kinobalken
 
@@ -608,7 +690,7 @@ func _update_view(delta: float) -> void:
 		_update_mood()
 	if _state == State.RUNNING:
 		if song < 0.0:
-			_center_label.text = "Finger auf D  F  J  K  oder die Pfeiltasten!" if _judge else ""
+			_center_label.text = Keybinds.fill(tr(PadPlay.text("Finger auf D  F  J  K  oder die Pfeiltasten!"))) if _judge else ""
 		else:
 			_center_label.text = ""
 
@@ -739,7 +821,8 @@ func _build_stage() -> void:
 		shape.block(Vector3(0.6, 0.02, 0.06), Vector3(0, 0.055, 1.32), COLORS[lane])
 		shape.commit(key, false, ivory_mat)
 		var label := Label3D.new()
-		label.text = KEY_NAMES[lane]
+		Loc.raw(label)
+		_key_labels.append(label)
 		label.font = PartyTheme.TitleFont
 		label.font_size = 80
 		label.pixel_size = 0.0055
@@ -759,6 +842,7 @@ func _build_stage() -> void:
 		black.block(Vector3(0.32, 0.07, 0.44), Vector3(0, 0.12, -0.02), Color(0.2, 0.18, 0.26))
 		black.commit(self, false).position = Vector3(_lane_x(gap) + 0.5, 0.1, 0.38)
 	_missed_mat = _bright(Color(0.24, 0.23, 0.29))
+	refill_keys()
 
 
 ## Noten leuchten selbst, sind also in jedem Licht gleich gut zu sehen. Die helle Linie in der Mitte liegt genau auf der
@@ -883,9 +967,16 @@ func _build_hud() -> void:
 	_refresh_list()
 
 
+## Gerät gewechselt (pad_play.gd): Auf den Tasten und unter den Punkten stehen jetzt dessen Namen.
+func refill_keys() -> void:
+	for lane in _key_labels.size():
+		_key_labels[lane].text = PadPlay.button_name(PAD_NAMES[lane]) if MenuPad.pad() >= 0 else KEY_NAMES[lane]
+	_update_delay_note()
+
+
 func _update_delay_note() -> void:
 	if _points:
-		_points.set_note(tr("Ton-Versatz: %d ms  (Bild auf/ab)") % Settings.audio_delay_ms)
+		_points.set_note(Keybinds.fill(tr(PadPlay.text("Ton-Versatz: %d ms  (Bild auf/ab)"))) % Settings.audio_delay_ms) # loc
 
 
 ## Zeile in der Titelschrift, oben in der Mitte.

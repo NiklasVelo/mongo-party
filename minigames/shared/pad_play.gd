@@ -38,6 +38,34 @@ const EMOTE_BUTTON := JOY_BUTTON_BACK
 const EMOTE_NAME := "View" # loc
 ## Texte, die nur für Maus und Tastatur stimmen -> dasselbe für den Controller, siehe text()
 const TEXTS := { # loc
+	"Tastatur: Pointe tippen + Enter · Maus: lustigere Pointe anklicken":
+		"{look} und {primary}: Pointe tippen, später die lustigere wählen · {interact} löscht · {reload} Leerzeichen · {aim} schickt ab",
+	"Deine Pointe eintippen + Enter":
+		"Deine Pointe eintippen",
+	"Pointe %d von %d · Enter schickt sie ab":
+		"Pointe %d von %d · {aim} schickt sie ab",
+	"Pointe %d von %d · Enter schickt sie ab · höchstens %d Wörter!":
+		"Pointe %d von %d · {aim} schickt sie ab · höchstens %d Wörter!",
+	"Welche Pointe ist lustiger? Klick sie an!":
+		"Welche Pointe ist lustiger? Wähl sie mit {look} und {primary}!",
+	"Zeichner: Maus malen · Farben, Stiftgröße, Radierer, Alles löschen · Rater: Wort tippen + Enter":
+		"Zeichner: {move} führt den Stift, {aim} halten malt · {spectate_prev}/{spectate_next} Farbe · {look} hoch/runter Stiftgröße · {reload} Radierer · {interact} halten: alles löschen · Rater: Wort mit {look} und {primary} tippen, {aim} schickt ab",
+	"Einer zeichnet, *alle anderen raten im Chat*: Wort tippen + Enter. Wer zuerst richtig liegt, gewinnt.":
+		"Einer zeichnet, *alle anderen raten im Chat*: Wort tippen, {aim} schickt es ab. Wer zuerst richtig liegt, gewinnt.",
+	"Raten: Wort eintippen + Enter":
+		"Raten: Wort eintippen",
+	"D  F  J  K  oder Pfeiltasten (links, runter, hoch, rechts) – Bild auf/ab: Ton-Versatz (z. B. bei Funkkopfhörern)":
+		"{aim}  {spectate_prev}  {spectate_next}  {primary}  oder Steuerkreuz links, runter, {jump}, {crouch} – {look} hoch/runter: Ton-Versatz (z. B. bei Funkkopfhörern)",
+	"*Schlag die Taste an, wenn die Note unten ankommt* (D F J K). Serien ohne Fehler zählen mehr.":
+		"*Schlag an, wenn die Note unten ankommt* ({aim} {spectate_prev} {spectate_next} {primary}). Serien ohne Fehler zählen mehr.",
+	"Finger auf D  F  J  K  oder die Pfeiltasten!":
+		"Finger auf {aim}  {spectate_prev}  {spectate_next}  {primary}!",
+	"Ton-Versatz: %d ms  (Bild auf/ab)":
+		"Ton-Versatz: %d ms  ({look})",
+	"Du bist im Schnitt %d ms zu spät: Ton-Versatz mit Bild auf ändern":
+		"Du bist im Schnitt %d ms zu spät: Ton-Versatz ändern ({look} hoch)",
+	"Du bist im Schnitt %d ms zu früh: Ton-Versatz mit Bild ab ändern":
+		"Du bist im Schnitt %d ms zu früh: Ton-Versatz ändern ({look} runter)",
 	"Die Leertaste zählt diesmal nicht: Klick die ganze Runde mit der linken Maustaste, so schnell du kannst!":
 		"Diesmal zählt ein anderer Knopf! Drück ihn die ganze Runde, so schnell du kannst!",
 	"Jede Taste zählt! Hau so schnell du kannst auf der ganzen Tastatur herum.":
@@ -175,6 +203,11 @@ const FIGHTERS := { # loc
 }
 ## Spiele zum Anklicken: Den Fokus bewegt MenuPad, hier geht es nur um die Hinweise.
 const CLICKS := { &"look": "Steuerkreuz", &"primary": "A" } # loc
+## Spiele mit Bildschirmtastatur (pad_typing.gd); beim Zeichnen führt der linke Stick den Stift.
+const TYPING := { # loc
+	&"look": "Steuerkreuz", &"move": "linker Stick", &"primary": "A", &"aim": "RT", &"interact": "X", &"reload": "Y",
+	&"spectate_prev": "LB", &"spectate_next": "RB",
+}
 ## Minispiele, die sich mit dem Controller spielen lassen. Der Ladescreen braucht die Namen, bevor das Minispiel geladen ist.
 const MODES := {
 	"showdown": NAMES, "woolblock": NAMES, "uboot_flut": NAMES, "hot_potato": NAMES, "stichfest": NAMES,
@@ -183,7 +216,7 @@ const MODES := {
 	"jump_and_run": NAMES, "kissenschlacht": NAMES, "schwerkraft_billard": NAMES, "mongo_mechs": NAMES, "seifenkiste": SOAPBOX, "rocket_mongos": ROCKET, "mongo_fighters": FIGHTERS,
 	"battle_royale": ROYALE, "brueckenbauer": NAMES,
 	"plattform_fallen": NAMES, "sand_run": NAMES, "bodenlava": NAMES, "sumo_ring": NAMES, "malerei": NAMES,
-	"ritterturnier": NAMES, "uboot_sonar": NAMES, "flugabwehr": NAMES, "chaos_minigolf": NAMES, "mongo_date": CLICKS, "mongo_boerse": CLICKS, "pferderennen": CLICKS, "wissensabfrage": CLICKS, "lasertag": NAMES, "scharfschuetzen": NAMES, "verstecken": NAMES, "kartrennen": KART, "flieger": FLIGHT, "mongo_panzer": NAMES, "schleuder_mongos": NAMES, "lampenfieber": CLICKS, "tasten_duell": DUEL,
+	"ritterturnier": NAMES, "uboot_sonar": NAMES, "flugabwehr": NAMES, "chaos_minigolf": NAMES, "mongo_date": CLICKS, "mongo_boerse": CLICKS, "pferderennen": CLICKS, "wissensabfrage": CLICKS, "lasertag": NAMES, "scharfschuetzen": NAMES, "verstecken": NAMES, "kartrennen": KART, "flieger": FLIGHT, "mongo_panzer": NAMES, "schleuder_mongos": NAMES, "lampenfieber": CLICKS, "tasten_duell": DUEL, "klavier_hero": NAMES, "pointen_battle": TYPING, "kritzel_raten": TYPING,
 }
 const DEADZONE := 0.2
 const TRIGGER_ON := 0.5

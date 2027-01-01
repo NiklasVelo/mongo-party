@@ -7,30 +7,47 @@ const LETTERS := ["1234567890", "qwertzuiop", "asdfghjklü", "yxcvbnmöäß"]
 const SIGNS := ["1234567890", "!?.,:;-_+*", "/\\()=&%$§#", "@€\"'<>|~^°"]
 const KEY_SIZE := Vector2(48, 34)
 
+## Solange true, tippt nichts (minigames/shared/pad_typing.gd: der Druck, mit dem man zum Controller greift).
+var muted := false
+
 var _edit: LineEdit
+var _bottom: HBoxContainer
+var _key_size := KEY_SIZE
 var _keys: Array[Button] = []
 var _upper := false
 var _signs := false
 
 
-func setup(edit: LineEdit, upper := false) -> void:
+func setup(edit: LineEdit, upper := false, key_size := KEY_SIZE) -> void:
+	_key_size = key_size
 	_edit = edit
 	_upper = upper
 	add_theme_constant_override("separation", 5)
 	for row in 4:
 		var line := _line()
 		for column in 10:
-			var key := _key("", KEY_SIZE)
+			var key := _key("", _key_size)
 			key.pressed.connect(func() -> void: _type(key.text))
 			line.add_child(key)
 			_keys.append(key)
-	var bottom := _line()
+	_bottom = _line()
 	for entry: Array in [["⇧", _toggle_case], ["!?#", _toggle_signs], ["␣", _type.bind(" ")], ["←", _erase]]:
-		var key := _key(entry[0], Vector2(KEY_SIZE.x * 2.0, KEY_SIZE.y))
-		key.pressed.connect(entry[1])
-		bottom.add_child(key)
+		add_key(entry[0], entry[1])
 	_label_keys()
 	visible = MenuPad.using
+
+
+## Weitere Taste in der untersten Reihe.
+func add_key(text: String, action: Callable) -> Button:
+	var key := _key(text, Vector2(_key_size.x * 2.0, _key_size.y))
+	key.pressed.connect(action)
+	_bottom.add_child(key)
+	return key
+
+
+## Von hier ist es zu allen Buchstaben gleich weit.
+func middle_key() -> Button:
+	return _keys[24]
 
 
 func _process(_delta: float) -> void:
@@ -71,12 +88,16 @@ func _toggle_signs() -> void:
 
 
 func _type(text: String) -> void:
+	if muted:
+		return
 	if _edit.max_length == 0 or _edit.text.length() < _edit.max_length:
 		_edit.text += text
 		_changed()
 
 
 func _erase() -> void:
+	if muted:
+		return
 	_edit.text = _edit.text.left(-1)
 	_changed()
 
