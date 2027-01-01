@@ -14,6 +14,9 @@ const GUESS_INTERVAL_MS := 500
 const Scenery := preload("res://minigames/kritzel_raten/atelier.gd")
 const WordTiles := preload("res://minigames/kritzel_raten/wort_kacheln.gd")
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
+const PadTyping := preload("res://minigames/shared/pad_typing.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const Teams := preload("res://core/teams.gd")
 const CmdLine := preload("res://core/cmdline.gd")
@@ -40,6 +43,15 @@ const COLORS: Array[Color] = [
 const PEN_VOLUMES: Array[float] = [-7.0, -14.0]
 const PEN_FULL_SPEED := 1200.0
 const SIZES: Array[float] = [4.0, 9.0, 18.0, 34.0]
+## Controller: So schnell führt der voll ausgelenkte Stick den Stift (Pixel/s), und so lange hält man X für „Alles löschen“.
+const PAD_SPEED := 620.0
+const CLEAR_HOLD := 0.6
+const TRIGGER_ON := 0.5
+const TRIGGER_OFF := 0.35
+## Tasten der Bildschirmtastatur: Sie passt neben die Leinwand.
+const TYPING_KEY := Vector2(40, 29)
+## Um so viel rückt der Kasten mit dem Chat dafür nach oben.
+const TYPING_ROOM := 76.0
 
 enum Phase { WAIT, DRAW, REVEAL, DONE }
 
@@ -70,6 +82,10 @@ var _pending := PackedVector2Array()
 var _has_new_points := false # enthält _pending mehr als den Anschlusspunkt?
 var _last_point := Vector2.ZERO
 var _send_timer := 0.0
+# Zeichner am Controller
+var _pad_at := Vector2(CANVAS) / 2.0
+var _pad_pens: Dictionary = {} # gedrückt: JOY_BUTTON_A, TRIGGER
+var _clear_hold := -1.0 # so lange wird X schon gehalten, -1 = gar nicht
 # Bots
 var _is_bot := false
 var _bot_timer := 0.0
@@ -100,6 +116,10 @@ var _chat: RichTextLabel
 ## Wann der eigene letzte Tipp rausging (ms)
 var _last_guess_ms := -10000
 var _input: LineEdit
+var _typing: PadTyping
+var _side: PanelContainer
+var _pad_pointer: Control
+var _pad_hint: Label
 var _scores: RichTextLabel
 var _eraser_button: Button
 var _size_buttons: Array[Button] = []
@@ -112,6 +132,7 @@ var _color_buttons: Array[Button] = []
 # --- Lebenszyklus ------------------------------------------------------------------
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	PadPlay.make(self, false) # nur die Namen: den Stift führt _move_pen, getippt wird in pad_typing.gd
 	_load_words()
 	_is_bot = CmdLine.has_flag("bot") and not NetworkManager.is_dedicated_server()
 	for id in p_players:
@@ -194,6 +215,7 @@ func _process(delta: float) -> void:
 		_time_left = maxf(0.0, _time_left - delta)
 	if is_server():
 		_server_tick(delta)
+	_move_pen(delta)
 	if _drawer == local_id() and _phase == Phase.DRAW:
 		_send_timer -= delta
 		if _is_bot:
@@ -440,19 +462,147 @@ func _canvas_gui_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
-			_pen_down = true
-			_last_point = _to_canvas(event.position)
-			_pending = PackedVector2Array([_last_point])
-			_has_new_points = true
+			_start_stroke(_to_canvas(event.position))
 		else:
-			_pen_down = false
-			_flush_stroke()
+			_stop_stroke()
 	elif event is InputEventMouseMotion and _pen_down:
-		var p := _to_canvas(event.position)
-		if p.distance_to(_last_point) >= 1.5:
-			_last_point = p
-			_pending.append(p)
-			_has_new_points = true
+		_draw_to(_to_canvas(event.position))
+
+
+func _start_stroke(at: Vector2) -> void:
+	_pen_down = true
+	_last_point = at
+	_pending = PackedVector2Array([at])
+	_has_new_points = true
+
+
+func _draw_to(at: Vector2) -> void:
+	if at.distance_to(_last_point) >= 1.5:
+		_last_point = at
+		_pending.append(at)
+		_has_new_points = true
+
+
+func _stop_stroke() -> void:
+	_pen_down = false
+	_flush_stroke()
+
+
+func _clear_all() -> void:
+	_pending.clear()
+	_on_clear()
+	rpc_server(&"_rpc_clear_request")
+
+
+# --- Zeichnen am Controller ------------------------------------------------------------
+
+## Zeichnet man selbst gerade mit dem Controller?
+func _pad_draws() -> bool:
+	return _drawer == local_id() and _phase == Phase.DRAW and MenuPad.pad() >= 0 and not _is_bot
+
+
+func _pad_busy() -> bool:
+	return GameManager.local_menu_open or MenuPad.wheel_open
+
+
+## Jeder Druck zählt als Ereignis, auch ein ganz kurzer (ein Punkt).
+func _unhandled_input(event: InputEvent) -> void:
+	var motion := event as InputEventJoypadMotion
+	if motion and motion.axis == JOY_AXIS_TRIGGER_RIGHT:
+		_set_pad_pen(&"rt", motion.axis_value > (TRIGGER_OFF if _pad_pens.has(&"rt") else TRIGGER_ON))
+		return
+	var button := event as InputEventJoypadButton
+	if button == null:
+		return
+	if button.button_index == JOY_BUTTON_A:
+		_set_pad_pen(&"a", button.pressed)
+		return
+	if button.button_index == JOY_BUTTON_X and not button.pressed:
+		_clear_hold = -1.0
+	if not button.pressed or not _pad_draws() or _pad_busy():
+		return
+	match button.button_index:
+		JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER:
+			var step := 1 if button.button_index == JOY_BUTTON_RIGHT_SHOULDER else -1
+			if not _eraser: # vom Radierer geht es erst zur letzten Farbe zurück
+				_color = COLORS[posmod(COLORS.find(_color) + step, COLORS.size())]
+			_eraser = false
+		JOY_BUTTON_DPAD_UP:
+			_size_index = mini(_size_index + 1, SIZES.size() - 1)
+		JOY_BUTTON_DPAD_DOWN:
+			_size_index = maxi(_size_index - 1, 0)
+		JOY_BUTTON_Y:
+			_eraser = not _eraser
+		JOY_BUTTON_X:
+			_clear_hold = 0.0
+		_:
+			return
+	_update_tools()
+
+
+func _set_pad_pen(id: StringName, on: bool) -> void:
+	if on == _pad_pens.has(id):
+		return
+	if on:
+		_pad_pens[id] = true
+		if _pad_draws() and not _pad_busy() and not _pen_down:
+			_start_stroke(_pad_at)
+	else:
+		_pad_pens.erase(id)
+		if _pad_pens.is_empty() and _pen_down and _pad_draws():
+			_stop_stroke()
+
+
+func _move_pen(delta: float) -> void:
+	if _pad_pointer == null:
+		return
+	var draws := _pad_draws()
+	_pad_pointer.visible = draws
+	_pad_hint.visible = draws
+	if not draws or _pad_busy():
+		if not _pad_pens.is_empty() and _pen_down: # Menü auf, oder zur Maus gegriffen
+			_stop_stroke()
+		_pad_pens.clear()
+		_clear_hold = -1.0
+		return
+	var pad := MenuPad.pad()
+	var stick := PadPlay.stick_of(pad, JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y) if not MenuPad.stick_spent() else Vector2.ZERO
+	_pad_at = (_pad_at + stick * stick.length() * PAD_SPEED * delta).clamp(Vector2.ZERO, Vector2(CANVAS))
+	if _pen_down and not _pad_pens.is_empty():
+		_draw_to(_pad_at)
+	if _clear_hold >= 0.0:
+		_clear_hold += delta
+		if _clear_hold >= CLEAR_HOLD:
+			_clear_hold = -1.0
+			_clear_all()
+	_pad_pointer.queue_redraw()
+
+
+## Ring in Stiftgröße mit Punkt in der Mitte; X gehalten: Ein roter Kreis schließt sich bis zum Löschen.
+func _draw_pad_pointer() -> void:
+	var zoom := minf(_canvas_rect.size.x / CANVAS.x, _canvas_rect.size.y / CANVAS.y)
+	var at := (_canvas_rect.size - Vector2(CANVAS) * zoom) / 2.0 + _pad_at * zoom
+	var radius := maxf(7.0, SIZES[_size_index] * (1.6 if _eraser else 1.0) * zoom / 2.0 + 2.0)
+	for width: float in [5.0, 2.0]:
+		var tint := Color.WHITE if width > 3.0 else (PartyTheme.INK if _eraser else _color)
+		_pad_pointer.draw_arc(at, radius, 0.0, TAU, 32, tint, width, true)
+		_pad_pointer.draw_circle(at, width * 0.5, tint)
+	if _clear_hold > 0.1:
+		_pad_pointer.draw_arc(at, radius + 9.0, -PI / 2.0, -PI / 2.0 + TAU * _clear_hold / CLEAR_HOLD, 32, HudKit.RED, 5.0, true)
+
+
+## Gerät gewechselt (pad_play.gd)
+func refill_keys() -> void:
+	if _pad_hint == null:
+		return
+	_pad_hint.text = Keybinds.fill(tr("{move}: Stift · {aim} halten: malen · {spectate_prev}/{spectate_next}: Farbe · {look} hoch/runter: Größe · {reload}: Radierer · {interact} halten: alles löschen"))
+	if _drawer != local_id():
+		_input.placeholder_text = PadPlay.text("Raten: Wort eintippen + Enter")
+
+
+## Platz für die Bildschirmtastatur: Der Kasten mit dem Chat wird kürzer, das Ratefeld bleibt darüber stehen.
+func _make_room() -> void:
+	_side.offset_bottom = -TYPING_ROOM if _typing.visible else 0.0
 
 
 ## Mausposition im TextureRect -> Pixel auf der Leinwand (Seitenverhältnis bleibt erhalten).
@@ -557,10 +707,11 @@ func _on_turn(turn: int, total: int, drawer: int, mask: String) -> void:
 	if _status_label:
 		_tools.visible = drawer == local_id()
 		_input.editable = drawer != local_id() and players.has(local_id())
-		_input.placeholder_text = "Du zeichnest gerade." if drawer == local_id() else "Raten: Wort eintippen + Enter"
+		_input.placeholder_text = "Du zeichnest gerade." if drawer == local_id() else PadPlay.text("Raten: Wort eintippen + Enter")
 		if drawer != local_id() and _input.editable and not _is_bot:
-			_input.grab_focus()
-			_input.edit() # Fokus allein reicht zum Tippen nicht
+			_typing.open(true)
+		else:
+			_typing.open(false)
 		_status_text = tr("Durchgang %d / %d  ·  %s zeichnet") % [turn, total, get_player_name(drawer)]
 		_status_label.text = _status_text
 		_add_chat(tr("[color=#ffd966]%s zeichnet jetzt.[/color]") % get_player_name(drawer))
@@ -614,6 +765,7 @@ func _on_turn_end(word: String, winner: int, points: Dictionary) -> void:
 	if _status_label:
 		_tools.visible = false
 		_input.editable = false
+		_typing.open(false)
 		_input.release_focus()
 		var text := (tr("%s hat es erraten!") % get_player_name(winner)) if winner >= 0 else tr("Niemand hat es erraten.")
 		if winner >= 0 and is_team_mode():
@@ -629,6 +781,7 @@ func _on_done() -> void:
 	if _status_label:
 		_tools.visible = false
 		_input.editable = false
+		_typing.open(false)
 		_input.release_focus()
 	# Siegerbild: Die Besten jubeln, ihr Name steht auf der Leinwand
 	var winners: Array = []
@@ -785,10 +938,7 @@ func _build_hud() -> void:
 	var clear := Button.new()
 	clear.text = "Alles löschen"
 	clear.focus_mode = Control.FOCUS_NONE
-	clear.pressed.connect(func() -> void:
-		_pending.clear()
-		_on_clear()
-		rpc_server(&"_rpc_clear_request"))
+	clear.pressed.connect(_clear_all)
 	_tools.add_child(clear)
 	_update_tools()
 
@@ -841,6 +991,12 @@ func _build_hud() -> void:
 	_canvas_rect.mouse_default_cursor_shape = Control.CURSOR_CROSS
 	_canvas_rect.gui_input.connect(_canvas_gui_input)
 	frame.add_child(_canvas_rect)
+	_pad_pointer = Control.new()
+	_pad_pointer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pad_pointer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pad_pointer.visible = false
+	_pad_pointer.draw.connect(_draw_pad_pointer)
+	_canvas_rect.add_child(_pad_pointer)
 	_center_label = _label(40, Color(1, 0.9, 0.45))
 	PartyTheme.make_title(_center_label, 42)
 	_center_label.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -850,6 +1006,7 @@ func _build_hud() -> void:
 
 	# Rechts: Punkte und Chat
 	var side := PanelContainer.new()
+	_side = side
 	side.anchor_left = 0.72
 	side.anchor_right = 0.97
 	side.anchor_top = 0.135
@@ -885,6 +1042,29 @@ func _build_hud() -> void:
 			rpc_server(&"_rpc_guess", text)
 		_input.clear())
 	box.add_child(_input)
+	# Nur mit dem Controller zu sehen: Tastatur für die Rater, Knöpfe für den Zeichner
+	_typing = PadTyping.make(_input, TYPING_KEY)
+	_hud.add_child(_typing)
+	_typing.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE)
+	_typing.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_typing.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_typing.offset_left -= 24.0
+	_typing.offset_right -= 24.0
+	_typing.offset_top -= 8.0
+	_typing.offset_bottom -= 8.0
+	_typing.visibility_changed.connect(_make_room)
+	_pad_hint = _label(15, Color.WHITE) # eine Zeile ganz unten, über den Füßen der Figuren: weiter oben stehen ihre Namen
+	_pad_hint.add_theme_constant_override("outline_size", 0)
+	_pad_hint.add_theme_stylebox_override("normal", PartyTheme.box(Color(PartyTheme.NIGHT, 0.93), Color(PartyTheme.VIOLET, 0.6), 2, 10, 12, 3))
+	_pad_hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_pad_hint.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_pad_hint.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_pad_hint.offset_top = -6.0
+	_pad_hint.offset_bottom = -6.0
+	_pad_hint.visible = false
+	Loc.raw(_pad_hint)
+	_hud.add_child(_pad_hint)
+	refill_keys()
 
 
 func _update_tools() -> void:

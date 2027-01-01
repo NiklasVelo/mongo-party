@@ -145,5 +145,14 @@
 	"Finger auf {aim}  {spectate_prev}  {spectate_next}  {primary}!": "Fingers on {aim}  {spectate_prev}  {spectate_next}  {primary}!",
 	"Ton-Versatz: %d ms  ({look})": "Audio offset: %d ms  ({look})",
 	"Du bist im Schnitt %d ms zu spät: Ton-Versatz ändern ({look} hoch)": "You're %d ms late on average: adjust the audio offset ({look} up)",
-	"Du bist im Schnitt %d ms zu früh: Ton-Versatz ändern ({look} runter)": "You're %d ms early on average: adjust the audio offset ({look} down)"
+	"Du bist im Schnitt %d ms zu früh: Ton-Versatz ändern ({look} runter)": "You're %d ms early on average: adjust the audio offset ({look} down)",
+	"{look} und {primary}: Pointe tippen, später die lustigere wählen · {interact} löscht · {reload} Leerzeichen · {aim} schickt ab": "{look} and {primary}: type a punchline, later pick the funnier one · {interact} deletes · {reload} space · {aim} submits",
+	"Deine Pointe eintippen": "Type your punchline",
+	"Pointe %d von %d · {aim} schickt sie ab": "Punchline %d of %d · {aim} to submit",
+	"Pointe %d von %d · {aim} schickt sie ab · höchstens %d Wörter!": "Punchline %d of %d · {aim} to submit · %d words max!",
+	"Welche Pointe ist lustiger? Wähl sie mit {look} und {primary}!": "Which punchline is funnier? Pick it with {look} and {primary}!",
+	"Zeichner: {move} führt den Stift, {aim} halten malt · {spectate_prev}/{spectate_next} Farbe · {look} hoch/runter Stiftgröße · {reload} Radierer · {interact} halten: alles löschen · Rater: Wort mit {look} und {primary} tippen, {aim} schickt ab": "Drawing: {move} moves the brush, hold {aim} to paint · {spectate_prev}/{spectate_next} color · {look} up/down brush size · {reload} eraser · hold {interact}: clear all · Guessing: type the word with {look} and {primary}, {aim} sends it",
+	"Einer zeichnet, *alle anderen raten im Chat*: Wort tippen, {aim} schickt es ab. Wer zuerst richtig liegt, gewinnt.": "One player draws, *everyone else guesses in the chat*: type the word, {aim} sends it. First to get it wins.",
+	"Raten: Wort eintippen": "Guess: type a word",
+	"{primary} tippt · {interact} löscht · {reload} Leerzeichen · {aim} schickt ab": "{primary} types · {interact} deletes · {reload} space · {aim} sends"
 }

@@ -35,7 +35,7 @@ func _ready() -> void:
 		"hot_potato": _pad_potato, "stichfest": _pad_stichfest, "mongo_kueche": _pad_kitchen, "piratenschiffe": _pad_pirates,
 		"kaiju_alarm": _pad_kaiju, "runner_sniper": _pad_sniper, "tung_sahur": _pad_tung, "mongo_imbiss": _pad_imbiss, "mongo_taktik": _pad_taktik,
 		"kissenschlacht": _pad_pillow, "rocket_mongos": _pad_rocket, "schwerkraft_billard": _pad_billiard, "mongo_mechs": _pad_mechs, "brueckenbauer": _pad_bridge,
-		"battle_royale": _pad_royale, "seifenkiste": _pad_soapbox, "jump_and_run": _pad_jump, "wechsel": _pad_switch, "plattform_fallen": _pad_tiles, "sand_run": _pad_sand, "bodenlava": _pad_lava, "sumo_ring": _pad_sumo, "malerei": _pad_paint, "tasten_duell": _pad_mash, "klavier_hero": _pad_piano, "lampenfieber": _pad_lamps, "schleuder_mongos": _pad_sling, "mongo_panzer": _pad_tank, "flieger": _pad_plane, "kartrennen": _pad_kart, "verstecken": _pad_hide, "scharfschuetzen": _pad_snipers, "lasertag": _pad_laser, "wissensabfrage": _pad_quiz, "pferderennen": _pad_horses, "mongo_boerse": _pad_market, "mongo_date": _pad_date, "chaos_minigolf": _pad_golf, "flugabwehr": _pad_flak, "uboot_sonar": _pad_sonar, "ritterturnier": _pad_knights, "menue": _pad_menu, "ladescreen": _pad_loading_screen, "emote_rad": _pad_wheel, "texte": _pad_texts,
+		"battle_royale": _pad_royale, "seifenkiste": _pad_soapbox, "jump_and_run": _pad_jump, "wechsel": _pad_switch, "plattform_fallen": _pad_tiles, "sand_run": _pad_sand, "bodenlava": _pad_lava, "sumo_ring": _pad_sumo, "malerei": _pad_paint, "tasten_duell": _pad_mash, "klavier_hero": _pad_piano, "pointen_battle": _pad_punchline, "kritzel_raten": _pad_scribble, "lampenfieber": _pad_lamps, "schleuder_mongos": _pad_sling, "mongo_panzer": _pad_tank, "flieger": _pad_plane, "kartrennen": _pad_kart, "verstecken": _pad_hide, "scharfschuetzen": _pad_snipers, "lasertag": _pad_laser, "wissensabfrage": _pad_quiz, "pferderennen": _pad_horses, "mongo_boerse": _pad_market, "mongo_date": _pad_date, "chaos_minigolf": _pad_golf, "flugabwehr": _pad_flak, "uboot_sonar": _pad_sonar, "ritterturnier": _pad_knights, "menue": _pad_menu, "ladescreen": _pad_loading_screen, "emote_rad": _pad_wheel, "texte": _pad_texts,
 	}
 	var only := CmdLine.get_value("nur").split(",", false)
 	for id: String in jobs:
@@ -1854,6 +1854,244 @@ func _piano_event(trigger: bool, id: int, on: bool) -> void:
 	Input.parse_input_event(event)
 
 
+## Ein Wort auf der Bildschirmtastatur, nur mit Steuerkreuz und A.
+func _pad_type(typing: Control, edit: LineEdit, text: String, what: String) -> void:
+	for letter in text:
+		var before := edit.text
+		var key: Button = typing.keyboard._keys.filter(func(k: Button) -> bool: return k.text == letter)[0]
+		await _pad_to(key, "%s: Taste %s" % [what, letter])
+		await _button(JOY_BUTTON_A)
+		_check(edit.text == before + letter, "%s: nach „%s“ steht „%s“ im Feld" % [what, letter, edit.text])
+
+
+## Pointe auf der Bildschirmtastatur tippen und abschicken, dann die lustigere wählen.
+func _pad_punchline() -> void:
+	var game := _start("pointen_battle", 4, false)
+	var hud: Control = game._hud
+	var typing: Control = hud._typing
+	var field: LineEdit = hud._field
+	_check(await _until(func() -> bool: return field.visible and field.editable, 5.0), "Pointe: es geht nicht los")
+	game._time_left = 1000.0 # die Zeit soll den Test nicht einholen
+	game._timer = 1000.0
+	var hint := func() -> String: return hud._hint.text + field.placeholder_text + typing._hint.text
+	await _marked(typing.keyboard.middle_key(), "Pointe Tastatur")
+	await _shows_all(hint, ["Pointe 1 von 2 · RT schickt sie ab", "A tippt · X löscht · Y Leerzeichen"], ["R2 schickt sie ab", "Kreuz tippt · Quadrat löscht · Dreieck Leerzeichen"],
+			["Enter schickt sie ab", "eintippen + Enter"], "Pointe")
+	var boxes: Rect2 = hud._hint.get_global_rect()
+	_check(not typing.get_global_rect().intersects(boxes) and get_viewport().get_visible_rect().encloses(typing.get_global_rect()), "Pointe: Tastatur liegt auf dem Hinweis oder außerhalb (%s, %s)" % [typing.get_global_rect(), boxes])
+	await _pad_type(typing, field, "ha", "Pointe")
+	await _button(JOY_BUTTON_Y)
+	await _pad_type(typing, field, "x", "Pointe")
+	await _button(JOY_BUTTON_X)
+	_check(field.text == "ha ", "Pointe: Y und X: „%s“" % field.text)
+	# Pausenmenü: RT, X und Y tun nichts
+	GameManager.local_menu_open = true
+	await _button(JOY_BUTTON_X)
+	await _trigger()
+	GameManager.local_menu_open = false
+	_check(field.text == "ha " and game._my_prompts.size() == 2, "Pointe: tippt im Pausenmenü weiter")
+	# Zur Tastatur gegriffen: der erste Druck steht schon im Feld, das Getippte bleibt
+	await _typed(KEY_J, "j")
+	_check(field.text == "ha j" and not typing.visible and field.is_editing(), "Pointe: nach dem Griff zur Tastatur „%s“" % field.text)
+	# Der Druck, der die Bildschirmtastatur zurückholt, tippt, löscht und schickt noch nichts
+	for button: JoyButton in [JOY_BUTTON_X, JOY_BUTTON_A, JOY_BUTTON_Y]:
+		await _button(button)
+		_check(typing.visible and field.text == "ha j", "Pointe: der erste Druck (%d) ändert den Text: „%s“" % [button, field.text])
+		await _keyboard_shift()
+	await _trigger()
+	_check(typing.visible and game._my_prompts.size() == 2, "Pointe: der erste Druck auf RT schickt schon ab")
+	await _trigger()
+	_check(await _until(func() -> bool: return game._my_prompts.size() == 1 and field.text == "", 1.0), "Pointe: RT schickt nicht ab")
+	_check(str(game._duels).contains("ha j"), "Pointe: kam nicht beim Server an: %s" % [game._duels])
+	await _shows(hint, ["Pointe 2 von 2"], "Pointe zwei")
+	await _trigger() # leer geht nicht
+	_check(game._my_prompts.size() == 1, "Pointe: leer abgeschickt")
+	await _pad_type(typing, field, "q", "Pointe zwei")
+	await _pad_to(typing.ok, "Pointe OK")
+	await _button(JOY_BUTTON_A)
+	_check(await _until(func() -> bool: return game._my_prompts.is_empty(), 1.0), "Pointe: OK schickt nicht ab")
+	await _free("Pointe fertig")
+	_check(not typing.visible, "Pointe: Tastatur bleibt stehen")
+	# Abstimmen: Der A-Druck, mit dem man gerade noch tippte, zählt nicht
+	game._duel_index = 0
+	game._on_duel(0, 2, 0, "links", "rechts", 1000.0, true)
+	game._timer = 1000.0
+	hud._vote_in = 1000.0
+	await _button(JOY_BUTTON_A)
+	_check(game._can_vote, "Pointe: der letzte Tipp-Druck stimmt schon ab")
+	hud._vote_in = 0.0
+	await _marked(hud._cards[0], "Pointe links")
+	await _shows_all(func() -> String: return hud._status.text, ["Wähl sie mit Steuerkreuz und A"], ["Steuerkreuz und Kreuz"], ["Klick sie an"], "Pointe Wahl")
+	await _pad_to(hud._cards[1], "Pointe rechts")
+	_check(game._can_vote, "Pointe: gewählt ohne A")
+	await _button(JOY_BUTTON_A)
+	_check(not game._can_vote and hud._cards[1].modulate == Color.WHITE and hud._cards[0].modulate != Color.WHITE, "Pointe: A wählt nicht die rechte")
+	await _free("Pointe abgestimmt")
+	await _keyboard()
+	_check(hud._cards.all(func(card: Button) -> bool: return card.focus_mode == Control.FOCUS_NONE), "Pointe: Karten nehmen mit der Maus den Fokus")
+	await _button(JOY_BUTTON_Y)
+	await _drop(game)
+
+
+## Zur Tastatur greifen, ohne etwas zu tippen.
+func _keyboard_shift() -> void:
+	for on: bool in [true, false]:
+		var key := InputEventKey.new()
+		key.physical_keycode = KEY_SHIFT
+		key.keycode = KEY_SHIFT
+		key.pressed = on
+		Input.parse_input_event(key)
+	await _frames(3)
+
+
+## Echter Tastendruck mit Zeichen.
+func _typed(code: Key, letter: String) -> void:
+	for on: bool in [true, false]:
+		var key := InputEventKey.new()
+		key.physical_keycode = code
+		key.keycode = code
+		key.unicode = letter.unicode_at(0) if on else 0
+		key.pressed = on
+		Input.parse_input_event(key)
+	await _frames(3)
+
+
+## Zeichnen: Stick führt den Stift, RT oder A malt. Raten: Bildschirmtastatur, RT schickt ab.
+func _pad_scribble() -> void:
+	var game := _start("kritzel_raten", 4, false)
+	game._word = "haus"
+	game._painter.hide() # unsichtbar zeichnet sie nicht, und die Liste der Striche bleibt stehen
+	_scribble_turn(game, 1)
+	var hint := func() -> String: return game._pad_hint.text if game._pad_hint.visible else ""
+	await _shows(hint, ["linker Stick: Stift · RT halten: malen · LB/RB: Farbe · Steuerkreuz hoch/runter: Größe · Y: Radierer · X halten: alles löschen"], "Kritzel")
+	await _free("Kritzel beim Zeichnen")
+	# Eine Zeile unter den Namen der Figuren, auch mit den längeren Namen von PlayStation und auf Englisch
+	for lang: String in ["de", "en"]:
+		Languages.apply(lang)
+		for sony: bool in [true, false]:
+			MenuPad.sony = sony
+			await _frames(3)
+			game.refill_keys()
+			await _frames(2)
+			var bar: Rect2 = game._pad_hint.get_global_rect()
+			_check(get_viewport().get_visible_rect().encloses(bar) and bar.position.y > 660.0 and bar.size.x > 400.0, "Kritzel: Hinweiszeile (%s, PlayStation %s) liegt bei %s" % [lang, sony, bar])
+	Languages.apply("de")
+	game.refill_keys()
+	var strokes := func() -> int: return game._painter.ops.filter(func(op: Array) -> bool: return op[0] == "stroke").size()
+	var at: Vector2 = game._pad_at
+	await _axis(JOY_AXIS_LEFT_X, 1.0)
+	_check(await _until(func() -> bool: return game._pad_at.x > at.x + 60.0, 2.0), "Kritzel: Stick führt den Stift nicht")
+	_check(not game._pen_down and game._pending.is_empty(), "Kritzel: malt ohne Druck")
+	for how: String in ["RT", "A"]:
+		game._pad_at = Vector2(100, 300)
+		_scribble_ops(game)
+		if how == "RT":
+			await _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+		else:
+			await _press(JOY_BUTTON_A, true)
+		_check(game._pen_down, "Kritzel: %s setzt den Stift nicht auf" % how)
+		await _until(func() -> bool: return game._pad_at.x > 300.0, 3.0)
+		if how == "RT":
+			await _axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+		else:
+			await _press(JOY_BUTTON_A, false)
+		_check(not game._pen_down, "Kritzel: %s hebt den Stift nicht ab" % how)
+		var line := _scribble_line(game)
+		_check(line.size() > 2 and line[0].x < 220.0 and line[-1].x > 290.0, "Kritzel: %s malt %s" % [how, line])
+		_check(line.size() > 2 and absf(line[0].y - line[-1].y) < 1.0, "Kritzel: der Strich ist nicht gerade")
+	await _axis(JOY_AXIS_LEFT_X, 0.0)
+	# An und aus im selben Bild: ein Punkt
+	_scribble_ops(game)
+	for on: bool in [true, false]:
+		_piano_event(false, JOY_BUTTON_A, on)
+	await _frames(2)
+	var dot := _scribble_line(game) # der Host bekommt ihn von sich selbst noch einmal
+	_check(not dot.is_empty() and Array(dot).all(func(p: Vector2) -> bool: return p == dot[0]), "Kritzel: kurzer Druck macht keinen Punkt: %s" % dot)
+	# Farbe, Größe, Radierer
+	await _button(JOY_BUTTON_RIGHT_SHOULDER)
+	_check(game._color == game.COLORS[1], "Kritzel: RB wechselt die Farbe nicht")
+	await _button(JOY_BUTTON_LEFT_SHOULDER)
+	await _button(JOY_BUTTON_LEFT_SHOULDER)
+	_check(game._color == game.COLORS[-1], "Kritzel: LB geht nicht im Kreis")
+	await _button(JOY_BUTTON_DPAD_UP)
+	_check(game._size_index == 2 and game._size_buttons[2].button_pressed, "Kritzel: Steuerkreuz hoch macht den Stift nicht größer")
+	await _button(JOY_BUTTON_DPAD_DOWN)
+	_check(game._size_index == 1, "Kritzel: Steuerkreuz runter macht ihn nicht kleiner")
+	await _button(JOY_BUTTON_Y)
+	_check(game._eraser, "Kritzel: Y nimmt den Radierer nicht")
+	await _button(JOY_BUTTON_RIGHT_SHOULDER)
+	_check(not game._eraser and game._color == game.COLORS[-1], "Kritzel: RB legt den Radierer nicht weg")
+	# Alles löschen nur mit Halten
+	_scribble_ops(game)
+	await _press(JOY_BUTTON_X, true)
+	_check(game._clear_hold >= 0.0, "Kritzel: X zählt nicht mit")
+	await _press(JOY_BUTTON_X, false)
+	_check(game._clear_hold < 0.0, "Kritzel: X losgelassen löscht trotzdem")
+	await _press(JOY_BUTTON_X, true)
+	var cleared := func() -> bool: return game._painter.ops.any(func(op: Array) -> bool: return op[0] == "clear")
+	_check(await _until(cleared, 3.0), "Kritzel: X halten löscht nicht")
+	await _press(JOY_BUTTON_X, false)
+	# Pausenmenü: Stift hoch, nichts malt
+	await _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	GameManager.local_menu_open = true
+	await _frames(2)
+	_check(not game._pen_down, "Kritzel: malt im Pausenmenü weiter")
+	GameManager.local_menu_open = false
+	await _axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	await _keyboard()
+	_check(hint.call() == "" and not game._pad_pointer.visible, "Kritzel: Zeiger bleibt mit der Maus stehen")
+	await _button(JOY_BUTTON_Y)
+	# Raten
+	_scribble_turn(game, 2)
+	var typing: Control = game._typing
+	var field: LineEdit = game.get("_input") # game._input wäre die Methode
+	await _marked(typing.keyboard.middle_key(), "Kritzel Tastatur")
+	await _shows_all(func() -> String: return field.placeholder_text + "|" + typing._hint.text, ["Raten: Wort eintippen|", "RT schickt ab"], ["R2 schickt ab"], ["Wort eintippen + Enter"], "Kritzel raten")
+	await _frames(2)
+	for other: Control in [field, game._canvas_rect, game._side]:
+		_check(not typing.get_global_rect().intersects(_drawn_rect(game, other)), "Kritzel: Tastatur %s verdeckt %s %s" % [typing.get_global_rect(), other, _drawn_rect(game, other)])
+	_check(get_viewport().get_visible_rect().encloses(typing.get_global_rect()), "Kritzel: Tastatur ragt hinaus: %s" % typing.get_global_rect())
+	await _pad_type(typing, field, "tor", "Kritzel")
+	await _trigger()
+	_check(field.text == "" and game._chat.get_parsed_text().contains("tor"), "Kritzel: falscher Tipp kommt nicht an („%s“)" % field.text)
+	_check(typing.visible, "Kritzel: nach dem Tipp ist die Tastatur weg")
+	await _pad_type(typing, field, "haus", "Kritzel")
+	_check(await _until(func() -> bool: return Time.get_ticks_msec() - game._last_guess_ms > 700, 3.0), "Kritzel: Sperre")
+	await _trigger()
+	_check(await _until(func() -> bool: return game._phase == game.Phase.REVEAL and game._points[1] == game.GUESS_POINTS, 1.0), "Kritzel: richtiger Tipp zählt nicht")
+	await _free("Kritzel nach dem Durchgang")
+	_check(not typing.visible and game._side.offset_bottom == 0.0, "Kritzel: Tastatur bleibt stehen")
+	await _drop(game)
+
+
+func _scribble_turn(game: Minigame, drawer: int) -> void:
+	game._on_turn(game._turn, game._turns_total, drawer, "____")
+	game._time_left = 100000.0 # die Zeit soll den Test nicht einholen
+
+
+## Was bis jetzt gemalt ist, vergessen.
+func _scribble_ops(game: Minigame) -> void:
+	game._painter.ops.clear()
+
+
+func _scribble_line(game: Minigame) -> PackedVector2Array:
+	var line := PackedVector2Array()
+	for op: Array in game._painter.ops:
+		if op[0] == "stroke":
+			line.append_array(op[1])
+	return line
+
+
+## Die Leinwand füllt ihren Platz nicht aus (4:3).
+func _drawn_rect(game: Minigame, control: Control) -> Rect2:
+	var rect := control.get_global_rect()
+	if control != game._canvas_rect:
+		return rect
+	var zoom := minf(rect.size.x / game.CANVAS.x, rect.size.y / game.CANVAS.y)
+	var drawn := Vector2(game.CANVAS) * zoom
+	return Rect2(rect.get_center() - drawn / 2.0, drawn)
+
+
 func hud_of(game: Minigame) -> Callable:
 	return func() -> String: return game._hud_label.text
 
@@ -2010,7 +2248,7 @@ func _pad_loading_screen() -> void:
 		_check(not _needs_mouse(overlay), "Ladescreen %s: „Braucht Maus und Tastatur“ trotz Controller" % id)
 	for step: Array in [["stichfest", "Steuerkreuz: Ansage"], ["brueckenbauer", "LB / RB: Baustoff"], ["mongo_imbiss", "Steuerkreuz und A"],
 			["plattform_fallen", "linker Stick laufen · A springen · rechter Stick: Kamera"], ["sand_run", "LB/RB zuschauen"],
-			["bodenlava", "RT stampfen"], ["sumo_ring", "RT oder LB rempeln"], ["malerei", "RT Farbbombe"], ["ritterturnier", "RT oder A: Lanze senken"], ["uboot_sonar", "A Sonar-Ping"], ["flugabwehr", "X an eine freie Flak setzen"], ["chaos_minigolf", "rechter Stick: zielen · RT halten"], ["mongo_date", "Steuerkreuz: Antwort wählen · A nimmt sie"], ["mongo_boerse", "A: kaufen (all in)"], ["pferderennen", "Steuerkreuz: Läuferin wählen · A setzt"], ["wissensabfrage", "Steuerkreuz: Antwort wählen bzw. Regler"], ["lasertag", "rechter Stick zielen · RT (halten) schießen"], ["scharfschuetzen", "rechter Stick zielen · RT schießen · LT (halten) Zielfernrohr"], ["verstecken", "rechter Stick umsehen · X: in angeschautes"], ["kartrennen", "RT Gas · LT Bremse"], ["flieger", "rechter Stick lenken · Stick hoch/Stick runter Gas"], ["mongo_panzer", "rechter Stick zielen · RT schießen · LT oder A Mine legen"], ["schleuder_mongos", "RT halten, rechter Stick nach hinten ziehen"], ["lampenfieber", "Steuerkreuz: Lampe wählen · A drückt sie"], ["tasten_duell", "Steuerung: A"], ["klavier_hero", "LT  LB  RB  RT"], ["battle_royale", "LB/RB Platz"]]:
+			["bodenlava", "RT stampfen"], ["sumo_ring", "RT oder LB rempeln"], ["malerei", "RT Farbbombe"], ["ritterturnier", "RT oder A: Lanze senken"], ["uboot_sonar", "A Sonar-Ping"], ["flugabwehr", "X an eine freie Flak setzen"], ["chaos_minigolf", "rechter Stick: zielen · RT halten"], ["mongo_date", "Steuerkreuz: Antwort wählen · A nimmt sie"], ["mongo_boerse", "A: kaufen (all in)"], ["pferderennen", "Steuerkreuz: Läuferin wählen · A setzt"], ["wissensabfrage", "Steuerkreuz: Antwort wählen bzw. Regler"], ["lasertag", "rechter Stick zielen · RT (halten) schießen"], ["scharfschuetzen", "rechter Stick zielen · RT schießen · LT (halten) Zielfernrohr"], ["verstecken", "rechter Stick umsehen · X: in angeschautes"], ["kartrennen", "RT Gas · LT Bremse"], ["flieger", "rechter Stick lenken · Stick hoch/Stick runter Gas"], ["mongo_panzer", "rechter Stick zielen · RT schießen · LT oder A Mine legen"], ["schleuder_mongos", "RT halten, rechter Stick nach hinten ziehen"], ["lampenfieber", "Steuerkreuz: Lampe wählen · A drückt sie"], ["tasten_duell", "Steuerung: A"], ["klavier_hero", "LT  LB  RB  RT"], ["pointen_battle", "Steuerkreuz und A: Pointe tippen"], ["kritzel_raten", "RT halten malt"], ["battle_royale", "LB/RB Platz"]]:
 		overlay._show_intro(MinigameRegistry.get_info(step[0]))
 		_names(_texts(overlay._loading_clip), [step[1]], "Ladescreen " + step[0])
 	_check(Keybinds.pad_names.is_empty(), "Ladescreen lässt die Knopfnamen stehen")

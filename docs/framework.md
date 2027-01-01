@@ -575,8 +575,10 @@ PadPlay.make(self)      # in setup(), vor der Anzeige; Kennung in PadPlay.MODES 
 - Der rechte Stick kommt als `InputEventMouseMotion` an, also mit gefangener Maus wie eine Maus, samt deren Empfindlichkeit.
 - Klickt man Knöpfe (Stichfest, Mongo-Imbiss, Mongo-Taktik, Mongo Date …), gehören sie als `MenuPad.window` angemeldet (`PadPlay.offer(anzeige, an)`); es darf nur sichtbar sein, solange es etwas zu wählen gibt.
 - Eingebaut in Showdown, Woolblock, Leck im U-Boot, Heiße Kartoffel, Stichfest, Mongo-Küche, Piratenschiffe, Kaiju-Alarm, Sniper vs Runner,
-  Tung Tung Tung Sahur, Mongo-Imbiss, Mongo-Taktik, Jump and Run, Kissenschlacht, Rocket Mongos, Schwerkraft-Billard, Mongo-Mechs, Brückenbauer (eigener Zeiger), Seifenkistenrennen, Mongo Royale, Plattform-Fallen, Sand Run, Bodenlava, Sumo-Ring, Malerei-Arena, Ritterturnier, U-Boot im Dunkeln, Flugzeuge abschießen, Chaos-Minigolf, Mongo Date, Mongo-Börse, Pferderennen, Wissensabfrage, Lasertag, Scharfschützen, Verstecken, Kartrennen, Flieger, Mongo-Panzer, Schleuder-Mongos, Lampenfieber, Tasten-Duell und Klavier-Hero (liest jeden Druck selbst). In einem neuen Modus
+  Tung Tung Tung Sahur, Mongo-Imbiss, Mongo-Taktik, Jump and Run, Kissenschlacht, Rocket Mongos, Schwerkraft-Billard, Mongo-Mechs, Brückenbauer (eigener Zeiger), Seifenkistenrennen, Mongo Royale, Plattform-Fallen, Sand Run, Bodenlava, Sumo-Ring, Malerei-Arena, Ritterturnier, U-Boot im Dunkeln, Flugzeuge abschießen, Chaos-Minigolf, Mongo Date, Mongo-Börse, Pferderennen, Wissensabfrage, Lasertag, Scharfschützen, Verstecken, Kartrennen, Flieger, Mongo-Panzer, Schleuder-Mongos, Lampenfieber, Tasten-Duell, Klavier-Hero (liest jeden Druck selbst), Pointen-Battle und Kritzel-Raten (Bildschirmtastatur). In einem neuen Modus
   genügen die Zeile und der Eintrag, wenn er alles über Aktionen abfragt; vorher am Controller ausprobieren.
+- Muss man tippen, kommt die Bildschirmtastatur `minigames/shared/pad_typing.gd` dazu: `PadTyping.make(feld)` platzieren und `open(true)`
+  statt `grab_focus()` rufen; dazu `PadPlay.make(self, false)` und die Namen `PadPlay.TYPING`.
 - Test: `tools/probe_pad_test.tscn`.
 
 ## Umschauen mit gefangener Maus

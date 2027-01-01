@@ -761,6 +761,9 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
 - Rater sehen das Wort als Unterstriche (mit Buchstabenzahl). Nach 30/50/65/80 % der Zeit
   (60 s) deckt der Server je einen Buchstaben auf, höchstens die Hälfte. Nur der Zeichner
   bekommt das Wort (`rpc_id`).
+- **Controller:** Der Zeichner führt mit dem linken Stick einen eigenen Zeiger (`_move_pen`), RT oder A gehalten malt, LB/RB wechselt
+  die Farbe, Steuerkreuz hoch/runter die Größe, Y nimmt den Radierer, X 0,6 s gehalten löscht alles. Rater bekommen die Bildschirmtastatur
+  (`shared/pad_typing.gd`) neben die Leinwand; der Kasten mit dem Chat wird dafür kürzer.
 - **Sprache:** Wörter in der Serversprache; auf Englisch 433 eigene in `locale/en/content/kritzel_raten.json`. Auch die Bots raten daraus.
 - Raten: Groß-/Kleinschreibung, Leerzeichen und (auf Deutsch) ä/ae, ö/oe, ü/ue, ß/ss sind egal. Der erste
   richtige Rater beendet den Durchgang: +3 für ihn, +1 für den Zeichner. Falsche Versuche
@@ -1356,6 +1359,8 @@ Passt gut zu Mongo Date: albern, nie anzüglich.
   Pointen Duell für Duell **anonym** gegeneinander an; alle anderen stimmen per Klick ab (12 s,
   vorbei, sobald alle abgestimmt haben). Erst bei der Auflösung treten die beiden Autoren ans
   Mikrofon, und man sieht, von wem was war.
+- **Controller:** Unter dem Feld steht die Bildschirmtastatur (`shared/pad_typing.gd`): Steuerkreuz und A tippen, X löscht, Y ist das
+  Leerzeichen, RT oder OK schickt ab. Die Pointen zum Abstimmen lassen sich erst nach 0,8 s wählen, damit der letzte Tipp-Druck nicht zählt.
 - **Punkte:** 100 je Stimme, Abräumer (alle Stimmen) +100; die zweite Runde zählt doppelt. Wer
   nichts schreibt, bekommt eine Ersatzpointe vom Spiel („Ähm … Kartoffel?“), die nie Punkte bringt.
   Schreiben beide dasselbe (ohne Groß/klein und Satzzeichen am Ende), gibt es für keinen etwas. Die

@@ -13,5 +13,6 @@
 	"Raten: Wort eintippen + Enter": "Guess: type a word + Enter",
 	"Du zeichnest!": "You draw!",
 	"Radierer": "Eraser",
-	"Alles löschen": "Clear all"
+	"Alles löschen": "Clear all",
+	"{move}: Stift · {aim} halten: malen · {spectate_prev}/{spectate_next}: Farbe · {look} hoch/runter: Größe · {reload}: Radierer · {interact} halten: alles löschen": "{move}: brush \u00b7 hold {aim}: paint \u00b7 {spectate_prev}/{spectate_next}: color \u00b7 {look} up/down: size \u00b7 {reload}: eraser \u00b7 hold {interact}: clear all"
 }

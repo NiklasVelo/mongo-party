@@ -16,6 +16,7 @@ const Scenery := preload("res://minigames/pointen_battle/comedy_keller.gd")
 const PointenHud := preload("res://minigames/pointen_battle/pointen_hud.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
 const CmdLine := preload("res://core/cmdline.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const BotLevel := preload("res://core/bot_level.gd")
 
 enum Stage { WAIT, ANSWER, VOTE, REVEAL, DONE }
@@ -80,6 +81,7 @@ var _bot_vote_timer := -1.0
 # --- Lebenszyklus ----------------------------------------------------------------------
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
+	PadPlay.make(self, false) # nur die Namen: getippt wird in pad_typing.gd, gewählt über MenuPad
 	_short = has_mutation("kurz_und_knapp")
 	_language = GameManager.server_language
 	_rounds = Rules.round_count(p_players.size())
@@ -410,13 +412,23 @@ func _on_duel(index: int, total: int, prompt: int, left: String, right: String, 
 		spot.light_energy = 0.0
 	Sfx.play("antwort", -10.0, 0.0, self)
 	_hud.set_header(tr("Runde %d von %d · Duell %d von %d") % [_round + 1, _rounds, index + 1, total])
-	var status := tr("Welche Pointe ist lustiger? Klick sie an!") if can_vote else \
+	var status := _vote_hint() if can_vote else \
 			(tr("Eine dieser Pointen ist von dir. Die anderen stimmen ab …") if _authored(index) else tr("Die anderen stimmen ab …"))
 	_hud.show_duel(_prompt_text(prompt).replace(Rules.BLANK, "…"), left, right, can_vote, status)
 	if CmdLine.has_flag("bot"): # tools/pointen_battle_lauf.sh vergleicht, ob alle dasselbe lesen
 		NetworkManager.log_info("Pointen-Battle: Anzeige %d.%d: %s" % [_round + 1, index + 1, _hud.shown_prompt()])
 	if can_vote and CmdLine.has_flag("bot"):
 		_bot_vote_timer = BotLevel.reaction(randf_range(1.0, 4.0))
+
+
+func _vote_hint() -> String:
+	return Keybinds.fill(tr(PadPlay.text("Welche Pointe ist lustiger? Klick sie an!"))) # loc
+
+
+## Gerät gewechselt (pad_play.gd)
+func refill_keys() -> void:
+	if _hud and _stage == Stage.VOTE and _can_vote:
+		_hud.set_status(_vote_hint())
 
 
 func _authored(index: int) -> bool:

@@ -4,6 +4,9 @@ extends Control
 ## entscheidet der Server (pointen_battle.gd).
 
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
+const PadTyping := preload("res://minigames/shared/pad_typing.gd")
 const Rules := preload("res://minigames/pointen_battle/rules.gd")
 
 signal answer_submitted(text: String)
@@ -16,12 +19,17 @@ const PAPER := Color(1.0, 0.97, 0.88)
 const CARD := Vector2(470, 112)
 const CARD_MARGIN := 10.0
 const CARD_FONT := 24
+## Erst dann lässt sich am Controller wählen: Wer beim Zeitablauf noch tippt, stimmt sonst mit dem nächsten A ab.
+const VOTE_DELAY := 0.8
 
 var _title: Label
 var _time: Label
 var _prompt: Label
 var _field: LineEdit
 var _hint: Label
+var _typing: PadTyping
+var _prompt_number := [1, 2]
+var _vote_in := 0.0
 var _duel: HBoxContainer
 var _cards: Array[Button] = []
 var _results: Array[Label] = []
@@ -70,6 +78,7 @@ func _ready() -> void:
 	_field.placeholder_text = "Deine Pointe eintippen + Enter"
 	_field.text_submitted.connect(_on_submit)
 	box.add_child(_field)
+	_typing = PadTyping.make(_field)
 	_hint = _label(17, HORIZONTAL_ALIGNMENT_CENTER)
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint.custom_minimum_size = Vector2(MAIN_WIDTH - 20, 50)
@@ -88,7 +97,7 @@ func _ready() -> void:
 		card.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		card.clip_text = true
 		Loc.raw(card) # die Pointen haben Spieler getippt
-		card.focus_mode = Control.FOCUS_NONE
+		MenuPad.reach(card)
 		card.add_theme_font_size_override("font_size", CARD_FONT)
 		var style := StyleBoxFlat.new()
 		style.bg_color = PAPER
@@ -128,7 +137,14 @@ func _ready() -> void:
 	_board.max_height = 342.0
 	_board.position = Vector2(MAIN_WIDTH + 10, 0)
 	root.add_child(_board)
+	root.add_child(_typing) # unter dem Kasten, nur mit dem Controller zu sehen
+	_typing.position = Vector2((MAIN_WIDTH - _typing.get_combined_minimum_size().x) / 2.0, 347)
 	show_message("")
+
+
+func _process(delta: float) -> void:
+	_vote_in -= delta
+	PadPlay.offer(_duel, _can_vote and _vote_in <= 0.0)
 
 
 # --- Zustände --------------------------------------------------------------------------
@@ -158,12 +174,18 @@ func show_answering(prompt: String, number: int, total: int, short: bool, focus 
 	_prompt.text = prompt
 	_field.clear()
 	_field.editable = true
-	_hint.text = tr("Pointe %d von %d · Enter schickt sie ab · höchstens %d Wörter!") % [number, total, Rules.SHORT_WORDS] if short \
-			else tr("Pointe %d von %d · Enter schickt sie ab") % [number, total]
+	_prompt_number = [number, total]
+	refill_keys()
 	_status.text = ""
 	if focus:
-		_field.grab_focus()
-		_field.edit() # Fokus allein reicht zum Tippen nicht
+		_typing.open(true)
+
+
+## Gerät gewechselt (pad_play.gd): Die Hinweise nennen jetzt dessen Knöpfe.
+func refill_keys() -> void:
+	_field.placeholder_text = PadPlay.text("Deine Pointe eintippen + Enter")
+	_hint.text = Keybinds.fill(tr(PadPlay.text("Pointe %d von %d · Enter schickt sie ab · höchstens %d Wörter!"))) % (_prompt_number + [Rules.SHORT_WORDS]) if _short \
+			else Keybinds.fill(tr(PadPlay.text("Pointe %d von %d · Enter schickt sie ab"))) % _prompt_number # loc
 
 
 ## Lückentext oder Meldung, wie sie auf dem Bildschirm steht.
@@ -177,6 +199,7 @@ func draft() -> String:
 
 
 func stop_answering() -> void:
+	_typing.open(false)
 	_field.editable = false
 	_field.release_focus()
 
@@ -187,6 +210,7 @@ func show_duel(prompt: String, left: String, right: String, can_vote: bool, stat
 	Loc.raw(_prompt)
 	_prompt.text = prompt
 	_can_vote = can_vote
+	_vote_in = VOTE_DELAY
 	for side in 2:
 		_cards[side].text = left if side == 0 else right
 		_fit_font(_cards[side])
