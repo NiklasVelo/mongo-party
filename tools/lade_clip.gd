@@ -39,7 +39,9 @@ func _ready() -> void:
 	if CmdLine.has_flag("ohne-text"):
 		add_child(preload("res://tools/ohne_text.gd").new())
 	if CmdLine.has_flag("clip-rundgang"):
-		add_child(preload("res://tools/schau/ubahn_rundgang.gd").new())
+		var tour := preload("res://tools/schau/ubahn_rundgang.gd").new()
+		tour.choose(CmdLine.get_value("clip-rundgang", ""), CmdLine.get_value("clip-dauer", "5").to_float())
+		add_child(tour)
 	_dir = CmdLine.get_value("clip", "user://clip")
 	DirAccess.make_dir_recursive_absolute(_dir)
 	var start := CmdLine.get_value("clip-start", "4").to_float()

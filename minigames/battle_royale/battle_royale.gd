@@ -333,6 +333,11 @@ func first_person() -> bool:
 	return _first_person
 
 
+## Figur, mit deren Augen man gerade sieht (die eigene oder beim Zuschauen eine fremde), sonst null.
+func first_person_avatar() -> PlayerAvatar:
+	return _hidden if _first_person and is_instance_valid(_hidden) else null
+
+
 ## Nur Server: Wer auf den Gleisen vor einen fahrenden Zug gerät, ist sofort raus, auch im Team.
 func _run_over_tick() -> void:
 	for id: int in _alive:

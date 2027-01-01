@@ -17,9 +17,16 @@ const int GLOW = 5;
 const int METAL = 6;
 const int STRIPE = 7;
 const int BEAM = 8;
+const int GRILLE = 9;
+const int HAZARD = 10;
+const int FABRIC = 11;
 
 varying vec3 wpos;
 varying vec3 wnormal;
+
+float hash(vec2 p) {
+	return fract(sin(dot(p, vec2(41.3, 289.1))) * 4375.85);
+}
 
 float gap(float f, float width) {
 	return smoothstep(0.0, width, f) * smoothstep(0.0, width, 1.0 - f);
@@ -41,13 +48,15 @@ void fragment() {
 		vec2 t = UV / vec2(0.3, 0.15);
 		t.x += 0.5 * mod(floor(t.y), 2.0);
 		float line = gap(fract(t.x), 0.06) * gap(fract(t.y), 0.12);
-		col *= mix(1.0, mix(0.66, 1.0, line), near) * (1.0 + big * 0.12);
+		float tone = hash(floor(t)); // jede Fliese ein wenig anders, einzelne deutlich dunkler
+		col *= mix(1.0, mix(0.66, 1.0, line) * (0.93 + 0.1 * tone - 0.12 * step(0.965, tone)), near) * (1.0 + big * 0.14);
 	} else if (kind == CONCRETE) {
 		col *= 1.0 + big * 0.5 + fine * 0.25;
+		col *= 1.0 - 0.3 * smoothstep(0.55, 0.75, texture(noise_tex, vec2((wpos.x + wpos.z) * 0.35, wpos.y * 0.03)).r) * (1.0 - abs(wnormal.y)); // Wasserfahnen
 	} else if (kind == SLABS) {
 		vec2 t = UV / 0.6;
 		float line = gap(fract(t.x), 0.03) * gap(fract(t.y), 0.03);
-		col *= mix(1.0, mix(0.7, 1.0, line), near) * (1.0 + big * 0.18 + fine * 0.12);
+		col *= mix(1.0, mix(0.7, 1.0, line) * (0.94 + 0.1 * hash(floor(t))), near) * (1.0 + big * 0.18 + fine * 0.12);
 	} else if (kind == BALLAST) {
 		col *= 0.75 + texture(noise_tex, wpos.xz * 1.3).r * 0.9 * near + 0.25 * (1.0 - near) + big * 0.4;
 	} else if (kind == METAL) {
@@ -55,9 +64,22 @@ void fragment() {
 	} else if (kind == STRIPE) { // Blindenleitstreifen: Noppen
 		vec2 t = fract(UV / 0.1) - 0.5;
 		col *= mix(1.0, 0.8 + 0.35 * smoothstep(0.42, 0.25, length(t)), near);
+	} else if (kind == GRILLE) { // Lüftungsgitter: Lamellen
+		col *= mix(0.72, 0.35 + 0.75 * smoothstep(0.25, 0.5, abs(fract(UV.y / 0.055) - 0.5) * 2.0), near);
+	} else if (kind == HAZARD) { // Warnstreifen: schräg, Farbe und Schwarz
+		col = mix(col, vec3(0.02), step(0.5, fract((UV.x + UV.y) / 0.34)));
+	} else if (kind == FABRIC) { // Sitzbezug: Karos in drei Farben
+		vec2 t = UV / 0.07;
+		float pick = hash(floor(t));
+		vec3 spotted = pick > 0.9 ? vec3(0.75, 0.5, 0.06) : (pick > 0.78 ? vec3(0.55, 0.05, 0.04) : (pick > 0.5 ? col * 1.7 : col));
+		col = mix(col, spotted, near * gap(fract(t.x), 0.12) * gap(fract(t.y), 0.12));
 	}
 	// Decke und Seiten dunkler als der Boden
 	float shade = mix(0.72, 1.0, clamp(wnormal.y * 0.5 + 0.62, 0.0, 1.0)) * (0.94 + 0.06 * wnormal.x);
+	// In den Haltestellen (feste Höhen) sind Wände unten und unter der Decke etwas dunkler
+	if (kind == TILE || kind == CONCRETE) {
+		shade *= mix(0.78, 1.0, smoothstep(-7.3, -5.4, wpos.y)) * mix(1.0, 0.86, smoothstep(-2.7, -1.6, wpos.y) * step(wpos.y, -1.3));
+	}
 	vec3 light = vec3(1.0, 0.965, 0.9) * COLOR.a * shade;
 	for (int i = 0; i < 2; i++) {
 		vec3 way = wpos - lamp_at[i];
