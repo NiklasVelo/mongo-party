@@ -2223,7 +2223,8 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
     in einem leeren Wagen).
   - Unter der Erde wechselt die Kamera in die **Ich-Sicht** (`_update_first_person`), auch beim Zuschauen; die Waffe hängt dann vor der Kamera.
   - `br_metro_view.gd` mit `br_metro.gdshader`: Tageslicht gibt es unten nicht, der Shader rechnet Lampen und den Schein der Züge selbst.
-    Durchsagen sind Gong und Text. Geräusche: `tools/ubahn_sounds.gd`, Quellen in `assets/sounds/QUELLEN.md`.
+    Durchsagen sind Dreiklang und Text. Geräusche: von Josh ausgesucht, mit Caduceus erzeugt (`tools/ubahn_klaenge.sh`, Szenen in
+    `tools/ubahn_klaenge/`). Am Bahnsteig läuft „Zug fährt ein“ mit Rollen und Bremse in einem Stück, im Zug Fahrgeräusch und Bremse einzeln.
   - Bots laufen um die Eingänge herum (`bot_avoid`) und gehen, wenn sie doch unten landen, wieder hinauf (`bot_way`).
   - Tests: `tools/royale_ubahn_test.tscn`, über das Netz mit schlechter Leitung `tools/royale_ubahn_lauf.sh` (beide im Standardlauf). Prüffilm:
     `tools/schau/ubahn_rundgang.gd`. Wer eine Haltestelle verschiebt, braucht oben einen freien Platz auf dem 2-m-Raster.

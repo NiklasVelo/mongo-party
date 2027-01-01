@@ -100,7 +100,7 @@ const SOUNDS := {
 	"bomber": [preload("res://assets/sounds/bomber.ogg")],
 	"jaeger": [preload("res://assets/sounds/jaeger.ogg")],
 	"ubahn_fahrt": [preload("res://assets/sounds/ubahn_fahrt.wav")],
-	"ubahn_grollen": [preload("res://assets/sounds/ubahn_grollen.wav")],
+	"ubahn_einfahrt": [preload("res://assets/sounds/ubahn_einfahrt.wav")],
 	"ubahn_bremse": [preload("res://assets/sounds/ubahn_bremse.wav")],
 	"ubahn_tuer_auf": [preload("res://assets/sounds/ubahn_tuer_auf.wav")],
 	"ubahn_tuer_zu": [preload("res://assets/sounds/ubahn_tuer_zu.wav")],
@@ -187,14 +187,14 @@ static func play_at(sound: String, pos: Vector3, volume_db := 0.0, reach := 12.0
 	return player
 
 
-## Einmaliges Geräusch, das node folgt (z. B. einem fahrenden Kart).
-static func play_on(sound: String, node: Node3D, volume_db := 0.0, reach := 12.0) -> AudioStreamPlayer3D:
+## Einmaliges Geräusch, das node folgt (z. B. einem fahrenden Kart), auf Wunsch erst ab Sekunde from.
+static func play_on(sound: String, node: Node3D, volume_db := 0.0, reach := 12.0, from := 0.0) -> AudioStreamPlayer3D:
 	if _silent_once():
 		return null
 	var player := _make_3d(sound, volume_db, reach)
 	player.finished.connect(player.queue_free)
 	node.add_child(player)
-	player.play()
+	player.play(from)
 	return player
 
 

@@ -31,6 +31,10 @@ const LAMP_EVERY := 12.0
 const BRIGHT := 0.92
 ## Ein Zug quietscht so viele Sekunden, bevor er steht
 const SQUEAL := 3.4
+## So lange dauert „Zug fährt ein“ bis zum Stillstand (ubahn_einfahrt.wav, mit Rollen und Bremse), kurz davor kommt die Durchsage
+const ARRIVAL := 7.5
+const CALL := ARRIVAL + 1.2
+const ARRIVAL_DB := -2.0
 
 var _metro: BrMetro
 var _map_root: Node3D
@@ -40,7 +44,9 @@ var _root := Node3D.new() # alles Unterirdische außer den Wagen
 var _leaves: Array = [] # je Wagen [[Knoten, Seite, Richtung], ...]
 var _leds: Array = [] # [[Zug, Label3D], ...]
 var _boards: Array = [] # [[Haltestelle, Label3D], ...]
-var _rolling: Array = [] # je Zug [AudioStreamPlayer3D fern, nah]
+var _rolling: Array = [] # je Zug ein AudioStreamPlayer3D
+var _arriving: Array = [] # je Zug der laufende AudioStreamPlayer3D „Zug fährt ein“ oder null
+var _called: Array[int] = [] # je Zug die Haltestelle, an der seine Einfahrt schon angesagt ist, oder -1
 var _last: Array = [] # je Zug der letzte Stand
 var _board_wait := 0.0
 var _sun: DirectionalLight3D
@@ -69,7 +75,9 @@ func setup(metro: BrMetro, map_root: Node3D, map: BrMap) -> void:
 		_draw_wagon(frame)
 	for train in Line.TRAINS:
 		var middle := metro.wagon_node(train * Line.WAGONS + 1)
-		_rolling.append([Sfx.attach_loop("ubahn_grollen", middle, -60.0, 16.0), Sfx.attach_loop("ubahn_fahrt", middle, -60.0, 7.0)])
+		_rolling.append(Sfx.attach_loop("ubahn_fahrt", middle, -60.0, 12.0))
+		_arriving.append(null)
+		_called.append(-1)
 	for sun: DirectionalLight3D in get_parent().find_children("*", "DirectionalLight3D", false, false):
 		_sun = sun
 		_sun_energy = sun.light_energy
@@ -529,14 +537,20 @@ func update(delta: float, eye: Vector3, ride: int) -> void:
 func _sounds(train: int, below: bool) -> void:
 	var share: float = _metro.trains[train]["speed"] / Line.SPEED
 	var away := 0.0 if below else -16.0 # durch die Erde
-	for i in 2:
-		var player: AudioStreamPlayer3D = _rolling[train][i]
-		if player == null:
-			continue
-		var loud: float = lerpf(-34.0, [0.0, -3.0][i], sqrt(share)) + away if share > 0.01 else -60.0
-		player.volume_db = loud
-		player.max_db = loud
-		player.pitch_scale = lerpf(0.72, 1.04, share)
+	# In „Zug fährt ein“ steckt das Rollen schon drin
+	var arriving := _arriving[train] != null and is_instance_valid(_arriving[train])
+	if arriving:
+		_set_loud(_arriving[train], ARRIVAL_DB + away)
+	var player: AudioStreamPlayer3D = _rolling[train]
+	if player == null:
+		return
+	_set_loud(player, lerpf(-34.0, 0.0, sqrt(share)) + away if share > 0.01 and not arriving else -60.0)
+	player.pitch_scale = lerpf(0.72, 1.04, share)
+
+
+static func _set_loud(player: AudioStreamPlayer3D, loud: float) -> void:
+	player.volume_db = loud
+	player.max_db = loud
 
 
 ## Was sich seit dem letzten Bild getan hat: Bremsen, Türen, Durchsagen.
@@ -551,8 +565,13 @@ func _events(train: int, eye: Vector3, ride: int) -> void:
 		return # gesprungen (später dazugekommen)
 	var aboard: bool = ride >= 0 and ride / Line.WAGONS == train
 	var waiting: bool = ride < 0 and _metro.hall_at(eye) == now["stop"]
-	if now["held"] < 0.0 and old["eta"] > SQUEAL and now["eta"] <= SQUEAL:
-		Sfx.play_on("ubahn_bremse", _metro.wagon_node(train * Line.WAGONS), -5.0, 9.0)
+	if now["held"] >= 0.0:
+		_called[train] = -1
+	elif waiting:
+		_call_arrival(train, now, eye)
+	if now["held"] < 0.0 and old["eta"] > SQUEAL and now["eta"] <= SQUEAL and not is_instance_valid(_arriving[train]):
+		# Wer mitfährt, hört die Bremse des eigenen Wagens
+		Sfx.play_on("ubahn_bremse", _metro.wagon_node(ride if aboard else train * Line.WAGONS), -5.0, 9.0)
 	if old["step"] == now["step"]:
 		if now["step"] == Step.DRIVE and aboard and _since_start(old) < 1.2 and _since_start(now) >= 1.2:
 			_announce(tr("Nächster Halt: %s") % _name_of(now["stop"]), eye)
@@ -561,15 +580,24 @@ func _events(train: int, eye: Vector3, ride: int) -> void:
 		Step.BRAKE:
 			if aboard:
 				_announce("%s\n%s" % [_name_of(now["stop"]), Loc.t(MIND_THE_GAP)], eye)
-			elif waiting:
-				var next := posmod(int(now["stop"]) + Line.way_of(train), Line.STATIONS.size())
-				_announce("%s\n%s" % [tr("Zug Richtung %s fährt ein.") % _name_of(next), Loc.t(MIND_THE_GAP)], eye)
 		Step.OPEN:
 			for wagon in Line.WAGONS:
 				Sfx.play_on("ubahn_tuer_auf", _metro.wagon_node(train * Line.WAGONS + wagon), -7.0, 5.0)
 		Step.WARN:
 			for wagon in Line.WAGONS:
 				Sfx.play_on("ubahn_tuer_zu", _metro.wagon_node(train * Line.WAGONS + wagon), -7.0, 5.0)
+
+
+## Für Wartende am Bahnsteig: Durchsage, dann fährt der Zug ein. Wer erst mittendrin die Treppe herunterkommt, hört den Rest.
+func _call_arrival(train: int, now: Dictionary, eye: Vector3) -> void:
+	var eta: float = now["eta"]
+	if eta <= CALL and eta > 2.0 and _called[train] != now["stop"]:
+		_called[train] = now["stop"]
+		var next := posmod(int(now["stop"]) + Line.way_of(train), Line.STATIONS.size())
+		_announce("%s\n%s" % [tr("Zug Richtung %s fährt ein.") % _name_of(next), Loc.t(MIND_THE_GAP)], eye)
+	if eta <= ARRIVAL and eta > SQUEAL and not is_instance_valid(_arriving[train]):
+		# Das Näherkommen steckt in der Aufnahme, deshalb weit zu hören; am Zug hängt sie nur für die Richtung
+		_arriving[train] = Sfx.play_on("ubahn_einfahrt", _metro.wagon_node(train * Line.WAGONS), ARRIVAL_DB, 45.0, ARRIVAL - eta)
 
 
 ## Sekunden seit der Abfahrt, aus dem Tempo (nur beim Anfahren richtig, danach groß genug)
@@ -637,7 +665,7 @@ func _announce(text: String, at: Vector3) -> void:
 		return
 	_panel_text.text = text
 	_panel_left = 5.5
-	Sfx.play_at("ubahn_gong", at, -9.0, 20.0, 0.0)
+	Sfx.play_at("ubahn_gong", at, -4.0, 20.0, 0.0)
 
 
 ## Linie und Haltestellen für die Karte (x/z in Metern)

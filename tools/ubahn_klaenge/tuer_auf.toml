@@ -1,0 +1,76 @@
+# Türen auf A: Druck entweicht schlagartig, zwei Flügel, zweimal Anschlag
+length = 1.6
+mono = true
+master = { "distortion" = { "enabled" = true, "kind" = "tube", "drive" = 10.0, "tone" = 18000.0 }, "compressor" = { "enabled" = true, "threshold" = -14.0, "ratio" = 2.0, "attack" = 0.012, "release" = 0.1, "gain" = 2.0 }, "reverb" = { "enabled" = true, "size" = 0.45, "decay" = 0.55, "damping" = 0.3, "pre_delay" = 0.008, "mix" = 0.14 } }
+seed = 81
+peak = -3.0
+
+[[layer]]
+name = "Entriegeln"
+gain = -4
+sound = { "osc1" = { "enabled" = false }, "noise" = { "enabled" = true, "color" = "white", "level" = 1.0 }, "filter1" = { "enabled" = true, "kind" = "lp12", "cutoff" = 16000, "resonance" = 0.0 }, "filter2" = { "enabled" = true, "kind" = "hp12", "cutoff" = 38 }, "env1" = { "attack" = 0.0, "decay" = 0.005, "sustain" = 0.0, "release" = 0.005 }, "voice" = { "velocity_amount" = 1.0 } }
+notes = [[0.01, 0.02, 60, 1], [0.045, 0.055, 60, 0.7], [0.1, 0.11, 60, 0.4]]
+body = [[640, 0.05, 0], [1130, 0.06, -2], [2210, 0.07, -5], [3470, 0.05, -8], [5200, 0.04, -12], [8200, 0.03, -6]]
+dry = 0.4
+
+[[layer]]
+name = "Tür löst sich"
+gain = -8
+sound = { "osc1" = { "enabled" = false }, "noise" = { "enabled" = true, "color" = "pink", "level" = 1.0 }, "filter1" = { "enabled" = true, "kind" = "lp12", "cutoff" = 1800, "resonance" = 0.0 }, "filter2" = { "enabled" = true, "kind" = "hp12", "cutoff" = 38 }, "env1" = { "attack" = 0.0, "decay" = 0.025, "sustain" = 0.0, "release" = 0.025 }, "voice" = { "velocity_amount" = 1.0 } }
+notes = [[0.07, 0.12, 60, 1]]
+body = [[47, 0.2, 0], [71, 0.18, -1], [112, 0.14, -3], [186, 0.1, -5], [330, 0.08, -8], [640, 0.06, -12]]
+dry = 0.4
+
+[[layer]]
+name = "Druckluft"
+gain = -5
+sound = { "osc1" = { "enabled" = false }, "noise" = { "enabled" = true, "color" = "white", "level" = 1.0 }, "filter1" = { "enabled" = true, "kind" = "bp", "cutoff" = 4200, "resonance" = 0.05 }, "filter2" = { "enabled" = true, "kind" = "hp12", "cutoff" = 260 } }
+wander = { "gain" = [3, 35] }
+curves = { "gain" = [[0, -60], [0.015, -4], [0.05, 0], [0.23, -6], [0.5, -20], [0.82, -90]], "filter1.cutoff" = [[0, 7500], [0.5, 1900]] }
+
+[[layer]]
+name = "Laufschiene tief"
+gain = -17
+sound = { "osc1" = { "enabled" = false }, "noise" = { "enabled" = true, "color" = "pink", "level" = 1.0 }, "filter1" = { "enabled" = true, "kind" = "lp24", "cutoff" = 240, "resonance" = 0.3 }, "filter2" = { "enabled" = true, "kind" = "hp12", "cutoff" = 38 } }
+curves = { "gain" = [[0.08, -40], [0.16, -4], [0.3, 0], [0.6, -3], [0.72, -8], [0.78, -70]] }
+wander = { "gain" = [5, 18], "filter1.cutoff" = [0.06, 12] }
+
+[[layer]]
+name = "Laufschiene Metall"
+gain = -20
+sound = { "osc1" = { "enabled" = false }, "noise" = { "enabled" = true, "color" = "white", "level" = 1.0 }, "filter2" = { "enabled" = true, "kind" = "hp12", "cutoff" = 38 } }
+body = [[420, 0.03, 0], [910, 0.025, -1], [1900, 0.02, -3], [3600, 0.015, -4], [7200, 0.01, -6]]
+curves = { "gain" = [[0.08, -40], [0.16, -4], [0.3, 0], [0.6, -3], [0.72, -8], [0.78, -70]], "body" = [[0.08, -3], [0.4, 1], [0.75, 2]] }
+wander = { "gain" = [8, 38], "body" = [0.8, 16] }
+
+[[layer]]
+name = "Rattern"
+gain = -14
+sound = { "osc1" = { "enabled" = false }, "noise" = { "enabled" = true, "color" = "white", "level" = 1.0 }, "filter1" = { "enabled" = true, "kind" = "lp12", "cutoff" = 16000, "resonance" = 0.0 }, "filter2" = { "enabled" = true, "kind" = "hp12", "cutoff" = 38 }, "env1" = { "attack" = 0.0, "decay" = 0.004, "sustain" = 0.0, "release" = 0.004 }, "voice" = { "velocity_amount" = 1.0 } }
+notes = [[0.176, 0.184, 60, 0.5992], [0.184, 0.192, 60, 0.6598], [0.25, 0.258, 60, 0.4289], [0.27, 0.278, 60, 0.3702], [0.276, 0.284, 60, 0.8768], [0.282, 0.29, 60, 0.6135], [0.307, 0.315, 60, 0.5505], [0.313, 0.321, 60, 0.7059], [0.317, 0.325, 60, 0.3926], [0.318, 0.326, 60, 0.4863], [0.343, 0.351, 60, 0.5445], [0.363, 0.371, 60, 0.929], [0.401, 0.409, 60, 0.8341], [0.433, 0.441, 60, 0.6173], [0.463, 0.471, 60, 0.9717], [0.464, 0.472, 60, 0.569], [0.492, 0.5, 60, 0.9341], [0.557, 0.565, 60, 0.3687], [0.564, 0.572, 60, 0.8876], [0.592, 0.6, 60, 0.5317], [0.613, 0.621, 60, 0.9439], [0.624, 0.632, 60, 0.4116], [0.645, 0.653, 60, 0.7096], [0.697, 0.705, 60, 0.9963]]
+body = [[1740, 0.07, 0], [2680, 0.06, -1], [4150, 0.05, -2], [6400, 0.04, -4], [9700, 0.03, -6], [13200, 0.02, -9]]
+dry = 0.2
+
+[[layer]]
+name = "Anschlag"
+gain = -3
+sound = { "osc1" = { "enabled" = false }, "noise" = { "enabled" = true, "color" = "pink", "level" = 1.0 }, "filter1" = { "enabled" = true, "kind" = "lp12", "cutoff" = 2200, "resonance" = 0.0 }, "filter2" = { "enabled" = true, "kind" = "hp12", "cutoff" = 38 }, "env1" = { "attack" = 0.0, "decay" = 0.022, "sustain" = 0.0, "release" = 0.022 }, "voice" = { "velocity_amount" = 1.0 } }
+notes = [[0.67, 0.714, 60, 0.8], [0.78, 0.824, 60, 1], [0.84, 0.884, 60, 0.3]]
+body = [[47, 0.2, 0], [71, 0.18, -1], [112, 0.14, -3], [186, 0.1, -5], [330, 0.08, -8], [640, 0.06, -12]]
+dry = 0.45
+
+[[layer]]
+name = "Blech"
+gain = -9
+sound = { "osc1" = { "enabled" = false }, "noise" = { "enabled" = true, "color" = "white", "level" = 1.0 }, "filter1" = { "enabled" = true, "kind" = "lp12", "cutoff" = 9000, "resonance" = 0.0 }, "filter2" = { "enabled" = true, "kind" = "hp12", "cutoff" = 38 }, "env1" = { "attack" = 0.0, "decay" = 0.01, "sustain" = 0.0, "release" = 0.01 }, "voice" = { "velocity_amount" = 1.0 } }
+notes = [[0.67, 0.69, 60, 0.8], [0.78, 0.8, 60, 1], [0.84, 0.86, 60, 0.3]]
+body = [[82, 0.16, 0], [147, 0.14, -2], [263, 0.11, -5], [489, 0.09, -8], [905, 0.07, -13], [1720, 0.06, -18]]
+dry = 0.3
+
+[[layer]]
+name = "Scheibe zittert"
+gain = -13
+sound = { "osc1" = { "enabled" = false }, "noise" = { "enabled" = true, "color" = "white", "level" = 1.0 }, "filter1" = { "enabled" = true, "kind" = "lp12", "cutoff" = 16000, "resonance" = 0.0 }, "filter2" = { "enabled" = true, "kind" = "hp12", "cutoff" = 38 }, "env1" = { "attack" = 0.0, "decay" = 0.008, "sustain" = 0.0, "release" = 0.008 }, "voice" = { "velocity_amount" = 1.0 } }
+notes = [[0.674, 0.69, 60, 0.8], [0.705, 0.721, 60, 0.48], [0.732, 0.748, 60, 0.32], [0.765, 0.781, 60, 0.16], [0.784, 0.8, 60, 1], [0.815, 0.831, 60, 0.6], [0.842, 0.858, 60, 0.4], [0.875, 0.891, 60, 0.2], [0.844, 0.86, 60, 0.3], [0.875, 0.891, 60, 0.18], [0.902, 0.918, 60, 0.12], [0.935, 0.951, 60, 0.06]]
+body = [[1740, 0.07, 0], [2680, 0.06, -1], [4150, 0.05, -2], [6400, 0.04, -4], [9700, 0.03, -6], [13200, 0.02, -9]]
+dry = 0.15
