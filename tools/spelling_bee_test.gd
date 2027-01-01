@@ -15,6 +15,7 @@ func _initialize() -> void:
 	_test_words()
 	_test_audio()
 	_test_input()
+	_test_symbols()
 	_test_schedule()
 	_test_rounds()
 	_test_all_out()
@@ -103,9 +104,34 @@ func _test_input() -> void:
 	_check(not Rules.is_case_error("Hund", "Hund") and not Rules.is_case_error("hunt", "Hund"), "Schreibfehler, wo keiner ist")
 	_check(Rules.is_letter("Ä") and Rules.is_letter("Ö") and Rules.is_letter("Ü") and Rules.is_letter("ẞ"), "große Umlaute")
 	_check(Rules.clean("Ärger") == "Ärger", "Großbuchstaben gehen beim Säubern verloren")
-	_check(Rules.clean("Ha us[b]1\nß") == "Hausbß", "nicht gesäubert: " + Rules.clean("Ha us[b]1\nß"))
+	_check(Rules.clean("Ha us§b€1\nß") == "Hausbß", "nicht gesäubert: " + Rules.clean("Ha us§b€1\nß"))
 	_check(Rules.clean("x".repeat(5000)).length() == Rules.MAX_LETTERS, "zu lang")
 	_check(not Rules.is_letter("") and not Rules.is_letter("ab") and not Rules.is_letter("é"), "kein Buchstabe")
+
+
+## Mutation „Zeichensalat“: genau die vorgegebenen Zeichen, die erste Folge hat zwei, danach wächst sie wie eh und je.
+func _test_symbols() -> void:
+	var wanted := "! @ # $ % & * ( ) + [ ] { } | \\ _ - = < > , . ? /".split(" ")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3757
+	var seen := {}
+	for i in 500:
+		for c in Rules.symbol_salad(6, rng):
+			seen[c] = true
+	_check(seen.size() == wanted.size() and seen.has_all(wanted), "Zeichenvorrat: %s" % "".join(seen.keys()))
+	_check(Rules.SYMBOLS.length() == wanted.size(), "Zeichen doppelt: " + Rules.SYMBOLS)
+	for c in wanted:
+		_check(Rules.is_letter(c) and Rules.clean(c) == c and Rules.is_correct(c, c), "nicht eingebbar: " + c)
+		_check(wanted.count(c) == 1 and Array(wanted).all(func(other: String) -> bool: return other == c or not Rules.is_correct(other, c)), "gilt als anderes Zeichen: " + c)
+	for c in "§€\"':;~^`´° 1":
+		_check(not Rules.is_letter(c), "nicht erlaubt: " + c)
+	# Spielerzahl -> Längen der Runden. Der Abstand von Stufe zu Stufe ist 1, 2, 2, 2, 2
+	for row: Array in [[1, [2, 3, 5, 7, 9, 11, 11, 11]], [4, [2, 3, 5, 7, 9, 11, 11, 11]], [5, [2, 5, 7, 9, 11, 11, 11]],
+			[6, [2, 5, 7, 9, 11, 11, 11]], [7, [2, 6, 10, 10, 10]], [12, [2, 6, 10, 10, 10]]]:
+		var levels := Rules.make_schedule(row[0])
+		var lengths := levels.map(func(level: int) -> int: return Rules.symbol_salad(level, rng, levels[0]).length())
+		_check(lengths == row[1], "%d Spieler: Längen %s" % [row[0], lengths])
+		_check(Rules.symbol_length(1, levels[0]) == 2, "%d Spieler: Probewort" % row[0])
 
 
 func _test_schedule() -> void:

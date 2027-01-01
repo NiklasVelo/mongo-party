@@ -6,7 +6,8 @@ const MenuPad := preload("res://ui/menu_pad.gd")
 const LETTERS := ["1234567890", "qwertzuiop", "asdfghjklü", "yxcvbnmöäß"]
 ## Auf Englisch wie auf einer englischen Tastatur, statt der Umlaute das, was in Wörtern vorkommt
 const LETTERS_ENGLISH := ["1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm,.-"]
-const SIGNS := ["1234567890", "!?.,:;-_+*", "/\\()=&%$§#", "@€\"'<>|~^°"]
+## Ohne Ziffern, die stehen schon über den Buchstaben
+const SIGNS := ["[]{}`´„“–…", "!?.,:;-_+*", "/\\()=&%$§#", "@€\"'<>|~^°"]
 const KEY_SIZE := Vector2(48, 34)
 
 ## Solange true, tippt nichts (minigames/shared/pad_typing.gd: der Druck, mit dem man zum Controller greift).

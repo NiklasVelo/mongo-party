@@ -34,15 +34,14 @@ const END_TIME := 2.5
 # --- Eingabe ---
 const LETTERS := "abcdefghijklmnopqrstuvwxyzäöüß" # noloc
 const MAX_LETTERS := 30
-## Mutation „Zeichensalat“: Statt Wörtern sinnlose Folgen aus Sonderzeichen. Nur Zeichen, die auf
-## einer deutschen Tastatur direkt oder mit Umschalt/AltGr liegen, ohne tote Tasten (^ ` ´) und
-## ohne eckige Klammern (BBCode). Die Leertaste bleibt „nochmal hören“.
+## Mutation „Zeichensalat“: Statt Wörtern sinnlose Folgen aus Sonderzeichen. Genau diese Zeichen hat
+## Josh vorgegeben; sie gelten in jeder Serversprache. Die Leertaste bleibt „nochmal hören“.
 const SYMBOLS_MODE := "zeichensalat"
-const SYMBOLS := "!\"§$%&/()=?*+#'-_.:,;<>@~|{}\\"
-## Ohne §: Das liegt nur auf der deutschen Tastatur. Für alle anderen Serversprachen.
-const SYMBOLS_ABROAD := "!\"$%&/()=?*+#'-_.:,;<>@~|{}\\"
-## Länge je Stufe (Index = Stufe)
-const SYMBOL_LENGTHS: Array[int] = [0, 4, 5, 7, 9, 11, 13]
+const SYMBOLS := "!@#$%&*()+[]{}|\\_-=<>,.?/"
+## So lang ist die erste Folge, egal mit welcher Stufe die Runde anfängt (bei vielen Spielern mit Stufe 2).
+const SYMBOLS_START := 2
+## Länge je Stufe (Index = Stufe), wenn es mit Stufe 1 losgeht
+const SYMBOL_LENGTHS: Array[int] = [0, SYMBOLS_START, 3, 5, 7, 9, 11]
 ## Länger zeigen und mehr Zeit zum Tippen als bei Wörtern
 const SYMBOLS_EXTRA_SHOW := 2.0
 const SYMBOLS_TYPE_FACTOR := 1.6
@@ -109,12 +108,18 @@ static func is_letter(c: String, extra := "") -> bool:
 	return c.length() == 1 and ((LETTERS + extra).contains(fold(c)) or SYMBOLS.contains(c))
 
 
+## So viele Zeichen hat der Zeichensalat der Stufe. first_level: Stufe der ersten Runde, dort sind es SYMBOLS_START.
+static func symbol_length(level: int, first_level := 1) -> int:
+	var skipped := SYMBOL_LENGTHS[first_level] - SYMBOLS_START
+	return maxi(SYMBOLS_START, SYMBOL_LENGTHS[clampi(level, 1, SYMBOL_LENGTHS.size() - 1)] - skipped)
+
+
 ## Zeichensalat der Stufe: zufällige Sonderzeichen, nie zweimal dasselbe hintereinander.
-static func symbol_salad(level: int, rng: RandomNumberGenerator, symbols := SYMBOLS) -> String:
-	var length: int = SYMBOL_LENGTHS[clampi(level, 1, SYMBOL_LENGTHS.size() - 1)]
+static func symbol_salad(level: int, rng: RandomNumberGenerator, first_level := 1) -> String:
+	var length := symbol_length(level, first_level)
 	var result := ""
 	while result.length() < length:
-		var c := symbols[rng.randi_range(0, symbols.length() - 1)]
+		var c := SYMBOLS[rng.randi_range(0, SYMBOLS.length() - 1)]
 		if not result.ends_with(c):
 			result += c
 	return result

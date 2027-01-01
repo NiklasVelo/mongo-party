@@ -180,13 +180,8 @@ func _test_bots() -> void:
 	await _stop()
 
 
-## Zeichensalat: ohne §, das auf anderen Tastaturen als der deutschen fehlt.
+## Zeichensalat: dieselben Zeichen wie auf Deutsch.
 func _test_symbols() -> void:
-	var rng := RandomNumberGenerator.new()
-	var salad := ""
-	for i in 300:
-		salad += Rules.symbol_salad(6, rng, Rules.SYMBOLS_ABROAD)
-	_check(not salad.contains("§") and Rules.SYMBOLS.replace("§", "") == Rules.SYMBOLS_ABROAD, "§ im Zeichensalat")
 	await _start("en", "zeichensalat")
 	await _my_turn()
 	_check(_shown(_game._hint_label) == "Merk dir die Zeichen – jedes einzelne!" and not _game._spoken(_game._word), "Zeichensalat auf Englisch")

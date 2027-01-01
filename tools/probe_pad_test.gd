@@ -2239,6 +2239,16 @@ func _pad_layout() -> void:
 	_check(edit.text == "yZ", "Bildschirmtastatur englisch tippt „%s“" % edit.text)
 	board._toggle_signs()
 	_check(rows.call()[0] == "!?.,:;-_+*", "Bildschirmtastatur: Zeichen auf Englisch: %s" % rows.call()[0])
+	# Jedes Zeichen aus dem Zeichensalat von Spelling Bee ist auch hier zu haben
+	var signs := "".join(board._keys.map(func(key: Button) -> String: return key.text))
+	for c in preload("res://minigames/spelling_bee/rules.gd").SYMBOLS:
+		edit.text = ""
+		_check(signs.contains(c), "Bildschirmtastatur: „%s“ fehlt" % c)
+		if signs.contains(c):
+			board._keys[signs.find(c)].pressed.emit()
+			_check(edit.text == c, "Bildschirmtastatur: „%s“ statt „%s“" % [edit.text, c])
+	for key: Button in board._keys:
+		_check(key.get_theme_font("font").has_char(key.text.unicode_at(0)), "Bildschirmtastatur: Schrift kann „%s“ nicht" % key.text)
 	board._toggle_signs()
 	board._toggle_case()
 	Languages.apply("de")
