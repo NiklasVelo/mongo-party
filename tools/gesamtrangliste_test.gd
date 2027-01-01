@@ -99,10 +99,15 @@ func _test_states(lang: String) -> void:
 	_check(not panel.retry.visible, "%s: nichts zu wiederholen" % lang)
 	_check_inside(panel, "%s, volle Liste" % lang)
 	_check_language(panel, lang)
+	await _check_columns(panel, true, "%s, volle Liste" % lang)
 	# Gegen das Rollen: Der eigene Platz bleibt stehen
 	(panel.list.get_parent() as ScrollContainer).scroll_vertical = 2000
 	await _frames(2)
 	_check(panel.get_global_rect().encloses(panel.own.get_global_rect()) and panel.own.is_visible_in_tree(), "%s: eigener Platz nach dem Rollen" % lang)
+	# Kurze Liste ohne Rollbalken, danach wieder mit
+	for count: int in [3, 40, 3]:
+		panel.show_answer(ok_answer(count, 2))
+		await _check_columns(panel, count > 3, "%s, %d Zeilen" % [lang, count])
 	# Noch niemand, selbst noch nicht, nicht angemeldet
 	panel.show_answer(ok_answer(0, 0))
 	_check(_has(panel.list, "niemand Punkte" if german else "Nobody has any points") and not panel._head.visible, "%s: leere Liste: %s" % [lang, _texts(panel.list)])
@@ -244,6 +249,9 @@ func _pictures(folder: String) -> void:
 		var panel := await _open(list_)
 		await _wait(0.6)
 		await _save(folder, "gesamtrangliste_" + lang)
+		panel.show_answer(ok_answer(4, 2))
+		await _wait(0.3)
+		await _save(folder, "gesamtrangliste_kurz_" + lang)
 		if lang == "de":
 			panel.show_answer(failed(0))
 			await _wait(0.3)
@@ -291,6 +299,17 @@ func _check_language(root: Node, lang: String) -> void:
 		var text := node.atr(str(node.get(&"text")))
 		for part: String in ["ä", "ö", "ü", "ß", "„", "Punkt", "Platz", "Spieler", "Runden", "Siege", "Woche", "Monat", "Gesamt"]:
 			_check(not text.contains(part), "deutscher Rest: „%s“" % text)
+
+
+## Siege, Runden und Punkte stehen im Kopf, in der Liste und in der eigenen Zeile genau untereinander.
+func _check_columns(panel: OverallPanel, bar: bool, what: String) -> void:
+	await _frames(4)
+	_check((panel.list.get_parent() as ScrollContainer).get_v_scroll_bar().visible == bar, "%s: Rollbalken %s" % [what, "fehlt" if bar else "ist da"])
+	var ends := func(root: Node) -> Array:
+		return root.find_children("*", "Label", true, false).slice(-3).map(func(label: Label) -> float: return label.get_global_rect().end.x)
+	var wanted: Array = ends.call(panel.list.get_child(0))
+	_check(ends.call(panel.own) == wanted, "%s: eigene Zeile endet bei %s, die Liste bei %s" % [what, ends.call(panel.own), wanted])
+	_check(ends.call(panel._head) == wanted, "%s: Spaltenkopf endet bei %s, die Liste bei %s" % [what, ends.call(panel._head), wanted])
 
 
 func _check_inside(root: Control, what: String) -> void:

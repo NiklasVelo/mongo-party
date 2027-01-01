@@ -18,8 +18,10 @@ const GAP := 10.0
 const EDGE := 18.0
 const TITLE := 34.0
 const FOOT := 28.0
-## Abstand unter der Bildmitte, damit das Fadenkreuz frei bleibt.
-const BELOW_CENTER := 40.0
+## Abstand unter der Bildmitte: Oben bleibt das Fadenkreuz frei, unten der Name der Waffe in der Anzeige.
+const BELOW_CENTER := 30.0
+## So hoch schwebt ein mit dem Controller aufgehobener Gegenstand über dem gewählten Platz: Was dort liegt, bleibt lesbar.
+const LIFT := 42.0
 ## Wer Tab so lange hält, schließt das Fenster mit dem Loslassen.
 const HOLD_TIME := 0.35
 
@@ -221,8 +223,9 @@ func _draw() -> void:
 	var x := panel.position.x + EDGE
 	var wide := panel.size.x - EDGE * 2.0
 	BrHud.Draw.title(self, Vector2(x, panel.position.y + 25), Loc.t("Inventar"), 20, PartyTheme.GOLD)
-	BrHud.text(self, Vector2(x, panel.position.y + 24), Keybinds.fill(Loc.t(PadPlay.text("Tab: zurück ins Spiel"))), # loc
-			 15, Color(1, 1, 1, 0.8), wide, HORIZONTAL_ALIGNMENT_RIGHT)
+	if _carried < 0: # sonst legt derselbe Knopf erst zurück
+		BrHud.text(self, Vector2(x, panel.position.y + 24), Keybinds.fill(Loc.t(PadPlay.text("Tab: zurück ins Spiel"))), # loc
+				15, Color(1, 1, 1, 0.8), wide, HORIZONTAL_ALIGNMENT_RIGHT)
 	var hint := PadPlay.text("Ziehen: umsortieren   ·   Klick: in die Hand   ·   1–5 über einem Gegenstand: auf diesen Platz") # loc
 	if _carried >= 0:
 		hint = "Steuerkreuz: anderen Platz wählen   ·   {interact}: hier absetzen   ·   {crouch}: zurücklegen" # loc
@@ -235,8 +238,9 @@ func _draw() -> void:
 		BrHud.draw_slot(self, rect, i, _item(i) if not (dragging and i == source) else {}, i == selected)
 		if i == over:
 			draw_style_box(BrHud.Draw.flat(Color(1, 1, 1, 0.14), 9), rect)
-			if dragging:
+			if dragging or _padded: # am Controller zeigt kein Mauszeiger, welcher Platz gewählt ist
 				draw_style_box(BrHud.Draw.flat(Color.TRANSPARENT, 11, PartyTheme.GOLD, 4), rect.grow(3.0))
 	if dragging:
-		var at := slot_rect(_cursor).position - Vector2(0, 22) if _carried >= 0 else _mouse - SLOT / 2.0
+		var at := slot_rect(_cursor).position - Vector2(0, LIFT) if _carried >= 0 else _mouse - SLOT / 2.0
+		draw_style_box(BrHud.Draw.flat(PartyTheme.NIGHT, 9), Rect2(at, SLOT)) # sonst scheint durch, was darunter liegt
 		BrHud.draw_slot(self, Rect2(at, SLOT), source, _item(source), false)

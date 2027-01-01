@@ -2273,6 +2273,12 @@ func _pad_liga() -> void:
 	await _button(JOY_BUTTON_DPAD_LEFT)
 	await _button(JOY_BUTTON_A)
 	_check(await _until(func() -> bool: return arena.picks.get(1) == list[0].id, 1.0), "Liga: umentscheiden geht nicht (%s)" % arena.picks)
+	arena._rpc_picks({ 1: list[0].id, 3: list[3].id }, 1000.0)
+	for lang: String in ["en", "de"]: # Sprache mitten in der Wahl gewechselt
+		Languages.apply(lang)
+		await _frames(2)
+		var text: String = panel._buttons[list[3].id].text
+		_check(text == ("Spieler 3 has it" if lang == "en" else "Spieler 3 hat ihn"), "Liga: Knopf auf %s: „%s“" % [lang, text])
 	await _keyboard()
 	_check(panel._buttons.values().all(func(b: Button) -> bool: return b.focus_mode == Control.FOCUS_NONE), "Liga: Karten nehmen mit der Maus den Fokus")
 	await _button(JOY_BUTTON_Y)
@@ -2310,6 +2316,19 @@ func _pad_liga() -> void:
 	fresh.call("zunder")
 	await _frames(3)
 	await _shows_all(func() -> String: return " ".join(range(4).map(LigaActions.ability_label)), ["LT LB RB RT"], ["L2 L1 R1 R2"], ["Q W E R"], "Liga Karten")
+	# Gehaltene Fähigkeit: Der Hinweis der Führung steht über ihrer Erklärung, nicht darauf
+	for key: String in ["liga_laufen", "liga_angreifen"]:
+		GameHelp.mark_seen(key)
+	await _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	var explained: float = arena.hud.bar.global_position.y - 34.0
+	await _shows(guide, ["RT halten · rechter Stick zielt"], "Liga Führung Fähigkeit")
+	_check(game._help._pointer.target.y <= explained, "Liga: Der Hinweis liegt auf der Erklärung (%s, sie beginnt bei %s)" % [game._help._pointer.target.y, explained])
+	GameManager.local_menu_open = true # loslassen, ohne dass sie wirkt
+	await _frames(2)
+	await _axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	GameManager.local_menu_open = false
+	await _frames(2)
+	fresh.call("zunder")
 	# Laufen: geradewegs, und nach dem Loslassen steht man
 	for way: Array in [[JOY_AXIS_LEFT_X, Vector3.RIGHT], [JOY_AXIS_LEFT_Y, Vector3.BACK]]:
 		var from := own.global_position
