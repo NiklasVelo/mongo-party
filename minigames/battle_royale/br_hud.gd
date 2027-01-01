@@ -195,8 +195,10 @@ static func draw_slot(on: Control, rect: Rect2, index: int, item: Dictionary, ch
 		on.draw_texture_rect(icon, Rect2(rect.position + Vector2((rect.size.x - drawn.x) / 2.0, 2.0), drawn), false)
 	if not item.is_empty():
 		on.draw_style_box(Draw.flat(color, 3), Rect2(rect.position + Vector2(8, rect.size.y - 7.0), Vector2(rect.size.x - 16.0, 4.0)))
-	on.draw_style_box(Draw.flat(Color(PartyTheme.INK, 0.75), 5), Rect2(rect.position + Vector2(4, 4), Vector2(17, 17)))
-	text(on, rect.position + Vector2(4, 17), _slot_key(index), 12, Color.WHITE if chosen else Color(1, 1, 1, 0.8), 17.0, HORIZONTAL_ALIGNMENT_CENTER)
+	var key := _slot_key(index)
+	if key != "":
+		on.draw_style_box(Draw.flat(Color(PartyTheme.INK, 0.75), 5), Rect2(rect.position + Vector2(4, 4), Vector2(17, 17)))
+		text(on, rect.position + Vector2(4, 17), key, 12, Color.WHITE if chosen else Color(1, 1, 1, 0.8), 17.0, HORIZONTAL_ALIGNMENT_CENTER)
 	if item.is_empty():
 		return
 	if Rules.is_knife(item): # keine Munition, keine Anzahl

@@ -92,6 +92,13 @@ func _ready() -> void:
 	MenuPad.switcher(self, _inspect)
 
 
+## Die Knöpfe nennen Mitspieler, ihr Text ist also schon übersetzt.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and _team != null:
+		refresh()
+		propagate_call(&"refill_keys")
+
+
 func _process(delta: float) -> void:
 	_head.set_time(arena.pick_left, arena.PICK_TIME)
 	for id: String in _figures:

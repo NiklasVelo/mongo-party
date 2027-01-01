@@ -40,7 +40,7 @@ const EMOTE_NAME := "View" # loc
 ## Texte, die nur für Maus und Tastatur stimmen -> dasselbe für den Controller, siehe text()
 const TEXTS := { # loc
 	"Rechtsklick laufen/angreifen · Q W E R Fähigkeit (halten = zielen, loslassen = wirken) · S stehen bleiben · Leertaste Kamera · Mausrad zoomen":
-		"{move} laufen · {jump} (halten) angreifen · {aim} {spectate_prev} {spectate_next} {primary} Fähigkeit (halten = mit {look} zielen, loslassen = wirken) · {crouch} stehen bleiben · {reload} Kamera · Steuerkreuz hoch/runter zoomen",
+		"{move} laufen · {jump} (halten) angreifen · {aim} {spectate_prev} {spectate_next} {primary} Fähigkeit (halten = {look} zielt, loslassen = wirken) · {crouch} stehen bleiben · {reload} Kamera · Steuerkreuz hoch/runter zoomen",
 	"*Zerstört den gegnerischen Kern!* Rechtsklick läuft und greift an, Q W E R sind Fähigkeiten.":
 		"*Zerstört den gegnerischen Kern!* {move} läuft, {jump} greift an, {aim} {spectate_prev} {spectate_next} {primary} sind Fähigkeiten.",
 	"Wer nicht wählt, bekommt einen zufälligen Champion.":
@@ -48,7 +48,7 @@ const TEXTS := { # loc
 	"Taste halten: zielen · loslassen: wirken":
 		"{look} zielt · loslassen: wirken",
 	"%s halten: zielen · loslassen: wirken":
-		"%s halten, {look} zielen, loslassen: wirken",
+		"%s halten · {look} zielt · loslassen: wirken",
 	"Rechtsklick: hierhin laufen":
 		"{move}: hierhin laufen",
 	"Rechtsklick auf den Gegner: angreifen":
