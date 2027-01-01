@@ -90,6 +90,7 @@ var _hud: BrHud
 var _in_hand: Node3D # nur in der Ich-Sicht zu sehen
 var _in_hand_key: Array = []
 var _inventory: BrInventory
+var pad_play: Node # pad_play.gd, nur mit Bild
 var _scope: ScopeOverlay
 var _camera: ThirdPersonCamera
 ## Eigene Schüsse in dieser Runde (für die Führung, br_guide.gd)
@@ -143,6 +144,7 @@ func setup_view(hud_parent: Control, camera: ThirdPersonCamera) -> void:
 	_inventory = BrInventory.new()
 	_inventory.moved.connect(_swap)
 	_inventory.picked.connect(_select)
+	_inventory.dropped.connect(_drop_slot)
 	hud_parent.add_child(_inventory)
 	BrIcons.prepare(self)
 	_preview = BrThrowPreview.new()
@@ -894,6 +896,12 @@ func _swap(from: int, to: int) -> void:
 	_request(&"_rpc_swap", [from, to])
 
 
+## Einen beliebigen Platz ablegen: erst in die Hand, dann wie mit der Taste.
+func _drop_slot(slot: int) -> void:
+	_select(slot)
+	_request(&"_rpc_drop", [])
+
+
 func _interact() -> void:
 	if not _target.is_empty():
 		_request(&"_rpc_interact", [_target["chest"], _target["id"]])
@@ -919,9 +927,12 @@ func local_tick(delta: float, active: bool) -> void:
 	_scope.visible = false
 	_preview.visible = false
 	_inventory.can_open = own != null and active and not own.bot and not _game.is_helping_now()
+	if pad_play:
+		pad_play.window_open = _inventory.is_open()
 	if _inventory.is_open(): # ein noch gedrückter Abzug zählt nach dem Schließen nicht weiter
 		_trigger = false
 		_clicked = false
+		_pad_held = _pad_step() # im Fenster gehalten: wechselt danach nicht gleich den Platz
 	if own == null or not active:
 		if _in_hand:
 			_in_hand.visible = false
@@ -1007,10 +1018,14 @@ func _update_throw(own: PlayerAvatar) -> void:
 		_preview.show_path(throw_path(origin, _aim_point()), _camera.camera.global_position)
 
 
+func _pad_step() -> int:
+	var pad := MenuPad.pad()
+	return int(MenuPad.is_down(pad, JOY_BUTTON_RIGHT_SHOULDER)) - int(MenuPad.is_down(pad, JOY_BUTTON_LEFT_SHOULDER))
+
+
 ## Controller: LB und RB wechseln den Platz wie das Mausrad.
 func _pad_slots() -> void:
-	var pad := MenuPad.pad()
-	var step := int(MenuPad.is_down(pad, JOY_BUTTON_RIGHT_SHOULDER)) - int(MenuPad.is_down(pad, JOY_BUTTON_LEFT_SHOULDER))
+	var step := _pad_step()
 	if step != 0 and step != _pad_held:
 		_select(posmod(own_selected + step, Rules.SLOTS))
 	_pad_held = step

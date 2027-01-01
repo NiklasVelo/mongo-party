@@ -24,6 +24,8 @@ const MobaLane := preload("res://minigames/liga_der_mongos/moba/moba_lane.gd")
 const MobaLaneView := preload("res://minigames/liga_der_mongos/moba/moba_lane_view.gd")
 const MobaLevels := preload("res://minigames/liga_der_mongos/moba/moba_levels.gd")
 const MobaMover := preload("res://minigames/liga_der_mongos/moba/moba_mover.gd")
+const MobaPad := preload("res://minigames/liga_der_mongos/moba/moba_pad.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
 const MobaPathing := preload("res://minigames/liga_der_mongos/moba/moba_pathing.gd")
 const MobaGear := preload("res://minigames/liga_der_mongos/moba/moba_gear.gd")
 const MobaPick := preload("res://minigames/liga_der_mongos/moba/moba_pick.gd")
@@ -113,6 +115,7 @@ var _server_pick_left := 0.0
 # Lokal
 var mover: MobaMover
 var _bot: MobaBot
+var _pad: MobaPad
 var _attack_target := NO_TARGET
 var _chase_timer := 0.0
 var _attack_timer := 0.0
@@ -153,6 +156,7 @@ func setup(p_host: Minigame, p_avatars: AvatarSync, p_pathing: MobaPathing, p_sp
 	var own := avatars.local_avatar
 	if own:
 		mover = MobaMover.new(pathing)
+		_pad = MobaPad.new(self)
 		# Variante A: die eigene Figur läuft wie ein Bot entlang des Weges (WASD ist aus)
 		if CmdLine.has_flag("bot"):
 			_bot = MobaBot.new(self, own.player_id)
@@ -1283,6 +1287,13 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if camera and event is InputEventJoypadButton and event.pressed and MobaPad.active() and running \
+			and not GameManager.local_menu_open and not MenuPad.wheel_open:
+		if event.button_index == JOY_BUTTON_DPAD_UP:
+			camera.zoom_by(-0.08)
+		elif event.button_index == JOY_BUTTON_DPAD_DOWN:
+			camera.zoom_by(0.08)
+		return
 	if camera == null or not (event is InputEventMouseButton) or not event.pressed:
 		return
 	if event.button_index == MOUSE_BUTTON_WHEEL_UP:
@@ -1305,6 +1316,7 @@ func _local_update(delta: float) -> void:
 	avatar.controls_enabled = _can_act() and not me.is_rooted()
 	avatar.speed_factor = me.speed_factor()
 	if not _can_act():
+		mover.stick = Vector2.ZERO
 		return
 	if _bot:
 		_bot.think(delta)
@@ -1315,6 +1327,13 @@ func _local_update(delta: float) -> void:
 
 func _read_input(delta: float) -> void:
 	_move_repeat -= delta
+	if MenuPad.wheel_open: # alle Knöpfe gehören dem Emote-Rad, und was es loslässt, wirkt nicht
+		mover.stick = Vector2.ZERO
+		return
+	if MobaPad.active():
+		_pad.read()
+	elif mover.stick != Vector2.ZERO: # Controller weggelegt
+		mover.stick = Vector2.ZERO
 	if Input.is_action_just_pressed(MobaActions.MOVE) or (Input.is_action_pressed(MobaActions.MOVE) and _move_repeat <= 0.0):
 		_move_repeat = 0.12
 		var enemy := unit_at_mouse()
@@ -1334,7 +1353,7 @@ func _read_input(delta: float) -> void:
 		camera.snap()
 	for slot in 4:
 		if Input.is_action_just_released(MobaActions.ABILITIES[slot]):
-			local_cast(slot, mouse_ground())
+			local_cast(slot, _pad.ground(slot) if MobaPad.active() else mouse_ground())
 
 
 ## Rechtsklick auf Boden / Befehl „geh dorthin“.
@@ -1406,10 +1425,12 @@ func _to_server(method: StringName, args: Array) -> void:
 		callv("rpc_id", [1, method] + args)
 
 
-## Punkt auf dem Boden (y = 0) unter der Maus.
+## Punkt auf dem Boden (y = 0) unter der Maus, am Controller das Ziel der gehaltenen Fähigkeit.
 func mouse_ground() -> Vector3:
 	if camera == null:
 		return Vector3.ZERO
+	if _pad and MobaPad.active():
+		return _pad.ground(held_slot())
 	var mouse := get_viewport().get_mouse_position()
 	var origin := camera.project_ray_origin(mouse)
 	var normal := camera.project_ray_normal(mouse)
@@ -1430,11 +1451,13 @@ func hovered_enemy() -> MobaUnit:
 	return unit_at_mouse()
 
 
-## Gegner unter der Maus (nach Bildschirmabstand), sonst null.
+## Gegner unter der Maus (nach Bildschirmabstand) bzw. der, den A am Controller angreift, sonst null.
 func unit_at_mouse() -> MobaUnit:
 	var me := local_unit()
 	if camera == null or me == null:
 		return null
+	if _pad and MobaPad.active():
+		return _pad.enemy()
 	var mouse := get_viewport().get_mouse_position()
 	var best: MobaUnit = null
 	var best_dist := 48.0

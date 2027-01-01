@@ -93,5 +93,6 @@
 			"with %d kill",
 			"with %d kills"
 		]
-	}
+	},
+	"Steuerkreuz: anderen Platz wählen   ·   {interact}: hier absetzen   ·   {crouch}: zurücklegen": "D-pad: choose another slot   ·   {interact}: put it here   ·   {crouch}: put it back"
 }

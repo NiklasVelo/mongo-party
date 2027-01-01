@@ -32,12 +32,39 @@ const NAMES := { # loc
 const SONY := { # loc
 	"A": "Kreuz", "B": "Kreis", "X": "Quadrat", "Y": "Dreieck", "LB": "L1", "RB": "R1", "LT": "L2", "RT": "R2", "View": "Share/Create",
 	"Kreuz hoch": "Steuerkreuz hoch", "Kreuz runter": "Steuerkreuz runter", "Kreuz links": "Steuerkreuz links",
+	"Kreuz rechts": "Steuerkreuz rechts",
 }
 ## Öffnet das Emote-Rad (ui/emote_wheel.gd). Kein Modus belegt ihn, auch die mit eigener Belegung nicht.
 const EMOTE_BUTTON := JOY_BUTTON_BACK
 const EMOTE_NAME := "View" # loc
 ## Texte, die nur für Maus und Tastatur stimmen -> dasselbe für den Controller, siehe text()
 const TEXTS := { # loc
+	"Rechtsklick laufen/angreifen · Q W E R Fähigkeit (halten = zielen, loslassen = wirken) · S stehen bleiben · Leertaste Kamera · Mausrad zoomen":
+		"{move} laufen · {jump} (halten) angreifen · {aim} {spectate_prev} {spectate_next} {primary} Fähigkeit (halten = mit {look} zielen, loslassen = wirken) · {crouch} stehen bleiben · {reload} Kamera · Steuerkreuz hoch/runter zoomen",
+	"*Zerstört den gegnerischen Kern!* Rechtsklick läuft und greift an, Q W E R sind Fähigkeiten.":
+		"*Zerstört den gegnerischen Kern!* {move} läuft, {jump} greift an, {aim} {spectate_prev} {spectate_next} {primary} sind Fähigkeiten.",
+	"Wer nicht wählt, bekommt einen zufälligen Champion.":
+		"Steuerkreuz und {jump}: wählen   ·   {spectate_prev}/{spectate_next}: Fähigkeiten ansehen   ·   Wer nicht wählt, bekommt einen zufälligen Champion.",
+	"Taste halten: zielen · loslassen: wirken":
+		"{look} zielt · loslassen: wirken",
+	"%s halten: zielen · loslassen: wirken":
+		"%s halten, {look} zielen, loslassen: wirken",
+	"Rechtsklick: hierhin laufen":
+		"{move}: hierhin laufen",
+	"Rechtsklick auf den Gegner: angreifen":
+		"{jump} (halten): angreifen",
+	"Ein Feuerball fliegt in Mausrichtung und trifft den Ersten.":
+		"Ein Feuerball fliegt, wohin du zielst, und trifft den Ersten.",
+	"Großer Schaden an einem Gegner nahe der Maus, mehr bei wenig Leben.":
+		"Großer Schaden an dem Gegner, auf den du zielst, mehr bei wenig Leben.",
+	"Heilt einen Verbündeten nahe der Maus (oder dich selbst).":
+		"Heilt den Verbündeten, auf den du zielst (oder dich selbst).",
+	"Tab: Inventar":
+		"{inventory}: Inventar",
+	"Tab: zurück ins Spiel":
+		"{crouch}: zurück ins Spiel",
+	"Ziehen: umsortieren   ·   Klick: in die Hand   ·   1–5 über einem Gegenstand: auf diesen Platz":
+		"Steuerkreuz: Platz wählen   ·   {jump}: in die Hand   ·   {interact}: aufheben und umsortieren   ·   {reload}: ablegen",
 	"Tastatur: Pointe tippen + Enter · Maus: lustigere Pointe anklicken":
 		"{look} und {primary}: Pointe tippen, später die lustigere wählen · {interact} löscht · {reload} Leerzeichen · {aim} schickt ab",
 	"Deine Pointe eintippen + Enter":
@@ -121,7 +148,7 @@ const TEXTS := { # loc
 	"Klick die Antwort an, die ihr am besten gefällt.":
 		"Wähl mit {look} und {primary} die Antwort, die ihr am besten gefällt.",
 	"{jump} abspringen (im Flugzeug: {emote_menu}/1–8 Emote) · {move} lenken/laufen · {crouch} ducken · {primary} schießen/benutzen/zustechen · Granate: {primary.1} halten zeigt die Flugbahn, loslassen wirft · {aim} zielen · {reload} nachladen · {melee} Messer, 1–5/Mausrad Platz · Tab Inventar (ziehen sortiert um) · {interact} aufheben/öffnen, gedrückt halten: wiederbeleben · {drop} ablegen":
-		"{jump} abspringen (im Flugzeug: {emote_menu} Emote) · {move} lenken/laufen · {crouch} ducken · {primary} schießen/benutzen/zustechen · Granate: {primary} halten zeigt die Flugbahn, loslassen wirft · {aim} zielen · {reload} nachladen · {melee} Messer, {spectate_prev}/{spectate_next} Platz · {interact} aufheben/öffnen, gedrückt halten: wiederbeleben · {drop} ablegen",
+		"{jump} abspringen (im Flugzeug: {emote_menu} Emote) · {move} lenken/laufen · {crouch} ducken · {primary} schießen/benutzen/zustechen · Granate: {primary} halten zeigt die Flugbahn, loslassen wirft · {aim} zielen · {reload} nachladen · {melee} Messer, {spectate_prev}/{spectate_next} Platz · {inventory} Inventar (sortieren, ablegen) · {interact} aufheben/öffnen, gedrückt halten: wiederbeleben · {drop} ablegen",
 	"Klick oder Taste: weiter":
 		"Beliebiger Knopf: weiter",
 	"Ein Stich: Jeder legt eine Karte, die stärkste gewinnt ihn. Klick deine Zahl an.":
@@ -177,7 +204,7 @@ const ROYALE := { # loc
 	&"move": "linker Stick", &"look": "rechter Stick",
 	&"move_left": "Stick links", &"move_right": "Stick rechts", &"move_forward": "Stick hoch", &"move_back": "Stick runter",
 	&"jump": "A", &"interact": "X", &"crouch": "B", &"reload": "Y", &"primary": "RT", &"aim": "LT",
-	&"melee": "Kreuz hoch", &"drop": "Kreuz runter", &"map": "Kreuz links", &"spectate_prev": "LB", &"spectate_next": "RB",
+	&"melee": "Kreuz hoch", &"drop": "Kreuz runter", &"map": "Kreuz links", &"inventory": "Kreuz rechts", &"spectate_prev": "LB", &"spectate_next": "RB",
 }
 ## Modi mit eigener Belegung, alle anderen nehmen BUTTONS, TRIGGERS und MOVES.
 const BINDINGS := {
@@ -190,6 +217,10 @@ const BINDINGS := {
 			&"spectate_prev": JOY_BUTTON_LEFT_SHOULDER, &"spectate_next": JOY_BUTTON_RIGHT_SHOULDER }, "triggers": TRIGGERS, "moves": MOVES },
 	"rocket_mongos": { "buttons": { &"aim": JOY_BUTTON_A, &"dash": JOY_BUTTON_B, &"jump": JOY_BUTTON_Y,
 			&"look_back": JOY_BUTTON_RIGHT_SHOULDER }, "triggers": DRIVE_TRIGGERS, "moves": DRIVE_MOVES },
+	"liga_der_mongos": { "buttons": { &"moba_attack": JOY_BUTTON_A, &"moba_stop": JOY_BUTTON_B, &"moba_center": JOY_BUTTON_Y, # Sticks: moba_pad.gd
+			&"moba_ability_2": JOY_BUTTON_LEFT_SHOULDER, &"moba_ability_3": JOY_BUTTON_RIGHT_SHOULDER,
+			&"spectate_prev": JOY_BUTTON_LEFT_SHOULDER, &"spectate_next": JOY_BUTTON_RIGHT_SHOULDER }, # nur wer zuschaut
+			"triggers": { &"moba_ability_1": JOY_AXIS_TRIGGER_LEFT, &"moba_ability_4": JOY_AXIS_TRIGGER_RIGHT }, "moves": {}, "look": false },
 	"battle_royale": { "buttons": { &"jump": JOY_BUTTON_A, &"interact": JOY_BUTTON_X, &"crouch": JOY_BUTTON_B, # LB/RB: br_combat.gd
 			&"reload": JOY_BUTTON_Y, &"melee": JOY_BUTTON_DPAD_UP, &"drop": JOY_BUTTON_DPAD_DOWN, &"map": JOY_BUTTON_DPAD_LEFT,
 			&"spectate_prev": JOY_BUTTON_LEFT_SHOULDER, &"spectate_next": JOY_BUTTON_RIGHT_SHOULDER },
@@ -216,7 +247,7 @@ const MODES := {
 	"jump_and_run": NAMES, "kissenschlacht": NAMES, "schwerkraft_billard": NAMES, "mongo_mechs": NAMES, "seifenkiste": SOAPBOX, "rocket_mongos": ROCKET, "mongo_fighters": FIGHTERS,
 	"battle_royale": ROYALE, "brueckenbauer": NAMES,
 	"plattform_fallen": NAMES, "sand_run": NAMES, "bodenlava": NAMES, "sumo_ring": NAMES, "malerei": NAMES,
-	"ritterturnier": NAMES, "uboot_sonar": NAMES, "flugabwehr": NAMES, "chaos_minigolf": NAMES, "mongo_date": CLICKS, "mongo_boerse": CLICKS, "pferderennen": CLICKS, "wissensabfrage": CLICKS, "lasertag": NAMES, "scharfschuetzen": NAMES, "verstecken": NAMES, "kartrennen": KART, "flieger": FLIGHT, "mongo_panzer": NAMES, "schleuder_mongos": NAMES, "lampenfieber": CLICKS, "tasten_duell": DUEL, "klavier_hero": NAMES, "pointen_battle": TYPING, "kritzel_raten": TYPING,
+	"ritterturnier": NAMES, "uboot_sonar": NAMES, "flugabwehr": NAMES, "chaos_minigolf": NAMES, "mongo_date": CLICKS, "mongo_boerse": CLICKS, "pferderennen": CLICKS, "wissensabfrage": CLICKS, "lasertag": NAMES, "scharfschuetzen": NAMES, "verstecken": NAMES, "kartrennen": KART, "flieger": FLIGHT, "mongo_panzer": NAMES, "schleuder_mongos": NAMES, "lampenfieber": CLICKS, "tasten_duell": DUEL, "klavier_hero": NAMES, "pointen_battle": TYPING, "kritzel_raten": TYPING, "liga_der_mongos": NAMES,
 }
 const DEADZONE := 0.2
 const TRIGGER_ON := 0.5
@@ -229,16 +260,22 @@ signal changed
 
 ## false: Das Minispiel liest den Controller selbst, hier kommen nur die Namen her.
 var drives := true
+## Im Spiel ist ein Fenster offen, das die Knöpfe selbst liest (Inventar in Mongo Royale): Nur der linke Stick läuft weiter. Was beim
+## Schließen noch gedrückt ist, zählt erst nach dem Loslassen.
+var window_open := false
 var names: Dictionary = NAMES
 var buttons: Dictionary = BUTTONS
 var triggers: Dictionary = TRIGGERS
 var moves: Dictionary = MOVES
+## Rechter Stick als Mausbewegung?
+var looks := true
 
 var _shown := false
 var _shown_sony := false
 var _down: Dictionary = {} # Aktion -> true: von hier gedrückt
 var _captured := false # hat das Minispiel die Maus in dieser Runde schon gefangen?
 var _spent: Dictionary = {} # Trigger, die schon im Menü gehalten wurden
+var _kept: Dictionary = {} # Knöpfe, die schon bei window_open gehalten wurden
 
 
 ## Namen der Knöpfe für die Hinweise dieses Minispiels, leer, wenn gerade Tasten gelten.
@@ -280,6 +317,7 @@ static func make(game: Minigame, p_drives := true) -> Node:
 		node.buttons = own["buttons"]
 		node.triggers = own["triggers"]
 		node.moves = own["moves"]
+		node.looks = own.get("look", true)
 	node.name = "PadPlay"
 	game.add_child(node)
 	return node
@@ -318,7 +356,7 @@ func _process(delta: float) -> void:
 	var playing := GameManager.phase == GameManager.Phase.PLAYING and not GameManager.local_menu_open and not MenuPad.wheel_open
 	if playing and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_captured = true
-	elif playing and pad >= 0 and _captured: # nach dem Pausenmenü, sonst wartet das Spiel auf einen Mausklick
+	elif playing and pad >= 0 and _captured and not window_open: # nach dem Pausenmenü, sonst wartet das Spiel auf einen Mausklick
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if pad < 0 or not playing:
 		_release_all()
@@ -327,9 +365,17 @@ func _process(delta: float) -> void:
 				_spent[action] = true
 		return
 	for action: StringName in buttons:
-		_set_down(action, MenuPad.is_down(pad, buttons[action]))
+		var button: JoyButton = buttons[action]
+		var held := MenuPad.is_down(pad, button)
+		if not held:
+			_kept.erase(button)
+		elif window_open:
+			_kept[button] = true
+		_set_down(action, held and not _kept.has(button))
 	for action: StringName in triggers:
 		var value := Input.get_joy_axis(pad, triggers[action])
+		if window_open and value > TRIGGER_OFF:
+			_spent[action] = true
 		if value < TRIGGER_OFF:
 			_spent.erase(action)
 		_set_down(action, value > (TRIGGER_OFF if _down.has(action) else TRIGGER_ON) and not _spent.has(action))
@@ -341,7 +387,8 @@ func _process(delta: float) -> void:
 			Input.action_press(action, strength)
 		elif _down.erase(action):
 			Input.action_release(action)
-	_look(stick_of(pad, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y), delta)
+	if looks and not window_open:
+		_look(stick_of(pad, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y), delta)
 
 
 ## Stick ohne tote Zone (auch für Minispiele, die eine Richtung statt einer Mausbewegung brauchen), Länge 0 bis 1.

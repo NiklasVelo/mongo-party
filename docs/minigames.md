@@ -2286,7 +2286,9 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   Aufprall, Loslassen wirft; ein kurzer Druck wirft gleich. Platzwechsel, Inventar oder Menü brechen ab, ohne zu werfen. Nur der
   Werfer sieht es. Gerechnet wird mit demselben Schritt wie beim echten Wurf (`throw_path`, `_grenade_step` in `br_combat.gd`).
 - **Controller:** `PadPlay` mit eigener Belegung: LB/RB wechselt den Platz (`_pad_slots`), Steuerkreuz hoch Messer, runter ablegen.
-  Das Inventarfenster braucht weiter die Maus.
+  **Inventar am Controller:** Steuerkreuz rechts öffnet es, darin wählt das Steuerkreuz (oder LB/RB) einen Platz, A nimmt ihn in die Hand, X hebt
+  auf und setzt ab (Tausch), Y legt ab, B oder Start schließt. Solange meldet `pad_play.gd` keinen Knopf ans Spiel (`window_open`), nur der linke
+  Stick läuft weiter; was beim Schließen noch gedrückt ist, zählt erst nach dem Loslassen.
 - **Beute** (`br_loot.gd`): 40 Kisten (je eine Waffe und ein Gegenstand) und 60 Fundstellen. Die Plätze
   stehen fest, den Inhalt würfelt der Server jede Runde neu; übers Netz gehen nur Änderungen.
 - **Lootdrops:** zwei oder drei je Runde (`DROP_TIMES`), am Fallschirm in den Kreis, in den die Zone
@@ -2771,6 +2773,12 @@ an in der Auslosung (seit 28.12.2026, vorher ab Werk aus), aber nur bei 4, 6, 8,
   wirken die Fähigkeiten: Taste halten zeigt Reichweite und Ziel, loslassen wirkt (kurz tippen = sofort
   Richtung Maus). **S** bleibt stehen, **Leertaste** zentriert die Kamera, das **Mausrad** zoomt.
   WASD und Springen sind aus. Die Tasten stehen noch nicht im Fenster „Tastenbelegung“: Sie teilen sich S, W, E, R, Leertaste und Rechtsklick mit Spielaktionen, dafür braucht `Keybinds.conflicts()` eine eigene Gruppe (wie beim Zuschauen), eine Kernänderung nach Absprache mit Josh; die Anzeigen der Liga lesen die Taste schon aus der InputMap.
+- **Controller** (`moba_pad.gd`, Knöpfe in `PadPlay.BINDINGS`): linker Stick läuft; **A** greift den Gegner in Richtung des rechten Sticks
+  an (ohne ihn den nächsten, bis 12 m) und läuft hin, gehalten geht es mit dem nächsten weiter, und der linke Stick ruht so lange. **LT LB RB RT** sind Q W E R:
+  halten, mit dem rechten Stick zielen (ganz ausgelenkt = volle Reichweite), loslassen. Ohne rechten Stick geht die Fähigkeit auf den nächsten Gegner
+  (Champions zuerst), eine Heilung auf den mit dem wenigsten Leben, ein Sprung in Laufrichtung. **B** bleibt stehen, **Y** setzt die Kamera zurück, Steuerkreuz hoch/runter
+  zoomt. Champion-Wahl: Steuerkreuz und A, LB/RB erklären die Fähigkeiten. Der Controller liefert nur den Punkt, auf den sonst die Maus zeigt;
+  Reichweiten, Abklingzeiten und Prüfung auf dem Server sind dieselben.
 - **Karte** (`liga_map.gd`, 56 × 26 m, spiegelsymmetrisch): eine Bahn von links (Team Sonne) nach rechts.
   Je Team von hinten nach vorn: **Kern** (x = ±25), Startplätze/Basis (±21), **Turm** (±13). Zwei
   Steinwände begrenzen die Bahn, in der Mitte liegen zwei neutrale **Heilpakete** (z = ±11,4).

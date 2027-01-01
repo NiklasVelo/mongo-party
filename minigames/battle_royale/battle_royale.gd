@@ -199,7 +199,7 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 	_help = GameHelp.make(self, "battle_royale")
 	if not visual:
 		return
-	PadPlay.make(self)
+	_combat.pad_play = PadPlay.make(self)
 	_plane = BrPlane.new()
 	add_child(_plane)
 	_plane.build()
