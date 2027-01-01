@@ -518,7 +518,7 @@ func _stair_things(stair: Array) -> void:
 	var slope := func(t: float, side: float, lift: float) -> Vector3:
 		return _at(_stop, stair[1] + side, lerpf(stair[3], stair[4], t), lerpf(Line.PLATFORM, level, t) + lift)
 	for side: float in [-1.0, 1.0]:
-		for rail: Array in [[half - 0.06, 0.05, 0.13, 0.1, CREAM], [half - 0.08, 0.5, 0.045, 0.045, STEEL]]: # Abschluss der Wange, unterer Handlauf
+		for rail: Array in [[half - 0.06, 0.13, 0.13, 0.22, CREAM], [half - 0.08, 0.5, 0.045, 0.045, STEEL]]: # Abschluss der Wange, unterer Handlauf
 			var from: Vector3 = slope.call(0.0, side * rail[0], rail[1])
 			var to: Vector3 = slope.call(1.0, side * rail[0], rail[1])
 			_box(_part, Transform3D(Basis.looking_at(to - from), (from + to) / 2.0), Vector3(rail[2], rail[3], from.distance_to(to)), Color(rail[4], 1.0), METAL)
