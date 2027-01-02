@@ -8,7 +8,8 @@ extends Node
 ##   --clip-start S      so viele Sekunden nach „Los!“ beginnen (Standard 4)
 ##   --clip-dauer S      so lange aufnehmen (Standard 5)
 ##   --clip-leicht       ohne SSAO zeichnen (schneller)
-##   --clip-rundgang     Mongo Royale: durch die U-Bahn statt der Bot-Runde (tools/schau/ubahn_rundgang.gd)
+##   --clip-rundgang     Mongo Royale: durch die U-Bahn oder mit „orte_gross“, „orte_klein“ zu den Orten statt der Bot-Runde
+##                       (tools/schau/ubahn_rundgang.gd, royale_orte_rundgang.gd)
 ##   --ohne-text         ohne Anzeigen und Schilder (tools/ohne_text.gd)
 
 const CmdLine := preload("res://core/cmdline.gd")
@@ -40,8 +41,9 @@ func _ready() -> void:
 		add_child(preload("res://tools/ohne_text.gd").new())
 	var tour: Node
 	if CmdLine.has_flag("clip-rundgang"):
-		tour = preload("res://tools/schau/ubahn_rundgang.gd").new()
-		tour.choose(CmdLine.get_value("clip-rundgang", ""), CmdLine.get_value("clip-dauer", "5").to_float())
+		var kind := CmdLine.get_value("clip-rundgang", "")
+		tour = load("res://tools/schau/%s_rundgang.gd" % ("royale_orte" if kind.begins_with("orte_") else "ubahn")).new()
+		tour.choose(kind, CmdLine.get_value("clip-dauer", "5").to_float())
 		add_child(tour)
 	_dir = CmdLine.get_value("clip", "user://clip")
 	DirAccess.make_dir_recursive_absolute(_dir)
