@@ -238,7 +238,7 @@ func _pick_word(level: int) -> String:
 	if _swabian:
 		return WordList.pick_swabian(level)
 	if _symbols:
-		return Rules.symbol_salad(level, _symbol_rng, Rules.SYMBOLS if _german else Rules.SYMBOLS_ABROAD)
+		return Rules.symbol_salad(level, _symbol_rng, _rules.schedule[0])
 	# Wird vorgelesen, keine Wörter mit 3 Buchstaben oder weniger (die Stimme spricht sie schlecht aus)
 	return WordList.pick(level, WordList.MIN_SPOKEN_LENGTH if WordAudio.available() else 0)
 
@@ -696,7 +696,7 @@ func _plan_bot() -> void:
 	if randf() * 100.0 >= error_percent:
 		return
 	var at := randi() % _word.length()
-	match randi() % (4 if _german else 3):
+	match randi() % (4 if _german and not _symbols else 3):
 		3: # falsche Groß-/Kleinschreibung am Anfang
 			var first := _word.left(1)
 			first = first.to_lower() if first != first.to_lower() else first.to_upper()
@@ -773,7 +773,7 @@ func _update_display(delta: float) -> void:
 					_set_big("[color=#%s]%s[/color]%s" % [COLOR_GOLD.to_html(false), _word,
 							"\n[font_size=28](%s)[/font_size]" % meaning if meaning != "" else ""])
 				else: # keine Sprachausgabe da: das Wort kurz zeigen
-					_set_big("[color=#%s]%s[/color]" % [COLOR_GOLD.to_html(false), _word])
+					_set_big("[color=#%s]%s[/color]" % [COLOR_GOLD.to_html(false), _literal(_word)])
 		State.SHOW:
 			if _left <= 0.0:
 				_begin_typing()
@@ -818,7 +818,7 @@ func _show_typed() -> void:
 	if _watching_all():
 		_show_table(false)
 		return
-	_set_big("%s[color=#888888]_[/color]" % _typed.get(_shown_player(), ""))
+	_set_big("%s[color=#888888]_[/color]" % _literal(_typed.get(_shown_player(), "")))
 
 
 ## Text groß auf die Tafel (BBCode).
@@ -838,7 +838,7 @@ func _typing_table(marked: bool) -> String:
 	var cells := ""
 	for id in _active:
 		var text: String = _typed.get(id, "")
-		cells += "[cell expand=1]%s:  %s[/cell]" % [_plain(get_player_name(id).left(12)), _marked(text, _word) if marked else text]
+		cells += "[cell expand=1]%s:  %s[/cell]" % [_plain(get_player_name(id).left(12)), _marked(text, _word) if marked else _literal(text)]
 	var columns := 1 if not _together else (2 if _active.size() <= 8 else 3)
 	return "[table=%d]%s[/table]" % [columns, cells]
 
@@ -854,7 +854,7 @@ func _marked(text: String, word: String) -> String:
 	var result := ""
 	for i in text.length():
 		var ok := i < word.length() and Rules.is_correct(text[i], word[i], _german)
-		result += "[color=#%s]%s[/color]" % [(COLOR_GOOD if ok else COLOR_BAD).to_html(false), text[i]]
+		result += "[color=#%s]%s[/color]" % [(COLOR_GOOD if ok else COLOR_BAD).to_html(false), _literal(text[i])]
 	return result
 
 
@@ -863,6 +863,11 @@ func _correction(typed: String) -> String:
 	if _german and Rules.is_case_error(typed, _word):
 		return tr("Richtig wäre:  %s   (Groß/klein zählt!)") % _word
 	return tr("Richtig wäre:  %s") % _word
+
+
+## Getipptes und Zeichensalat genau so zeigen, wie es dasteht: Eine eckige Klammer ist hier kein BBCode.
+func _literal(text: String) -> String:
+	return text.replace("[", "[lb]")
 
 
 ## Eckige Klammern entschärfen, damit kein Name BBCode einschleust.

@@ -6,6 +6,7 @@ extends Node
 ## alles groß (zählt auf Englisch), in der dritten der englische falsch.
 ##   --haenger MS                nur Server: hängt im zweiten Zug so lange, während vorgelesen wird. Der Client läuft weiter
 ##                               und tippt sofort; seine Antwort muss trotzdem gelten.
+## Danach ein Zug „Zeichensalat“ mit allen Zeichen auf einmal: Anna tippt sie, Ben liest mit, der Server lässt sie gelten.
 ## Endet mit 0 (alles gut) oder 1.
 
 const NetzSelbstlauf := preload("res://tools/netz_selbstlauf.gd")
@@ -13,6 +14,7 @@ const CmdLine := preload("res://core/cmdline.gd")
 const MinigameRegistry := preload("res://core/minigame_registry.gd")
 const WordList := preload("res://minigames/spelling_bee/word_list.gd")
 const WordAudio := preload("res://minigames/spelling_bee/word_audio.gd")
+const Rules := preload("res://minigames/spelling_bee/rules.gd")
 const ROUNDS := 3
 const HINTS := {
 	"de": ["Hör gut zu – Groß und klein ist egal!", "Richtig!", "Richtig wäre:  %s", "Anna gewinnt!"],
@@ -41,7 +43,9 @@ func _ready() -> void:
 	get_tree().quit(1 if _failed > 0 else 0)
 
 
-func _build(players: Array[int]) -> void:
+func _build(players: Array[int], mutation := "") -> void:
+	if _game:
+		_game.free() # die neue Runde braucht denselben Namen im Baum
 	var info := MinigameRegistry.get_info("spelling_bee")
 	GameManager.participants = players
 	GameManager._viewers.assign(players) # an die schickt der Server
@@ -50,6 +54,7 @@ func _build(players: Array[int]) -> void:
 	_game.name = "Minigame"
 	_game.info = info
 	_game.players = players
+	_game.mutation = mutation
 	GameManager.minigame = _game
 	add_child(_game)
 	_game.setup(players, [])
@@ -87,8 +92,39 @@ func _serve() -> void:
 	var wanted: Array = _words.map(func(word: String) -> Array: return [word, snappedf(WordAudio.length(word), 0.001)])
 	for language: String in ["de", "en"]:
 		_check(_heard.get(language, []) == wanted, "%s hört dieselben Aufnahmen: %s" % [language, _heard.get(language)])
+	await _serve_symbols(players)
 	_rpc_end.rpc()
 	await get_tree().create_timer(0.5).timeout
+
+
+func _serve_symbols(players: Array[int]) -> void:
+	await _wait_for("Clients fertig", func() -> bool: return _ready_clients.values().all(func(count: int) -> bool: return count == 3))
+	_build(players, Rules.SYMBOLS_MODE)
+	_game._timer = 1000.0 # den Zug gibt der Test vor
+	_rpc_start.rpc(players, Rules.SYMBOLS_MODE)
+	await _wait_for("Clients im Zeichensalat", func() -> bool: return _ready_clients.values().all(func(count: int) -> bool: return count == 4))
+	var anna: int = players.filter(func(id: int) -> bool: return NetworkManager.get_player_name(id) == "Anna")[0]
+	_game._send_turn({ "turn": 1, "active": [anna] as Array[int], "word": Rules.SYMBOLS, "round": 1, "rounds": 8, "level": 1, "final": 0 })
+	await _wait_for("Antwort auf die Zeichen", func() -> bool: return _game._server_state == _game.State.RESULT)
+	_check(_game._answers.get(anna, {}).get("text") == Rules.SYMBOLS and _game._answers[anna]["ok"], "Zeichen gelten: %s" % _game._answers)
+	await _wait_for("Clients haben das Ergebnis", func() -> bool: return _ready_clients.values().all(func(count: int) -> bool: return count == 5))
+
+
+func _play_symbols(language: String) -> void:
+	await _wait_for("Zug mit Zeichen", func() -> bool: return _game._symbols and _game._turn == 1 and _game._state == _game.State.SHOW)
+	var shown := func() -> String: return _game._big_label.get_parsed_text()
+	_check(shown.call() == Rules.SYMBOLS, "Zeichen sind zu sehen: " + shown.call())
+	if _game._active.has(_game.local_id()):
+		await _wait_for("Zeichen tippen", _game._can_type)
+		for c in Rules.SYMBOLS:
+			await _press(KEY_A, c)
+		await get_tree().create_timer(0.5).timeout # so lange liest der andere mit
+		await _press(KEY_ENTER)
+	else:
+		await _wait_for("Zeichen mitlesen", func() -> bool: return shown.call() == Rules.SYMBOLS + "_")
+	await _wait_for("Ergebnis der Zeichen", func() -> bool: return _game._state == _game.State.RESULT)
+	_check(shown.call() == Rules.SYMBOLS and _shown(_game._hint_label) == HINTS[language][1], "Ergebnis der Zeichen: %s %s" % [shown.call(), _shown(_game._hint_label)])
+	_rpc_ready.rpc_id(1)
 
 
 func _play(port: int) -> void:
@@ -132,6 +168,8 @@ func _play(port: int) -> void:
 	await _wait_for("Sieger", func() -> bool: return _game == null or _game._state == _game.State.DONE)
 	if _game:
 		_check(_game._big_label.get_parsed_text() == texts[3], "Sieger: " + _game._big_label.get_parsed_text())
+	_rpc_ready.rpc_id(1)
+	await _play_symbols(language)
 	await _wait_for("Ende", func() -> bool: return _game == null)
 
 
@@ -157,8 +195,8 @@ func _rpc_ready() -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_start(players: Array[int]) -> void:
-	_build(players)
+func _rpc_start(players: Array[int], mutation := "") -> void:
+	_build(players, mutation)
 	GameManager.phase = GameManager.Phase.PLAYING
 	_game.start()
 	_rpc_ready.rpc_id(1)

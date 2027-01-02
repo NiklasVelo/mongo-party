@@ -819,7 +819,7 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
 - **Sprache:** Wörter und Aufnahmen gehören zur Serversprache, die Hinweise liest jeder in seiner. Englisch: 1200 Wörter in
   `locale/en/content/spelling_bee.json`, dieselbe Stimme in `spelling_bee.bin` daneben. Neu erzeugen und prüfen wie oben mit
   `--sprache en`, Schreibweisen für die Stimme in `tools/spelling_bee_aussprache_en.json`. Die Mutation „Schwäbisch“ gibt es nur auf
-  Deutsch, „Zeichensalat“ lässt sonst Zeichen weg, die nur auf deutschen Tastaturen stehen. Tests: `spelling_bee_englisch_test.tscn`, übers Netz `tools/spelling_bee_lauf.sh`.
+  Deutsch, „Zeichensalat“ überall mit denselben Zeichen. Tests: `spelling_bee_englisch_test.tscn`, übers Netz `tools/spelling_bee_lauf.sh`.
 - Alle sehen mit, was der Spieler tippt. Für Tastaturen ohne Umlaute gibt es (bei deutschen Wörtern) Knöpfe für ä, ö, ü,
   ß, Ä, Ö und Ü.
 - Sechs Stufen, jede Runde wird schwieriger; die schwierigste läuft dreimal, dann gewinnen alle,
@@ -851,9 +851,10 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
   und die Stimme Hochdeutsch spricht, wird das Wort gezeigt (1 s länger als sonst), darunter klein
   die Bedeutung; danach genau so abtippen. Fehlt eine Stufe, kommt die nächstleichtere.
 - **Mutation „Zeichensalat“ (15 %):** Statt Wörtern sinnlose Folgen aus Sonderzeichen
-  (`Rules.SYMBOLS`, ohne tote Tasten und eckige Klammern), je Stufe 4 bis 13 Zeichen
-  (`SYMBOL_LENGTHS`), vom Server ausgewürfelt. Gezeigt statt vorgelesen (2 s länger), Tippzeit x1,6.
+  (`Rules.SYMBOLS`, genau die 25 von Josh vorgegebenen Zeichen), vom Server ausgewürfelt. Die erste Folge hat immer 2 Zeichen, auch wenn es
+  bei vielen Spielern mit Stufe 2 losgeht (`symbol_length`): bis 4 Spieler 2, 3, 5, 7, 9, 11, mit 5 oder 6 Spielern 2, 5, 7, 9, 11, ab 7 Spielern 2, 6, 10. Gezeigt statt vorgelesen (2 s länger), Tippzeit x1,6.
   Sonderzeichen gelten überall als tippbar (`is_letter`); in normalen Runden sind sie einfach falsch.
+  Was jemand tippt, geht deshalb immer durch `_literal()` auf die Tafel, sonst wäre `[` der Anfang von BBCode.
 
 ## Klavier-Hero
 

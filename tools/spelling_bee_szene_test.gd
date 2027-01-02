@@ -5,6 +5,7 @@ extends Node
 ## Tippt mit echten Tastendrücken und spielt eine Runde zu Ende. Endet mit 0 (alles gut) oder 1.
 
 const GameScene := preload("res://minigames/spelling_bee/spelling_bee.tscn")
+const CmdLine := preload("res://core/cmdline.gd")
 const ME := 1 # eigene ID ohne Verbindung
 const IDS: Array[int] = [1, 2, 3]
 const SPEED := 5.0
@@ -209,7 +210,36 @@ func _test_symbols() -> void:
 	await _until(func() -> bool: return _game._state == _game.State.SHOW)
 	_check(_shown().contains(word), "Zeichensalat nicht zu sehen: %s / %s" % [word, _shown()])
 	_check(not _game._voice.playing, "Zeichensalat wird vorgelesen")
+	_check(word.length() == 2, "erste Folge: " + word)
 	await _until(func() -> bool: return _game._can_type())
+	# Jedes Zeichen lässt sich tippen, steht genau so da und zählt: beim Tippen, im Ergebnis und in der Tafel für Zuschauer
+	_game._left = 1000.0
+	_game._timer = 1000.0
+	var font: Font = _game._big_label.get_theme_font("normal_font")
+	for c in Rules.SYMBOLS:
+		await _press(KEY_7, c, c in "{[]}@\\|", false, c in "{[]}@\\|") # AltGr kommt unter Windows als Strg+Alt
+		_check(_text() == c and _shown() == c + "_", "Zeichen %s: getippt „%s“, zu sehen „%s“" % [c, _text(), _shown()])
+		_check(font.has_char(c.unicode_at(0)), "Schrift kann „%s“ nicht" % c)
+		await _press(KEY_BACKSPACE)
+	for text: String in [Rules.SYMBOLS, "[b]x[/b]", "[lb][", "]][["]:
+		_game._set_big(_game._marked(text, text))
+		_check(_shown() == text, "Ergebnis zeigt „%s“ statt „%s“" % [_shown(), text])
+		_game._typed[ME] = text
+		for marked: bool in [true, false]:
+			_game._set_big(_game._typing_table(marked))
+			_check(_shown().contains(":  " + text), "Zuschauer sehen „%s“ statt „%s“" % [_shown(), text])
+		_game._show_typed()
+		_check(_shown() == text + "_", "Tafel zeigt „%s“ statt „%s“" % [_shown(), text])
+		_game._word = text
+		_check(_game._correction("") == "Richtig wäre:  " + text, "Hinweis: " + _game._correction(""))
+	_game._word = word
+	_game._typed.erase(ME)
+	# Ein Fehler des Bots ist auch hier immer einer (Groß/klein gibt es bei Zeichen nicht)
+	CmdLine.get_args()["bot-fehler"] = "100"
+	for i in 200:
+		_game._plan_bot()
+		_check(_game._bot_plan != word, "Bot-Fehler, der keiner ist: " + word)
+	CmdLine.get_args().erase("bot-fehler")
 	await _type_word()
 	_check(_text() == word, "getippt: %s statt %s" % [_text(), word])
 	await _press(KEY_ENTER)
