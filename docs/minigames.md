@@ -2179,7 +2179,7 @@ Battle Royale, Kennung `battle_royale`. Von Anfang an in der Auslosung (seit 28.
 Rekord. Mutation „Turbo“ (20 %): doppeltes Lauftempo am Boden (`TURBO_FACTOR`, auch in der
 Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
 
-- **Ablauf:** Ein dreimotoriges Flugzeug der 1930er quert die Insel in 20 s auf 120 m Höhe, alle
+- **Ablauf:** Ein dreimotoriges Flugzeug der 1930er quert die Insel in 20 s (große Insel: 30 s) auf 120 m Höhe, alle
   sitzen auf den Tragflächen. Leertaste springt ab, wer sitzen bleibt, fällt am Ende raus. Der freie
   Fall ist lenkbar (21 m/s), 30 m über dem Boden (oder Dach) öffnet der Fallschirm von selbst und
   gleitet (2,45 m/s, rund 12 s) mit Partikelspur an den Schirmkanten. Kein Fallschaden.
@@ -2209,6 +2209,21 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   misst mit `godot --headless --path . res://tools/battle_royale_sicht.tscn` nach.
   Der dedizierte Server baut nur die Kollision. Im Log steht eine Prüfsumme: Sie muss bei Server und
   Clients gleich sein.
+- **Große Insel ab 5 Spielern** (`br_map_big.gd`, Joshs Wunsch): doppelt so lang und doppelt so breit, also vierfache Fläche. Es zählen die
+  Teilnehmer der Runde (`BIG_FROM`, auch Bots, wie bei Punkten und Teams), keine Zuschauer. Der Server legt sie beim Rundenstart
+  fest; alle bauen danach dieselbe Insel, auch wenn jemand geht. Bei 2 bis 4 Spielern bleibt die kleine, wie sie war.
+  - Die kleine Insel ist ihr Südosten, mit denselben Koordinaten (die Mitte der großen liegt also bei -128/-128). Nichts ist gestreckt. Maße
+    stehen an der Instanz (`area()`, `center`, `half`), nicht an den Konstanten von `br_map.gd`.
+  - Zehn neue Orte mit eigenem Boden, eigenen Bauten, Haltestelle, Tafel und Namen: Vulkan, Flugplatz, Tempel, Kraftwerk, Rummel, Moor,
+    Plattenbau (vier begehbare Hochhäuser), Koppel, Burg, Camping. Dazwischen Wege (`ROADS`), Rücken (`MORE_RIDGES`), Äcker und Kleines am
+    Wegrand. Die Bilder sind in `br_scenery_big.gd`.
+  - 120 Kisten und 180 Fundstellen statt 40 und 60 (`BIG_CHESTS`, `BIG_GROUND_SPOTS`), drei oder vier Lootdrops statt zwei oder drei.
+  - Zone (`BIG_STAGES`): fünf Stufen, die erste ab 1:20, null bei 6:40. Der Rand läuft höchstens 3,7 m/s (Laufen: 6 m/s). Von der
+    ungünstigsten Stelle sind es rund 220 m bis in den ersten Kreis, mit Umwegen 45 s; Zeit ist fast anderthalb Minuten. Schluss spätestens nach 6:55.
+  - U-Bahn: Ring mit 16 Haltestellen (`MORE_STATIONS`, `BIG_RING`), 2,5 km, sechs Züge, damit man nicht länger wartet als auf der kleinen.
+  - Tests: `tools/royale_gross_test.tscn` (Aufbau, Beute, Linie, Zone, Namen) und `tools/royale_gross_runde_test.tscn` (Bot läuft in die Zone, ganze
+    Runde). Bilder beider Inseln: `tools/schau/royale_orte_rundgang.gd`. Wer etwas dazustellt, lässt danach den ersten laufen: Er meldet
+    verstellte Eingänge, leere Flächen, Beute ohne Weg und Zierde ohne etwas Festes dahinter.
 - **U-Bahn** (Joshs Wunsch): Ein Ring durch alle sechs Orte mit zwei Gleisen, je Richtung ein Zug mit drei Wagen, ein Umlauf gut zwei
   Minuten. Kein Knopf: Treppe hinunter (blaues U), bei offenen Türen hineinlaufen, an irgendeinem Halt hinauslaufen.
   - `br_metro_line.gd`: Strecke, Haltestellen, Fahrplan, reine Rechnung aus der Spieluhr. Wer später dazukommt oder zuschaut, sieht den Zug
@@ -2255,7 +2270,7 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
     (`br_effects.gd`). Die Karte ist ein Foto der Insel von oben, beim Laden aufgenommen (`_photo_map`).
 - **Führung für Neulinge** (`br_guide.gd`): immer nur der nächste Schritt, siehe `docs/probephase-modi.md`, „Paket 6“.
 - **Schlussbild:** Nach dem letzten Treffer 2,5 s später fährt die Kamera zum Sieger (`minigames/shared/finale.gd`), dann kommt die Ergebnistafel.
-- **Ortsnamen** (`br_places.gd`, `PLACES`): sechs Orte mit Stabreim, albern; im Englischen eigene Namen, keine
+- **Ortsnamen** (`br_places.gd`, `PLACES`, auf der großen Insel dazu `MORE_PLACES`): sechs bzw. 16 Orte mit Stabreim, albern; im Englischen eigene Namen, keine
   Übersetzung. Jeder nennt etwas, das man dort sieht (Joshs Wunsch nach der neuen Optik): Münzbrunnen und Marktstände, Holzhütten mit
   Sägewerk, goldenes Klo auf dem Gipfel, Schwimmbahnen im Eis, pleitegegangenes Westerndorf, Kran am Kai. Wer einen Ort umbaut, prüft
   seinen Namen mit. Festgelegt sind sie nur dort: Karte, Tafeln über den Orten, Haltestellen und Durchsagen lesen sie von da. Sie stehen auf der großen Karte: Die Anzeige oben rechts ist groß, solange man in der Luft ist, und
