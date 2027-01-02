@@ -34,7 +34,7 @@ func way(from: Vector2, to: Vector2, space: PhysicsDirectSpaceState3D) -> Vector
 
 
 func _cell(p: Vector2) -> Vector2i:
-	return Vector2i(((p - _map.area().position) / CELL).floor()).clamp(Vector2i.ZERO, _grid.region.size - Vector2i.ONE)
+	return Vector2i(((p - _map.area().position) / CELL).round()).clamp(Vector2i.ZERO, _grid.region.size - Vector2i.ONE)
 
 
 func _free_near(p: Vector2) -> Vector2i:
@@ -55,7 +55,7 @@ func _scan(space: PhysicsDirectSpaceState3D) -> void:
 	var n := int(area.size.x / CELL)
 	_grid.region = Rect2i(0, 0, n, n)
 	_grid.cell_size = Vector2(CELL, CELL)
-	_grid.offset = area.position + Vector2(CELL, CELL) / 2.0
+	_grid.offset = area.position # Punkte auf ganzen Metern: Dort sitzen die Türen, zwischen den Punkten passte niemand hindurch
 	_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	_grid.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
 	_grid.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
