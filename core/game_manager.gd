@@ -69,6 +69,8 @@ const PHASE_DURATIONS := {
 ## So lange wartet das Intro (Ladescreen) höchstens auf Spieler, die nach PHASE_DURATIONS[INTRO]
 ## noch laden. Wer dann noch nicht fertig ist, steigt verspätet ein.
 const INTRO_MAX := 9.0
+## So lange nach dem Laden gilt noch das lange Zeitlimit der Verbindung (_be_patient).
+const PATIENCE_AFTER := 10.0
 ## Vor so vielen Runden (Anteil) dürfen alle abstimmen, zwischen so vielen Minispielen.
 const VOTE_CHANCE := 0.5
 const VOTE_OPTIONS := 3
@@ -596,8 +598,13 @@ func _rpc_new_lobby() -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_loaded(round: int) -> void:
 	if NetworkManager.is_server() and round == round_index:
-		_loaded_ids[multiplayer.get_remote_sender_id()] = true
-		NetworkManager.set_patient(multiplayer.get_remote_sender_id(), false)
+		var id := multiplayer.get_remote_sender_id()
+		_loaded_ids[id] = true
+		# Nicht sofort: Die Bestätigungen für alles, was während des Ladens liegen blieb, kommen erst ein Bild nach dieser Meldung, und
+		# die ersten Bilder dauern lange. Gälte schon wieder das kurze Zeitlimit, trennte ENet ihn gerade jetzt.
+		get_tree().create_timer(PATIENCE_AFTER).timeout.connect(func() -> void:
+			if _loaded_ids.has(id): # sonst lädt er schon die nächste Runde
+				NetworkManager.set_patient(id, false))
 
 
 ## Nur Server: Hat dieser Client das Minispiel der Runde schon geladen? Vorher kennt er dessen Knoten nicht.
@@ -1671,12 +1678,10 @@ func _apply_state(state: Dictionary) -> void:
 func _be_patient() -> void:
 	if not NetworkManager.is_server():
 		NetworkManager.set_patient(1, phase == Phase.INTRO)
-		return
-	for id: int in NetworkManager.players:
-		if phase == Phase.INTRO:
-			NetworkManager.set_patient(id, not _loaded_ids.has(id))
-		elif not phase in [Phase.COUNTDOWN, Phase.PLAYING]:
-			NetworkManager.set_patient(id, false)
+	elif phase == Phase.INTRO:
+		for id: int in NetworkManager.players:
+			if not _loaded_ids.has(id):
+				NetworkManager.set_patient(id, true)
 
 
 ## Minispiel laden, immer im Hauptthread. Der Server lädt sofort (er muss vor dem Start bereit sein),

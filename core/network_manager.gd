@@ -38,6 +38,8 @@ const JOIN_TIMEOUT_SEC := 10.0
 const REGISTER_TIMEOUT_SEC := 10.0
 ## So lange darf ein Rechner beim Laden eines Minispiels schweigen (set_patient).
 const LOAD_TIMEOUT_MSEC := 60000
+## Sonst; 0 = Standard von ENet, je nach gemessener Laufzeit 5 bis 30 s. Nur Tests setzen etwas anderes.
+var usual_timeout_msec := 0
 
 ## Wer rausgeworfen wurde, kommt so lange nicht wieder herein (nur in dieser Sitzung des Servers).
 const KICK_MINUTES := 5
@@ -924,7 +926,7 @@ func get_ping(id: int) -> float:
 ## nach 30 s), und so lange lädt eine große Karte auf einem langsamen Rechner. patient: bis LOAD_TIMEOUT_MSEC warten, sonst wieder der Standard von ENet.
 func set_patient(id: int, patient: bool) -> void:
 	if is_peer_connected(id):
-		var time := LOAD_TIMEOUT_MSEC if patient else 0 # 0 = Standard
+		var time := LOAD_TIMEOUT_MSEC if patient else usual_timeout_msec
 		(multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(id).set_timeout(0, time, time)
 
 

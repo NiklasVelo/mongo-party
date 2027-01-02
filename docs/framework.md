@@ -980,7 +980,7 @@ Wer hängt, soll daraus keinen Vorteil haben, und wer auf ihn schießt, keinen N
   Ladescreen und flog aus der Runde (Task 2573). Solange er lädt, ist `multiplayer_poll` aus:
   Nachrichten des Servers an das noch fehlende Minispiel werden von ENet gepuffert und
   danach in der richtigen Reihenfolge verarbeitet. Der Server lädt sofort.
-- Wer lädt, antwortet nicht, und ENet trennt einen stummen Rechner je nach gemessener Laufzeit schon nach 5 s (spätestens nach 30 s). Von Intro-Beginn bis `_rpc_loaded` wartet der
+- Wer lädt, antwortet nicht, und ENet trennt einen stummen Rechner je nach gemessener Laufzeit schon nach 5 s (spätestens nach 30 s). Von Intro-Beginn bis 10 s nach `_rpc_loaded` wartet der
   Server deshalb bis zu 60 s auf ihn (`NetworkManager.set_patient`, `LOAD_TIMEOUT_MSEC`), danach gilt wieder der Standard. Test:
   `tools/langes_laden_lauf.sh`.
 

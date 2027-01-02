@@ -21,7 +21,7 @@ for _ in $(seq 1 $MAX); do
 	grep -q "verlassen" "$O/server.log" && break
 	sleep 1
 done
-sleep 3 # eine Zeitüberschreitung käme spätestens jetzt an
+sleep 12 # eine Zeitüberschreitung käme spätestens jetzt an, auch nach dem Ende der Geduld (GameManager.PATIENCE_AFTER)
 check "Lahm stand beim Laden still" 'grep -q "WEITER" "$O/lahm.log"'
 check "niemand ist aus der Runde geflogen" '! grep -q "verlassen" "$O/server.log"'
 check "Lahm spielt danach mit" 'grep -q "Phase: PLAYING" "$O/lahm.log" && ! grep -q "Verbindung beendet" "$O/lahm.log"'

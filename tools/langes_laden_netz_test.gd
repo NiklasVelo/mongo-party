@@ -7,6 +7,7 @@ const CmdLine := preload("res://core/cmdline.gd")
 const MainScene := preload("res://core/main.tscn")
 
 var _stall := 0.0
+var _step := 0
 
 
 func _ready() -> void:
@@ -21,14 +22,20 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	if GameManager._loading_path == "": # noch nicht am Laden
-		return
-	set_process(false)
-	print("STEHT %.0f s" % _stall)
-	OS.delay_msec(roundi(_stall * 1000.0))
-	print("WEITER")
+	var busy := GameManager._loading_path != ""
+	if busy and _step == 0:
+		print("STEHT %.0f s" % _stall)
+		OS.delay_msec(roundi(_stall * 1000.0))
+		_step = 1
+	elif not busy and _step == 1: # geladen; die Meldung an den Server geht erst im nächsten Bild hinaus …
+		_step = 2
+	elif _step == 2: # … und das dauert auch lange: Solange fehlen dem Server die Bestätigungen
+		set_process(false)
+		OS.delay_msec(7000)
+		print("WEITER")
 
 
 ## ENet trennt je nach gemessener Laufzeit nach 5 bis 30 s Schweigen. Damit der Test nicht vom Zufall abhängt: hier immer nach 5 s.
 func _be_strict(id: int) -> void:
-	(multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(id).set_timeout(0, 5000, 5000)
+	NetworkManager.usual_timeout_msec = 5000
+	NetworkManager.set_patient(id, false)
