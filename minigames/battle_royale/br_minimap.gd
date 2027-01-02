@@ -95,7 +95,7 @@ func place_plates(font_size: int) -> Array[Dictionary]:
 ## Dunkles Schild hinter der Schrift: So ist sie auf Schnee wie auf Wald zu lesen.
 func _draw_places() -> void:
 	var font := get_theme_default_font()
-	var font_size := BrPlaces.font_size(get_viewport().get_final_transform().get_scale().x)
+	var font_size := BrPlaces.font_size(get_viewport().get_final_transform().get_scale().x, area.size.x > BrPlaces.AREA.size.x)
 	if Time.get_ticks_msec() >= _next_plates: # jedes Bild wäre unnötig
 		_next_plates = Time.get_ticks_msec() + 150
 		_plates = place_plates(font_size)

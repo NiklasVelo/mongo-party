@@ -33,7 +33,7 @@ const REGIONS: Array = [
 
 ## Eingeebnet: [von, nach, Radius innen, Radius außen, Höhe]
 const FLATS: Array = [
-	[Vector2(-192, -320), Vector2(-92, -320), 26.0, 44.0, 2.4], [Vector2(20, -306), Vector2(20, -306), 30.0, 52.0, 3.0],
+	[Vector2(-192, -332), Vector2(-92, -332), 32.0, 48.0, 2.4], [Vector2(20, -306), Vector2(20, -306), 30.0, 52.0, 3.0],
 	[Vector2(84, -208), Vector2(84, -208), 34.0, 54.0, 2.2], [Vector2(-76, -206), Vector2(-50, -206), 34.0, 52.0, 2.4],
 	[Vector2(-206, -192), Vector2(-206, -192), 40.0, 60.0, 1.0], [Vector2(-320, -130), Vector2(-320, -130), 38.0, 60.0, 2.6],
 	[Vector2(-206, -24), Vector2(-194, -24), 40.0, 60.0, 2.6], [CASTLE_AT, CASTLE_AT, 36.0, 66.0, 7.0],
@@ -680,7 +680,7 @@ func _build_fair() -> void:
 		_look.ferris_wheel(wheel + Vector3(0, 15.0, 0), 11.2)
 	# Karussell
 	var carousel := _spot(-80, -222)
-	_round(carousel - Vector3(0, DIRT, 0), 1.0, 4.4, _drawn_elsewhere())
+	_round(carousel - Vector3(0, DIRT, 0), 1.0, 6.6, _drawn_elsewhere())
 	for i in 6:
 		var turn := TAU * i / 6.0
 		_box(carousel + Vector3(cos(turn) * 3.8, 0, -sin(turn) * 3.8), Vector3(0.6, 1.7, 1.5), func(at: Transform3D, size: Vector3) -> void: _look.horse(at, size, i), turn)
@@ -734,7 +734,7 @@ func _build_swamp() -> void:
 	for p: Array in [[-214, -196, 0.4], [-184, -222, 2.2], [-246, -218, 1.1]]: # Kähne
 		_prop(p[0], p[1], Vector3(1.6, 0.9, 4.2), func(at: Transform3D, size: Vector3) -> void: _look.barge(at, size), p[2])
 	for p: Array in [[-198, -190], [-236, -190], [-176, -194], [-218, -218], [-200, -226], [-244, -206], [-166, -212], [-190, -240], [-226, -242], [-252, -186], [-164, -192]]:
-		_drum(p[0], p[1], 0.45, 3.0, func(at: Vector3, r: float, h: float) -> void: _look.big_mushroom(at, r, h)) # Riesenpilze
+		_drum(p[0], p[1], 0.45, 3.9, func(at: Vector3, r: float, h: float) -> void: _look.big_mushroom(at, r, h - 0.9)) # Riesenpilze
 	_drum(-212, -182, 1.1, 1.2, func(at: Vector3, r: float, h: float) -> void: _look.cauldron(at, r, h))
 
 
@@ -769,7 +769,7 @@ func _build_blocks() -> void:
 	# Garagenhof
 	for i in 5:
 		_prop(-354.0 + i * 3.4, -131.5, Vector3(3.3, 2.5, 5.0), func(at: Transform3D, size: Vector3) -> void: _look.garage(at, size, i))
-	for car: Array in [[-322, -160, 1.5], [-312, -152, 1.6], [-322, -118, 1.5], [-312, -98, 1.7], [-300, -113, 0.1], [-330, -130, 0.1]]:
+	for car: Array in [[-322, -160, 1.5], [-312, -152, 1.6], [-346, -126, 0.1], [-312, -98, 1.7], [-300, -113, 0.1], [-330, -130, 0.1]]:
 		_prop(car[0], car[1], Vector3(4.2, 1.2, 1.9), func(_at: Transform3D, _size: Vector3) -> void: _scenery.wreck(car[0], car[1], ground_y(car[0], car[1]), car[2], absi(int(car[0] + car[1]))), car[2])
 		_prop(car[0], car[1], Vector3(2.2, 0.8, 1.7), _drawn_elsewhere(), car[2], 1.2)
 	for p: Array in [[-328, -142], [-328, -102], [-306, -134], [-306, -106], [-346, -96]]: # Müllcontainer
@@ -892,7 +892,7 @@ func _build_wayside() -> void:
 	for p: Array in [[-38, -270], [-344, 4]]:
 		for s: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
 			_sunk_prop(p[0] + s.x * 1.7, p[1] + s.y * 1.7, Vector3(0.35, 7.0, 0.35), func(at: Transform3D, size: Vector3) -> void: _look.beam(at, size), 0.0)
-		_round(_spot(p[0], p[1], 6.6), 2.5, 3.2, func(at: Vector3, r: float, h: float) -> void: _look.water_tank(at, r, h))
+		_round(_spot(p[0], p[1], 6.6), 2.5, 4.4, func(at: Vector3, r: float, h: float) -> void: _look.water_tank(at, r, h - 1.2))
 	# Steinkreise
 	for p: Array in [[-268, -78], [100, -268], [-360, -90]]:
 		for i in 7:
@@ -902,6 +902,7 @@ func _build_wayside() -> void:
 	# Hochsitze, Holzstapel
 	for p: Array in [[-112, -150], [-276, -228], [-236, 60], [-10, -250]]:
 		_sunk_prop(p[0], p[1], Vector3(1.9, 3.4, 1.9), func(at: Transform3D, size: Vector3) -> void: _look.lookout(at, size), 0.3)
+		_box(_spot(p[0], p[1], 5.2), Vector3(2.5, 0.3, 2.5), _drawn_elsewhere(), 0.3)
 	for p: Array in [[-94, -146, 0.3], [-246, -130, 1.1], [-356, -8, 0.0], [-140, -214, 0.6], [-60, -140, 1.3], [106, -284, 0.4]]:
 		for i in 3:
 			_prop(p[0], p[1], Vector3(4.6, 0.8, 0.9), func(at: Transform3D, size: Vector3) -> void: _scenery.log_in(at, size, false), p[2], 0.0 if i == 0 else i * 0.8 - 0.1)

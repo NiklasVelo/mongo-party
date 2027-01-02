@@ -35,6 +35,8 @@ const MORE_PLACES: Array[Dictionary] = [ # loc
 const FONT_SIZE := 17
 const FONT_MAX := 24
 const MIN_PIXELS := 12.0
+## Auf der großen Insel stehen 16 Schilder statt sechs: Größer passte die Schrift nicht.
+const FONT_MAX_BIG := 20
 const PAD := Vector2(5, 3)
 ## Zeilenabstand als Vielfaches der Schriftgröße (enger als sonst, damit die Schilder klein bleiben)
 const LINE := 1.05
@@ -63,8 +65,8 @@ static func name_of(id: String) -> String:
 
 
 ## Schriftgröße bei diesem Maßstab des Fensters (1 = 1280 x 720).
-static func font_size(window_scale: float) -> int:
-	return clampi(ceili(MIN_PIXELS / maxf(window_scale, 0.1)), FONT_SIZE, FONT_MAX)
+static func font_size(window_scale: float, big := false) -> int:
+	return clampi(ceili(MIN_PIXELS / maxf(window_scale, 0.1)), FONT_SIZE, FONT_MAX_BIG if big else FONT_MAX)
 
 
 ## Name in zwei möglichst gleich breiten Zeilen, getrennt am Leerzeichen, sonst nach einem Bindestrich.
@@ -98,18 +100,22 @@ static func plate_size(font: Font, text: String, size: int) -> Vector2:
 static func arrange(sizes: Array[Vector2], edge: float, own: Rect2, marks: Array[Rect2], circles: Array, line: Array,
 		old: Array[Vector2] = [], places: Array[Dictionary] = PLACES, area := AREA) -> Array[Vector2]:
 	var result: Array[Vector2] = old.duplicate()
+	var wide := area.size.x / AREA.size.x # gleich viele Kartenpixel auf beiden Inseln
 	var plates := _plates(result, sizes, edge, places, area)
 	if plates.is_empty() or _overlapping(plates):
 		result.resize(places.size())
 		result.fill(Vector2.ZERO)
 		plates = _plates(result, sizes, edge, places, area)
+		_spread(result, plates, sizes, edge, places, area)
 	for step in places.size() * 2: # zweimal: Beim zweiten Mal haben die anderen schon Platz gemacht
 		var i := step % places.size()
 		var best: Vector2 = result[i]
 		var best_cost := _cost(plates[i], best, own, marks, circles, line) - STAY
+		if best_cost <= 0.0:
+			continue # besser geht es nicht
 		for dy in SHIFTS_Y:
 			for dx in SHIFTS_X:
-				var shift := Vector2(dx, dy)
+				var shift := Vector2(dx, dy) * wide
 				var plate := plate_rect(places[i], shift, sizes[i], edge, area)
 				var cost := _cost(plate, shift, own, marks, circles, line)
 				if cost < best_cost and not _hits_other(plate, i, plates):
@@ -121,6 +127,24 @@ static func arrange(sizes: Array[Vector2], edge: float, own: Rect2, marks: Array
 	if own.has_area() and not old.is_empty() and plates.any(func(plate: Rect2) -> bool: return plate.intersects(own)):
 		return arrange(sizes, edge, own, marks, circles, line, [], places, area)
 	return result
+
+
+## Stünden zwei Schilder schon am Ort selbst übereinander (nur auf der großen Insel), weicht das hintere auf den nächsten freien Platz aus.
+static func _spread(shifts: Array[Vector2], plates: Array[Rect2], sizes: Array[Vector2], edge: float, places: Array[Dictionary], area: Rect2) -> void:
+	var wide := area.size.x / AREA.size.x
+	for i in plates.size():
+		var before := plates.slice(0, i)
+		if not before.any(func(other: Rect2) -> bool: return plates[i].grow(2.0).intersects(other)):
+			continue
+		var best := INF
+		for dy in SHIFTS_Y:
+			for dx in SHIFTS_X:
+				var shift := Vector2(dx, dy) * wide
+				var plate := plate_rect(places[i], shift, sizes[i], edge, area)
+				if shift.length() < best and not before.any(func(other: Rect2) -> bool: return plate.grow(2.0).intersects(other)):
+					best = shift.length()
+					shifts[i] = shift
+					plates[i] = plate
 
 
 static func _plates(shifts: Array[Vector2], sizes: Array[Vector2], edge: float, places: Array[Dictionary], area: Rect2) -> Array[Rect2]:
