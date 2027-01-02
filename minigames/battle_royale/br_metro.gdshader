@@ -86,10 +86,13 @@ void fragment() {
 		float dist = max(length(way), 0.5);
 		vec3 dir = way / dist;
 		float cone = smoothstep(0.55, 0.97, dot(dir, lamp_way[i]));
-		float hit = 0.45 + 0.55 * max(dot(wnormal, -dir), 0.0);
+		float facing = dot(wnormal, -dir);
+		// Was dem Zug den Rücken zeigt (die Stirnwand der Halle, während er noch im Tunnel ist), bekommt nichts ab
+		float shut = mix(0.12, 1.0, smoothstep(-0.55, -0.1, facing));
+		float hit = (0.45 + 0.55 * max(facing, 0.0)) * shut;
 		// Der Kegel selbst, dazu der Schein, der von den Wänden um die Biegung kommt
 		float beam = cone * hit * 3.2 / (1.0 + dist * dist * 0.0016) * smoothstep(90.0, 50.0, dist);
-		float spill = smoothstep(-0.1, 0.7, dot(dir, lamp_way[i])) * exp(-dist * 0.045) * 0.9;
+		float spill = smoothstep(-0.1, 0.7, dot(dir, lamp_way[i])) * exp(-dist * 0.045) * 0.9 * shut;
 		light += vec3(1.0, 0.9, 0.66) * (beam + spill);
 	}
 	ALBEDO = kind == BEAM ? col * 5.0 : (kind == GLOW ? col * 1.7 : col * light);

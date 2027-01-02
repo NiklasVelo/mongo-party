@@ -76,6 +76,11 @@ func _process(delta: float) -> void:
 		_game = GameManager.minigame
 		_game._avatars.local_avatar.bot = false
 		_game._guide = null
+	if stills:
+		if _game._avatars.avatars.size() == 1: # Die Mitspieler sind auf einem langsamen Rechner schon weg: allein endet die Runde sonst
+			_game.players.assign(_game._avatars.avatars.keys())
+		for label: Control in [_game._feed, _game._center_label, _game._hint_label]:
+			label.visible = false
 	_left -= delta
 	_drawn += 1
 	if _left <= 0.0 and not (stills and _index >= 0):
@@ -133,7 +138,7 @@ func _show(shot: Array) -> void:
 		var p := Line.place(stop, shot[1], shot[2])
 		own.teleport(Vector3(p.x, (_game._map.ground_y(p.x, p.y) if shot[3] == INF else shot[3]) + 0.05, p.y), 0.0)
 	own.character.rotation.x = 0.0
-	_game._map_choice = 1 if _index == 3 else 0
+	_game._map_choice = 1 if _index == 3 and shots == SHOTS else 0
 	if shot.size() > 11:
 		var fighter = _game._combat.fighters[own.player_id]
 		for slot in range(1, Rules.SLOTS):
