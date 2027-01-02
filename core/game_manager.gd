@@ -600,11 +600,7 @@ func _rpc_loaded(round: int) -> void:
 	if NetworkManager.is_server() and round == round_index:
 		var id := multiplayer.get_remote_sender_id()
 		_loaded_ids[id] = true
-		# Nicht sofort: Die Bestätigungen für alles, was während des Ladens liegen blieb, kommen erst ein Bild nach dieser Meldung, und
-		# die ersten Bilder dauern lange. Gälte schon wieder das kurze Zeitlimit, trennte ENet ihn gerade jetzt.
-		get_tree().create_timer(PATIENCE_AFTER).timeout.connect(func() -> void:
-			if _loaded_ids.has(id): # sonst lädt er schon die nächste Runde
-				NetworkManager.set_patient(id, false))
+		_end_patience(id)
 
 
 ## Nur Server: Hat dieser Client das Minispiel der Runde schon geladen? Vorher kennt er dessen Knoten nicht.
@@ -1674,14 +1670,22 @@ func _apply_state(state: Dictionary) -> void:
 
 
 ## Wer gerade lädt, steht still und darf deshalb nicht aus der Runde fliegen: Der Server wartet auf jeden, der noch nicht fertig
-## gemeldet hat (auch noch nach dem Start), der Client im Ladescreen auf den Server.
+## gemeldet hat (auch noch nach dem Start), der Client auf den Server. Das Ende steht in _end_patience.
 func _be_patient() -> void:
-	if not NetworkManager.is_server():
-		NetworkManager.set_patient(1, phase == Phase.INTRO)
-	elif phase == Phase.INTRO:
-		for id: int in NetworkManager.players:
-			if not _loaded_ids.has(id):
-				NetworkManager.set_patient(id, true)
+	if phase != Phase.INTRO:
+		return
+	for id: int in (NetworkManager.players.keys() if NetworkManager.is_server() else [1]):
+		if not _loaded_ids.has(id):
+			NetworkManager.set_patient(id, true)
+
+
+## Nach dem Laden gilt das lange Zeitlimit noch etwas weiter: Die Bestätigungen für alles, was liegen blieb, kommen erst ein Bild
+## später, und die ersten Bilder dauern lange. Gälte gleich wieder das kurze, trennte ENet gerade jetzt.
+func _end_patience(id: int) -> void:
+	var round := round_index
+	get_tree().create_timer(PATIENCE_AFTER).timeout.connect(func() -> void:
+		if round == round_index: # sonst wird vielleicht schon für die nächste Runde geladen
+			NetworkManager.set_patient(id, false))
 
 
 ## Minispiel laden, immer im Hauptthread. Der Server lädt sofort (er muss vor dem Start bereit sein),
@@ -1699,6 +1703,7 @@ func _begin_loading() -> void:
 		push_error("Minispiel '%s' unbekannt" % minigame_id)
 		return
 	if NetworkManager.is_server():
+		NetworkManager.flush() # Die Clients sollen vorher wissen, dass geladen wird, sonst halten sie den stillen Server für tot
 		_load_minigame(load(info.scene_path))
 		return
 	_loading_path = info.scene_path
@@ -1718,6 +1723,7 @@ func _poll_loading() -> void:
 	_loading_path = ""
 	_load_minigame(load(path))
 	get_tree().multiplayer_poll = true
+	_end_patience(1)
 	# Zu spät fertig geworden (sehr langsamer Rechner): direkt starten
 	if minigame and phase == Phase.PLAYING and not _minigame_started:
 		_minigame_started = true

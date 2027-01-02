@@ -15,9 +15,13 @@ func _ready() -> void:
 	if NetzSelbstlauf.run_if_direct(get_tree(), "tools/langes_laden_lauf.sh"):
 		return
 	_stall = CmdLine.get_value("laden", "0").to_float()
-	set_process(_stall > 0.0)
+	# ENet trennt je nach gemessener Laufzeit nach 5 bis 30 s Schweigen. Damit der Test nicht vom Zufall abhängt: hier immer nach 5 s
+	NetworkManager.usual_timeout_msec = 5000
 	if CmdLine.has_flag("server"):
-		NetworkManager.player_registered.connect(_be_strict)
+		NetworkManager.player_registered.connect(func(id: int) -> void: NetworkManager.set_patient(id, false))
+		GameManager.state_changed.connect(_stall_server)
+	else:
+		set_process(_stall > 0.0)
 	get_tree().root.add_child.call_deferred(MainScene.instantiate()) # der GameManager sucht /root/Main
 
 
@@ -35,7 +39,9 @@ func _process(_delta: float) -> void:
 		print("WEITER")
 
 
-## ENet trennt je nach gemessener Laufzeit nach 5 bis 30 s Schweigen. Damit der Test nicht vom Zufall abhängt: hier immer nach 5 s.
-func _be_strict(id: int) -> void:
-	NetworkManager.usual_timeout_msec = 5000
-	NetworkManager.set_patient(id, false)
+## Der Server hängt beim Laden auch, noch im selben Bild, in dem er das Intro ansagt.
+func _stall_server() -> void:
+	if GameManager.phase == GameManager.Phase.INTRO and _step == 0:
+		_step = 1
+		print("SERVER STEHT %.0f s" % _stall)
+		OS.delay_msec(roundi(_stall * 1000.0))

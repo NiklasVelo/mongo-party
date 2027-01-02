@@ -930,6 +930,13 @@ func set_patient(id: int, patient: bool) -> void:
 		(multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(id).set_timeout(0, time, time)
 
 
+## Alles Wartende sofort losschicken statt erst im nächsten Bild: vor etwas, das den Server lange anhält.
+func flush() -> void:
+	var enet := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if enet and enet.host:
+		enet.host.flush()
+
+
 ## Ist die Verbindung zu diesem Peer (noch) vollständig aufgebaut?
 func is_peer_connected(id: int) -> bool:
 	var enet := multiplayer.multiplayer_peer as ENetMultiplayerPeer
