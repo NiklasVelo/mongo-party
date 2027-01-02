@@ -2246,8 +2246,10 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
     (`br_effects.gd`). Die Karte ist ein Foto der Insel von oben, beim Laden aufgenommen (`_photo_map`).
 - **Führung für Neulinge** (`br_guide.gd`): immer nur der nächste Schritt, siehe `docs/probephase-modi.md`, „Paket 6“.
 - **Schlussbild:** Nach dem letzten Treffer 2,5 s später fährt die Kamera zum Sieger (`minigames/shared/finale.gd`), dann kommt die Ergebnistafel.
-- **Ortsnamen** (`br_places.gd`, `PLACES`): sechs Orte mit Stabreim, satirisch; im Englischen eigene Namen, keine
-  Übersetzung. Sie stehen auf der großen Karte: Die Anzeige oben rechts ist groß, solange man in der Luft ist, und
+- **Ortsnamen** (`br_places.gd`, `PLACES`): sechs Orte mit Stabreim, albern; im Englischen eigene Namen, keine
+  Übersetzung. Jeder nennt etwas, das man dort sieht (Joshs Wunsch nach der neuen Optik): Münzbrunnen und Marktstände, Holzhütten mit
+  Sägewerk, goldenes Klo auf dem Gipfel, Schwimmbahnen im Eis, pleitegegangenes Westerndorf, Kran am Kai. Wer einen Ort umbaut, prüft
+  seinen Namen mit. Festgelegt sind sie nur dort: Karte, Tafeln über den Orten, Haltestellen und Durchsagen lesen sie von da. Sie stehen auf der großen Karte: Die Anzeige oben rechts ist groß, solange man in der Luft ist, und
   mit `map` (M, Controller Kreuz links) jederzeit. Die Schilder weichen Figuren, Kisten, Zonenkreisen und
   der Flugroute aus; im kleinen Fenster wird die Schrift größer. Auf der kleinen Karte stehen keine Namen, sie deckten
   sie zu. Test: `tools/royale_orte_test.tscn`.
