@@ -38,8 +38,11 @@ func _ready() -> void:
 		return # Mitspieler-Bot
 	if CmdLine.has_flag("ohne-text"):
 		add_child(preload("res://tools/ohne_text.gd").new())
+	var tour: Node
 	if CmdLine.has_flag("clip-rundgang"):
-		add_child(preload("res://tools/schau/ubahn_rundgang.gd").new())
+		tour = preload("res://tools/schau/ubahn_rundgang.gd").new()
+		tour.choose(CmdLine.get_value("clip-rundgang", ""), CmdLine.get_value("clip-dauer", "5").to_float())
+		add_child(tour)
 	_dir = CmdLine.get_value("clip", "user://clip")
 	DirAccess.make_dir_recursive_absolute(_dir)
 	var start := CmdLine.get_value("clip-start", "4").to_float()
@@ -67,6 +70,14 @@ func _ready() -> void:
 			_hide_overlay()
 			if CmdLine.has_flag("clip-leicht"):
 				_lighten()
+		if tour and tour.stills: # Standbilder, gleichmäßig über die Dauer verteilt
+			if not tour.still_ready():
+				continue
+			_tasks.append(WorkerThreadPool.add_task(_save_frame.bind(get_viewport().get_texture().get_image(), _times.size())))
+			_times.append(int(tour.seconds * 1000.0) * _times.size())
+			if not tour.next_still():
+				break
+			continue
 		var image := get_viewport().get_texture().get_image()
 		_tasks.append(WorkerThreadPool.add_task(_save_frame.bind(image, _times.size())))
 		_times.append(now)

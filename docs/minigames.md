@@ -2222,13 +2222,22 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   - Der Server entscheidet: ein- und aussteigen nur bei offenen Türen (`may_change`), sofort raus auf den Gleisen vor einem fahrenden Zug
     (`_run_over_tick`, auch im Team ohne Aufhelfen), Zonenschaden wie oben, Kisten im Zug (`server_ride_chest`: zwei zu Beginn, dann alle 50 s eine
     in einem leeren Wagen).
-  - Unter der Erde wechselt die Kamera in die **Ich-Sicht** (`_update_first_person`), auch beim Zuschauen; die Waffe hängt dann vor der Kamera.
+  - Unter der Erde wechselt die Kamera in die **Ich-Sicht** (`_update_first_person`), auch beim Zuschauen. `br_first_person.gd`
+    zeigt dann beide Arme (Quader und Ärmel der gezeigten Figur) mit dem Gegenstand vor der Kamera: Griffe je Art in `GRIPS`, beim Nachladen
+    holt die linke Hand ein Magazin (`MAGAZINES`). Alles ist auf 40 % verkleinert und entsprechend näher, damit es nicht in Wänden steckt.
+    Ein neuer Gegenstand braucht einen Eintrag in `GRIPS`.
   - `br_metro_view.gd` mit `br_metro.gdshader`: Tageslicht gibt es unten nicht, der Shader rechnet Lampen und den Schein der Züge selbst.
+    Gezeichnet wird nur, was man von hier sehen kann (`_show_near`): die eigene Haltestelle mit ihren Tunneln, im Tunnel beide Enden.
     Durchsagen sind Dreiklang und Text. Geräusche: von Josh ausgesucht, mit Caduceus erzeugt (`tools/ubahn_klaenge.sh`, Szenen in
     `tools/ubahn_klaenge/`). Am Bahnsteig läuft „Zug fährt ein“ mit Rollen und Bremse in einem Stück, im Zug Fahrgeräusch und Bremse einzeln.
+  - `br_metro_detail.gd`: alle Feinheiten (Wandpfeiler, Unterzüge, Werbung, Linienpläne, Gleise, Tunnel, Zug außen und innen, Eingänge), reine Deko
+    ohne Kollision. Sie hängt an Wand und Decke (höchstens 20 cm tief), liegt flach oder sitzt auf festen Teilen und landet im Netz ihrer Halle, ihres
+    Tunnelstücks oder Wagens, kostet also kaum Zeichenaufrufe. Beide Züge teilen ihre Netze.
+  - **Abfahrtsanzeiger** (`_draw_boards`): über jedem Bahnsteig, Ziel und Wartezeit in Sekunden; hat der Bahnsteig nur ein Gleis, nur dessen Zug.
   - Bots laufen um die Eingänge herum (`bot_avoid`) und gehen, wenn sie doch unten landen, wieder hinauf (`bot_way`).
-  - Tests: `tools/royale_ubahn_test.tscn`, über das Netz mit schlechter Leitung `tools/royale_ubahn_lauf.sh` (beide im Standardlauf). Prüffilm:
-    `tools/schau/ubahn_rundgang.gd`. Wer eine Haltestelle verschiebt, braucht oben einen freien Platz auf dem 2-m-Raster.
+  - Tests: `tools/royale_ubahn_test.tscn`, `tools/royale_ubahn_bild_test.tscn` (Arme, Anzeiger, Deko nie im Weg der Züge), über das Netz mit
+    schlechter Leitung `tools/royale_ubahn_lauf.sh` (alle im Standardlauf). Prüffilm:
+    `tools/schau/ubahn_rundgang.gd`, Stellen `bahn` und `hand`. Wer eine Haltestelle verschiebt, braucht oben einen freien Platz auf dem 2-m-Raster.
 - **Aussehen** (nur Optik, getrennt von der Kollision): `br_map.gd` sagt, was wo steht und fest ist, und ruft je Teil ein
   passendes Bild in `br_scenery.gd` auf (`look`), das genau seinen Kasten füllt. Zierde ohne Kollision ist flach (unter 45 cm),
   hängt an etwas Festem oder hoch über den Köpfen; das prüft `tools/royale_optik_test.tscn` für jede Fläche und vergleicht die Kollision

@@ -18,6 +18,7 @@ const BrHud := preload("res://minigames/battle_royale/br_hud.gd")
 const BrIcons := preload("res://minigames/battle_royale/br_icons.gd")
 const BrInventory := preload("res://minigames/battle_royale/br_inventory.gd")
 const BrThrowPreview := preload("res://minigames/battle_royale/br_throw_preview.gd")
+const BrFirstPerson := preload("res://minigames/battle_royale/br_first_person.gd")
 const Models := preload("res://minigames/battle_royale/br_models.gd")
 const ScopeOverlay := preload("res://minigames/scharfschuetzen/scope_overlay.gd")
 const Explosion := preload("res://core/explosion.gd")
@@ -87,8 +88,8 @@ var _target := {}
 var effects: BrEffects
 var _fx: Fx
 var _hud: BrHud
-var _in_hand: Node3D # nur in der Ich-Sicht zu sehen
-var _in_hand_key: Array = []
+var _first_person: BrFirstPerson # Arme und Gegenstand in der Ich-Sicht
+var _shown: Dictionary = {} # Peer-ID -> [Art, Stufe], was die Figur gerade sichtbar trägt
 var _inventory: BrInventory
 var pad_play: Node # pad_play.gd, nur mit Bild
 var _scope: ScopeOverlay
@@ -658,6 +659,7 @@ func _on_held(id: int, kind: int, rarity: int) -> void:
 		return
 	for child in holder.get_children() + hand.get_children():
 		child.queue_free()
+	_shown[id] = [kind, rarity]
 	var knife := kind >= 0 and Rules.KINDS[kind] == "knife"
 	avatar.character.holds_item = kind >= 0 and not knife # das Messer trägt die rechte Hand allein
 	if knife:
@@ -832,6 +834,7 @@ func on_left(id: int) -> void:
 	_hitboxes.erase(id)
 	_holders.erase(id)
 	_knife_holders.erase(id)
+	_shown.erase(id)
 	fighters.erase(id)
 	_held.erase(id)
 
@@ -934,12 +937,11 @@ func local_tick(delta: float, active: bool) -> void:
 		_clicked = false
 		_pad_held = _pad_step() # im Fenster gehalten: wechselt danach nicht gleich den Platz
 	if own == null or not active:
-		if _in_hand:
-			_in_hand.visible = false
 		_aiming = false
 		_trigger = false
 		_clicked = false
 		_throwing = false
+		_show_first_person(delta, {})
 		camera_distance = 5.0
 		_camera.arm_offset = Vector3.ZERO
 		_camera._base_fov = FOV_NORMAL
@@ -968,7 +970,11 @@ func local_tick(delta: float, active: bool) -> void:
 		_throwing = false
 	own.face_camera = _aiming or _face_time > 0.0 or _preview.visible
 	own.speed_factor = Rules.RUN_SPEED * (Rules.USE_SPEED if _own_use >= 0.0 else (Rules.AIM_SPEED if _aiming else 1.0))
-	_show_in_hand(item, scoped)
+	_show_first_person(delta, {} if scoped else {
+		"kind": item.get("kind", ""), "rarity": item.get("rarity", -1), "aiming": _aiming, "wait": _fire_wait, "throwing": _throwing,
+		"reload": 1.0 - _own_reload / Rules.WEAPONS[item["kind"]]["reload"] if weapon and _own_reload >= 0.0 else -1.0,
+		"use": 1.0 - _own_use / maxf(0.1, Rules.ITEMS[item["kind"]]["use"]) if _own_use >= 0.0 and not weapon and Rules.ITEMS.has(item.get("kind", "")) else -1.0,
+	})
 	_target = _loot.nearest(own.global_position)
 	var holds: bool = Rules.is_knife(item) or (weapon and Rules.WEAPONS[item["kind"]]["auto"]) # gedrückt halten geht
 	if free and not own.bot and not grenade and (_clicked or (_trigger and holds)):
@@ -981,23 +987,24 @@ func local_tick(delta: float, active: bool) -> void:
 	_update_hud(item, weapon, scoped)
 
 
-## Ich-Sicht (U-Bahn): Die eigene Figur ist ausgeblendet, also hängt das, was sie in der Hand hat, vor der Kamera.
-func _show_in_hand(item: Dictionary, scoped: bool) -> void:
-	var key: Array = [item.get("kind", ""), item.get("rarity", -1)]
-	if _in_hand == null:
-		_in_hand = Node3D.new()
-		_in_hand.scale = Vector3.ONE * 0.8
-		_camera.camera.add_child(_in_hand)
-	if key != _in_hand_key:
-		_in_hand_key = key
-		for child in _in_hand.get_children():
-			child.queue_free()
-		if not item.is_empty():
-			_in_hand.add_child(Models.make_item(key[0], key[1]))
-	var knife := Rules.is_knife(item)
-	_in_hand.visible = _game.first_person() and not scoped
-	_in_hand.position = Vector3(0.0 if _aiming else 0.27, -0.24 if _aiming else -0.3, -0.85)
-	_in_hand.rotation = Vector3(0.5 - 1.2 * clampf(_fire_wait / 0.5, 0.0, 1.0), 0.2, 0) if knife else Vector3(0.12 * minf(_fire_wait, 0.4), 0, 0)
+## Ich-Sicht (U-Bahn): Die gezeigte Figur ist ausgeblendet, also hängen ihre Arme mit dem, was sie in der Hand hat, vor der
+## Kamera. state kommt von der eigenen Figur; leer (am Boden, Zielfernrohr) oder beim Zuschauen zählt, was alle sehen.
+func _show_first_person(delta: float, state: Dictionary) -> void:
+	var avatar: PlayerAvatar = _game.first_person_avatar()
+	if _first_person == null:
+		if avatar == null:
+			return
+		_first_person = BrFirstPerson.new()
+		_camera.camera.add_child(_first_person)
+	if avatar == null or _scope.visible or _camera._arm.spring_length > 0.8: # die Kamera ist noch nicht im Kopf
+		_first_person.show_state(delta, null, {})
+		return
+	if state.is_empty():
+		var seen: Array = _shown.get(avatar.player_id, [-1, -1])
+		state = { "kind": Rules.KINDS[seen[0]] if seen[0] >= 0 else "", "rarity": seen[1], "aiming": avatar.character.anim == "aim", "down": _game.is_down(avatar.player_id) }
+	elif _game.is_helping_now():
+		state["helping"] = true
+	_first_person.show_state(delta, avatar, state)
 
 
 ## Granate in der Hand: Gedrückt halten (oder zielen) zeigt die Flugbahn, Loslassen wirft; ein kurzer Druck wirft also gleich.
