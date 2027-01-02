@@ -190,6 +190,10 @@ func _test_big() -> void:
 	_check(Sicht.unreachable_spots(map, reach).is_empty(), "Beute nicht erreichbar: %s" % [Sicht.unreachable_spots(map, reach)])
 	_test_decoration(map, root)
 	_test_empty(map)
+	var crops := 0
+	for node: MultiMeshInstance3D in root.find_children("*", "MultiMeshInstance3D", true, false):
+		crops += node.multimesh.instance_count if node.visibility_range_end == 70.0 else 0
+	_check(crops > 3000, "Auf den Äckern wachsen nur %d Pflanzen" % crops)
 	for place in BrPlaces.all(true):
 		_check(map.signs.any(func(s: Array) -> bool: return s[0] == place["id"]), "kein Wahrzeichen: " + place["id"])
 		_check(BrMetroView.COLORS.has(place["id"]), "keine Farbe an der Haltestelle: " + place["id"])

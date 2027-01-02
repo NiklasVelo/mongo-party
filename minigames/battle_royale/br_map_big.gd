@@ -355,10 +355,12 @@ func hard_at(x: float, z: float) -> float:
 func ground_color(x: float, z: float, y: float) -> Color:
 	if not is_new(x, z) or y < 0.45:
 		return super.ground_color(x, z, y)
-	if road_distance(x, z) < 2.4:
-		return PATH
 	if hard_at(x, z) > 0.0:
 		return CONCRETE if hard_at(x, z) < 1.5 else CONCRETE.darkened(0.5)
+	if road_distance(x, z) < 2.4:
+		return PATH
+	if FIELDS.any(func(field: Array) -> bool: return (field[0] as Rect2).has_point(Vector2(x, z))):
+		return PATH.darkened(0.25)
 	var region := biome_at(x, z)
 	return BigScenery.SOIL.get(region, FOREST_FLOOR if region == Biome.FOREST else GRASS)
 
