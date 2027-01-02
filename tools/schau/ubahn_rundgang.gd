@@ -23,10 +23,11 @@ const SETS := {
 		[1, -7.9, -15.5, Line.PLATFORM, -1.0, 4.0, -0.04, 0, Line.Step.OPEN, 2.0, "rifle", ""],
 		[3, -2.0, -16.5, Line.PLATFORM, 0.6, 2.0, -0.02, 0, Line.Step.DRIVE, 4.0, "pistol", ""], # Mittelbahnsteig
 		[3, 1.6, 9.0, Line.PLATFORM, 5.0, 24.0, -0.03, 0, Line.Step.BRAKE, -1.4, "rifle", ""],
-		[3, 0.3, -6.0, Line.PLATFORM, -4.5, -0.5, -0.05, 0, Line.Step.OPEN, 2.0, "smg", ""], # Zug von der Seite
+		[3, -0.8, 9.5, Line.PLATFORM, 5.0, 2.0, -0.05, 0, Line.Step.OPEN, 2.0, "smg", ""], # Zug von der Seite
 		[-1, 0.0, -3.6, 0.0, 0.1, 5.0, -0.12, 0, Line.Step.DRIVE, 4.0, "rifle", ""],
 		[-2, 0.0, 0.0, Line.BED, 0.0, 1.0, 0.0, 0, Line.Step.DRIVE, 5.0, "smg", ""],
 		[0, 5.0, 24.0, INF, 0.0, 9.0, -0.12, 0, Line.Step.DRIVE, 2.0, "rifle", ""],
+		[5, 9.0, 24.0, INF, 0.0, 6.0, -0.12, 0, Line.Step.DRIVE, 3.0, "rifle", ""], # die letzte Stelle zeigt der Film nur kurz
 	],
 	"hand": [
 		[3, -1.0, -15.0, Line.PLATFORM, 0.5, 6.0, -0.04, 0, Line.Step.DRIVE, 4.0, "rifle", ""],

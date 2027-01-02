@@ -532,6 +532,12 @@ func _stair_things(stair: Array) -> void:
 				continue
 			_box(_part, Transform3D(Basis.looking_at(b - a), at), Vector3(0.1, 0.16, 0.7), Color(STEEL, 1.0), METAL)
 			_box(_part, Transform3D(Basis.looking_at(b - a), at - Basis.IDENTITY * (slope.call(0.5, side * 0.05, 0.0) - slope.call(0.5, 0.0, 0.0))), Vector3(0.05, 0.1, 0.6), Color(WARM, 1.0), GLOW)
+	# Rückwand: Sonst sähe man von hinten in den hohlen Keil (fest ist er schon immer)
+	var tall := Line.CEILING - Line.PLATFORM
+	_bar(stair[1], stair[4] - stair[2] * 0.06, Line.PLATFORM + tall / 2.0, Vector3(Line.STAIR_WIDE, tall, 0.1), CREAM.darkened(0.05), TILE)
+	_bar(stair[1], stair[4], Line.PLATFORM + 0.16, Vector3(Line.STAIR_WIDE + 0.04, 0.32, 0.06), tones[_stop].darkened(0.45), TILE)
+	_bar(stair[1], stair[4], -3.2, Vector3(Line.STAIR_WIDE + 0.04, 0.5, 0.06), tones[_stop], TILE)
+	_poster(_frame(stair[1], stair[4], -4.75, Vector2(0, stair[2])), 2.2, 1.4, index + 2)
 	# Leitplatte vor der ersten Stufe
 	_bar(stair[1], stair[3] - stair[2] * 0.45, Line.PLATFORM + 0.005, Vector3(Line.STAIR_WIDE, 0.012, 0.6), YELLOW, STRIPE)
 	# Ausgangsschild: Tafel mit Treppe und Pfeil nach oben
