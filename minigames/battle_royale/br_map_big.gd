@@ -143,12 +143,17 @@ const DIRT := 0.3 # so tief steckt etwas mindestens im Boden
 
 var _look: BigScenery # nur mit Bild
 var _roads := PackedFloat32Array() # je Ecke des Geländes der Abstand zum nächsten neuen Weg, höchstens ROAD_MAX
-var _regions := PackedByteArray() # je Ecke des neuen Landes das Gebiet
+var _regions := PackedByteArray() # je Ecke das Gebiet im neuen Land, OLD auf der alten Insel
+var _meadow := PackedByteArray() # je Ecke: Wächst dort etwas? (nur mit Bild)
+var _hills: Dictionary = {} # 32-m-Feld -> Rücken (MORE_RIDGES), die hineinreichen
+var _plains: Dictionary = {} # 32-m-Feld -> ebene Flächen (FLATS)
+var _hole_cells: Dictionary = {} # Felder des Geländes, die über einer Treppe fehlen
 var _pad_cells: Dictionary = {} # 32-m-Feld -> ebene Plätze (_house_pads), die hineinreichen
 var _pads_sorted := 0
 var _print_cells: Dictionary = {} # 16-m-Feld -> Grundrisse (_footprints)
 var _prints_sorted := 0
 const ROAD_MAX := 14.0
+const OLD := 255
 const PAD_CELL := 32.0
 const PRINT_CELL := 16.0
 
@@ -190,7 +195,10 @@ func _base_height(x: float, z: float) -> float:
 		h = lerpf(_new_land(x, z), h, old)
 	# Küste wie auf der kleinen Insel, nur weiter draußen
 	var south := lerpf(125.0, 106.0, smoothstep(8.0, 36.0, x))
-	var coast := minf(minf(125.0 - x, x + 381.0), minf(z + 381.0, south - z)) + _rough.get_noise_2d(x, z) * 2.0
+	var coast := minf(minf(125.0 - x, x + 381.0), minf(z + 381.0, south - z))
+	if coast > 12.0:
+		return h
+	coast += _rough.get_noise_2d(x, z) * 2.0
 	return lerpf(SEABED, h, smoothstep(0.0, 10.0, coast))
 
 
@@ -198,14 +206,15 @@ func _new_land(x: float, z: float) -> float:
 	var p := Vector2(x, z)
 	var rough := _rough.get_noise_2d(x, z)
 	var h := 2.9 + _noise.get_noise_2d(x, z) * 2.6 + rough * 1.6
-	h += _volcano(p, rough)
-	var road := smoothstep(4.0, 15.0, road_distance(x, z))
-	for ridge: Array in MORE_RIDGES:
+	if x < CRATER.x + 80.0 and z < CRATER.y + 80.0:
+		h += _volcano(p, rough)
+	var field := Vector2i(floori(x / PAD_CELL), floori(z / PAD_CELL))
+	for ridge: Array in _hills.get(field, []):
 		var near := Geometry2D.get_closest_point_to_segment(p, ridge[0], ridge[1])
 		var far := p.distance_to(near)
 		if far < RIDGE_W:
-			h += ridge[2] * (1.0 - smoothstep(0.0, RIDGE_W, far)) * lerpf(0.15, 1.0, road)
-	for flat: Array in FLATS:
+			h += ridge[2] * (1.0 - smoothstep(0.0, RIDGE_W, far)) * lerpf(0.15, 1.0, smoothstep(4.0, ROAD_MAX, road_distance(x, z)))
+	for flat: Array in _plains.get(field, []):
 		var far := p.distance_to(Geometry2D.get_closest_point_to_segment(p, flat[0], flat[1]))
 		if far < flat[3]:
 			h = lerpf(h, flat[4], 1.0 - smoothstep(flat[2], flat[3], far))
@@ -287,8 +296,14 @@ func _lay_roads() -> void:
 	for iz in line:
 		for ix in line:
 			var p := Vector2(ix, iz) * STEP + origin
-			if p.x < SEAM + SEAM_WIDE or p.y < SEAM + SEAM_WIDE:
-				_regions[iz * line + ix] = _region_of(p)
+			var new := p.x < SEAM + 9.0 or p.y < SEAM + 9.0
+			if new and (p.x > SEAM - 9.0 or p.y > SEAM - 9.0): # ausgefranste Grenze zur alten Insel
+				new = minf(p.x + _rough.get_noise_2d(p.y, 90.0) * 8.0, p.y + _rough.get_noise_2d(p.x, -90.0) * 8.0) < SEAM
+			_regions[iz * line + ix] = _region_of(p) if new else OLD
+	for ridge: Array in MORE_RIDGES:
+		_sort_in(_hills, Rect2(ridge[0], Vector2.ZERO).expand(ridge[1]).grow(RIDGE_W), PAD_CELL, ridge)
+	for flat: Array in FLATS:
+		_sort_in(_plains, Rect2(flat[0], Vector2.ZERO).expand(flat[1]).grow(flat[3]), PAD_CELL, flat)
 
 
 func _region_of(p: Vector2) -> int:
@@ -300,8 +315,7 @@ func _region_of(p: Vector2) -> int:
 
 
 func _corner(x: float, z: float) -> int:
-	var at := ((Vector2(x, z) - area().position) / STEP).round().clampf(0.0, cells)
-	return int(at.y) * (cells + 1) + int(at.x)
+	return clampi(roundi((z - center.y + half) / STEP), 0, cells) * (cells + 1) + clampi(roundi((x - center.x + half) / STEP), 0, cells)
 
 
 ## Meter bis zur Mitte des nächsten neuen Weges, höchstens ROAD_MAX.
@@ -312,11 +326,12 @@ func road_distance(x: float, z: float) -> float:
 # --- Gebiete und Boden ----------------------------------------------------------------
 
 func is_new(x: float, z: float) -> bool:
-	return minf(x + _rough.get_noise_2d(z, 90.0) * 8.0, z + _rough.get_noise_2d(x, -90.0) * 8.0) < SEAM
+	return _regions[_corner(x, z)] != OLD
 
 
 func biome_at(x: float, z: float) -> Biome:
-	return _regions[_corner(x, z)] as Biome if is_new(x, z) else super.biome_at(x, z)
+	var region := _regions[_corner(x, z)]
+	return region as Biome if region != OLD else super.biome_at(x, z)
 
 
 func house_look(x: float, z: float) -> Biome:
@@ -353,14 +368,18 @@ func _paint(arrays: Array, from_x: int, from_z: int, per: int) -> int:
 	var soil := PackedByteArray()
 	var uv := PackedVector2Array()
 	var uv2 := PackedVector2Array()
+	_meadow.resize((cells + 1) * (cells + 1))
 	var origin := area().position
 	for iz in range(from_z, from_z + per + 1):
 		for ix in range(from_x, from_x + per + 1):
 			var p := Vector2(ix, iz) * STEP + origin
 			var tint := Color(0, 0, 0, 0)
 			var field := 0.0
-			if p.x < 0.0 and p.y < 120.0 or p.y < -100.0:
-				var region := biome_at(p.x, p.y)
+			var at := iz * (cells + 1) + ix
+			var region: int = _regions[at]
+			var hard := 0.0
+			if region != OLD:
+				hard = hard_at(p.x, p.y)
 				if BigScenery.SOIL.has(region):
 					tint = (BigScenery.SOIL[region] as Color).srgb_to_linear()
 				if region == FARM:
@@ -370,7 +389,9 @@ func _paint(arrays: Array, from_x: int, from_z: int, per: int) -> int:
 							tint = Color(0.3, 0.2, 0.11).srgb_to_linear()
 			for value: float in [tint.r, tint.g, tint.b, tint.a]:
 				soil.append(clampi(roundi(value * 255.0), 0, 255))
-			uv.append(Vector2(_roads[iz * (cells + 1) + ix], hard_at(p.x, p.y) if is_new(p.x, p.y) else 0.0))
+			uv.append(Vector2(_roads[at], hard))
+			if region != OLD and _roads[at] > 3.5 and hard == 0.0 and _heights[at] > 0.8 and ix < cells and iz < cells:
+				_meadow[at] = int(absf(_heights[at + 1] - _heights[at]) + absf(_heights[at + cells + 1] - _heights[at]) < 1.8)
 			uv2.append(Vector2(field, 1.0 - smoothstep(20.0, 46.0, p.distance_to(CRATER))))
 	arrays[Mesh.ARRAY_CUSTOM0] = soil
 	arrays[Mesh.ARRAY_TEX_UV] = uv
@@ -379,15 +400,24 @@ func _paint(arrays: Array, from_x: int, from_z: int, per: int) -> int:
 
 
 func is_meadow(x: float, z: float) -> bool:
-	if not is_new(x, z):
+	var at := _corner(x, z)
+	if _regions[at] == OLD:
 		return super.is_meadow(x, z)
+	if _meadow[at] == 0:
+		return false
 	var side := int(half * 2.0)
-	if _taken[clampi(int(z - center.y + half), 0, side - 1) * side + clampi(int(x - center.x + half), 0, side - 1)] == 1:
-		return false
-	if road_distance(x, z) < 3.0 or hard_at(x, z) > 0.0 or Vector2(x, z).distance_to(CRATER) < 12.0:
-		return false
-	var y := ground_y(x, z)
-	return absf(ground_y(x + 1.0, z) - y) + absf(ground_y(x, z + 1.0) - y) < 0.9
+	return _taken[clampi(int(z - center.y + half), 0, side - 1) * side + clampi(int(x - center.x + half), 0, side - 1)] == 0 \
+			and Vector2(x, z).distance_squared_to(CRATER) > 144.0
+
+
+## Wie in br_map.gd, nur ohne alle Treppen durchzugehen: Die Löcher liegen auf dem Raster des Geländes.
+func is_hole(x: float, z: float) -> bool:
+	if _hole_cells.is_empty():
+		for hole in _holes:
+			for iz in int(hole.size.y / STEP):
+				for ix in int(hole.size.x / STEP):
+					_hole_cells[Vector2i(((hole.position + Vector2(ix + 0.5, iz + 0.5) * STEP) / STEP).floor())] = true
+	return _hole_cells.has(Vector2i(floori(x / STEP), floori(z / STEP)))
 
 
 # --- Was ist frei? ----------------------------------------------------------------------

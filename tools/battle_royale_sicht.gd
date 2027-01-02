@@ -56,10 +56,11 @@ static func stand_points(map: BrMap, space: PhysicsDirectSpaceState3D) -> Packed
 	shape.height = 1.4
 	body.shape = shape
 	body.collision_mask = 1
-	var x := -120.0
-	while x <= 120.0:
-		var z := -120.0
-		while z <= 120.0:
+	var area := map.area().grow(-8.0)
+	var x := area.position.x
+	while x <= area.end.x:
+		var z := area.position.y
+		while z <= area.end.y:
 			var y := map.ground_y(x, z)
 			if y > 0.5:
 				body.transform.origin = Vector3(x, y + 1.3, z)
@@ -68,9 +69,9 @@ static func stand_points(map: BrMap, space: PhysicsDirectSpaceState3D) -> Packed
 			z += GRID
 		x += GRID
 	for house: Array in map.house_spots:
-		if house[3] == 2:
+		if house[3] >= 2:
 			for s: Vector2 in [Vector2(0, 0), Vector2(0.4, 0.4), Vector2(-0.4, 0.4)]:
-				points.append(house[0] + Vector3(s.x * house[1], 2.0 * (BrMap.WALL_H + 0.2), s.y * house[2]))
+				points.append(house[0] + Vector3(s.x * house[1], house[3] * (BrMap.WALL_H + 0.2), s.y * house[2]))
 	points.append(Vector3(80, 2.6, 112))
 	return points
 
@@ -129,7 +130,8 @@ static func share(part: Dictionary, from: int) -> float:
 
 ## Wohin man von der Stadtmitte aus kommt (Raster von CELL m, ohne Springen über Hindernisse).
 static func reachable(map: BrMap, space: PhysicsDirectSpaceState3D) -> Dictionary:
-	var n := roundi(240.0 / CELL)
+	var area := map.area().grow(-8.0)
+	var n := roundi(area.size.x / CELL)
 	var state := PackedByteArray() # 0 = frei, 1 = belegt, 2 = erreicht
 	state.resize(n * n)
 	var heights := PackedFloat32Array()
@@ -143,7 +145,7 @@ static func reachable(map: BrMap, space: PhysicsDirectSpaceState3D) -> Dictionar
 	var free := 0
 	for iz in n:
 		for ix in n:
-			var p := Vector2(ix, iz) * CELL - Vector2(120, 120)
+			var p := Vector2(ix, iz) * CELL + area.position
 			var y := map.ground_y(p.x, p.y)
 			heights[iz * n + ix] = y
 			body.transform.origin = Vector3(p.x, y + 1.2, p.y)
@@ -151,7 +153,7 @@ static func reachable(map: BrMap, space: PhysicsDirectSpaceState3D) -> Dictionar
 				state[iz * n + ix] = 1
 			else:
 				free += 1
-	var start := roundi((6.0 + 120.0) / CELL) * n + roundi(120.0 / CELL)
+	var start := roundi((6.0 - area.position.y) / CELL) * n + roundi(-area.position.x / CELL)
 	var open: Array[int] = [start]
 	state[start] = 2
 	var reached := 1
@@ -178,7 +180,7 @@ static func unreachable_spots(map: BrMap, reach: Dictionary) -> Array:
 		if pos.y > map.ground_y(pos.x, pos.z) + 1.0:
 			continue # oberes Stockwerk, Deck
 		var found := false
-		var c := Vector2i(((Vector2(pos.x, pos.z) + Vector2(120, 120)) / CELL).round())
+		var c := Vector2i(((Vector2(pos.x, pos.z) - map.area().grow(-8.0).position) / CELL).round())
 		for dz in range(-3, 4):
 			for dx in range(-3, 4):
 				var at := c + Vector2i(dx, dz)
@@ -192,6 +194,6 @@ static func unreachable_spots(map: BrMap, reach: Dictionary) -> Array:
 static func _heat_map(map: BrMap, points: PackedVector3Array, counts: PackedInt32Array) -> Image:
 	var image := map.make_image(768)
 	for i in points.size():
-		var at := Vector2i(((Vector2(points[i].x, points[i].z) / (BrMap.HALF * 2.0)) + Vector2(0.5, 0.5)) * 768.0)
+		var at := Vector2i((Vector2(points[i].x, points[i].z) - map.area().position) / map.area().size * 768.0)
 		image.fill_rect(Rect2i(at - Vector2i(6, 6), Vector2i(12, 12)), Color(clampf(counts[i] / 60.0, 0.0, 1.0), 0, 0))
 	return image

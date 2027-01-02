@@ -344,8 +344,10 @@ func _plant() -> void:
 				var x := corner.x + rng.randf() * FINE_TILE
 				var z := corner.y + rng.randf() * FINE_TILE
 				var pick := rng.randf()
+				if not _map.is_meadow(x, z):
+					continue
 				var y: float = _map.ground_y(x, z)
-				if y < 0.8 or not _map.is_meadow(x, z):
+				if y < 0.8:
 					continue
 				var kind := _plant_kind(_biome(x, z), pick)
 				if kind == "":
