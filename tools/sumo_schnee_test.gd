@@ -239,6 +239,10 @@ func _test_server_checks() -> void:
 ## Hängt der Server, verwirft Godot alles über 8 Physikschritte (0,13 s), und _fight_time geht nach. Bei den Spielern läuft die Zeit
 ## weiter: Ein Treffer genau beim Einschlag (nach der Wanduhr) muss gelten und ebenso einer genau nach dem Schutz, früher keiner.
 func _test_server_hang() -> void:
+	# Godot glättet delta: Die Spielzeit weicht bis zu einen halben Physikschritt nach oben und unten von der Wanduhr ab, holt also bis zu
+	# 17 ms auf (gemessen 15). Die Prüfung „zu früh“ vergleicht beide Uhren auf 5 ms genau und braucht delta ungeglättet.
+	var jitter_fix := Engine.physics_jitter_fix
+	Engine.physics_jitter_fix = 0.0
 	var game := _start("schneebaelle")
 	game._snowballs.set_process(false) # sonst meldet die eigene Figur selbst
 	for shield: bool in [false, true]:
@@ -272,6 +276,7 @@ func _test_server_hang() -> void:
 		print("  %s: verworfen nach Hängern von %s ms" % ["Treffer gleich nach dem Schutz" if shield else "Treffer beim Einschlag", refused])
 		_check(refused.is_empty(), "Treffer nach Hängern von %s ms verworfen (Schutz: %s)" % [refused, shield])
 	game.free()
+	Engine.physics_jitter_fix = jitter_fix
 	_done.append("Hänger")
 
 

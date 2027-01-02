@@ -854,6 +854,7 @@ Stehen: Man rennt die ganze Runde und entscheidet mit jeder Kurve, wo man sich u
   (`Rules.SYMBOLS`, genau die 25 von Josh vorgegebenen Zeichen), vom Server ausgewürfelt. Die erste Folge hat immer 2 Zeichen, auch wenn es
   bei vielen Spielern mit Stufe 2 losgeht (`symbol_length`): bis 4 Spieler 2, 3, 5, 7, 9, 11, mit 5 oder 6 Spielern 2, 5, 7, 9, 11, ab 7 Spielern 2, 6, 10. Gezeigt statt vorgelesen (2 s länger), Tippzeit x1,6.
   Sonderzeichen gelten überall als tippbar (`is_letter`); in normalen Runden sind sie einfach falsch.
+  Umlautknöpfe gibt es hier nicht, und der Hinweis beim Tippen spricht von Zeichen statt vom Wort.
   Was jemand tippt, geht deshalb immer durch `_literal()` auf die Tafel, sonst wäre `[` der Anfang von BBCode.
 
 ## Klavier-Hero

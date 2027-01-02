@@ -794,7 +794,9 @@ func _begin_typing() -> void:
 	var mine := _active.has(local_id())
 	_umlauts.visible = mine
 	_replay.visible = mine and _spoken(_word)
-	_hint_label.text = "Tipp das Wort, dann Enter" if mine else "Schau zu, was passiert …"
+	_hint_label.text = "Schau zu, was passiert …"
+	if mine:
+		_hint_label.text = "Tipp die Zeichen, dann Enter" if _symbols else "Tipp das Wort, dann Enter"
 	if mine and _together and _active.size() > 1 and not _practice.running:
 		_hint_label.text = "Schnell tippen, dann Enter – der Langsamste fliegt!"
 	if mine and CmdLine.has_flag("bot"):
@@ -969,7 +971,10 @@ func _build_hud() -> void:
 	_umlauts.alignment = BoxContainer.ALIGNMENT_CENTER
 	_umlauts.visible = false
 	_hud.add_child(_umlauts)
-	for letter: String in "äöüßÄÖÜ" if _german else _letters:
+	var letters := "äöüßÄÖÜ" if _german else _letters
+	if _symbols: # Zeichensalat hat keine Buchstaben
+		letters = ""
+	for letter: String in letters:
 		var button := Button.new()
 		button.text = letter
 		button.focus_mode = Control.FOCUS_NONE

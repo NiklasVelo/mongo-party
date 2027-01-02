@@ -180,11 +180,18 @@ func _test_bots() -> void:
 	await _stop()
 
 
-## Zeichensalat: dieselben Zeichen wie auf Deutsch.
+## Zeichensalat: dieselben Zeichen wie auf Deutsch. Den Hinweis liest jeder in seiner Sprache.
 func _test_symbols() -> void:
+	const HINT := "Tipp die Zeichen, dann Enter"
 	await _start("en", "zeichensalat")
 	await _my_turn()
 	_check(_shown(_game._hint_label) == "Merk dir die Zeichen – jedes einzelne!" and not _game._spoken(_game._word), "Zeichensalat auf Englisch")
+	await _until(func() -> bool: return _game._can_type())
+	_check(_shown(_game._hint_label) == HINT, "Hinweis beim Tippen: " + _shown(_game._hint_label))
+	for code: String in Languages.choices():
+		Languages.apply(code)
+		_check(code == Languages.ORIGINAL or Loc.t(HINT) != HINT, code + ": Hinweis nicht übersetzt")
+	Languages.apply("de")
 	await _stop()
 
 
