@@ -18,6 +18,7 @@ const ServerListPanel := preload("res://ui/server_list_panel.gd")
 const TextPrompt := preload("res://ui/text_prompt.gd")
 const MenuPad := preload("res://ui/menu_pad.gd")
 const UpnpSwitch := preload("res://ui/upnp_switch.gd")
+const OverallPanel := preload("res://ui/overall_panel.gd")
 const PlayerColors := preload("res://core/player_colors.gd")
 
 @onready var _name_edit: LineEdit = %NameEdit
@@ -39,6 +40,7 @@ var _account_panel: Control
 var _private_button: Button
 ## „Serverliste …“, nur zu sehen, wenn der Dienst sie eingeschaltet hat (docs/serverliste.md)
 var _servers_button: Button
+var _overall_button: Button
 
 
 func _ready() -> void:
@@ -87,6 +89,7 @@ func _ready() -> void:
 	_name_edit.text_changed.connect(func(_t: String) -> void: _show_self())
 	_add_private_button()
 	_add_servers_button()
+	_add_overall_button()
 	$Center/Panel/Margin/VBox/ButtonRow.add_sibling(UpnpSwitch.new())
 	_load_settings()
 	if Account.enabled():
@@ -157,6 +160,15 @@ func _add_servers_button() -> void:
 	_private_button.add_sibling(_servers_button)
 	Account.logged_in.connect(_check_server_list)
 	_check_server_list()
+
+
+## Die Gesamtrangliste lässt sich auch ohne Anmeldung ansehen.
+func _add_overall_button() -> void:
+	_overall_button = Button.new()
+	_overall_button.text = "Gesamtrangliste …"
+	_overall_button.visible = Account.enabled()
+	_overall_button.pressed.connect(func() -> void: add_child(OverallPanel.new()))
+	_servers_button.add_sibling(_overall_button)
 
 
 func _check_server_list() -> void:

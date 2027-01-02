@@ -14,7 +14,12 @@
 	"Mittel": "Medium",
 	"Hoch": "High",
 	"Audio": "Audio",
-	"Gesamt": "Master volume",
+	"Gesamt": {
+		"contexts": {
+			"Zeitraum": "All time"
+		},
+		"text": "Master volume"
+	},
 	"Musik": "Music",
 	"Effekte": "Effects",
 	"Ton-Versatz": "Audio delay",

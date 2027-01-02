@@ -4,6 +4,7 @@ extends Control
 ## Fährt man über eine Fähigkeit, steht unten, was sie tut. Was ein Mitspieler schon hat, ist gesperrt; die Reihe unten
 ## zeigt, wer im Team was gewählt hat. Die Zeit läuft oben mit; wer bis zum Ende nicht wählt, bekommt zufällig einen
 ## Champion. Nur Anzeige: Die Wahl prüft der Server.
+## Controller: Steuerkreuz wählt die Karte, A nimmt den Champion, LB/RB zeigen der Reihe nach, was seine Fähigkeiten tun.
 
 const Champions := preload("res://minigames/liga_der_mongos/moba/champions.gd")
 const CharacterScene := preload("res://core/character/character.tscn")
@@ -11,6 +12,8 @@ const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const LowPoly := preload("res://minigames/shared/low_poly.gd")
 const MobaActions := preload("res://minigames/liga_der_mongos/moba/moba_actions.gd")
 const MobaGear := preload("res://minigames/liga_der_mongos/moba/moba_gear.gd")
+const MenuPad := preload("res://ui/menu_pad.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const Symbols := preload("res://minigames/liga_der_mongos/moba/moba_symbols.gd")
 const Draw := HudKit.Draw
 
@@ -67,7 +70,9 @@ func _ready() -> void:
 		button.size = Vector2(CARD.x - 24.0, 40.0)
 		button.clip_text = true
 		button.add_theme_font_size_override("font_size", 17)
-		button.focus_mode = Control.FOCUS_NONE
+		MenuPad.reach(button)
+		button.focus_entered.connect(card._set_hover.bind(true))
+		button.focus_exited.connect(card._set_hover.bind(false))
 		button.pressed.connect(func() -> void: arena.local_pick(list[i].id))
 		card.add_child(button)
 		_buttons[list[i].id] = button
@@ -83,6 +88,15 @@ func _ready() -> void:
 	_team.size = Vector2(wide, 92.0)
 	_root.add_child(_team)
 	refresh()
+	PadPlay.offer(self, true)
+	MenuPad.switcher(self, _inspect)
+
+
+## Die Knöpfe nennen Mitspieler, ihr Text ist also schon übersetzt.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and _team != null:
+		refresh()
+		propagate_call(&"refill_keys")
 
 
 func _process(delta: float) -> void:
@@ -146,6 +160,14 @@ func _build_stage(list: Array, wide: float) -> void:
 		MobaGear.attach(figure, list[i].id, arena.team_colors[maxi(team, 0)])
 		_figures[list[i].id] = figure
 	podium.commit(stage)
+
+
+## LB/RB: nächste Fähigkeit des markierten Champions erklären.
+func _inspect(step: int) -> void:
+	for id: String in _buttons:
+		if _buttons[id].has_focus():
+			var card: Card = _cards[id]
+			card.show_ability(posmod(card._icon + step, 4) if card._icon >= 0 else (0 if step > 0 else 3))
 
 
 ## Fähigkeit, die gerade unter der Maus liegt ("" = keine).
@@ -265,15 +287,22 @@ class Card extends Control:
 				if _icon_place(slot).grow(3.0).has_point(event.position):
 					over = slot
 			if over != _icon:
-				_icon = over
-				if over < 0:
-					panel.explain("")
-				else:
-					var ability = def.abilities[over]
-					panel.explain("%s  %s – %s" % [MobaActions.ability_label(over), tr(ability.name), tr(ability.description)], ability.color)
-				queue_redraw()
+				show_ability(over)
 		elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not chosen and not locked:
 			panel.arena.local_pick(def.id) # ein Klick irgendwo auf die Karte reicht
+
+	func show_ability(slot: int) -> void:
+		_icon = slot
+		if slot < 0:
+			panel.explain("")
+		else:
+			var ability = def.abilities[slot]
+			panel.explain("%s  %s – %s" % [MobaActions.ability_label(slot), tr(ability.name), Keybinds.fill(tr(PadPlay.text(ability.description)))], ability.color) # loc
+		queue_redraw()
+
+	## Gerät gewechselt (pad_play.gd)
+	func refill_keys() -> void:
+		show_ability(_icon)
 
 	func _icon_place(slot: int) -> Rect2:
 		var step := (size.x - 24.0) / 4.0
@@ -313,9 +342,10 @@ class Card extends Control:
 			var hot := slot == _icon
 			draw_style_box(Draw.flat(Color(ability.color.darkened(0.66), dim), 8, Color(Color.WHITE if hot else ability.color, dim), 2), place.grow(2.0 if hot else 0.0))
 			Symbols.draw(self, Symbols.ability_key(def.id, slot, ability), place.get_center(), 13.0, Color(ability.color.lightened(0.35), dim))
-			var key := Rect2(place.position + Vector2(-5, -7), Vector2(18, 16))
+			var label := MobaActions.ability_label(slot)
+			var key := Rect2(place.position + Vector2(-5, -7), Vector2(8.0 + 10.0 * label.length(), 16))
 			draw_style_box(Draw.flat(Color(0.95, 0.94, 0.98, dim), 4), key)
-			draw_string(PartyTheme.TitleFont, Vector2(key.position.x, key.end.y - 3.0), MobaActions.ability_label(slot), HORIZONTAL_ALIGNMENT_CENTER, 18, 12, PartyTheme.INK)
+			draw_string(PartyTheme.TitleFont, Vector2(key.position.x, key.end.y - 3.0), label, HORIZONTAL_ALIGNMENT_CENTER, key.size.x, 12, PartyTheme.INK)
 
 
 ## Zeile mit der Erklärung der Fähigkeit unter der Maus, sonst der Hinweis zur Wahl.
@@ -326,6 +356,9 @@ class Info extends Control:
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
+	func refill_keys() -> void:
+		queue_redraw()
+
 	func show_text(text: String, color: Color) -> void:
 		_text = text
 		_color = color
@@ -333,7 +366,7 @@ class Info extends Control:
 
 	func _draw() -> void:
 		var idle := _text == ""
-		var shown := tr("Wer nicht wählt, bekommt einen zufälligen Champion.") if idle else _text
+		var shown := Keybinds.fill(tr(PadPlay.text("Wer nicht wählt, bekommt einen zufälligen Champion."))) if idle else _text # loc
 		if not idle:
 			draw_style_box(Draw.panel(_color), Rect2(Vector2.ZERO, size))
 		Draw.text(self, Vector2(14, 23), shown, 17 if not idle else 16, Color.WHITE if not idle else PartyTheme.SOFT, size.x - 28.0, HORIZONTAL_ALIGNMENT_CENTER)

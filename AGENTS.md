@@ -109,6 +109,7 @@ automatisch ein Release** an alle Spieler.
 | Minispiel-Liste | `core/minigame_registry.gd` (`MINIGAMES`, `TEST_MINIGAMES`) |
 | Selbst betriebene Server: Serverliste, Einstellungsdatei, Portfreigabe, Serverpaket | `core/server_config.gd`, `core/port_forward.gd`, `server_paket/`, [`docs/serverliste.md`](docs/serverliste.md), Anleitung für Betreiber [`docs/server-hosten.md`](docs/server-hosten.md) |
 | Ewige Rekorde (nur Server) | `core/highscores.gd`, anmelden mit `report_record` / `report_board` (`docs/framework.md`, „Rekorde“) |
+| Gesamtrangliste (Woche, Monat, gesamt) | Konto-Dienst `overall.py`, Fenster `ui/overall_panel.gd` ([`docs/gesamtrangliste.md`](docs/gesamtrangliste.md)) |
 | Konten, Erfolge und Freischaltungen | Konto-Dienst `account_service/`, Client `core/account/` (Autoload `Account`), Zählen `core/player_profiles.gd` (Autoload `PlayerProfiles`) ([`docs/kosmetik.md`](docs/kosmetik.md), „Konto und Fortschritt“) |
 | Private Runden mit Einladungscode (Verwalter, Serverprozess, Fenster) | `tools/runden_verwalter.py`, `core/round_server.gd`, `ui/private_round_panel.gd`, **Anleitung: [`docs/private-runden.md`](docs/private-runden.md)** |
 | Mutationen, Menü „Modi & Mutationen“ | `core/mutation_info.gd`, `core/mode_settings.gd`, `ui/mode_menu.gd` (`docs/framework.md`, „Mutationen“) |

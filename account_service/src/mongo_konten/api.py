@@ -6,10 +6,10 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Request
+from fastapi import APIRouter, Depends, Header, Query, Request
 from pydantic import BaseModel, Field
 
-from . import accounts, db, hosting, joining, limits, mood, progress, reach, records, rounds, security, servers, shop
+from . import accounts, db, hosting, joining, limits, mood, overall, progress, reach, records, rounds, security, servers, shop
 from .errors import ApiError
 from .messages import text
 
@@ -621,6 +621,9 @@ class ResultsIn(BaseModel):
     team_round: bool = False
     seconds: float = Field(default=0.0, ge=0, le=36000)
     players: list[dict] = Field(max_length=32)
+    game_version: str = Field(default="", max_length=200)        # diese drei fehlen bei Servern bis 3.7
+    finished_at: int = Field(default=0, ge=0)                    # Unix-Zeit: Nachgereichtes zählt zu seiner Woche
+    ranked: bool = True                                          # False = nicht für die Gesamtrangliste (später z. B. mit Mods)
 
 
 class EventIn(BaseModel):
@@ -643,7 +646,9 @@ def server_results(body: ResultsIn, request: Request, server: OfficialDep, conn:
     with db.Tx(conn):
         conn.execute("UPDATE servers SET last_seen_at = ? WHERE id = ?", (db.now(), server["id"]))
         if body.kind == "round":
-            answer = progress.apply_round(conn, server["id"], payload, rules, phase_a(request))
+            payload["game_version"] = records.version(body.game_version)
+            answer = progress.apply_round(conn, server["id"], payload, rules, phase_a(request),
+                                          server["public_id"] if body.ranked else None)
         else:
             answer = progress.apply_match(conn, server["id"], payload, rules, phase_a(request))
     return {"players": answer}
@@ -679,6 +684,8 @@ class RecordsIn(BaseModel):
     board_fastest: bool | None = None  # Bestenliste, fehlt = wie fastest
     date: str = Field(default="", max_length=10)
     game_version: str = Field(default="", max_length=200)      # fehlt bei Servern bis 3.5
+    finished_at: int = Field(default=0, ge=0)                  # wie bei ResultsIn
+    ranked: bool = True
     record: list[RecordEntry] = Field(default_factory=list, max_length=32)   # Rekord-Kandidaten der Runde
     board: list[BoardEntry] = Field(default_factory=list, max_length=200)    # Werte für die Bestenliste
 
@@ -698,7 +705,21 @@ def server_records(body: RecordsIn, request: Request, server: OfficialDep, conn:
             answer["board"] = records.submit_board(conn, server["id"], body.key, board_fastest,
                                                    [e.model_dump() for e in body.board], body.date,
                                                    phase_a(request), body.game_version)
+        if body.ranked:
+            _rank_values(conn, server, body, phase_a(request))
     return answer
+
+
+def _rank_values(conn: sqlite3.Connection, server: sqlite3.Row, body: RecordsIn, allow_number: bool) -> None:
+    """Dieselben Werte für die Gesamtrangliste: Dort zählt jeder, nicht nur der beste. Nach submit_…, das die Richtung festlegt."""
+    board = [{"players": [e.model_dump()], "value": e.value} for e in body.board]
+    board_fastest = body.fastest if body.board_fastest is None else body.board_fastest
+    for kind, table, fastest, entries in (("record", "records", body.fastest, [e.model_dump() for e in body.record]),
+                                          ("board", "board_entries", board_fastest, board)):
+        values = records.account_values(conn, entries, allow_number)
+        if values:
+            overall.add_values(conn, server["public_id"], f"{kind}:{body.key}", records.direction(conn, table, body.key, fastest),
+                               values, overall.moment(body.finished_at), records.version(body.game_version))
 
 
 # --- Anonyme Statistik (Abstimmung und Daumen) ----------------------------------------------------
@@ -745,6 +766,15 @@ def server_ratings(body: RatingsIn, server: OfficialDep, conn: Conn) -> dict:
 def get_records(conn: Conn) -> dict:
     """Alle Rekorde und Bestenlisten (öffentlich lesbar), Namen aktuell."""
     return records.all_records(conn)
+
+
+@router.get("/overall")
+def get_overall(conn: Conn, period: Annotated[str, Query(pattern="^(week|month|all)$")] = "week",
+                authorization: Annotated[str | None, Header()] = None) -> dict:
+    """Gesamtrangliste (öffentlich lesbar). Mit gültiger Sitzung steht unter „me“ auch der eigene Stand."""
+    token = bearer(authorization)
+    found = accounts.session_account(conn, token) if token else None
+    return overall.view(conn, period, found[1]["id"] if found is not None else None)
 
 
 @router.get("/server/worn/{player_id}")

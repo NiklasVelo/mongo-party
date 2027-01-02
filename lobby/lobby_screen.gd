@@ -14,6 +14,7 @@ const HubBar := preload("res://ui/hub_bar.gd")
 const PrivateRoundPanel := preload("res://ui/private_round_panel.gd")
 const ModerationPanel := preload("res://ui/moderation_panel.gd")
 const ServerRecordsPanel := preload("res://ui/server_records_panel.gd")
+const OverallPanel := preload("res://ui/overall_panel.gd")
 const MenuPad := preload("res://ui/menu_pad.gd")
 const TitleFont := preload("res://assets/fonts/title_font.tres")
 
@@ -31,6 +32,8 @@ var _forward_label: Label
 var _moderate_button: Button
 ## Auf Servern der Serverliste, für alle: ihre eigene Rekordliste
 var _records_button: Button
+## Für alle: die zentrale Rangliste über alle Minispiele
+var _overall_button: Button
 var _rounds_spin: SpinBox
 var _language_row: Control
 var _language_option: OptionButton
@@ -139,6 +142,11 @@ func _build_side_panel() -> Control:
 	_records_button.text = "Rekorde dieses Servers …"
 	_records_button.pressed.connect(func() -> void: add_child(ServerRecordsPanel.new()))
 	box.add_child(_records_button)
+	_overall_button = Button.new()
+	_overall_button.text = "Gesamtrangliste …"
+	_overall_button.visible = Account.enabled()
+	_overall_button.pressed.connect(func() -> void: add_child(OverallPanel.new()))
+	box.add_child(_overall_button)
 	NetworkManager.moderation_changed.connect(_update_own_server)
 	Account.hosted_changed.connect(_update_own_server)
 	_update_own_server()

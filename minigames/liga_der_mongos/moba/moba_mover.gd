@@ -9,6 +9,8 @@ const REACHED := 0.2
 const SLOW_DOWN_DISTANCE := 0.7
 
 var pathing: MobaPathing
+## Controller: läuft geradewegs in diese Richtung (x/z, Länge bis 1), statt einem Weg zu folgen
+var stick := Vector2.ZERO
 var _waypoints := PackedVector3Array()
 var _index := 0
 
@@ -38,6 +40,8 @@ func destination() -> Vector3:
 
 ## Laufrichtung (Weltrichtung x/z, Länge bis 1) für die Figur an pos.
 func direction(pos: Vector3) -> Vector2:
+	if stick != Vector2.ZERO:
+		return stick
 	while _index < _waypoints.size():
 		var delta := _waypoints[_index] - pos
 		var flat := Vector2(delta.x, delta.z)

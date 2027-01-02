@@ -12,6 +12,7 @@ const GameHelp := preload("res://minigames/shared/game_help.gd")
 const MobaActions := preload("res://minigames/liga_der_mongos/moba/moba_actions.gd")
 const MobaArena := preload("res://minigames/liga_der_mongos/moba/moba_arena.gd")
 const MobaFx := preload("res://minigames/liga_der_mongos/moba/moba_fx.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const MobaUnit := preload("res://minigames/liga_der_mongos/moba/moba_unit.gd")
 
 const WALK := "liga_laufen"
@@ -24,6 +25,8 @@ const ATTACKS_DONE := 2
 const CASTS_DONE := 2
 ## Gegner weiter weg zeigt der Pfeil nicht an, dann geht es erst einmal die Bahn entlang.
 const ENEMY_NEAR := 11.0
+## So weit über den Karten endet die Erklärung einer gehaltenen Fähigkeit (moba_panels.gd, _explain).
+const EXPLAINED := 74.0
 
 var _help: GameHelp
 var _arena: MobaArena
@@ -127,11 +130,19 @@ func _fight(me: MobaUnit, avatar: PlayerAvatar) -> void:
 
 
 func _cast(me: MobaUnit) -> void:
+	var held: int = _arena.held_slot()
+	if held >= 0: # über der Zeile, die jetzt diese Fähigkeit erklärt
+		_point_ability(held, EXPLAINED)
+		return
 	for slot in 4:
 		if me.cd_left[slot] <= 0.0:
-			_help.point(_arena.hud.bar.card_top(slot), Loc.t("%s halten: zielen · loslassen: wirken") % MobaActions.ability_label(slot))
+			_point_ability(slot, 0.0)
 			return
 	_help.point_off()
+
+
+func _point_ability(slot: int, above: float) -> void:
+	_help.point(_arena.hud.bar.card_top(slot) - Vector2(0.0, above), Loc.t(PadPlay.text("%s halten: zielen · loslassen: wirken")) % MobaActions.ability_label(slot)) # loc
 
 
 func _tower(me: MobaUnit) -> void:

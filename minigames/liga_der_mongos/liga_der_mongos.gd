@@ -22,6 +22,8 @@ const MobaArena := preload("res://minigames/liga_der_mongos/moba/moba_arena.gd")
 const MobaPathing := preload("res://minigames/liga_der_mongos/moba/moba_pathing.gd")
 const MobaUnit := preload("res://minigames/liga_der_mongos/moba/moba_unit.gd")
 
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
+
 const TEAM_NAMES: Array[String] = ["Team Sonne", "Team Mond"] # loc
 const TEAM_COLORS: Array[Color] = [Color(1.0, 0.76, 0.15), Color(0.2, 0.82, 0.86)]
 const GAME_TIME := 180.0
@@ -56,6 +58,7 @@ var _introduced := false
 
 
 func setup(p_players: Array[int], p_teams: Array) -> void:
+	PadPlay.make(self)
 	_split = _make_split(p_players, p_teams)
 	for team in 2:
 		for id: int in _split[team]:

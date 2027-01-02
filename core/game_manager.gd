@@ -1393,7 +1393,7 @@ func _on_service_replied(path: String, data: Dictionary) -> void:
 ## Nur offizieller Server mit Konten: Werte der Runde an den Dienst (über die Warteschlange).
 func _report_records() -> void:
 	var body := { "key": _record_key(), "date": Time.get_date_string_from_system(),
-			"game_version": GameVersion.current() }
+			"game_version": GameVersion.current(), "finished_at": int(Time.get_unix_time_from_system()) }
 	if minigame.info.record != MinigameInfo.Record.NONE:
 		body["fastest"] = minigame.info.record == MinigameInfo.Record.FASTEST
 		body["record"] = minigame.get_record_entries().map(func(e: Dictionary) -> Dictionary:

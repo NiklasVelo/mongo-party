@@ -169,6 +169,7 @@ func _report_round(seconds: float) -> void:
 		"round_key": "%s:%d:%d:%s" % [_boot, GameManager.round_seed, GameManager.round_index, GameManager.minigame_id],
 		"kind": "round", "minigame": GameManager.minigame_id, "team_round": not GameManager.teams.is_empty(),
 		"seconds": seconds, "players": players,
+		"game_version": GameVersion.current(), "finished_at": int(Time.get_unix_time_from_system()), # für die Gesamtrangliste
 	})
 
 

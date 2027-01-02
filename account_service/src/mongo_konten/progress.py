@@ -9,7 +9,7 @@ import json
 import sqlite3
 from pathlib import Path
 
-from . import accounts, db, ledger, origins
+from . import accounts, db, ledger, origins, overall
 from .errors import ApiError
 from .messages import text
 from .rules import battle_pass, catalog, stats
@@ -144,9 +144,10 @@ def _accounts(conn: sqlite3.Connection, idents: list[str], allow_number: bool) -
     return found
 
 
-def apply_round(conn: sqlite3.Connection, server_id: int, body: dict, rules: Rules, allow_number: bool = True) -> dict:
+def apply_round(conn: sqlite3.Connection, server_id: int, body: dict, rules: Rules, allow_number: bool = True,
+                overall_as: str | None = None) -> dict:
     """body: round_key, minigame, team_round, seconds, players [{account_number ("" = Gast), place, points}].
-    Liefert je Konto {fresh, progress}."""
+    overall_as: public_id des Servers, wenn die Runde für die Gesamtrangliste zählt. Liefert je Konto {fresh, progress}."""
     players = body["players"]
     ids = _accounts(conn, [_ident(p) for p in players if _ident(p)], allow_number)
     results = [{"id": i + 1, "place": p["place"], "points": p["points"]} for i, p in enumerate(players)]
@@ -164,6 +165,9 @@ def apply_round(conn: sqlite3.Connection, server_id: int, body: dict, rules: Rul
                 battle_pass.add_xp(data, battle_pass.round_xp(
                     data["counts"]["points"] - before["points"], data["counts"]["wins"] > before["wins"],
                     body["seconds"], rules.cfg), rules.cfg)
+                if overall_as is not None:
+                    overall.add_round(conn, overall_as, account_id, body["minigame"], data["counts"]["wins"] > before["wins"],
+                                      overall.moment(body.get("finished_at", 0)), body.get("game_version", ""))
                 fresh, gained = _finish(data, rules)
                 save(conn, account_id, data, rules, gained)
         answer[_ident(p)] = {"fresh": fresh, "progress": public(data)}

@@ -9,7 +9,7 @@ import secrets
 import sqlite3
 from typing import NamedTuple
 
-from . import db, hosting, origins, security
+from . import db, hosting, origins, overall, security
 from .errors import ApiError
 from .messages import text
 
@@ -331,6 +331,7 @@ def delete(conn: sqlite3.Connection, account: sqlite3.Row) -> None:
     # Verknüpfungen weg: Die Kennung beim Anbieter ist personenbezogen und darf später ein neues Konto anlegen.
     conn.execute("DELETE FROM account_identities WHERE account_id = ?", (account["id"],))
     hosting.forget_account(conn, account["id"])
+    overall.account_changed(conn, account["id"])
     db.audit(conn, f"account:{account['id']}", "delete")
 
 

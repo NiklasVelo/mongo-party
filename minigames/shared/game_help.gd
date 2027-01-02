@@ -765,8 +765,12 @@ class Pointer extends Control:
 
 	func _draw() -> void:
 		var time := Time.get_ticks_msec() / 1000.0
+		var font := get_theme_default_font()
+		var width := font.get_string_size(_text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT).x if _text != "" else 0.0
+		var x := clampf(target.x - width / 2.0, 8.0, maxf(8.0, size.x - width - 8.0))
+		var at := Vector2(x, target.y - 18.0 - HEIGHT - 10.0) # der Text hüpft nicht mit
 		if _from.is_finite():
-			_draw_way(time)
+			_draw_way(time, Rect2(at - Vector2(0, FONT), Vector2(width, FONT * 1.3)).grow(9.0) if _text != "" else Rect2())
 		var tip := Vector2(0, -6.0 - 12.0 * absf(sin(time * 5.0)))
 		var arrow := PackedVector2Array([tip, tip + Vector2(-HALF, -HEIGHT * 0.55), tip + Vector2(-HALF * 0.42, -HEIGHT * 0.55),
 				tip + Vector2(-HALF * 0.42, -HEIGHT), tip + Vector2(HALF * 0.42, -HEIGHT),
@@ -780,15 +784,11 @@ class Pointer extends Control:
 		draw_colored_polygon(arrow, GOLD)
 		if _text == "":
 			return
-		var font := get_theme_default_font()
-		var width := font.get_string_size(_text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT).x
-		var x := clampf(target.x - width / 2.0, 8.0, maxf(8.0, size.x - width - 8.0))
-		var at := Vector2(x, target.y - 18.0 - HEIGHT - 10.0) # der Text hüpft nicht mit
 		draw_string_outline(font, at, _text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT, 8, Color.BLACK)
 		draw_string(font, at, _text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT, GOLD)
 
-	## Punkte wandern im Bogen vom Start zum Ziel.
-	func _draw_way(time: float) -> void:
+	## Punkte wandern im Bogen vom Start zum Ziel, hinter dem Text (words) her.
+	func _draw_way(time: float, words: Rect2) -> void:
 		var end := target + (Vector2(0, -HEIGHT * 0.5) if not _along else (_from - target).normalized() * HEIGHT)
 		var middle := (_from + end) / 2.0
 		if not _along:
@@ -796,6 +796,8 @@ class Pointer extends Control:
 		for i in DOTS:
 			var t := fposmod((i + time * 2.2) / DOTS, 1.0)
 			var at := _from.lerp(middle, t).lerp(middle.lerp(end, t), t)
+			if words.has_point(at):
+				continue
 			var fade := minf(1.0, minf(t, 1.0 - t) * 6.0)
 			draw_circle(at, 7.5, Color(0, 0, 0, 0.7 * fade))
 			draw_circle(at, 5.0, Color(GOLD, fade))

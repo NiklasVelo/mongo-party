@@ -653,6 +653,12 @@ func fetch_records() -> Dictionary:
 	return await _request(HTTPClient.METHOD_GET, "/v1/records", null, false)
 
 
+## Zentrale Gesamtrangliste, period: week, month, all. Angemeldet steht unter me der eigene Stand.
+## r.data: { entries: [{ place, name, points, wins, rounds, me }], me: { place, points, wins, rounds }, total, ends_at, rules }
+func fetch_overall(period: String) -> Dictionary:
+	return await _request(HTTPClient.METHOD_GET, "/v1/overall?period=" + period.uri_encode())
+
+
 ## Nur Server: was das Konto gerade trägt (nachdem es im Menü umgezogen ist). r.data.equipped, r.data.unlocked
 func fetch_worn(player: String) -> Dictionary:
 	return await _request(HTTPClient.METHOD_GET, "/v1/server/worn/" + player.uri_encode(), null, false)

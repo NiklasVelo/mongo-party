@@ -1,0 +1,61 @@
+# AUSGEWÄHLT. Türen-Piepsen: hoch und tief im Wechsel, kratzig
+length = 1.5
+mono = true
+master = { "distortion" = { "enabled" = true, "kind" = "tube", "drive" = 9.0, "tone" = 18000.0 }, "compressor" = { "enabled" = true, "threshold" = -20.0, "ratio" = 3.0, "attack" = 0.004, "release" = 0.09, "gain" = 4.0 }, "reverb" = { "enabled" = true, "size" = 0.35, "decay" = 0.3, "damping" = 0.25, "pre_delay" = 0.012, "mix" = 0.12 } }
+seed = 53
+peak = -3.0
+
+[[layer]]
+name = "Lautsprecher 1"
+gain = 0
+sound = { "osc1" = { "enabled" = true, "shape" = "pulse", "level" = 0.8 }, "env1" = { "attack" = 0.002, "decay" = 0, "sustain" = 1.0, "release" = 0.02 }, "distortion" = { "enabled" = true, "kind" = "tube", "drive" = 30.0, "tone" = 16000.0 }, "osc2" = { "enabled" = true, "shape" = "saw", "fine" = 9.0, "level" = 0.35 } }
+notes = [[0.02, 0.2, 75, 1], [0.22, 0.4, 71, 1], [0.42, 0.6, 75, 1], [0.62, 0.8, 71, 1], [0.82, 1.0, 75, 1], [1.02, 1.2, 71, 1]]
+body = [[619, 0.025, 0], [310, 0.02, -4], [1450, 0.02, -1], [2600, 0.018, -2], [4100, 0.015, -3], [7350, 0.008, -11], [10500, 0.008, -11]]
+dry = 0.35
+wander = { "gain" = [2.5, 45], "bend" = [0.07, 30] }
+
+[[layer]]
+name = "Verstärkerrauschen"
+gain = -17
+sound = { "osc1" = { "enabled" = false }, "noise" = { "enabled" = true, "color" = "white", "level" = 1.0 }, "filter2" = { "enabled" = true, "kind" = "hp12", "cutoff" = 3500 } }
+curves = { "gain" = [[0, -16], [0.014, -16], [0.02, 0], [1.2, 0], [1.218, -90]] }
+wander = { "gain" = [3, 30] }
+
+[[layer]]
+name = "Mitscheppern"
+gain = -11
+sound = { "osc1" = { "enabled" = false }, "noise" = { "enabled" = true, "color" = "white", "level" = 1.0 }, "filter2" = { "enabled" = true, "kind" = "hp12", "cutoff" = 38 } }
+body = [[2350, 0.05, 0], [3900, 0.045, -1], [6100, 0.04, -2], [9200, 0.03, -4], [12800, 0.025, -7]]
+curves = { "gain" = [[0, -50], [0.008, -50], [0.02, 0], [1.2, 0], [1.236, -50]] }
+wander = { "gain" = [9, 55] }
+
+[[layer]]
+name = "Netzbrummen"
+gain = -20
+sound = { "osc1" = { "enabled" = true, "shape" = "saw", "level" = 0.8 }, "filter1" = { "enabled" = true, "kind" = "lp24", "cutoff" = 900, "resonance" = 0.0 }, "osc2" = { "enabled" = true, "shape" = "pulse", "octave" = 1, "level" = 0.5 }, "distortion" = { "enabled" = true, "kind" = "tube", "drive" = 12.0 } }
+notes = [[0, 1.7, 31, 1]]
+curves = { "gain" = [[0, -30], [0.03, 0], [1.2, 0], [1.24, -90]] }
+wander = { "gain" = [1.5, 9] }
+
+[[layer]]
+name = "Gehäuse"
+gain = -7
+sound = { "osc1" = { "enabled" = false }, "noise" = { "enabled" = true, "color" = "pink", "level" = 1.0 }, "filter1" = { "enabled" = true, "kind" = "lp12", "cutoff" = 1500, "resonance" = 0.0 }, "filter2" = { "enabled" = true, "kind" = "hp12", "cutoff" = 38 }, "env1" = { "attack" = 0.0, "decay" = 0.018, "sustain" = 0.0, "release" = 0.018 }, "voice" = { "velocity_amount" = 1.0 } }
+notes = [[0.02, 0.056, 60, 0.8], [0.22, 0.256, 60, 1.0], [0.42, 0.456, 60, 0.9333], [0.62, 0.656, 60, 0.8667], [0.82, 0.856, 60, 0.8], [1.02, 1.056, 60, 1.0]]
+body = [[64, 0.14, 0], [97, 0.12, -1], [168, 0.09, -4], [290, 0.07, -7]]
+dry = 0.3
+
+[[layer]]
+name = "Relais"
+gain = -14
+sound = { "osc1" = { "enabled" = false }, "noise" = { "enabled" = true, "color" = "white", "level" = 1.0 }, "filter1" = { "enabled" = true, "kind" = "lp12", "cutoff" = 16000, "resonance" = 0.0 }, "filter2" = { "enabled" = true, "kind" = "hp12", "cutoff" = 38 }, "env1" = { "attack" = 0.0, "decay" = 0.003, "sustain" = 0.0, "release" = 0.003 }, "voice" = { "velocity_amount" = 1.0 } }
+notes = [[0.02, 0.026, 60, 0.8], [0.2, 0.206, 60, 0.5], [0.22, 0.226, 60, 1.0], [0.4, 0.406, 60, 0.5], [0.42, 0.426, 60, 0.9333], [0.6, 0.606, 60, 0.5], [0.62, 0.626, 60, 0.8667], [0.8, 0.806, 60, 0.5], [0.82, 0.826, 60, 0.8], [1.0, 1.006, 60, 0.5], [1.02, 1.026, 60, 1.0], [1.2, 1.206, 60, 0.5]]
+body = [[640, 0.05, 0], [1130, 0.06, -2], [2210, 0.07, -5], [3470, 0.05, -8], [5200, 0.04, -12], [8200, 0.03, -8]]
+dry = 0.5
+
+[[layer]]
+name = "Zug im Stand"
+gain = -15
+sound = { "osc1" = { "enabled" = false }, "noise" = { "enabled" = true, "color" = "pink", "level" = 1.0 }, "filter1" = { "enabled" = true, "kind" = "lp24", "cutoff" = 170, "resonance" = 0.2 }, "filter2" = { "enabled" = true, "kind" = "hp12", "cutoff" = 38 } }
+curves = { "gain" = [[0, -30], [0.03, 0], [1.2, 0], [1.24, -90]] }
+wander = { "gain" = [3, 9] }

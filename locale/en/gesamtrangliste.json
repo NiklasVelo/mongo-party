@@ -1,0 +1,33 @@
+{
+	"Gesamtrangliste …": "Overall leaderboard …",
+	"Gesamtrangliste": "Overall leaderboard",
+	"Woche": {
+		"contexts": {
+			"Zeitraum": "This week"
+		}
+	},
+	"Monat": {
+		"contexts": {
+			"Zeitraum": "This month"
+		}
+	},
+	"Platz": "Rank",
+	"Noch einmal laden": "Try again",
+	"Lade Rangliste …": "Loading leaderboard …",
+	"Die Gesamtrangliste gibt es noch nicht. Sie kommt mit dem nächsten Update unseres Servers.": "The overall leaderboard isn't available yet. It will arrive with our next server update.",
+	"Die Gesamtrangliste ist gerade nicht erreichbar. Prüf deine Internetverbindung oder versuch es gleich noch einmal.": "The overall leaderboard can't be reached right now. Check your internet connection or try again in a moment.",
+	"Noch hat niemand Punkte. Spiel eine Runde und hol dir Platz 1!": "Nobody has any points yet. Play a round and take first place!",
+	"Hier stehen die ersten %d von %d Spielern.": "Showing the top %d of %d players.",
+	"In jedem Minispiel: bis zu %d Punkte für deinen besten Platz in einer Bestenliste und 1 Punkt pro Sieg, höchstens %d. Es zählen nur Runden auf unseren Servern.": "In every minigame: up to %d points for your best place on a leaderboard and 1 point per win, %d at most. Only rounds on our servers count.",
+	"Die Woche läuft von Montag 0 Uhr bis Sonntag 24 Uhr (deutsche Zeit).": "The week runs from Monday 00:00 to Sunday 24:00 (German time).",
+	"Der Monat beginnt am Ersten um 0 Uhr (deutsche Zeit).": "The month starts on the 1st at 00:00 (German time).",
+	"Melde dich an, um deinen Platz zu sehen.": "Log in to see your rank.",
+	"Du hast hier noch keine Punkte.": "You don't have any points here yet.",
+	"Noch %d Tag.": {
+		"plural": "Noch %d Tage.",
+		"forms": [
+			"%d day left.",
+			"%d days left."
+		]
+	}
+}

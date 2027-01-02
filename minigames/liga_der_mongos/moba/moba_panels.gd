@@ -9,6 +9,7 @@ extends RefCounted
 const AbilityDef := preload("res://minigames/liga_der_mongos/moba/ability_def.gd")
 const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const MobaActions := preload("res://minigames/liga_der_mongos/moba/moba_actions.gd")
+const PadPlay := preload("res://minigames/shared/pad_play.gd")
 const Symbols := preload("res://minigames/liga_der_mongos/moba/moba_symbols.gd")
 
 const TEAM_SYMBOLS: Array[String] = ["sonne", "mond"]
@@ -184,7 +185,7 @@ class Abilities extends Tafel:
 		if slot < 0:
 			return
 		var ability: AbilityDef = me.def.abilities[slot]
-		var text := Loc.t(ability.description)
+		var text := Keybinds.fill(Loc.t(PadPlay.text(ability.description))) # loc
 		var wide := minf(640.0, ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 32.0)
 		var place := Rect2(size.x * 0.5 - wide * 0.5, -34.0, wide, 32.0)
 		draw_style_box(Draw.panel(ability.color), place)
@@ -323,7 +324,7 @@ class Sheet extends Tafel:
 		var rows: Array = []
 		for slot in 4:
 			var ability: AbilityDef = me.def.abilities[slot]
-			var text := Loc.t(ability.description)
+			var text := Keybinds.fill(Loc.t(PadPlay.text(ability.description))) # loc
 			var tall := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, WIDTH - 82.0, 14).y
 			rows.append([ability, text, y])
 			y += maxf(50.0, 26.0 + tall)
@@ -332,7 +333,7 @@ class Sheet extends Tafel:
 		draw_circle(Vector2(32, 32), 22.0, me.def.color.darkened(0.45))
 		Symbols.draw(self, me.def.id, Vector2(32, 32), 13.0, Color.WHITE)
 		Draw.title(self, Vector2(64, 30), Loc.t("Du bist %s (%s)") % [Loc.t(me.def.display_name), Loc.t(me.def.role)], 21, me.def.color.lightened(0.35), WIDTH - 76.0)
-		Draw.text(self, Vector2(64, 49), Loc.t("Taste halten: zielen · loslassen: wirken"), 13, PartyTheme.SOFT, WIDTH - 76.0)
+		Draw.text(self, Vector2(64, 49), Keybinds.fill(Loc.t(PadPlay.text("Taste halten: zielen · loslassen: wirken"))), 13, PartyTheme.SOFT, WIDTH - 76.0) # loc
 		for slot in 4:
 			var ability: AbilityDef = rows[slot][0]
 			var top: float = rows[slot][2]
