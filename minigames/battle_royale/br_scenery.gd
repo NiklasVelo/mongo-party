@@ -13,6 +13,7 @@ extends RefCounted
 
 const Mesher := preload("res://minigames/battle_royale/br_mesher.gd")
 const BrPlaces := preload("res://minigames/battle_royale/br_places.gd")
+const BigScenery := preload("res://minigames/battle_royale/br_scenery_big.gd")
 const Kind := Mesher.Kind
 
 const TILE := 64.0
@@ -332,18 +333,21 @@ func _plant() -> void:
 	for kind: String in kinds:
 		plant_heights.append((kinds[kind] as Mesh).get_aabb().end.y * 1.3)
 	var count: int = PLANTS[Settings.quality]
-	var cells := int(256.0 / FINE_TILE)
+	var area: Rect2 = _map.area()
+	var cells := int(area.size.x / FINE_TILE)
 	for cz in cells:
 		for cx in cells:
-			var corner := Vector2(cx, cz) * FINE_TILE - Vector2(128, 128)
+			var corner := Vector2(cx, cz) * FINE_TILE + area.position
 			var middle := Vector3(corner.x + FINE_TILE * 0.5, 0, corner.y + FINE_TILE * 0.5)
 			var found := {} # Art -> [Transform3D]
 			for i in count:
 				var x := corner.x + rng.randf() * FINE_TILE
 				var z := corner.y + rng.randf() * FINE_TILE
 				var pick := rng.randf()
+				if not _map.is_meadow(x, z):
+					continue
 				var y: float = _map.ground_y(x, z)
-				if y < 0.8 or not _map.is_meadow(x, z):
+				if y < 0.8:
 					continue
 				var kind := _plant_kind(_biome(x, z), pick)
 				if kind == "":
@@ -371,6 +375,8 @@ func _plant() -> void:
 
 
 static func _plant_kind(biome: int, pick: float) -> String:
+	if biome > HARBOR:
+		return BigScenery.plant_kind(biome, pick)
 	match biome:
 		FOREST:
 			return "farn" if pick < 0.5 else ("pilz" if pick < 0.6 else ("gras" if pick < 0.9 else "stein"))
@@ -540,10 +546,10 @@ func gable(center: Vector3, width: float, depth: float, height: float, roof: Col
 
 ## Zierde rund um ein Haus. openings: Seite -> [[Lage, Breite, unten, oben, Stockwerk], ...].
 func house(c: Vector3, w: float, d: float, door: String, wall_color: Color, style: String, wood: bool, openings: Dictionary, index: int) -> void:
-	var biome := _biome(c.x, c.z)
+	var biome: int = _map.house_look(c.x, c.z)
 	var part := fine(c)
 	var shutter: Color = SHUTTERS[index % SHUTTERS.size()]
-	var floors := 2 if style == "stock" else 1
+	var floors: int = _map.FLOORS.get(style, 1)
 	for side: String in ["n", "s", "w", "o"]:
 		var frame := _side_frame(c, w, d, side)
 		var length := w if side in ["n", "s"] else d
@@ -554,8 +560,8 @@ func house(c: Vector3, w: float, d: float, door: String, wall_color: Color, styl
 		for s: float in [-1.0, 1.0]:
 			_on(part, frame, Vector2(s * (length / 2.0 - 0.09), top / 2.0), Vector3(0.18, top, 0.05), corner, Kind.PLAIN)
 		_on(part, frame, Vector2(0, top - 0.1), Vector3(length, 0.2, 0.05), corner, Kind.PLAIN)
-		if floors == 2:
-			_on(part, frame, Vector2(0, 3.1), Vector3(length + 0.1, 0.26, 0.09), TRIM.darkened(0.1), Kind.PLAIN)
+		for level in range(1, floors):
+			_on(part, frame, Vector2(0, level * 3.2 - 0.1), Vector3(length + 0.1, 0.26, 0.09), TRIM.darkened(0.1), Kind.PLAIN)
 		if style == "giebel" and not wood and biome == TOWN: # Fachwerk: Streben an den Ecken
 			for s: float in [-1.0, 1.0]:
 				_on(part, frame, Vector2(s * (length / 2.0 - 0.85), 1.9), Vector3(0.14, 1.95, 0.045), BEAM, Kind.PLAIN, s * 0.62)
@@ -946,13 +952,10 @@ func crane_part(at: Transform3D, size: Vector3) -> void:
 func landmark(id: String, foot: Vector3, tall: float, turn: float) -> void:
 	var part := solid(foot)
 	var frame := Transform3D(Basis(Vector3.UP, turn), foot)
-	var name := ""
-	for place in BrPlaces.PLACES:
-		if place["id"] == id:
-			name = place["name"]
+	var name := BrPlaces.name_of(id)
 	var tones: Dictionary = { "town": Color(0.62, 0.14, 0.16), "forest": Color(0.16, 0.34, 0.2), "mountain": Color(0.24, 0.3, 0.55), "lake": Color(0.05, 0.42, 0.55),
 			"western": Color(0.5, 0.22, 0.1), "harbor": Color(0.16, 0.17, 0.2) }
-	var tone: Color = tones[id]
+	var tone: Color = tones[id] if tones.has(id) else BigScenery.SIGNS[id]
 	var wide := 9.0
 	for s: float in [-1.0, 1.0]:
 		part.box(frame * Transform3D(Basis.IDENTITY, Vector3(s * 3.4, tall / 2.0, 0)), Vector3(0.14, tall, 0.14), IRON, Kind.METAL)
@@ -973,6 +976,8 @@ func _emblem(part: Mesher.Part, id: String, at: Transform3D) -> void:
 	var base := at.origin.y - 5.0
 	var put := func(size: Vector3, pos: Vector3, color: Color, kind: int, turn := Vector3.ZERO) -> void:
 		part.box(at * Transform3D(Basis.from_euler(turn), pos), size, color, kind, base)
+	if BigScenery.SIGNS.has(id):
+		BigScenery.emblem(id, put)
 	match id:
 		"town": # Münze
 			var coin := Mesher.Part.new()
@@ -1051,18 +1056,21 @@ func _backdrop() -> void:
 	var part := Mesher.Part.new()
 	var own := RandomNumberGenerator.new()
 	own.seed = 9
+	var middle := Vector3(_map.center.x, 0, _map.center.y)
+	var more: float = _map.half - 128.0 # große Insel: alles weiter draußen
 	for i in 17: # Felsen und kleine Inseln im Meer
 		var way := Vector3.RIGHT.rotated(Vector3.UP, TAU * i / 17.0 + own.randf() * 0.25)
 		var far := own.randf_range(190.0, 380.0)
 		var size := far * own.randf_range(0.03, 0.09)
 		var green := i % 3 == 0
-		part.rock(Vector3(size * 1.6, size * (0.45 if green else 0.9), size * 1.3), way * far + Vector3(0, -1.0, 0), Color(0.5, 0.44, 0.4, Mesher.CAP_MOSS if green else 1.0), Kind.ROCK, own, 0.22, 9, 5, -4.0)
+		var rock_at := middle + way * (far + more * 1.5)
+		part.rock(Vector3(size * 1.6, size * (0.45 if green else 0.9), size * 1.3), rock_at + Vector3(0, -1.0, 0), Color(0.5, 0.44, 0.4, Mesher.CAP_MOSS if green else 1.0), Kind.ROCK, own, 0.22, 9, 5, -4.0)
 		if green:
 			for k in 6:
-				var spot := way * far + Vector3(own.randf_range(-0.8, 0.8) * size, size * 0.3, own.randf_range(-0.7, 0.7) * size)
+				var spot := rock_at + Vector3(own.randf_range(-0.8, 0.8) * size, size * 0.3, own.randf_range(-0.7, 0.7) * size)
 				part.cone(size * 0.12, 0.0, size * 0.5, spot, Color(0.16, 0.36, 0.2), Kind.LEAF, 6)
 	# Leuchtturm im Nordwesten
-	var foot := Vector3(-152, -0.7, -150)
+	var foot := middle + Vector3(-152 - more, -0.7, -150 - more)
 	part.rock(Vector3(13, 5, 11), foot, Color(0.5, 0.46, 0.43, Mesher.CAP_MOSS), Kind.ROCK, own, 0.18, 10, 5, -4.0)
 	for i in 5:
 		part.cone(2.6 - i * 0.28, 2.32 - i * 0.28, 3.6, foot + Vector3(0, 4.4 + i * 3.6, 0), Color(0.86, 0.2, 0.17) if i % 2 == 0 else Color(0.95, 0.94, 0.9), Kind.PLASTER, 12, Vector3.ZERO, -4.0)
@@ -1071,7 +1079,7 @@ func _backdrop() -> void:
 	part.cone(1.5, 0.0, 1.3, foot + Vector3(0, 24.4, 0), Color(0.86, 0.2, 0.17), Kind.PLAIN, 10)
 	for i in 5: # Segelboote
 		var way := Vector3.RIGHT.rotated(Vector3.UP, 0.7 + i * 1.23)
-		var at := way * (185.0 + i * 13.0) + Vector3(0, -0.6, 0)
+		var at := middle + way * (185.0 + i * 13.0 + more * 1.5) + Vector3(0, -0.6, 0)
 		var turn := own.randf() * TAU
 		var spot := Transform3D(Basis(Vector3.UP, turn), at)
 		part.box(spot * Transform3D(Basis.IDENTITY, Vector3(0, 0.4, 0)), Vector3(7, 1.2, 2.2), Color(0.95, 0.94, 0.9), Kind.PLAIN)

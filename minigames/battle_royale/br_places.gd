@@ -3,7 +3,8 @@ extends RefCounted
 ## Reine Anzeige: Der Kartenaufbau (br_map.gd) weiß davon nichts, die Kennungen sieht kein Spieler.
 
 const BrMap := preload("res://minigames/battle_royale/br_map.gd")
-const MAP_SIZE := BrMap.HALF * 2.0
+## Ausschnitt der kleinen Insel (x/z in Metern)
+const AREA := Rect2(-BrMap.HALF, -BrMap.HALF, BrMap.HALF * 2.0, BrMap.HALF * 2.0)
 
 ## "at": Mitte des Ortes (x/z in Metern), Berg und See ein Stück auseinandergerückt, damit beide Schilder Platz haben.
 ## Namen mit Stabreim; im Englischen eigene, keine Übersetzung. Jeder nennt etwas, das man dort sieht.
@@ -16,10 +17,26 @@ const PLACES: Array[Dictionary] = [ # loc
 	{ "id": "harbor", "at": Vector2(80, 76), "name": "Kran-Kai" },
 ]
 
+## Was die große Insel (br_map_big.gd) dazubekommt.
+const MORE_PLACES: Array[Dictionary] = [ # loc
+	{ "id": "power", "at": Vector2(84, -206), "name": "Kurzschluss-Kraftwerk" },
+	{ "id": "temple", "at": Vector2(20, -304), "name": "Tempel-Trümmer" },
+	{ "id": "airfield", "at": Vector2(-140, -318), "name": "Pannen-Piste" },
+	{ "id": "volcano", "at": Vector2(-304, -300), "name": "Krawall-Krater" },
+	{ "id": "blocks", "at": Vector2(-320, -130), "name": "Platten-Palast" },
+	{ "id": "castle", "at": Vector2(-306, 50), "name": "Grusel-Gemäuer" },
+	{ "id": "camp", "at": Vector2(-206, 90), "name": "Camping-Chaos" },
+	{ "id": "farm", "at": Vector2(-200, -24), "name": "Kuhfladen-Koppel" },
+	{ "id": "swamp", "at": Vector2(-206, -192), "name": "Matsch-Moor" },
+	{ "id": "fair", "at": Vector2(-62, -204), "name": "Rummel-Ruine" },
+]
+
 ## Schriftgröße: Auf dem Bildschirm sollen es auch im kleinen Fenster MIN_PIXELS sein.
 const FONT_SIZE := 17
 const FONT_MAX := 24
 const MIN_PIXELS := 12.0
+## Auf der großen Insel stehen 16 Schilder statt sechs: Größer passte die Schrift nicht.
+const FONT_MAX_BIG := 20
 const PAD := Vector2(5, 3)
 ## Zeilenabstand als Vielfaches der Schriftgröße (enger als sonst, damit die Schilder klein bleiben)
 const LINE := 1.05
@@ -34,9 +51,22 @@ const COST_LINE := 8.0
 const STAY := 3.0
 
 
+## Alle Orte dieser Insel.
+static func all(big: bool) -> Array[Dictionary]:
+	return PLACES + MORE_PLACES if big else PLACES
+
+
+## Name eines Ortes (deutsch).
+static func name_of(id: String) -> String:
+	for place in all(true):
+		if place["id"] == id:
+			return place["name"]
+	return ""
+
+
 ## Schriftgröße bei diesem Maßstab des Fensters (1 = 1280 x 720).
-static func font_size(window_scale: float) -> int:
-	return clampi(ceili(MIN_PIXELS / maxf(window_scale, 0.1)), FONT_SIZE, FONT_MAX)
+static func font_size(window_scale: float, big := false) -> int:
+	return clampi(ceili(MIN_PIXELS / maxf(window_scale, 0.1)), FONT_SIZE, FONT_MAX_BIG if big else FONT_MAX)
 
 
 ## Name in zwei möglichst gleich breiten Zeilen, getrennt am Leerzeichen, sonst nach einem Bindestrich.
@@ -66,39 +96,80 @@ static func plate_size(font: Font, text: String, size: int) -> Vector2:
 ## line: [von, nach] oder leer, alles in Kartenpixeln;
 ## old: Verschiebungen vom letzten Mal. Liefert je Ort die Verschiebung in Metern.
 ## Überlappen können sich Schilder nie: Es beginnt mit einer Lage ohne Überlappung (die letzte oder alle am Ort
-## selbst), und jedes rückt nur dorthin, wo gerade kein anderes steht.
+## selbst), und jedes rückt nur dorthin, wo gerade kein anderes steht. places und area: Orte und Ausschnitt dieser Insel.
 static func arrange(sizes: Array[Vector2], edge: float, own: Rect2, marks: Array[Rect2], circles: Array, line: Array,
-		old: Array[Vector2] = []) -> Array[Vector2]:
+		old: Array[Vector2] = [], places: Array[Dictionary] = PLACES, area := AREA) -> Array[Vector2]:
 	var result: Array[Vector2] = old.duplicate()
-	var plates := _plates(result, sizes, edge)
+	var wide := area.size.x / AREA.size.x # gleich viele Kartenpixel auf beiden Inseln
+	var plates := _plates(result, sizes, edge, places, area)
 	if plates.is_empty() or _overlapping(plates):
-		result.resize(PLACES.size())
+		result.resize(places.size())
 		result.fill(Vector2.ZERO)
-		plates = _plates(result, sizes, edge)
-	for step in PLACES.size() * 2: # zweimal: Beim zweiten Mal haben die anderen schon Platz gemacht
-		var i := step % PLACES.size()
+		plates = _plates(result, sizes, edge, places, area)
+		_spread(result, plates, sizes, edge, places, area)
+	for step in places.size() * 2: # zweimal: Beim zweiten Mal haben die anderen schon Platz gemacht
+		var i := step % places.size()
 		var best: Vector2 = result[i]
 		var best_cost := _cost(plates[i], best, own, marks, circles, line) - STAY
+		if best_cost <= 0.0:
+			continue # besser geht es nicht
 		for dy in SHIFTS_Y:
 			for dx in SHIFTS_X:
-				var shift := Vector2(dx, dy)
-				var plate := plate_rect(i, shift, sizes[i], edge)
+				var shift := Vector2(dx, dy) * wide
+				var plate := plate_rect(places[i], shift, sizes[i], edge, area)
 				var cost := _cost(plate, shift, own, marks, circles, line)
 				if cost < best_cost and not _hits_other(plate, i, plates):
 					best_cost = cost
 					best = shift
 		result[i] = best
-		plates[i] = plate_rect(i, best, sizes[i], edge)
+		plates[i] = plate_rect(places[i], best, sizes[i], edge, area)
 	# Festgefahren (die Nachbarn lassen keinen Platz): noch einmal, alle vom Ort selbst aus
 	if own.has_area() and not old.is_empty() and plates.any(func(plate: Rect2) -> bool: return plate.intersects(own)):
-		return arrange(sizes, edge, own, marks, circles, line)
+		return arrange(sizes, edge, own, marks, circles, line, [], places, area)
+	if own.has_area():
+		for i in plates.size():
+			if plates[i].intersects(own):
+				for space: float in [0.0, -7.0]: # notfalls reicht es, wenn die Mitte des Pfeils frei bleibt
+					if plates[i].intersects(own.grow(space)):
+						_dodge(i, result, plates, sizes, edge, own.grow(space), places, area)
 	return result
 
 
-static func _plates(shifts: Array[Vector2], sizes: Array[Vector2], edge: float) -> Array[Rect2]:
+## Letzter Ausweg, wenn es eng ist: ein Schild, das den eigenen Pfeil verdeckt, auf den nächsten freien Fleck in feineren Schritten setzen.
+static func _dodge(index: int, shifts: Array[Vector2], plates: Array[Rect2], sizes: Array[Vector2], edge: float, own: Rect2, places: Array[Dictionary], area: Rect2) -> void:
+	var best := INF
+	for iz in range(-20, 21):
+		for ix in range(-20, 21):
+			var shift := Vector2(ix, iz) * 3.0 * area.size.x / AREA.size.x
+			var plate := plate_rect(places[index], shift, sizes[index], edge, area)
+			if shift.length() < best and not plate.intersects(own) and not _hits_other(plate, index, plates):
+				best = shift.length()
+				shifts[index] = shift
+				plates[index] = plate
+
+
+## Stünden zwei Schilder schon am Ort selbst übereinander (nur auf der großen Insel), weicht das hintere auf den nächsten freien Platz aus.
+static func _spread(shifts: Array[Vector2], plates: Array[Rect2], sizes: Array[Vector2], edge: float, places: Array[Dictionary], area: Rect2) -> void:
+	var wide := area.size.x / AREA.size.x
+	for i in plates.size():
+		var before := plates.slice(0, i)
+		if not before.any(func(other: Rect2) -> bool: return plates[i].grow(2.0).intersects(other)):
+			continue
+		var best := INF
+		for dy in SHIFTS_Y:
+			for dx in SHIFTS_X:
+				var shift := Vector2(dx, dy) * wide
+				var plate := plate_rect(places[i], shift, sizes[i], edge, area)
+				if shift.length() < best and not before.any(func(other: Rect2) -> bool: return plate.grow(2.0).intersects(other)):
+					best = shift.length()
+					shifts[i] = shift
+					plates[i] = plate
+
+
+static func _plates(shifts: Array[Vector2], sizes: Array[Vector2], edge: float, places: Array[Dictionary], area: Rect2) -> Array[Rect2]:
 	var plates: Array[Rect2] = []
 	for i in shifts.size():
-		plates.append(plate_rect(i, shifts[i], sizes[i], edge))
+		plates.append(plate_rect(places[i], shifts[i], sizes[i], edge, area))
 	return plates
 
 
@@ -132,8 +203,8 @@ static func _cost(plate: Rect2, shift: Vector2, own: Rect2, marks: Array[Rect2],
 
 
 ## Schild des Ortes auf einer Karte dieser Kantenlänge, immer ganz auf der Karte.
-static func plate_rect(index: int, shift: Vector2, size: Vector2, edge: float) -> Rect2:
-	var center: Vector2 = ((PLACES[index]["at"] as Vector2) + shift) / MAP_SIZE * edge + Vector2(edge, edge) / 2.0
+static func plate_rect(place: Dictionary, shift: Vector2, size: Vector2, edge: float, area := AREA) -> Rect2:
+	var center: Vector2 = ((place["at"] as Vector2) + shift - area.position) / area.size * edge
 	return Rect2((center - size / 2.0).clamp(Vector2(4, 4), Vector2(edge - 4.0, edge - 4.0) - size).round(), size)
 
 

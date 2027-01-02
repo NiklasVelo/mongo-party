@@ -23,6 +23,9 @@ const MIND_THE_GAP := "Bitte achten Sie auf den Höhenunterschied zwischen Zug u
 const COLORS := {
 	"town": Color(0.75, 0.16, 0.14), "harbor": Color(0.14, 0.36, 0.66), "mountain": Color(0.48, 0.32, 0.64),
 	"lake": Color(0.12, 0.6, 0.66), "forest": Color(0.2, 0.48, 0.24), "western": Color(0.86, 0.5, 0.14),
+	"power": Color(0.95, 0.72, 0.1), "temple": Color(0.1, 0.5, 0.4), "airfield": Color(0.36, 0.55, 0.72), "volcano": Color(0.9, 0.3, 0.08),
+	"blocks": Color(0.45, 0.47, 0.5), "castle": Color(0.34, 0.16, 0.42), "camp": Color(0.16, 0.66, 0.78), "farm": Color(0.55, 0.62, 0.16),
+	"swamp": Color(0.34, 0.4, 0.2), "fair": Color(0.86, 0.24, 0.5),
 }
 const TILES := Color(0.86, 0.85, 0.8)
 const GREY := Color(0.5, 0.5, 0.49)
@@ -69,12 +72,13 @@ var _panel: PanelContainer
 var _panel_text: Label
 var _panel_left := 0.0
 var _heads: Array[Vector3] = []
+var _close: Array = [] # die beiden nächsten Züge
 
 
 func setup(metro: BrMetro, map_root: Node3D, map: BrMap) -> void:
 	_metro = metro
 	_map_root = map_root
-	for place in BrPlaces.PLACES:
+	for place in BrPlaces.all(map.is_big()):
 		_places[place["id"]] = place["name"]
 	_material = ShaderMaterial.new()
 	_material.shader = MetroShader
@@ -82,7 +86,7 @@ func setup(metro: BrMetro, map_root: Node3D, map: BrMap) -> void:
 	_detail = Detail.new(metro, COLORS)
 	var start := Time.get_ticks_msec()
 	add_child(_root)
-	for stop in Line.STATIONS.size():
+	for stop in metro.line.count:
 		for list: Array[Node3D] in [_halls, _tubes]:
 			list.append(Node3D.new())
 			_root.add_child(list[-1])
@@ -93,7 +97,7 @@ func setup(metro: BrMetro, map_root: Node3D, map: BrMap) -> void:
 	for frame in metro.frames.size():
 		_draw_wagon(frame)
 	NetworkManager.log_info("U-Bahn: Bild in %d ms" % (Time.get_ticks_msec() - start))
-	for train in Line.TRAINS:
+	for train in metro.line.trains:
 		var middle := metro.wagon_node(train * Line.WAGONS + 1)
 		_rolling.append(Sfx.attach_loop("ubahn_fahrt", middle, -60.0, 12.0))
 		_arriving.append(null)
@@ -115,7 +119,7 @@ func sample() -> Node3D:
 
 
 func _name_of(stop: int) -> String:
-	return Loc.t(_places[Line.STATIONS[stop]["place"]])
+	return Loc.t(_places[Line.station(stop)["place"]])
 
 
 func _node(part: Mesher.Part, parent: Node3D, reach := 0.0) -> MeshInstance3D:
@@ -142,7 +146,7 @@ static func _lit(color: Color, bright: float) -> Color:
 func _draw_hall(stop: int) -> void:
 	var part := Mesher.Part.new()
 	var fine := Mesher.Part.new()
-	var station: Dictionary = Line.STATIONS[stop]
+	var station: Dictionary = Line.station(stop)
 	var tone: Color = COLORS[station["place"]]
 	for entry: Array in _metro.boxes:
 		if entry[0] != stop:
@@ -203,9 +207,9 @@ func _draw_hall(stop: int) -> void:
 ## Abfahrtsanzeiger: wohin der nächste Zug fährt und in wie vielen Sekunden er kommt. Sie hängen so, dass man von jeder Stelle des
 ## Bahnsteigs eine lesen kann; an Bahnsteigen mit nur einem Gleis steht nur dessen Zug.
 func _draw_boards(stop: int, part: Mesher.Part) -> void:
-	var station: Dictionary = Line.STATIONS[stop]
+	var station: Dictionary = Line.station(stop)
 	var away: float = -station["stairs"][0][1]
-	var both: Array = range(Line.TRAINS)
+	var both: Array = [0, 1]
 	match station["kind"]:
 		Line.Kind.SIDE:
 			for side: float in [-1.0, 1.0]:
@@ -222,9 +226,10 @@ func _draw_boards(stop: int, part: Mesher.Part) -> void:
 					_draw_board(part, stop, side * 7.75, v, [train_at_side(stop, side)])
 
 
-## Welcher Zug auf dem Gleis bei u > 0 (side 1) bzw. u < 0 (side -1) hält: Es wird rechts gefahren.
+## Welcher Zug auf dem Gleis bei u > 0 (side 1) bzw. u < 0 (side -1) hält: Es wird rechts gefahren. Zug 0 steht für alle seiner
+## Richtung (gerade Nummern), Zug 1 für die der anderen.
 static func train_at_side(stop: int, side: float) -> int:
-	return 0 if side * Line.STATIONS[stop]["way"] > 0.0 else 1
+	return 0 if side * Line.station(stop)["way"] > 0.0 else 1
 
 
 func _draw_board(part: Mesher.Part, stop: int, u: float, v: float, trains: Array, wide := 2.9) -> void:
@@ -238,7 +243,7 @@ func _draw_board(part: Mesher.Part, stop: int, u: float, v: float, trains: Array
 		add.call(Vector3(0, s * (tall / 2.0 + 0.025), 0), Vector3(wide + 0.1, 0.05, 0.26), Color(0.3, 0.32, 0.36), METAL)
 		add.call(Vector3(s * (wide / 2.0 + 0.025), 0, 0), Vector3(0.05, tall, 0.26), Color(0.3, 0.32, 0.36), METAL)
 		add.call(Vector3(s * wide * 0.36, (Line.CEILING - y + tall / 2.0) / 2.0, 0), Vector3(0.06, Line.CEILING - y - tall / 2.0, 0.06), GREY, METAL)
-		add.call(Vector3(0, tall / 2.0 - 0.07, s * 0.104), Vector3(wide, 0.1, 0.012), COLORS[Line.STATIONS[stop]["place"]], PLAIN)
+		add.call(Vector3(0, tall / 2.0 - 0.07, s * 0.104), Vector3(wide, 0.1, 0.012), COLORS[Line.station(stop)["place"]], PLAIN)
 		add.call(Vector3(s * wide * 0.2, -0.04, s * 0.102), Vector3(0.015, tall - 0.24, 0.01), Color(0.2, 0.2, 0.22), PLAIN)
 	for s: float in [-1.0, 1.0]:
 		var face := Transform3D(Basis(Vector3.UP, 0.0 if s > 0.0 else PI), Vector3.ZERO)
@@ -295,7 +300,7 @@ func _wall_name(stop: int, u: float, v: float, y: float, way: float, tall: float
 
 ## Gleise in der Halle; im Hauptbahnhof auch die, die ins Nichts führen.
 func _draw_tracks(part: Mesher.Part, stop: int, bar: Callable) -> void:
-	var kind: Line.Kind = Line.STATIONS[stop]["kind"]
+	var kind: Line.Kind = Line.station(stop)["kind"]
 	var tracks: Array = [[Line.TRACK if kind == Line.Kind.SIDE else Line.TRACK_ISLAND, Line.HALF_HALL]]
 	if kind == Line.Kind.MAIN:
 		for u in Line.DEAD_TRACKS:
@@ -315,8 +320,8 @@ func _draw_tracks(part: Mesher.Part, stop: int, bar: Callable) -> void:
 
 ## Stufen auf dem Keil, Wangen und Handlauf. Nach oben kommt Tageslicht dazu.
 func _draw_stairs(part: Mesher.Part, stop: int) -> void:
-	for index in Line.stairs().size():
-		var stair: Array = Line.stairs()[index]
+	for index in _metro.stairs.size():
+		var stair: Array = _metro.stairs[index]
 		if stair[0] != stop:
 			continue
 		var level := _metro.levels[index]
@@ -443,7 +448,7 @@ func _draw_entrances(map: BrMap) -> void:
 	for entry: Array in _metro.boxes:
 		var box: AABB = entry[1]
 		var at := Transform3D(Basis.IDENTITY, box.get_center())
-		var tone: Color = COLORS[Line.STATIONS[entry[0]]["place"]]
+		var tone: Color = COLORS[Line.station(entry[0])["place"]]
 		if entry[2] == Look.RIM:
 			var post := box.size.x < 0.25 and box.size.z < 0.25
 			part.box(at, box.size, Color(0.3, 0.32, 0.36) if post else Color(0.72, 0.7, 0.66), kinds.METAL if post else kinds.PLASTER, box.end.y - 1.4)
@@ -595,7 +600,7 @@ func _wagon_mesh(wagon: int, x: float, y: float, z: float) -> Array:
 func update(delta: float, eye: Vector3, ride: int) -> void:
 	var below := ride >= 0 or _metro.is_below(eye)
 	var stair_near := INF
-	for stair: Array in Line.stairs():
+	for stair: Array in _metro.stairs:
 		stair_near = minf(stair_near, Line.hole(stair).get_center().distance_to(Vector2(eye.x, eye.z)))
 	_root.visible = below or stair_near < 45.0
 	_metro.visible = _root.visible
@@ -607,7 +612,8 @@ func update(delta: float, eye: Vector3, ride: int) -> void:
 		_sun.shadow_opacity = 0.0 if below else 1.0 # die Häuser oben werfen hier keine; nicht abschalten, das wäre eine neue Shader-Variante
 	_heads.clear()
 	var ways: Array[Vector3] = []
-	for train in Line.TRAINS:
+	_close = _near_trains(eye)
+	for train: int in _close:
 		var front := _metro.frames[train * Line.WAGONS]
 		_heads.append(front * Vector3(0, 0.45, -BrMetro.INSIDE.z - 0.3))
 		ways.append(-front.basis.z)
@@ -619,7 +625,7 @@ func update(delta: float, eye: Vector3, ride: int) -> void:
 		for leaf: Array in _leaves[frame]:
 			var open: float = smoothstep(0.0, 1.0, state["door"]) * sides[leaf[1]]
 			(leaf[0] as Node3D).position.z = leaf[2] * 0.76 * open
-	for train in Line.TRAINS:
+	for train in _metro.line.trains:
 		_sounds(train, below)
 		_events(train, eye, ride)
 	_board_wait -= delta
@@ -632,25 +638,35 @@ func update(delta: float, eye: Vector3, ride: int) -> void:
 		_panel.visible = _panel_left > 0.0
 
 
+## Die beiden Züge, deren Scheinwerfer der Shader rechnet: die nächsten (auf der kleinen Insel gibt es nur zwei).
+func _near_trains(eye: Vector3) -> Array:
+	var all: Array = range(_metro.line.trains)
+	if all.size() > 2:
+		var away := all.map(func(train: int) -> float: return _metro.frames[train * Line.WAGONS].origin.distance_squared_to(eye))
+		all.sort_custom(func(a: int, b: int) -> bool: return away[a] < away[b])
+	return all.slice(0, 2)
+
+
 ## Zeichnet nur, was man von hier sehen kann: Die meisten Tunnel biegen so weit ab, dass man nicht bis in die nächste
 ## Haltestelle sieht.
 func _show_near(eye: Vector3, ride: int, below: bool) -> void:
-	var count := Line.STATIONS.size()
+	var line := _metro.line
+	var count := line.count
 	var halls: Array[int] = []
 	var tubes: Array[int] = []
 	var here := -1
 	if not below: # von oben durch die Treppen
-		for stair: Array in Line.stairs():
+		for stair: Array in _metro.stairs:
 			if Line.hole(stair).get_center().distance_to(Vector2(eye.x, eye.z)) < 45.0 and stair[0] not in halls:
 				halls.append(stair[0])
 	else:
 		here = _metro.hall_at(eye)
 		var stair := _metro.stairs_at(eye)
 		if here < 0 and stair >= 0:
-			here = Line.stairs()[stair][0]
+			here = _metro.stairs[stair][0]
 		if here >= 0:
 			halls = [here]
-			tubes = [here, posmod(here - 1, count)]
+			tubes = [here, line.next(here, -1)]
 		else:
 			var at := -1.0
 			if ride >= 0:
@@ -661,15 +677,15 @@ func _show_near(eye: Vector3, ride: int, below: bool) -> void:
 					at = ring[0]
 			if at >= 0.0:
 				var tube := tube_of(at)
-				halls = [tube, (tube + 1) % count]
-				tubes = [posmod(tube - 1, count), tube, (tube + 1) % count]
+				halls = [tube, line.next(tube, 1)]
+				tubes = [line.next(tube, -1), tube, line.next(tube, 1)]
 			else: # unklar: lieber alles
 				halls.assign(range(count))
 				tubes.assign(range(count))
 		for tube: int in tubes.duplicate(): # fast gerade Tunnel: dahinter liegt die nächste Haltestelle samt ihrem anderen Tunnel
 			if _open[tube]:
-				halls.append_array([tube, (tube + 1) % count])
-				tubes.append_array([posmod(tube - 1, count), (tube + 1) % count])
+				halls.append_array([tube, line.next(tube, 1)])
+				tubes.append_array([line.next(tube, -1), line.next(tube, 1)])
 	for i in count:
 		_halls[i].visible = i in halls
 		_tubes[i].visible = i in tubes
@@ -695,9 +711,9 @@ func _is_open(index: int) -> bool:
 
 ## Tunnel, in dessen Abschnitt diese Stelle der Strecke liegt (ab der Mitte der Haltestelle davor)
 func tube_of(s: float) -> int:
-	for i in range(_metro.line.stops.size() - 1, -1, -1):
-		if s >= _metro.line.stops[i]:
-			return i
+	for i in range(_metro.line.count - 1, -1, -1):
+		if s >= _metro.line.stops[_metro.line.ring[i]]:
+			return _metro.line.ring[i]
 	return 0
 
 
@@ -711,6 +727,7 @@ func _sounds(train: int, below: bool) -> void:
 	var player: AudioStreamPlayer3D = _rolling[train]
 	if player == null:
 		return
+	player.stream_paused = _metro.line.trains > 2 and train not in _close # große Insel: nur die beiden nächsten rechnen Ton
 	_set_loud(player, lerpf(-34.0, 0.0, sqrt(share)) + away if share > 0.01 and not arriving else -60.0)
 	player.pitch_scale = lerpf(0.72, 1.04, share)
 
@@ -760,7 +777,7 @@ func _call_arrival(train: int, now: Dictionary, eye: Vector3) -> void:
 	var eta: float = now["eta"]
 	if eta <= CALL and eta > 2.0 and _called[train] != now["stop"]:
 		_called[train] = now["stop"]
-		var next := posmod(int(now["stop"]) + Line.way_of(train), Line.STATIONS.size())
+		var next := _metro.line.next(now["stop"], Line.way_of(train))
 		_announce("%s\n%s" % [tr("Zug Richtung %s fährt ein.") % _name_of(next), Loc.t(MIND_THE_GAP)], eye)
 	if eta <= ARRIVAL and eta > SQUEAL and not is_instance_valid(_arriving[train]):
 		# Das Näherkommen steckt in der Aufnahme, deshalb weit zu hören; am Zug hängt sie nur für die Richtung
@@ -790,8 +807,8 @@ func _write_boards(eye: Vector3) -> void:
 		var goals := PackedStringArray()
 		var waits := PackedStringArray()
 		for train: int in entry[1]:
-			goals.append(_name_of(posmod(int(entry[0]) + Line.way_of(train), Line.STATIONS.size())))
-			waits.append(wait_text(_metro.line.wait_for(train, entry[0], _metro.time)))
+			goals.append(_name_of(_metro.line.next(entry[0], Line.way_of(train))))
+			waits.append(wait_text(_metro.line.wait_way(Line.way_of(train), entry[0], _metro.time)))
 		_fill(names, goals, float(entry[4]) * 0.7 - 0.2)
 		_fill(entry[3], waits, float(entry[4]) * 0.3 - 0.1)
 
@@ -864,7 +881,7 @@ func _announce(text: String, at: Vector3) -> void:
 ## Linie und Haltestellen für die Karte (x/z in Metern)
 func map_line() -> PackedVector2Array:
 	var points := PackedVector2Array()
-	var count := ceili(_metro.line.length / 4.0)
+	var count := mini(300, ceili(_metro.line.length / 4.0))
 	for i in count + 1:
 		points.append(_metro.line.at(_metro.line.length * i / count)[0])
 	return points
@@ -872,15 +889,15 @@ func map_line() -> PackedVector2Array:
 
 func map_stops() -> PackedVector2Array:
 	var points := PackedVector2Array()
-	for station in Line.STATIONS:
-		points.append(station["at"])
+	for stop in _metro.line.count:
+		points.append(Line.station(stop)["at"])
 	return points
 
 
 ## Je Zug die Stelle seines mittleren Wagens
 func train_marks() -> PackedVector2Array:
 	var points := PackedVector2Array()
-	for train in Line.TRAINS:
+	for train in _metro.line.trains:
 		var at := _metro.frames[train * Line.WAGONS + 1].origin
 		points.append(Vector2(at.x, at.z))
 	return points

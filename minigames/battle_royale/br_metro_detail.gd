@@ -24,7 +24,7 @@ const WARM := Color(1.0, 0.88, 0.62)
 const PAPER := Color(0.95, 0.94, 0.9)
 const TAU8 := TAU / 8.0
 
-## Kennfarbe je Haltestelle in der Reihenfolge der Linie (für die Linienpläne)
+## Kennfarbe je Haltestelle
 var tones: Array[Color] = []
 var _metro: BrMetro
 var _part: Mesher.Part # wohin gerade gebaut wird
@@ -34,8 +34,8 @@ var _light := BRIGHT
 
 func _init(metro: BrMetro, colors: Dictionary) -> void:
 	_metro = metro
-	for station: Dictionary in Line.STATIONS:
-		tones.append(colors[station["place"]])
+	for stop in metro.line.count:
+		tones.append(colors[Line.station(stop)["place"]])
 
 
 # --- Werkzeug ------------------------------------------------------------------------------------------------
@@ -80,13 +80,13 @@ static func _box(part: Mesher.Part, at: Transform3D, size: Vector3, color: Color
 
 ## Quader in den Achsen der Haltestelle; size: quer, hoch, längs.
 func _bar(u: float, v: float, y: float, size: Vector3, color: Color, look: int, light := -1.0) -> void:
-	_box(_part, Transform3D(Basis.IDENTITY, _at(_stop, u, v, y)), size if Line.STATIONS[_stop]["axis"] == 1 else Vector3(size.z, size.y, size.x),
+	_box(_part, Transform3D(Basis.IDENTITY, _at(_stop, u, v, y)), size if Line.station(_stop)["axis"] == 1 else Vector3(size.z, size.y, size.x),
 			Color(color, _light if light < 0.0 else light), look)
 
 
 ## An der Seitenwand s, steht depth weit heraus.
 func _on_wall(s: float, v: float, y: float, long: float, tall: float, depth: float, color: Color, look: int) -> void:
-	_bar(s * (Line.HALL_WIDE[Line.STATIONS[_stop]["kind"]] - depth / 2.0), v, y, Vector3(depth, tall, long), color, look)
+	_bar(s * (Line.HALL_WIDE[Line.station(_stop)["kind"]] - depth / 2.0), v, y, Vector3(depth, tall, long), color, look)
 
 
 ## Rahmen für etwas an einer Wand: Ursprung auf der Wand, +Z zeigt heraus (Richtung way in u/v), +X nach rechts.
@@ -119,8 +119,8 @@ func _is_hole(u: float, v: float, more_u := 0.0, more_v := 0.0) -> bool:
 	return is_hole(_stop, u, v, more_u, more_v)
 
 
-static func is_hole(stop: int, u: float, v: float, more_u := 0.0, more_v := 0.0) -> bool:
-	for stair: Array in Line.stairs():
+func is_hole(stop: int, u: float, v: float, more_u := 0.0, more_v := 0.0) -> bool:
+	for stair: Array in _metro.stairs:
 		if stair[0] != stop:
 			continue
 		var low: float = stair[4] - stair[2] * Line.HOLE_LONG
@@ -130,7 +130,7 @@ static func is_hole(stop: int, u: float, v: float, more_u := 0.0, more_v := 0.0)
 
 
 func _own_stairs() -> Array:
-	return Line.stairs().filter(func(stair: Array) -> bool: return stair[0] == _stop)
+	return _metro.stairs.filter(func(stair: Array) -> bool: return stair[0] == _stop)
 
 
 # --- Haltestelle ---------------------------------------------------------------------------------------------
@@ -139,7 +139,7 @@ func _own_stairs() -> Array:
 func hall(stop: int, part: Mesher.Part, fine: Mesher.Part) -> void:
 	_stop = stop
 	_light = BRIGHT
-	var kind: Kind = Line.STATIONS[stop]["kind"]
+	var kind: Kind = Line.station(stop)["kind"]
 	_part = part
 	_walls(kind)
 	_ceiling(kind)
@@ -245,7 +245,7 @@ func _ends(kind: Kind) -> void:
 		# Signale: grün an der Ausfahrt, rot gegenüber
 		var track := Line.TRACK if kind == Kind.SIDE else Line.TRACK_ISLAND
 		for side: float in [-1.0, 1.0]:
-			var leaves: bool = (side * Line.STATIONS[_stop]["way"] > 0.0) == (s * Line.STATIONS[_stop]["way"] > 0.0)
+			var leaves: bool = (side * Line.station(_stop)["way"] > 0.0) == (s * Line.station(_stop)["way"] > 0.0)
 			_signal(side * track, v - s * 0.1, -2.86, s, SIGNAL_GREEN if leaves else Color(1.0, 0.1, 0.06))
 		if kind == Kind.MAIN:
 			for u: float in [-12.5, 12.5]:
@@ -284,7 +284,7 @@ func _wall_things(kind: Kind) -> void:
 				_on_wall(s, v + end, -3.95, 0.06, 0.7, 0.09, PAPER, PLAIN)
 		if kind == Kind.SIDE:
 			# Hier ist die Wand hinter dem Bahnsteig; die andere Hälfte verdeckt die Treppe
-			var away: float = -Line.STATIONS[_stop]["stairs"][0][1]
+			var away: float = -Line.station(_stop)["stairs"][0][1]
 			line_map(_frame(s * wide, away * 2.3, -5.0, way), 2.6, 0.95)
 			_poster(_frame(s * wide, away * 7.95, -5.05, way), 1.0, 1.36, _stop * 2 + (1 if s > 0.0 else 0))
 			_poster(_frame(s * wide, away * 14.2, -5.02, way), 2.1, 1.36, _stop * 2 + (4 if s > 0.0 else 3))
@@ -317,18 +317,22 @@ func line_map(frame: Transform3D, wide: float, tall: float, back: int = PLAIN, o
 	_put(frame, Vector3(0, 0, 0.02), Vector3(wide + 0.1, tall + 0.1, 0.04), STEEL.darkened(0.3), back)
 	_put(frame, Vector3(0, 0, 0.032), Vector3(wide, tall, 0.04), PAPER, back)
 	_put(frame, Vector3(0, tall * 0.4, 0.055), Vector3(wide, tall * 0.2, 0.01), Color(0.08, 0.2, 0.5), back)
-	var step := wide * 0.84 / 5.0
+	var all := tones.size()
+	var gaps := all - 1.0
+	var step := wide * 0.84 / gaps
+	var dot := minf(1.0, 9.0 / gaps) # viele Haltestellen: kleinere Punkte
 	var y := -tall * 0.05
 	var thick := tall * 0.075
-	_put(frame, Vector3(0, y, 0.056), Vector3(step * 5.0 + thick, thick, 0.01), YELLOW.darkened(0.1), back)
+	_put(frame, Vector3(0, y, 0.056), Vector3(step * gaps + thick, thick, 0.01), YELLOW.darkened(0.1), back)
 	for x: float in [-1.0, 1.0]: # der Ring schließt sich unten herum
-		_put(frame, Vector3(x * step * 2.5, y - tall * 0.13, 0.056), Vector3(thick, tall * 0.3, 0.01), YELLOW.darkened(0.1), back)
-	_put(frame, Vector3(0, y - tall * 0.28, 0.056), Vector3(step * 5.0 + thick, thick, 0.01), YELLOW.darkened(0.1), back)
-	for i in tones.size():
-		var here := own and i == _stop
-		var at := Vector3(-step * 2.5 + step * i, y, 0.064)
-		_disc(frame, at, tall * (0.14 if here else 0.095), RED if here else DARK, back)
-		_disc(frame, at + Vector3(0, 0, 0.004), tall * (0.1 if here else 0.068), tones[i], back)
+		_put(frame, Vector3(x * step * gaps / 2.0, y - tall * 0.13, 0.056), Vector3(thick, tall * 0.3, 0.01), YELLOW.darkened(0.1), back)
+	_put(frame, Vector3(0, y - tall * 0.28, 0.056), Vector3(step * gaps + thick, thick, 0.01), YELLOW.darkened(0.1), back)
+	for i in all:
+		var stop := _metro.line.ring[i]
+		var here := own and stop == _stop
+		var at := Vector3(step * (i - gaps / 2.0), y, 0.064)
+		_disc(frame, at, tall * dot * (0.14 if here else 0.095), RED if here else DARK, back)
+		_disc(frame, at + Vector3(0, 0, 0.004), tall * dot * (0.1 if here else 0.068), tones[stop], back)
 		_put(frame, at + Vector3(0, tall * 0.19, -0.006), Vector3(step * 0.6, tall * 0.05, 0.008), GREY, back)
 
 
@@ -511,7 +515,7 @@ func _tracks(kind: Kind) -> void:
 
 
 func _stair_things(stair: Array) -> void:
-	var index := Line.stairs().find(stair)
+	var index := _metro.stairs.find(stair)
 	var level: float = _metro.levels[index]
 	var half := Line.STAIR_WIDE / 2.0
 	var way := Vector2(0, -stair[2])

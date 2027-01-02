@@ -19,6 +19,8 @@ const int FLOOR = 11;
 const int BARK = 12;
 const int ICE = 13;
 const int STRIPES = 14;
+const int LAVA = 15;
+const int MUD = 16;
 
 varying vec3 wpos;
 varying vec3 wnormal;
@@ -120,6 +122,16 @@ void fragment() {
 		rough = 0.18;
 	} else if (kind == STRIPES) { // Absperrung: schräge Streifen in der Farbe und Weiß
 		col = mix(vec3(0.85), base, step(0.5, fract((UV.x + UV.y) * 1.6)));
+	} else if (kind == LAVA) { // dunkle Kruste, in den Rissen glüht es und zieht langsam weiter
+		float a = texture(noise_tex, wpos.xz * 0.05 + TIME * vec2(0.004, 0.002)).r;
+		float b = texture(noise_tex, wpos.xz * 0.13 - TIME * vec2(0.003, 0.005)).r;
+		float crack = smoothstep(0.13, 0.0, abs(a - 0.5) + abs(b - 0.5) * 0.7);
+		col = vec3(0.05, 0.035, 0.035) * (0.7 + b);
+		glow = base * (crack * 1.9 + smoothstep(0.55, 0.75, a) * 0.5);
+	} else if (kind == MUD) { // stehendes Wasser: trüb, mit Entengrütze
+		float weed = texture(noise_tex, wpos.xz * 0.09).r + (texture(noise_tex, wpos.xz * 0.5).r - 0.5) * 0.35;
+		col = mix(base * (0.8 + big * 0.5), vec3(0.16, 0.27, 0.05), smoothstep(0.5, 0.58, weed));
+		rough = mix(0.12, 0.8, smoothstep(0.5, 0.58, weed));
 	}
 	// Haube auf allem, was nach oben zeigt
 	if (COLOR.a < 0.9 && kind != GLOW) {

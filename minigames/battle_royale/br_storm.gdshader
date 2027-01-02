@@ -4,7 +4,10 @@ render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_dis
 
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D heights : repeat_disable, filter_linear;
+// Lage der Höhenkarte: halbe Kantenlänge, Mitte der Insel und Felder je Seite
 uniform float half_size = 128.0;
+uniform vec2 middle = vec2(0.0);
+uniform float cells = 128.0;
 
 varying vec3 wpos;
 
@@ -13,8 +16,8 @@ void vertex() {
 }
 
 void fragment() {
-	vec2 at = (wpos.xz + half_size) / (half_size * 2.0);
-	float up = max(wpos.y - max(texture(heights, (clamp(at, 0.0, 1.0) * 128.0 + 0.5) / 129.0).r, -0.7), 0.0);
+	vec2 at = (wpos.xz - middle + half_size) / (half_size * 2.0);
+	float up = max(wpos.y - max(texture(heights, (clamp(at, 0.0, 1.0) * cells + 0.5) / (cells + 1.0)).r, -0.7), 0.0);
 	vec2 along = vec2(wpos.x + wpos.z * 0.61, wpos.z - wpos.x * 0.61);
 	float flow = texture(noise_tex, vec2(along.x * 0.021, wpos.y * 0.012 - TIME * 0.045)).r;
 	float flow2 = texture(noise_tex, vec2(along.y * 0.034 + 0.4, wpos.y * 0.02 - TIME * 0.08)).r;
