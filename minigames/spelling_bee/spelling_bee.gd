@@ -405,7 +405,7 @@ func _on_turn(data: Dictionary) -> void:
 	if data["final"] > 0:
 		status = tr("Schwierigste Stufe!   ·   Runde %d von %d") % [data["final"], Rules.FINAL_ROUNDS]
 	var practice: bool = data.get("practice", false)
-	_status_label.text = tr("Probewort") if practice else status
+	_status_label.text = tr("Probezeichen" if _symbols else "Probewort") if practice else status
 	var mine := _active.has(local_id())
 	_title_label.text = "Du bist dran!" if mine else Loc.n("%s ist dran", "%s sind dran", _active.size()) % _names(_active)
 	_title_label.add_theme_color_override("font_color", COLOR_GOLD if mine else Color.WHITE)
@@ -509,7 +509,7 @@ func _on_practice_ended(real: bool) -> void:
 func _show_practice_result(texts: Dictionary) -> void:
 	var me := local_id()
 	_title_label.text = ""
-	_hint_label.text = tr("Das Wort war:  %s") % _word # nicht in der Titelschrift: Dort sieht man Groß und klein nicht
+	_hint_label.text = _solution() # nicht in der Titelschrift: Dort sieht man Groß und klein nicht
 	if not _active.has(me):
 		_set_big("")
 		return
@@ -557,10 +557,10 @@ func _show_together_result(texts: Dictionary, out: Array) -> void:
 		_title_label.text = Loc.n("%s ist raus!", "%s sind raus!", out.size()) % _names(out)
 	if _watching_all():
 		_show_table(true)
-		_hint_label.text = tr("Das Wort war:  %s") % _word
+		_hint_label.text = _solution()
 	elif not texts.has(me):
 		_set_big(tr("[color=#%s]Zu langsam![/color]") % COLOR_BAD.to_html(false))
-		_hint_label.text = tr("Richtig wäre:  %s") % _word
+		_hint_label.text = _correction("")
 	else:
 		_set_big(_marked(texts[me], _word))
 		if not Rules.is_correct(texts[me], _word, _german):
@@ -864,7 +864,12 @@ func _marked(text: String, word: String) -> String:
 func _correction(typed: String) -> String:
 	if _german and Rules.is_case_error(typed, _word):
 		return tr("Richtig wäre:  %s   (Groß/klein zählt!)") % _word
-	return tr("Richtig wäre:  %s") % _word
+	return (tr("Richtig wäre:  %s", "Zeichen") if _symbols else tr("Richtig wäre:  %s")) % _word
+
+
+## Auflösung für alle, die nicht selbst falsch lagen.
+func _solution() -> String:
+	return (tr("Die Zeichen waren:  %s") if _symbols else tr("Das Wort war:  %s")) % _word
 
 
 ## Getipptes und Zeichensalat genau so zeigen, wie es dasteht: Eine eckige Klammer ist hier kein BBCode.

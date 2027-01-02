@@ -228,9 +228,11 @@ func _pack_items(ids: Array) -> Array:
 	return [PackedInt32Array(ids), Rules.pack(list), positions]
 
 
+## Nur an Clients, die den Anfangsstand schon haben: Vorher steht das Minispiel dort vielleicht noch nicht („Node not
+## found“, schon die Kisten im Zug kommen beim Aufbau dazu), und was bis dahin geschieht, steht ohnehin im Anfangsstand.
 func _broadcast(method: StringName, args: Array) -> void:
 	for peer in GameManager.get_viewers():
-		if NetworkManager.is_peer_connected(peer):
+		if _snapshot_sent.has(peer) and NetworkManager.is_peer_connected(peer):
 			callv("rpc_id", [peer, method] + args)
 
 

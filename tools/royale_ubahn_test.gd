@@ -23,9 +23,10 @@ func _ready() -> void:
 	await _test_reports()
 	await _test_death_and_zone()
 	await _test_loot()
+	await _test_late_client()
 	await _test_bots()
 	# Ein Skriptfehler bricht nur die eine Funktion ab, das darf nicht als bestanden gelten
-	_check(_done == ["line", "room", "ride", "reports", "death", "loot", "bots"], "nicht bis zum Ende gekommen: %s" % [_done])
+	_check(_done == ["line", "room", "ride", "reports", "death", "loot", "late", "bots"], "nicht bis zum Ende gekommen: %s" % [_done])
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -459,6 +460,120 @@ func _test_loot() -> void:
 	_check(full.size() == metro.frames.size(), "%d volle Kisten in %d Wagen" % [full.size(), metro.frames.size()])
 	await _stop()
 	_done.append("loot")
+
+
+## Fehlermeldungen von Godot zur Beute mitschreiben
+class LootErrors extends Logger:
+	var seen: Array[String] = []
+
+	func _log_error(_function: String, _file: String, _line: int, code: String, rationale: String, _notify: bool, _type: int, _traces: Array[ScriptBacktrace]) -> void:
+		if (code + rationale).contains("/Loot"):
+			seen.append(code + rationale)
+
+
+## Das Minispiel auf dem Rechner des anderen Spielers, nur so viel davon, wie br_loot.gd braucht
+class Elsewhere extends Node3D:
+	var real: Minigame
+
+	func metro() -> BrMetro:
+		return real._metro
+
+	func clock() -> float:
+		return real._clock
+
+	func is_server() -> bool:
+		return false
+
+	func announce_drop(_pos: Vector3) -> void:
+		pass
+
+
+## Über eine echte Verbindung: Ein Client baut die Karte noch, der Server schickt ihm bis dahin keine Beute. Danach hat er alles,
+## was inzwischen dazukam, und bekommt jede weitere Änderung.
+func _test_late_client() -> void:
+	var game := await _start([1, 2])
+	var loot = game._loot
+	var branch := Node.new()
+	branch.name = "AndererRechner"
+	get_tree().root.add_child(branch)
+	var api := SceneMultiplayer.new()
+	get_tree().set_multiplayer(api, branch.get_path())
+	var server := ENetMultiplayerPeer.new()
+	var port := 0
+	for attempt in 20:
+		port = 21000 + randi() % 9000
+		if server.create_server(port, 2) == OK:
+			break
+	var own_api := multiplayer as SceneMultiplayer
+	var before := own_api.multiplayer_peer
+	var auth := own_api.auth_callback
+	own_api.auth_callback = Callable() # hier ohne Versionsprüfung und Anmeldung
+	own_api.multiplayer_peer = server
+	var client := ENetMultiplayerPeer.new()
+	client.create_client("127.0.0.1", port)
+	api.multiplayer_peer = client
+	var id := api.get_unique_id()
+	await _wait(func() -> bool: return NetworkManager.is_peer_connected(id) and client.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED)
+	NetworkManager.players[id] = { "name": "Client", "color": 3, "ready": true, "order": 9, "cosmetics": {} }
+	GameManager._viewers.append(id)
+	_check(GameManager.get_viewers().has(id) and NetworkManager.is_peer_connected(id), "Testverbindung steht nicht")
+	# Der Client lädt noch
+	var errors := LootErrors.new()
+	OS.add_logger(errors)
+	var spot := Vector3(26, game._map.ground_y(26, -104) + 0.02, -112)
+	loot.server_ride_chest()
+	loot.spill([loot.Rules.make_item("pistol", 0), loot.Rules.make_item("sniper", 2)], spot, 0.0)
+	loot.server_remove(loot.items.keys().max())
+	loot.server_drop([Vector2(spot.x, spot.z), 10.0])
+	await _wait(func() -> bool: return not errors.seen.is_empty(), 300)
+	_check(errors.seen.is_empty(), "Beute an einen Client, der noch lädt: %s" % [errors.seen.slice(0, 2)])
+	# Jetzt steht die Karte auch dort
+	var at: Node = branch
+	var path := get_tree().root.get_path_to(game)
+	for i in path.get_name_count():
+		var node: Node = Node.new() if i < path.get_name_count() - 1 else Elsewhere.new()
+		node.name = path.get_name(i)
+		at.add_child(node)
+		at = node
+	(at as Elsewhere).real = game
+	var there = preload("res://minigames/battle_royale/br_loot.gd").new()
+	there.name = "Loot"
+	at.add_child(there)
+	there.setup(at, game._map)
+	_check(there.items.is_empty() and there._ride_list().is_empty(), "Client kennt die Beute schon vorher")
+	there.request_snapshot()
+	await _wait(func() -> bool: return not there.items.is_empty())
+	_same_loot(loot, there, "nach dem Laden")
+	_check(there._ride_list().size() == loot.RIDE_START + 1 and there.open_drops().size() == 1, "Kiste im Zug oder Lootdrop aus der Ladezeit fehlt")
+	loot.server_ride_chest()
+	loot.spill([loot.Rules.make_item("pistol", 1)], spot, 1.0)
+	await _wait(func() -> bool: return there.items.size() == loot.items.size())
+	_same_loot(loot, there, "im Spiel")
+	_check(errors.seen.is_empty(), "Meldungen zur Beute: %s" % [errors.seen.slice(0, 2)])
+	OS.remove_logger(errors)
+	GameManager._viewers.erase(id)
+	NetworkManager.players.erase(id)
+	branch.free()
+	client.close()
+	server.close()
+	own_api.multiplayer_peer = before
+	own_api.auth_callback = auth
+	await _stop()
+	_done.append("late")
+
+
+## Liegt beim Client dasselbe wie beim Server, und ist es auch zu sehen?
+func _same_loot(loot: Node3D, there: Node3D, when: String) -> void:
+	_check(there.items.keys() == loot.items.keys(), "%s: %d statt %d Gegenstände" % [when, there.items.size(), loot.items.size()])
+	_check(there._ride_list() == loot._ride_list(), "%s: Kisten im Zug %s statt %s" % [when, there._ride_list(), loot._ride_list()])
+	_check((there.items.values() + there.chests.values()).all(func(e: Dictionary) -> bool: return e["node"] != null and e["node"].is_inside_tree() and e["node"].visible), when + ": Beute ist nicht zu sehen") # Wagen blenden sich aus der Ferne aus
+
+
+## Höchstens msec lang warten, bis ready stimmt.
+func _wait(ready: Callable, msec := 5000) -> void:
+	var end := Time.get_ticks_msec() + msec
+	while not ready.call() and Time.get_ticks_msec() < end:
+		await get_tree().process_frame
 
 
 ## Bots: aus jeder Halle, von den Gleisen, aus dem Tunnel und aus dem Zug wieder nach oben, und oben an den Eingängen vorbei.
