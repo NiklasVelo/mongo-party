@@ -57,6 +57,8 @@ func _test_typing() -> void:
 	await _until(func() -> bool: return _game._can_type())
 	_check(not _shown().contains(word), "Wort beim Tippen noch zu sehen")
 	_check(_game._replay.visible, "Knopf zum nochmal Hören fehlt")
+	_check(_letter_buttons() == "äöüßÄÖÜ", "Umlautknöpfe: „%s“" % _letter_buttons())
+	_check(_game._hint_label.text == "Tipp das Wort, dann Enter", "Hinweis beim Tippen: " + _game._hint_label.text)
 	_game._voice.stop()
 	await _press(KEY_SPACE, " ")
 	_check(_game._voice.playing, "Leertaste liest das Wort nicht noch einmal vor")
@@ -185,6 +187,8 @@ func _test_swabian() -> void:
 	_check(not _game._voice.playing, "schwäbisches Wort wird vorgelesen")
 	await _until(func() -> bool: return _game._can_type())
 	_check(not _game._replay.visible, "Knopf zum Hören bei Schwäbisch")
+	_check(_letter_buttons() == "äöüßÄÖÜ", "Umlautknöpfe bei Schwäbisch: „%s“" % _letter_buttons())
+	_check(_game._hint_label.text == "Tipp das Wort, dann Enter", "Hinweis bei Schwäbisch: " + _game._hint_label.text)
 	await _type_word()
 	await _press(KEY_ENTER)
 	await get_tree().create_timer(0.3).timeout
@@ -212,6 +216,8 @@ func _test_symbols() -> void:
 	_check(not _game._voice.playing, "Zeichensalat wird vorgelesen")
 	_check(word.length() == 2, "erste Folge: " + word)
 	await _until(func() -> bool: return _game._can_type())
+	_check(_letter_buttons() == "", "Umlautknöpfe beim Zeichensalat: " + _letter_buttons())
+	_check(_game._hint_label.text == "Tipp die Zeichen, dann Enter", "Hinweis beim Zeichensalat: " + _game._hint_label.text)
 	# Jedes Zeichen lässt sich tippen, steht genau so da und zählt: beim Tippen, im Ergebnis und in der Tafel für Zuschauer
 	_game._left = 1000.0
 	_game._timer = 1000.0
@@ -443,6 +449,15 @@ func _until(condition: Callable) -> void:
 			_check(false, "Zeit abgelaufen beim Warten")
 			return
 		await get_tree().process_frame
+
+
+## Die Buchstaben, für die gerade ein Knopf zu sehen ist.
+func _letter_buttons() -> String:
+	var letters := ""
+	for button: Button in _game._umlauts.get_children():
+		if button.is_visible_in_tree():
+			letters += button.text
+	return letters
 
 
 ## Wartet auf den nächsten eigenen Zug; alle anderen antworten bis dahin richtig.
