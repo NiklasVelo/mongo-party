@@ -81,6 +81,8 @@ void fragment() {
 		shade *= mix(0.78, 1.0, smoothstep(-7.3, -5.4, wpos.y)) * mix(1.0, 0.86, smoothstep(-2.7, -1.6, wpos.y) * step(wpos.y, -1.3));
 	}
 	vec3 light = vec3(1.0, 0.965, 0.9) * COLOR.a * shade;
+	// In der hellen Halle fallen die Scheinwerfer weniger auf als im Tunnel, sonst überstrahlen sie Portal und Plakate
+	float dim = mix(1.0, 0.22, smoothstep(0.35, 0.8, COLOR.a));
 	for (int i = 0; i < 2; i++) {
 		vec3 way = wpos - lamp_at[i];
 		float dist = max(length(way), 0.5);
@@ -93,7 +95,7 @@ void fragment() {
 		// Der Kegel selbst, dazu der Schein, der von den Wänden um die Biegung kommt
 		float beam = cone * hit * 3.2 / (1.0 + dist * dist * 0.0016) * smoothstep(90.0, 50.0, dist);
 		float spill = smoothstep(-0.1, 0.7, dot(dir, lamp_way[i])) * exp(-dist * 0.045) * 0.9 * shut;
-		light += vec3(1.0, 0.9, 0.66) * (beam + spill);
+		light += vec3(1.0, 0.9, 0.66) * (beam + spill) * dim;
 	}
 	ALBEDO = kind == BEAM ? col * 5.0 : (kind == GLOW ? col * 1.7 : col * light);
 }

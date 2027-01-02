@@ -79,6 +79,8 @@ func _process(delta: float) -> void:
 	if stills:
 		if _game._avatars.avatars.size() == 1: # Die Mitspieler sind auf einem langsamen Rechner schon weg: allein endet die Runde sonst
 			_game.players.assign(_game._avatars.avatars.keys())
+			_game._end_left = -1.0
+		_game._help.clear()
 		for label: Control in [_game._feed, _game._center_label, _game._hint_label]:
 			label.visible = false
 	_left -= delta
