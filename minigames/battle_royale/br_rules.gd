@@ -106,11 +106,16 @@ const ROCKET_SPEED := 40.0
 # --- Beute ---
 const CHESTS := 40
 const GROUND_SPOTS := 60
+## Große Insel: vierfache Fläche, aber dreimal so viel Beute. Gut die Hälfte liegt in den Häusern der Orte, im Freien bleibt es lockerer.
+const BIG_CHESTS := 120
+const BIG_GROUND_SPOTS := 180
 ## Anteil der Fundstellen am Boden, an denen eine Waffe liegt.
 const GROUND_WEAPON_CHANCE := 0.5
 ## Lootdrops je Runde: fester Zeitraum je Drop (s nach Spielbeginn); der letzte kommt nur mit
 ## LAST_DROP_CHANCE, also zwei oder drei. Alle fallen in den Kreis, in den die Zone als Nächstes schrumpft.
 const DROP_TIMES: Array = [[60.0, 80.0], [140.0, 160.0], [212.0, 225.0]]
+## Große Insel: einer mehr, im Takt ihrer Zone
+const BIG_DROP_TIMES: Array = [[55.0, 75.0], [135.0, 155.0], [212.0, 228.0], [276.0, 288.0]]
 const LAST_DROP_CHANCE := 0.5
 ## Fallhöhe und Tempo am Fallschirm: 12 s vom Ansagen bis zur Landung.
 const DROP_HEIGHT := 60.0
@@ -180,11 +185,12 @@ static func roll_drop(rng: RandomNumberGenerator) -> Array:
 
 
 ## Wann die Lootdrops dieser Runde kommen.
-static func roll_drop_times(rng: RandomNumberGenerator) -> Array[float]:
+static func roll_drop_times(rng: RandomNumberGenerator, big := false) -> Array[float]:
+	var plan: Array = BIG_DROP_TIMES if big else DROP_TIMES
 	var times: Array[float] = []
-	for i in DROP_TIMES.size():
-		if i < DROP_TIMES.size() - 1 or rng.randf() < LAST_DROP_CHANCE:
-			times.append(rng.randf_range(DROP_TIMES[i][0], DROP_TIMES[i][1]))
+	for i in plan.size():
+		if i < plan.size() - 1 or rng.randf() < LAST_DROP_CHANCE:
+			times.append(rng.randf_range(plan[i][0], plan[i][1]))
 	return times
 
 

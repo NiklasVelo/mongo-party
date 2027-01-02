@@ -2,6 +2,7 @@ extends RefCounted
 ## Insel für das Battle Royale: 256 x 256 m, begehbar ±EDGE (gut die 9-fache Fläche der
 ## Scharfschützen-Karte). -Z ist Norden, +X Osten.
 ##   Mitte Kleinstadt · Nordwest Wald · Nordost Schnee · Südwest Wüste · Südost Hafen
+## Ab 5 Spielern gilt stattdessen br_map_big.gd: diese Insel als Südosten einer doppelt so langen und breiten.
 ## Alles entsteht aus fester Saat, also auf Server und Clients gleich (checksum() prüft das).
 ##
 ## Hier steht, was wo steht und was fest ist; wie es aussieht, macht br_scenery.gd. Beides ist getrennt: Jeder feste Kasten entsteht
@@ -12,6 +13,7 @@ extends RefCounted
 const BrScenery := preload("res://minigames/battle_royale/br_scenery.gd")
 const Mesher := preload("res://minigames/battle_royale/br_mesher.gd")
 const MetroLine := preload("res://minigames/battle_royale/br_metro_line.gd")
+const Rules := preload("res://minigames/battle_royale/br_rules.gd")
 const GroundShader := preload("res://minigames/battle_royale/br_ground.gdshader")
 const SeaShader := preload("res://minigames/battle_royale/br_sea.gdshader")
 
@@ -53,7 +55,8 @@ const CONTAINERS: Array[Color] = [
 ]
 
 ## Häuser: [Mitte x/z, Breite (x), Tiefe (z), Tür "n"/"s"/"w"/"o", Wandfarbe, Dachfarbe, Dach]
-## Dach: "giebel", "flach" oder "stock" (zwei Stockwerke mit Rampe und begehbarem Dach)
+## Dach: "giebel", "flach" oder mehrere Stockwerke mit Rampen und begehbarem Dach (FLOORS)
+const FLOORS := { "stock": 2, "block": 4 }
 const HOUSES: Array = [
 	# Kleinstadt rund um den Marktplatz
 	[Vector2(-15, -15), 9.0, 8.0, "s", Color(0.85, 0.74, 0.56), Color(0.6, 0.28, 0.22), "giebel"],
@@ -143,6 +146,19 @@ var stats := { "ms": 0, "shapes": 0, "bodies": 0, "meshes": 0, "triangles": 0, "
 var ground_material: ShaderMaterial
 var heights_texture: ImageTexture
 
+## Mitte und halbe Kantenlänge dieser Insel, Felder des Geländes je Seite (STEP m). Nur die große Insel ändert das.
+var center := Vector2.ZERO
+var half := HALF
+var cells := CELLS
+var houses: Array = HOUSES
+var signs: Array = SIGNS
+## Hier liegt Beute im Freien, und so viele Kisten und Fundstellen sind es (br_loot.gd)
+var loot_area := Rect2(-108, -108, 216, 208)
+var chest_count := Rules.CHESTS
+var ground_count := Rules.GROUND_SPOTS
+## Feste Plätze für Kisten außerhalb der Häuser (Türme, Burg …)
+var more_chests: Array[Vector3] = []
+
 var _visual := true
 var _parent: Node3D
 var _noise := FastNoiseLite.new()
@@ -159,6 +175,20 @@ var _hash := 0
 
 # --- Öffentlich ---------------------------------------------------------------------
 
+func is_big() -> bool:
+	return false
+
+
+## Die ganze Insel (x/z), samt Strand und Wasser am Rand.
+func area() -> Rect2:
+	return Rect2(center - Vector2(half, half), Vector2(half, half) * 2.0)
+
+
+## Diesseits der unsichtbaren Wände?
+func has_room(x: float, z: float) -> bool:
+	return absf(x - center.x) <= half - HALF + EDGE and absf(z - center.y) <= half - HALF + EDGE
+
+
 func build(parent: Node3D, visual: bool) -> void:
 	var started := Time.get_ticks_msec()
 	_visual = visual
@@ -169,7 +199,7 @@ func build(parent: Node3D, visual: bool) -> void:
 	_rough.seed = SEED + 1
 	_rough.frequency = 0.035
 	_rough.fractal_octaves = 2
-	for house: Array in HOUSES:
+	for house: Array in houses:
 		var c: Vector2 = house[0]
 		var r := Vector2(house[1], house[2]).length() / 2.0
 		# Höhe: Mittel des Geländes ringsum (auf Kuppen und Hängen keine steilen Kanten)
@@ -184,13 +214,14 @@ func build(parent: Node3D, visual: bool) -> void:
 		_scenery = BrScenery.new(self, _parent)
 		_build_ground()
 	_build_border()
-	for house: Array in HOUSES:
+	for house: Array in houses:
 		_build_house(house)
 	_build_town()
 	_build_forest()
 	_build_snow()
 	_build_desert()
 	_build_harbor()
+	_build_more()
 	_scatter()
 	_build_cover()
 	for entry: Array in entrances:
@@ -217,8 +248,8 @@ func checksum() -> int:
 
 ## Bodenhöhe des Geländes (ohne Häuser), genau wie das Dreiecksnetz.
 func ground_y(x: float, z: float) -> float:
-	var gx := clampf((x + HALF) / STEP, 0.0, CELLS - 0.001)
-	var gz := clampf((z + HALF) / STEP, 0.0, CELLS - 0.001)
+	var gx := clampf((x - center.x + half) / STEP, 0.0, cells - 0.001)
+	var gz := clampf((z - center.y + half) / STEP, 0.0, cells - 0.001)
 	var ix := int(gx)
 	var iz := int(gz)
 	var fx := gx - ix
@@ -250,6 +281,11 @@ func biome_at(x: float, z: float) -> Biome:
 	if bz < 0.0:
 		return Biome.FOREST if bx < 0.0 else Biome.SNOW
 	return Biome.DESERT if bx < 0.0 else Biome.HARBOR
+
+
+## Wie ein Haus an dieser Stelle aussieht (Rahmen, Läden, Schilder): eines der fünf Gebiete.
+func house_look(x: float, z: float) -> Biome:
+	return biome_at(x, z)
 
 
 ## Farbe des Bodens (auch für die Minikarte).
@@ -284,26 +320,26 @@ func make_image(size: int) -> Image:
 	var image := Image.create_empty(size, size, false, Image.FORMAT_RGB8)
 	for py in size:
 		for px in size:
-			var x := (px + 0.5) / size * HALF * 2.0 - HALF
-			var z := (py + 0.5) / size * HALF * 2.0 - HALF
+			var x := (px + 0.5) / size * half * 2.0 - half + center.x
+			var z := (py + 0.5) / size * half * 2.0 - half + center.y
 			var y := ground_y(x, z)
 			image.set_pixel(px, py, WATER if y < SEA_Y else ground_color(x, z, y))
-	var scale := size / (HALF * 2.0)
-	for house: Array in HOUSES:
-		var half := Vector2(house[1], house[2]) / 2.0
-		var from: Vector2 = (house[0] - half + Vector2(HALF, HALF)) * scale
-		image.fill_rect(Rect2i(Vector2i(from), Vector2i(half * 2.0 * scale)), house[5])
+	var scale := size / (half * 2.0)
+	for house: Array in houses:
+		var reach := Vector2(house[1], house[2]) / 2.0
+		var from: Vector2 = (house[0] - reach - area().position) * scale
+		image.fill_rect(Rect2i(Vector2i(from), Vector2i(reach * 2.0 * scale)), house[5])
 	return image
 
 
 # --- Gelände --------------------------------------------------------------------------
 
 func _h(ix: int, iz: int) -> float:
-	return _heights[iz * (CELLS + 1) + ix]
+	return _heights[iz * (cells + 1) + ix]
 
 
-## Landschaft ohne Haus-Plätze.
-func _base_height(x: float, z: float) -> float:
+## Landschaft ohne Küste und ohne Haus-Plätze.
+func _inland(x: float, z: float) -> float:
 	var h := 2.4 + _noise.get_noise_2d(x, z) * 2.2
 	var p := Vector2(x, z)
 	# Wald hügelig, Wüste mit Dünen, Schnee mit Berg
@@ -316,6 +352,12 @@ func _base_height(x: float, z: float) -> float:
 	for pad: Array in PADS:
 		var k := 1.0 - smoothstep(pad[1], pad[2], p.distance_to(pad[0]))
 		h = lerpf(h, pad[3], k)
+	return h
+
+
+## Landschaft ohne Haus-Plätze.
+func _base_height(x: float, z: float) -> float:
+	var h := _inland(x, z)
 	# Küste: am Rand fällt das Land zum flachen Meer ab, im Südosten schon vor dem Hafen
 	var south := lerpf(125.0, 106.0, smoothstep(8.0, 36.0, x))
 	var coast := minf(minf(125.0 - absf(x), 125.0 + z), south - z) + _rough.get_noise_2d(x, z) * 2.0
@@ -334,7 +376,7 @@ func _height(x: float, z: float) -> float:
 ## Rund um jeden Eingang der U-Bahn eben, damit die oberste Stufe bündig ist.
 func _level_entrances() -> void:
 	var pads: Array = []
-	for stair: Array in MetroLine.stairs():
+	for stair: Array in MetroLine.stairs(is_big()):
 		var spot := MetroLine.entrance(stair)
 		var level := 0.0
 		for i in 9:
@@ -353,18 +395,19 @@ func is_hole(x: float, z: float) -> bool:
 
 
 func _build_terrain() -> void:
-	_heights.resize((CELLS + 1) * (CELLS + 1))
-	for iz in CELLS + 1:
-		for ix in CELLS + 1:
+	var origin := area().position
+	_heights.resize((cells + 1) * (cells + 1))
+	for iz in cells + 1:
+		for ix in cells + 1:
 			# gerundet, damit winzige Rechenunterschiede nichts ausmachen
-			var h := snappedf(_height(ix * STEP - HALF, iz * STEP - HALF), 0.01)
-			_heights[iz * (CELLS + 1) + ix] = h
+			var h := snappedf(_height(ix * STEP + origin.x, iz * STEP + origin.y), 0.01)
+			_heights[iz * (cells + 1) + ix] = h
 			_hash = hash([_hash, roundi(h * 100.0)])
 	var faces := PackedVector3Array()
-	for iz in CELLS:
-		for ix in CELLS:
-			var x := ix * STEP - HALF
-			var z := iz * STEP - HALF
+	for iz in cells:
+		for ix in cells:
+			var x := ix * STEP + origin.x
+			var z := iz * STEP + origin.y
 			if is_hole(x + STEP / 2.0, z + STEP / 2.0):
 				continue
 			var a := Vector3(x, _h(ix, iz), z)
@@ -383,20 +426,23 @@ func _build_terrain() -> void:
 ## Unsichtbare Wände bis über die Flughöhe und ein Auffangboden unter der Karte und der U-Bahn.
 func _build_border() -> void:
 	var body := _new_body()
+	var more := half - HALF
+	var middle := Vector3(center.x, 0, center.y)
 	for s: float in [-1.0, 1.0]:
 		var wall := BoxShape3D.new()
-		wall.size = Vector3(20, 240, 320)
-		_add_shape(body, wall, Transform3D(Basis.IDENTITY, Vector3(s * (EDGE + 10.0), 100, 0)))
-		_add_shape(body, wall, Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3(0, 100, s * (EDGE + 10.0))))
+		wall.size = Vector3(20, 240, 320 + more * 2.0)
+		_add_shape(body, wall, Transform3D(Basis.IDENTITY, middle + Vector3(s * (EDGE + more + 10.0), 100, 0)))
+		_add_shape(body, wall, Transform3D(Basis(Vector3.UP, PI / 2.0), middle + Vector3(0, 100, s * (EDGE + more + 10.0))))
 	var floor_shape := BoxShape3D.new()
-	floor_shape.size = Vector3(340, 20, 340)
-	_add_shape(body, floor_shape, Transform3D(Basis.IDENTITY, Vector3(0, SEABED - 21.0, 0)))
+	floor_shape.size = Vector3(340 + more * 2.0, 20, 340 + more * 2.0)
+	_add_shape(body, floor_shape, Transform3D(Basis.IDENTITY, middle + Vector3(0, SEABED - 21.0, 0)))
 	_parent.add_child(body)
 
 
 ## Sichtbarer Boden: dieselben Höhen wie die Kollision, weiche Normalen, je Ecke das Gebiet (br_ground.gdshader malt den Rest).
 func _build_ground() -> void:
-	var line := CELLS + 1
+	var line := cells + 1
+	var origin := area().position
 	var image := Image.create_from_data(line, line, false, Image.FORMAT_RF, _heights.to_byte_array())
 	image.convert(Image.FORMAT_RH)
 	heights_texture = ImageTexture.create_from_image(image)
@@ -408,7 +454,7 @@ func _build_ground() -> void:
 	for iz in line:
 		for ix in line:
 			var tone := Color(0, 0, 0, 0)
-			match biome_at(ix * STEP - HALF, iz * STEP - HALF):
+			match biome_at(ix * STEP + origin.x, iz * STEP + origin.y):
 				Biome.FOREST:
 					tone.r = 1.0
 				Biome.SNOW:
@@ -416,13 +462,13 @@ func _build_ground() -> void:
 				Biome.DESERT:
 					tone.b = 1.0
 			tones[iz * line + ix] = tone
-	for pad: Array in _house_pads.slice(0, HOUSES.size()): # Höfe
+	for pad: Array in _house_pads.slice(0, houses.size()): # Höfe
 		var c: Vector2 = pad[0]
 		var r: float = pad[1]
-		for iz in range(floori((c.y - r - 3.0 + HALF) / STEP), ceili((c.y + r + 3.0 + HALF) / STEP) + 1):
-			for ix in range(floori((c.x - r - 3.0 + HALF) / STEP), ceili((c.x + r + 3.0 + HALF) / STEP) + 1):
+		for iz in range(floori((c.y - r - 3.0 - origin.y) / STEP), ceili((c.y + r + 3.0 - origin.y) / STEP) + 1):
+			for ix in range(floori((c.x - r - 3.0 - origin.x) / STEP), ceili((c.x + r + 3.0 - origin.x) / STEP) + 1):
 				if ix >= 0 and iz >= 0 and ix < line and iz < line:
-					var d := Vector2(ix * STEP - HALF, iz * STEP - HALF).distance_to(c)
+					var d := Vector2(ix * STEP + origin.x, iz * STEP + origin.y).distance_to(c)
 					tones[iz * line + ix].a = maxf(tones[iz * line + ix].a, 1.0 - smoothstep(r - 1.0, r + 2.5, d))
 	var per := int(TILE / STEP)
 	var indices := PackedInt32Array()
@@ -431,8 +477,8 @@ func _build_ground() -> void:
 			var i := z * (per + 1) + x
 			for k: int in [i, i + 1, i + per + 1, i + 1, i + per + 2, i + per + 1]:
 				indices.append(k)
-	for tz in CELLS / per:
-		for tx in CELLS / per:
+	for tz in cells / per:
+		for tx in cells / per:
 			var verts := PackedVector3Array()
 			var normals := PackedVector3Array()
 			var colors := PackedColorArray()
@@ -440,12 +486,12 @@ func _build_ground() -> void:
 				for x in per + 1:
 					var ix := tx * per + x
 					var iz := tz * per + z
-					verts.append(Vector3(ix * STEP - HALF, _h(ix, iz), iz * STEP - HALF))
-					normals.append(Vector3(_h(maxi(ix - 1, 0), iz) - _h(mini(ix + 1, CELLS), iz), STEP * 2.0,
-							_h(ix, maxi(iz - 1, 0)) - _h(ix, mini(iz + 1, CELLS))).normalized())
+					verts.append(Vector3(ix * STEP + origin.x, _h(ix, iz), iz * STEP + origin.y))
+					normals.append(Vector3(_h(maxi(ix - 1, 0), iz) - _h(mini(ix + 1, cells), iz), STEP * 2.0,
+							_h(ix, maxi(iz - 1, 0)) - _h(ix, mini(iz + 1, cells))).normalized())
 					colors.append(tones[iz * line + ix])
 			var used := indices
-			var tile := Rect2(tx * TILE - HALF, tz * TILE - HALF, TILE, TILE)
+			var tile := Rect2(tx * TILE + origin.x, tz * TILE + origin.y, TILE, TILE)
 			if _holes.any(func(hole: Rect2) -> bool: return hole.intersects(tile)):
 				used = PackedInt32Array()
 				for i in range(0, indices.size(), 6):
@@ -459,7 +505,7 @@ func _build_ground() -> void:
 			arrays[Mesh.ARRAY_COLOR] = colors
 			arrays[Mesh.ARRAY_INDEX] = used
 			var mesh := ArrayMesh.new()
-			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, _paint(arrays, tx * per, tz * per, per))
 			var node := MeshInstance3D.new()
 			node.mesh = mesh
 			node.material_override = ground_material
@@ -469,25 +515,38 @@ func _build_ground() -> void:
 			stats["triangles"] += used.size() / 3
 
 
+## Weitere Angaben je Ecke für den Boden der großen Insel; liefert die Format-Bits dazu.
+func _paint(_arrays: Array, _from_x: int, _from_z: int, _per: int) -> int:
+	return 0
+
+
 func _build_sea() -> void:
 	var sea := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(1800, 1800)
+	plane.size = Vector2.ONE * (1800.0 + (half - HALF) * 4.0)
 	sea.mesh = plane
 	var mat := ShaderMaterial.new()
 	mat.shader = SeaShader
 	mat.set_shader_parameter(&"noise_tex", Mesher.noise())
 	mat.set_shader_parameter(&"heights", heights_texture)
 	mat.set_shader_parameter(&"level", SEA_Y)
+	fit_shader(mat)
 	sea.material_override = mat
-	sea.position.y = SEA_Y
+	sea.position = Vector3(center.x, SEA_Y, center.y)
 	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_parent.add_child(sea)
 
 
-## Wahrzeichen über den sechs Orten: Tafeln auf Stangen, auf einem Dach, dem Kran oder am Ufer des Sees.
+## Den Shadern von Meer und Zone sagen, wo die Höhenkarte liegt.
+func fit_shader(mat: ShaderMaterial) -> void:
+	mat.set_shader_parameter(&"half_size", half)
+	mat.set_shader_parameter(&"middle", center)
+	mat.set_shader_parameter(&"cells", float(cells))
+
+
+## Wahrzeichen über den Orten: Tafeln auf Stangen, auf einem Dach, dem Kran oder am Ufer des Sees.
 func _place_signs() -> void:
-	for spot: Array in SIGNS:
+	for spot: Array in signs:
 		var at: Vector2 = spot[1]
 		var y := ground_y(at.x, at.y)
 		_scenery.landmark(spot[0], Vector3(at.x, y + float(spot[2]), at.y), spot[3], spot[4])
@@ -499,18 +558,21 @@ func _place_signs() -> void:
 
 ## Welche Quadratmeter belegt sind (Bewuchs soll nicht in Häusern und Felsen stehen).
 func _mark_taken() -> void:
-	_taken.resize(256 * 256)
+	var side := int(half * 2.0)
+	var origin := area().position
+	_taken.resize(side * side)
 	for rect in _footprints:
-		var from := (rect.position + Vector2(HALF, HALF)).floor()
-		var to := (rect.end + Vector2(HALF, HALF)).ceil()
-		for z in range(maxi(0, int(from.y)), mini(256, int(to.y))):
-			for x in range(maxi(0, int(from.x)), mini(256, int(to.x))):
-				_taken[z * 256 + x] = 1
+		var from := (rect.position - origin).floor()
+		var to := (rect.end - origin).ceil()
+		for z in range(maxi(0, int(from.y)), mini(side, int(to.y))):
+			for x in range(maxi(0, int(from.x)), mini(side, int(to.x))):
+				_taken[z * side + x] = 1
 
 
 ## Wächst hier etwas? Nicht auf Wegen, Pflaster, Beton, am Steilhang oder unter Hindernissen.
 func is_meadow(x: float, z: float) -> bool:
-	if _taken[clampi(int(z + HALF), 0, 255) * 256 + clampi(int(x + HALF), 0, 255)] == 1:
+	var side := int(half * 2.0)
+	if _taken[clampi(int(z - center.y + half), 0, side - 1) * side + clampi(int(x - center.x + half), 0, side - 1)] == 1:
 		return false
 	var c := Vector2(x, z)
 	if c.length() < 14.0 or Rect2(41, 47, 72, 62).has_point(c):
@@ -625,7 +687,7 @@ func _build_house(house: Array) -> void:
 	var base := ground_y(c2.x, c2.y)
 	var c := Vector3(c2.x, base + 0.04, c2.y)
 	_footprints.append(Rect2(c2 - Vector2(w, d) / 2.0, Vector2(w, d)).grow(1.0))
-	var floors := 2 if style == "stock" else 1
+	var floors: int = FLOORS.get(style, 1)
 	house_spots.append([c, w, d, floors])
 	var ramp := 1.0 if door == "w" else -1.0 # Seite der unteren Rampe, die obere liegt gegenüber
 	# Bodenplatte
@@ -643,7 +705,7 @@ func _build_house(house: Array) -> void:
 				holes = [[0.0, 3.0 if w > 13.0 else 1.6, 0.0, 2.4]]
 			elif _has_window(side, door, level):
 				# Neben einer Rampe hinter deren Fuß, sonst klafft das Fenster knapp über den Stufen
-				var beside := style == "stock" and not along_x and s == (ramp if level == 0 else -ramp)
+				var beside := floors > 1 and not along_x and s == (ramp if level % 2 == 0 else -ramp)
 				holes = [[(HOLE_FROM + HOLE_D - WALL_T) / 2.0 if beside else 0.0, 1.4, 1.1, 2.1]]
 				stats["windows"] += 1
 			var inner: int = { "n": 4, "s": 8, "w": 16, "o": 32 }[side] # Innenseite der Wand (Bits: br_mesher.gd, box)
@@ -665,9 +727,9 @@ func _build_house(house: Array) -> void:
 			_box(top + Vector3(0, 0.25, s * (d / 2.0)), Vector3(w + 0.3, 1.4, 0.2),
 					func(at: Transform3D, size: Vector3) -> void: _scenery.facade(at, size, wall.darkened(0.1), s, text))
 	else:
-		_build_upper_floors(c, w, d, wall, roof, wood, ramp)
+		_build_upper_floors(c, w, d, wall, roof, wood, ramp, floors)
 	# Einrichtung: Regal und Tisch
-	if style != "stock":
+	if floors == 1:
 		_box(c + Vector3(w / 2.0 - 0.9, 0, -d / 2.0 + 0.9), Vector3(0.9, 1.8, 0.9), func(at: Transform3D, size: Vector3) -> void: _scenery.furniture(at, size, true))
 		_box(c + Vector3(-w / 4.0, 0, d / 4.0 - 0.6), Vector3(1.5, 0.8, 0.9), func(at: Transform3D, size: Vector3) -> void: _scenery.furniture(at, size, false))
 	if _visual:
@@ -679,11 +741,11 @@ const FACADES: Array[String] = ["PFANDHAUS", "BANKROTT", "ALLES WEG"] # loc
 
 ## Zwischendecke und begehbares Flachdach: je eine Rampe an der West- bzw. Ostwand.
 ## first: auf welcher Seite die untere liegt (-1 Westen, 1 Osten), nie vor der Tür.
-func _build_upper_floors(c: Vector3, w: float, d: float, wall: Color, roof: Color, wood: bool, first: float) -> void:
-	for level in 2:
+func _build_upper_floors(c: Vector3, w: float, d: float, wall: Color, roof: Color, wood: bool, first: float, floors := 2) -> void:
+	for level in floors:
 		var y := (level + 1) * (WALL_H + 0.2)
-		var side := first if level == 0 else -first
-		var slab := func(at: Transform3D, size: Vector3) -> void: _scenery.ceiling(at, size, roof if level == 1 else LIGHT_WOOD, level == 1)
+		var side := first if level % 2 == 0 else -first
+		var slab := func(at: Transform3D, size: Vector3) -> void: _scenery.ceiling(at, size, roof if level == floors - 1 else LIGHT_WOOD, level == floors - 1)
 		var hole_x := side * (w / 2.0 - WALL_T - HOLE_W / 2.0)
 		# Loch in der Decke: an der Wand, von der Nordwand aus HOLE_D lang (mit 0,9 m Rand)
 		var hole_from := -d / 2.0 + HOLE_FROM
@@ -707,7 +769,7 @@ func _build_upper_floors(c: Vector3, w: float, d: float, wall: Color, roof: Colo
 		_box(mid - normal * 0.1 - Vector3(0, 0.1, 0), Vector3(HOLE_W - 0.1, 0.2, length),
 				func(at: Transform3D, size: Vector3) -> void: _scenery.stairs(at, size), 0.0, tilt)
 	# Brüstung auf dem Dach
-	var top := c + Vector3(0, 2.0 * (WALL_H + 0.2), 0)
+	var top := c + Vector3(0, floors * (WALL_H + 0.2), 0)
 	var parapet := func(at: Transform3D, size: Vector3) -> void: _scenery.wall(at, size, wall.darkened(0.08), wood, 0, c.y - 0.3)
 	for s: float in [-1.0, 1.0]:
 		_box(top + Vector3(0, 0, s * (d / 2.0 - 0.1)), Vector3(w, 0.6, 0.2), parapet)
@@ -756,6 +818,11 @@ func _drawn_elsewhere() -> Callable:
 
 
 # --- Gebiete -------------------------------------------------------------------------
+
+## Was die große Insel dazustellt.
+func _build_more() -> void:
+	pass
+
 
 func _build_town() -> void:
 	# Brunnen und Marktstände

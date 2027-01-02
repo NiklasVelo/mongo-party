@@ -68,7 +68,7 @@ func setup(game: Node, map: BrMap) -> void:
 	if _game.is_server():
 		for i: int in chests:
 			_contents[i] = Rules.roll_chest(_rng)
-		_drop_times = Rules.roll_drop_times(_rng)
+		_drop_times = Rules.roll_drop_times(_rng, map.is_big())
 		_ride_time = RIDE_EVERY
 		for i in RIDE_START:
 			server_ride_chest()
@@ -98,10 +98,14 @@ static func make_spots(map: BrMap) -> Dictionary:
 			chest_spots.append(c + Vector3(0, 0, -d / 2.0 + 0.9))
 			chest_spots.append(c + Vector3(0, BrMap.WALL_H + 0.2, d / 2.0 - 1.0))
 			ground.append(c + Vector3(0, 0, d / 4.0))
-			ground.append(c + Vector3(0, 2.0 * (BrMap.WALL_H + 0.2), 0))
+			ground.append(c + Vector3(0, house[3] * (BrMap.WALL_H + 0.2), 0))
+			if house[3] > 2: # Hochhaus: weiter oben noch einmal dasselbe
+				ground.append(c + Vector3(0, 2.0 * (BrMap.WALL_H + 0.2), d / 4.0))
+				chest_spots.append(c + Vector3(0, 3.0 * (BrMap.WALL_H + 0.2), d / 2.0 - 1.0))
 	chest_spots.append(Vector3(90, 2.6, 114)) # Deck des Schiffs
-	_scatter(map, rng, chest_spots, Rules.CHESTS, 1.0)
-	_scatter(map, rng, ground, Rules.GROUND_SPOTS, 0.6)
+	chest_spots.append_array(map.more_chests)
+	_scatter(map, rng, chest_spots, map.chest_count, 1.0)
+	_scatter(map, rng, ground, map.ground_count, 0.6)
 	return { "chests": chest_spots, "ground": ground }
 
 
@@ -109,8 +113,8 @@ static func make_spots(map: BrMap) -> Dictionary:
 static func _scatter(map: BrMap, rng: RandomNumberGenerator, spots: Array[Vector3], count: int, margin: float) -> void:
 	var gap := 26.0
 	while spots.size() < count:
-		var x := rng.randf_range(-108.0, 108.0)
-		var z := rng.randf_range(-108.0, 100.0)
+		var x := rng.randf_range(map.loot_area.position.x, map.loot_area.end.x)
+		var z := rng.randf_range(map.loot_area.position.y, map.loot_area.end.y)
 		gap = maxf(4.0, gap - 0.02)
 		if not map.is_free(x, z, margin):
 			continue
@@ -313,7 +317,7 @@ func _drop_spot(circle: Array) -> Vector3:
 	var center: Vector2 = circle[0]
 	for attempt in 80:
 		var p := center + Vector2.from_angle(_rng.randf() * TAU) * sqrt(_rng.randf()) * float(circle[1]) * 0.85
-		if absf(p.x) < 118.0 and absf(p.y) < 118.0 and _map.is_free(p.x, p.y, 1.0):
+		if _map.area().grow(-10.0).has_point(p) and _map.is_free(p.x, p.y, 1.0):
 			return Vector3(p.x, _map.ground_y(p.x, p.y), p.y)
 	# Kein freier Fleck: obendrauf (Dach, Fels ...)
 	var top := Vector3(center.x, 60.0, center.y)

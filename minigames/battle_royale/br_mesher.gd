@@ -11,7 +11,7 @@ extends RefCounted
 
 const SurfaceShader := preload("res://minigames/battle_royale/br_surface.gdshader")
 
-enum Kind { PLAIN, PLASTER, WOOD, ROCK, LEAF, ROOF, RIBS, CRATE, BRICK, GLOW, METAL, FLOOR, BARK, ICE, STRIPES }
+enum Kind { PLAIN, PLASTER, WOOD, ROCK, LEAF, ROOF, RIBS, CRATE, BRICK, GLOW, METAL, FLOOR, BARK, ICE, STRIPES, LAVA, MUD }
 
 const CAP_MOSS := 0.6
 const CAP_SNOW := 0.2

@@ -17,6 +17,8 @@ extends Minigame
 ## treffen). _flush_deaths ist die einzige Stelle, an der jemand umfällt oder ausscheidet.
 
 const BrMap := preload("res://minigames/battle_royale/br_map.gd")
+const BrMapBig := preload("res://minigames/battle_royale/br_map_big.gd")
+const BrPlaces := preload("res://minigames/battle_royale/br_places.gd")
 const BrZone := preload("res://minigames/battle_royale/br_zone.gd")
 const BrPlane := preload("res://minigames/battle_royale/br_plane.gd")
 const BrMinimap := preload("res://minigames/battle_royale/br_minimap.gd")
@@ -41,6 +43,10 @@ const HudKit := preload("res://minigames/shared/hud_kit.gd")
 
 ## Spätestens dann ist Schluss; wer noch lebt, teilt sich den besten Platz.
 const TIME_LIMIT := 360.0
+## Ab so vielen Spielern ist die Insel doppelt so lang und breit (Joshs Wunsch). Es zählt, wer die Runde beginnt, auch Bots: wie bei
+## Punkten, Teams und Mindestspielerzahl. Zuschauer zählen nicht, und wer mittendrin geht, ändert nichts mehr.
+const BIG_FROM := 5
+const BIG_TIME_LIMIT := 415.0
 const END_DELAY := 2.5
 ## Danach das Schlussbild mit dem Sieger, erst dann die Ergebnistafel.
 const FINALE_TIME := 4.5
@@ -49,10 +55,12 @@ const MAX_HEALTH := BrCombat.Rules.MAX_HEALTH
 # --- Flug ---
 const FLIGHT_HEIGHT := 120.0
 const FLIGHT_TIME := 20.0
+const BIG_FLIGHT_TIME := 30.0 # doppelter Weg, aber nur ein Drittel schneller: Man braucht Zeit zum Aussuchen
 ## Vorher springt niemand (Überblick verschaffen).
 const JUMP_FROM := 1.0
-## Die Route endet so weit vor der Kartenkante.
-const ROUTE_EDGE := 112.0
+## Die Route endet so weit vor der Kartenkante und führt höchstens um diesen Anteil der halben Kante an der Mitte vorbei.
+const ROUTE_INSET := 16.0
+const ROUTE_ASIDE := 35.0 / 128.0
 const FALL_SPEED := 21.0 # freier Fall, 25 % langsamer als früher (28)
 const FALL_STEER := 12.0
 const CHUTE_HEIGHT := 30.0
@@ -90,6 +98,8 @@ enum Cause { ZONE, PLAYER, LEFT, TRAIN }
 @onready var _hud: Control = %Hud
 
 var _map := BrMap.new()
+var _time_limit := TIME_LIMIT
+var _flight_time := FLIGHT_TIME
 var _zone := BrZone.new()
 var _metro := BrMetro.new()
 var _metro_view: BrMetroView # nur mit Bild
@@ -160,6 +170,11 @@ var _hidden: PlayerAvatar # in der Ich-Sicht ausgeblendete Figur
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
 	var visual := not NetworkManager.is_dedicated_server()
+	if p_players.size() >= BIG_FROM:
+		_map = BrMapBig.new()
+		_zone.use_big(_map.center)
+		_time_limit = BIG_TIME_LIMIT
+		_flight_time = BIG_FLIGHT_TIME
 	_map.build(_map_root, visual)
 	NetworkManager.log_info("Battle Royale: Karte in %d ms, Prüfsumme %d, %d Formen, %d Meshes, %d Dreiecke" % [
 			_map.stats["ms"], _map.checksum(), _map.stats["shapes"], _map.stats["meshes"], _map.stats["triangles"]])
@@ -213,14 +228,14 @@ func setup(p_players: Array[int], _p_teams: Array) -> void:
 		# Ein Team springt zusammen
 		var rng := RandomNumberGenerator.new()
 		rng.seed = GameManager.round_seed + 1000 + _unit_of(own.player_id)
-		_bot_jump_at = rng.randf_range(JUMP_FROM + 0.2, FLIGHT_TIME + 2.0)
-		_bot_goal = Vector2(rng.randf_range(-110, 110), rng.randf_range(-110, 110))
+		_bot_jump_at = rng.randf_range(JUMP_FROM + 0.2, _flight_time + 2.0)
+		_bot_goal = _map.center + Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * (_map.half - 18.0)
 	_camera = ThirdPersonCamera.new()
 	_camera.distance = 24.0
 	_camera.pitch = -0.35
 	_camera.yaw = _route_yaw() + 0.5
 	add_child(_camera)
-	_camera.camera.far = 900.0
+	_camera.camera.far = 900.0 if not _map.is_big() else 1300.0
 	_camera.target = _plane
 	_wind = Sfx.loop("wind", self)
 	_build_zone_wall()
@@ -354,19 +369,21 @@ func _choose_route() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = GameManager.round_seed
 	var dir := Vector2.from_angle(rng.randf() * TAU)
-	var through := dir.orthogonal() * rng.randf_range(-35.0, 35.0)
-	# Schnitt der Geraden mit dem Quadrat ±ROUTE_EDGE
+	var aside := ROUTE_ASIDE * _map.half
+	var through := dir.orthogonal() * rng.randf_range(-aside, aside)
+	# Schnitt der Geraden mit einem Quadrat knapp vor der Küste
+	var edge := _map.half - ROUTE_INSET
 	var t_in := -INF
 	var t_out := INF
 	for axis in 2:
 		if absf(dir[axis]) < 0.001:
 			continue
-		var a := (-ROUTE_EDGE - through[axis]) / dir[axis]
-		var b := (ROUTE_EDGE - through[axis]) / dir[axis]
+		var a := (-edge - through[axis]) / dir[axis]
+		var b := (edge - through[axis]) / dir[axis]
 		t_in = maxf(t_in, minf(a, b))
 		t_out = minf(t_out, maxf(a, b))
-	var from := through + dir * t_in
-	var to := through + dir * t_out
+	var from := _map.center + through + dir * t_in
+	var to := _map.center + through + dir * t_out
 	_route_from = Vector3(from.x, FLIGHT_HEIGHT, from.y)
 	_route_to = Vector3(to.x, FLIGHT_HEIGHT, to.y)
 
@@ -377,7 +394,7 @@ func _route_yaw() -> float:
 
 
 func _plane_position(t: float) -> Vector3:
-	return _route_from + (_route_to - _route_from) * (t / FLIGHT_TIME)
+	return _route_from + (_route_to - _route_from) * (t / _flight_time)
 
 
 func _seat_position(id: int, t: float) -> Vector3:
@@ -389,7 +406,7 @@ func _seat_position(id: int, t: float) -> Vector3:
 func _place_passengers() -> void:
 	if _plane:
 		_plane.position = _plane_position(_clock)
-		_plane.visible = _clock < FLIGHT_TIME + 12.0
+		_plane.visible = _clock < _flight_time + 12.0
 	for id: int in _avatars.avatars:
 		if _phase.get(id) != Phase.PLANE:
 			continue
@@ -432,7 +449,7 @@ func _rpc_jump() -> void:
 func _server_jump(id: int) -> void:
 	if _state != State.RUNNING or not _alive.has(id) or _phase[id] != Phase.PLANE:
 		return
-	var pos := _seat_position(id, minf(_clock, FLIGHT_TIME)) + Vector3.DOWN * 4.0
+	var pos := _seat_position(id, minf(_clock, _flight_time)) + Vector3.DOWN * 4.0
 	_avatars.force_position(id, pos)
 	_air_time[id] = 0.0
 	_guard.erase(id)
@@ -464,7 +481,7 @@ func _on_phase(id: int, phase: Phase, pos: Vector3) -> void:
 			if avatar.is_local:
 				_own_air = true
 				_own_chute = false
-				var dir := (_route_to - _route_from) / FLIGHT_TIME
+				var dir := (_route_to - _route_from) / _flight_time
 				avatar.velocity = Vector3(dir.x, 0, dir.z)
 			else:
 				avatar.apply_remote(pos, _route_yaw(), "fall")
@@ -563,7 +580,7 @@ func _server_tick(delta: float) -> void:
 			_finish_game()
 	elif _alive_units().size() <= (1 if players.size() > 1 else 0): # wer allein startet, darf üben
 		_end_left = END_DELAY # kurz nachwirken lassen
-	elif _clock >= TIME_LIMIT:
+	elif _clock >= _time_limit:
 		_finish_game()
 
 
@@ -572,7 +589,7 @@ func _track_player(id: int, delta: float) -> void:
 	var pos := _avatars.position_of(id)
 	match _phase[id]:
 		Phase.PLANE:
-			if _clock >= FLIGHT_TIME:
+			if _clock >= _flight_time:
 				_server_jump(id)
 		Phase.FALL, Phase.CHUTE:
 			_air_time[id] += delta
@@ -895,7 +912,7 @@ func _check_report(id: int, pos: Vector3, facing: float, anim: String, time: flo
 	var was := ride_of(id)
 	if frame != was and not (_metro.may_change(frame) if frame >= 0 else _metro.may_change(was)):
 		return _correct(id, "Türen zu") # noloc
-	if absf(world.x) > BrMap.EDGE or absf(world.z) > BrMap.EDGE \
+	if not _map.has_room(world.x, world.z) \
 			or (frame < 0 and world.y < _map.ground_y(world.x, world.z) - 0.8 and not _metro.contains(world)):
 		return _correct(id, "außerhalb der Karte") # noloc
 	if side > g["side"] or up > g["up"] or -up > g["down"]:
@@ -1239,17 +1256,17 @@ func _update_hud(own_alive: bool) -> void:
 	var whole := 1.0
 	var stage := _zone.stage_at(_clock)
 	if _zone.is_shrinking(_clock):
-		whole = BrZone.STAGES[stage][1] - BrZone.STAGES[stage][0]
-	elif stage + 1 < BrZone.STAGES.size():
-		whole = BrZone.STAGES[stage + 1][0] - (BrZone.STAGES[stage][1] if stage >= 0 else 0.0)
+		whole = _zone.stages[stage][1] - _zone.stages[stage][0]
+	elif stage + 1 < _zone.stages.size():
+		whole = _zone.stages[stage + 1][0] - (_zone.stages[stage][1] if stage >= 0 else 0.0)
 	_status.show_state(left_text, zone_text, _zone.time_to_change(_clock) / whole, _zone.is_shrinking(_clock))
 	_update_team()
 	_update_map_size(own_alive)
 	_minimap.zone = _zone.circle(_clock)
 	_minimap.next = _zone.next_circle(_clock)
 	_minimap.route = [Vector2(_route_from.x, _route_from.z), Vector2(_route_to.x, _route_to.z)] \
-			if _clock < FLIGHT_TIME else []
-	_minimap.route_part = _clock / FLIGHT_TIME
+			if _clock < _flight_time else []
+	_minimap.route_part = _clock / _flight_time
 	_minimap.show_own = own_alive
 	_minimap.drops = _loot.open_drops()
 	_minimap.trains = _metro_view.train_marks()
@@ -1341,6 +1358,8 @@ func _make_chute(id: int) -> Node3D:
 
 
 func _build_zone_wall() -> void:
+	if _map.is_big(): # sonst verschwände das andere Ende der Insel im Dunst
+		($WorldEnvironment as WorldEnvironment).environment.fog_density *= 0.6
 	var mesh := CylinderMesh.new()
 	mesh.top_radius = 1.0
 	mesh.bottom_radius = 1.0
@@ -1353,6 +1372,7 @@ func _build_zone_wall() -> void:
 	_zone_mat.shader = StormShader
 	_zone_mat.set_shader_parameter(&"noise_tex", Mesher.noise())
 	_zone_mat.set_shader_parameter(&"heights", _map.heights_texture)
+	_map.fit_shader(_zone_mat)
 	mesh.material = _zone_mat
 	_zone_wall = MeshInstance3D.new()
 	_zone_wall.mesh = mesh
@@ -1376,6 +1396,8 @@ func _build_hud() -> void:
 	_hint_label = _make_label(22, Color(1.0, 0.95, 0.8))
 	_place(_hint_label, Control.PRESET_BOTTOM_WIDE, -130)
 	_minimap = BrMinimap.new()
+	_minimap.area = _map.area()
+	_minimap.places = BrPlaces.all(_map.is_big())
 	_minimap.texture = ImageTexture.create_from_image(_map.make_image(128)) if DisplayServer.get_name() == "headless" else _photo_map()
 	_hud.add_child(_minimap)
 	_minimap.metro_line = _metro_view.map_line()
@@ -1406,11 +1428,11 @@ func _photo_map() -> Texture2D:
 	view.render_target_update_mode = SubViewport.UPDATE_ONCE
 	var camera := Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = BrMap.HALF * 2.0
+	camera.size = _map.half * 2.0
 	camera.near = 1.0
-	camera.far = 120.0
+	camera.far = 160.0 if _map.is_big() else 120.0
 	camera.cull_mask = LAYER
-	camera.transform = Transform3D(Basis(Vector3.RIGHT, -PI / 2.0), Vector3(0, 60, 0))
+	camera.transform = Transform3D(Basis(Vector3.RIGHT, -PI / 2.0), Vector3(_map.center.x, camera.far - 60.0, _map.center.y))
 	var env := Environment.new()
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.85, 0.87, 0.92)

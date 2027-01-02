@@ -7,9 +7,13 @@ uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 // Mitte (x, z) und Radius; w = 0: nicht zeigen
 uniform vec4 zone = vec4(0.0, 0.0, 999.0, 0.0);
 uniform vec4 next = vec4(0.0, 0.0, 0.0, 0.0);
+// Große Insel (br_map_big.gd): Das Netz trägt zusätzlich je Ecke CUSTOM0 = Bodenfarbe eines neuen Gebiets mal Anteil (a), UV.x = Abstand
+// zum nächsten Weg (m), UV.y = Beton (1) oder Asphalt (2), UV2.x = Acker, UV2.y = Glut
+uniform bool big = false;
 
 varying vec3 wpos;
 varying float slope;
+varying vec4 tint;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(41.3, 289.1))) * 4375.85);
@@ -32,6 +36,7 @@ vec2 cobble(vec2 p) {
 void vertex() {
 	wpos = VERTEX;
 	slope = 1.0 - NORMAL.y;
+	tint = CUSTOM0;
 }
 
 void fragment() {
@@ -65,6 +70,14 @@ void fragment() {
 	float ripple = sin(p.x * 1.5 + p.y * 2.3 + n2 * 16.0) * 0.5 + 0.5;
 	vec3 sand = mix(vec3(0.76, 0.47, 0.19), vec3(0.88, 0.62, 0.3), smoothstep(0.35, 0.65, n1));
 	col = mix(col, sand * (0.88 + 0.13 * ripple * mix(0.4, 1.0, near) + 0.12 * (n4 - 0.5) * near), desert);
+	if (big) {
+		float own = smoothstep(0.35, 0.65, tint.a + edge);
+		vec3 soil = tint.rgb / max(tint.a, 0.02);
+		soil *= 0.72 + 0.4 * n3 + 0.3 * (mix(0.5, n4, near) - 0.5) + 0.3 * (n1 - 0.5);
+		float furrow = 0.5 + 0.5 * sin(p.x * 6.98 + (n3 - 0.5) * 0.8);
+		soil *= mix(1.0, 0.62 + 0.5 * furrow, smoothstep(0.4, 0.6, UV2.x) * mix(0.35, 1.0, near));
+		col = mix(col, soil, own);
+	}
 	// Steile Hänge sonst: Erde und Fels
 	float bare = smoothstep(0.075, 0.13, slope + (n2 - 0.5) * 0.07) * (1.0 - snow);
 	col = mix(col, mix(vec3(0.2, 0.135, 0.075), vec3(0.4, 0.2, 0.095), desert) * (0.7 + 0.6 * n3), bare * 0.85);
@@ -76,7 +89,13 @@ void fragment() {
 	vec2 bend = vec2(p.x + sin(p.y * 0.06) * 2.0, p.y + sin(p.x * 0.06) * 2.0);
 	float road = min(abs(bend.x), abs(bend.y));
 	float from_middle = length(p);
+	float more_road = 0.0;
+	if (big) {
+		more_road = 1.0 - smoothstep(2.0, 2.7, UV.x + edge * 1.2);
+		road = mix(road, UV.x, step(108.0, from_middle));
+	}
 	float on_road = (1.0 - smoothstep(2.0, 2.7, road + edge * 1.2)) * (1.0 - smoothstep(108.0, 114.0, from_middle));
+	on_road = max(on_road, more_road);
 	vec3 dirt = mix(vec3(0.27, 0.185, 0.105), vec3(0.46, 0.33, 0.19), desert);
 	dirt = mix(dirt, vec3(0.5, 0.52, 0.57), snow);
 	float rut = smoothstep(0.35, 0.1, abs(road - 0.95) + (n3 - 0.5) * 0.3);
@@ -113,6 +132,16 @@ void fragment() {
 		col = mix(col, grey, quay);
 		rough = mix(rough, 0.7, quay);
 	}
+	if (big && UV.y > 0.3) { // Beton und Asphalt: Platten bzw. Flicken und Risse
+		float hard = smoothstep(0.42, 0.58, UV.y + (n3 - 0.5) * 0.25);
+		float dark = smoothstep(1.2, 1.7, UV.y);
+		vec2 f = abs(fract(p / 4.0) - 0.5);
+		vec3 grey = vec3(0.3, 0.295, 0.28) * (0.85 + 0.25 * hash(floor(p / 4.0))) * mix(0.55, 1.0, smoothstep(0.5, 0.486, max(f.x, f.y)));
+		vec3 tar = vec3(0.095, 0.097, 0.105) * (0.8 + 0.5 * n3) * (1.0 + 0.5 * step(0.6, n2));
+		grey = mix(grey * (0.85 + 0.3 * n3), tar, dark) * mix(0.6, 1.0, smoothstep(0.0, 0.012, abs(n2 - 0.52)));
+		col = mix(col, grey, hard);
+		rough = mix(rough, 0.75, hard);
+	}
 	// Strand, zum Wasser hin nass
 	float shore = 1.0 - smoothstep(0.35, 0.75, wpos.y + edge * 0.5);
 	vec3 beach = vec3(0.66, 0.5, 0.29) * (0.88 + 0.2 * n3);
@@ -122,6 +151,9 @@ void fragment() {
 	col *= 1.0 - 0.2 * smoothstep(0.52, 0.66, tex(p * 0.0042 + TIME * vec2(0.0011, 0.0005)));
 
 	vec3 shine = vec3(0.0);
+	if (big && UV2.y > 0.01) { // Glut in den Ritzen der Asche
+		shine = vec3(1.0, 0.24, 0.03) * smoothstep(0.045, 0.0, abs(tex(p * 0.034) - 0.5) + abs(n3 - 0.5) * 0.12) * UV2.y * 1.3;
+	}
 	if (zone.w > 0.0) {
 		float out_by = distance(p, zone.xy) - zone.z;
 		float outside = smoothstep(-0.05, 0.05, out_by);
@@ -129,7 +161,7 @@ void fragment() {
 		col = mix(col, vec3(light) * vec3(1.35, 0.55, 0.42), outside * 0.6);
 		float rim = 1.0 - smoothstep(0.16, 0.34, abs(out_by));
 		float ember = smoothstep(2.6, 0.0, out_by) * outside * (0.35 + 0.65 * tex(p * 0.12 - TIME * 0.05));
-		shine = vec3(1.0, 0.2, 0.05) * (rim * 1.7 + ember * 0.5) * zone.w;
+		shine += vec3(1.0, 0.2, 0.05) * (rim * 1.7 + ember * 0.5) * zone.w;
 		col = mix(col, vec3(0.0), rim * 0.7);
 	}
 	if (next.w > 0.0) {

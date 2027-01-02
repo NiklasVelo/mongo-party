@@ -127,7 +127,7 @@ class Body:
 					game._server_jump(id)
 					avatar.set_physics_process(false)
 					facing = game._route_yaw()
-					_speed = (game._route_to - game._route_from) / game.FLIGHT_TIME
+					_speed = (game._route_to - game._route_from) / game._flight_time
 					_goal = _pick_house()
 			game.Phase.FALL, game.Phase.CHUTE:
 				_fly(delta, game._phase[id] == game.Phase.CHUTE)
@@ -148,7 +148,7 @@ class Body:
 
 	## Richtung vom Haus zur Tür
 	func _door_way(spot: Vector3) -> Vector3:
-		for house: Array in BrMap.HOUSES:
+		for house: Array in game._map.houses:
 			if Vector2(spot.x, spot.z).distance_to(house[0]) < 1.0:
 				return { "n": Vector3.FORWARD, "s": Vector3.BACK, "w": Vector3.LEFT, "o": Vector3.RIGHT }[house[3]]
 		return Vector3.BACK

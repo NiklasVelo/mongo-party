@@ -1,14 +1,16 @@
 extends Control
 ## Minikarte: Insel, aktuelle Zone (rot), nächster Kreis (weiß), Flugroute, eigene Figur und Mitspieler.
 ## Groß (big) stehen dazu die Namen der Orte darauf (br_places.gd). Auf der kleinen nicht: Mit lesbarer Schrift
-## deckten sechs Namen auf 200 Pixeln fast alles zu.
+## deckten die Namen auf 200 Pixeln fast alles zu.
 
 const BrPlaces := preload("res://minigames/battle_royale/br_places.gd")
 const Draw := preload("res://minigames/shared/hud_kit.gd").Draw
 const SIZE := 200.0
 const BIG_SIZE := 440.0
-const MAP_SIZE := 256.0
 
+## Ausschnitt der Welt (x/z), den die Karte zeigt, und die Orte darauf
+var area := BrPlaces.AREA
+var places: Array[Dictionary] = BrPlaces.PLACES
 var texture: Texture2D
 ## [Mitte, Radius]; next leer = keiner
 var zone: Array = []
@@ -57,7 +59,7 @@ func edge() -> float:
 
 
 func _to_map(p: Vector2) -> Vector2:
-	return (p / MAP_SIZE + Vector2(0.5, 0.5)) * edge()
+	return (p - area.position) / area.size * edge()
 
 
 ## Schilder der Orte: [{ "text", "rect" }], leer auf der kleinen Karte. Sie weichen Figuren, Kisten und Linien aus.
@@ -68,7 +70,7 @@ func place_plates(font_size: int) -> Array[Dictionary]:
 	var font := get_theme_default_font()
 	var sizes: Array[Vector2] = []
 	var texts: Array[String] = []
-	for place in BrPlaces.PLACES:
+	for place in places:
 		texts.append(Loc.t(place["name"]))
 		sizes.append(BrPlaces.plate_size(font, texts[-1], font_size))
 	var marks: Array[Rect2] = []
@@ -82,11 +84,11 @@ func place_plates(font_size: int) -> Array[Dictionary]:
 	var circles: Array = []
 	for circle: Array in [zone, next]:
 		if circle.size() == 2:
-			circles.append([_to_map(circle[0]), circle[1] * edge() / MAP_SIZE])
+			circles.append([_to_map(circle[0]), circle[1] * edge() / area.size.x])
 	var line: Array = [_to_map(route[0]), _to_map(route[1])] if route.size() == 2 else []
-	_shifts = BrPlaces.arrange(sizes, edge(), own, marks, circles, line, _shifts)
+	_shifts = BrPlaces.arrange(sizes, edge(), own, marks, circles, line, _shifts, places, area)
 	for i in texts.size():
-		plates.append({ "text": texts[i], "rect": BrPlaces.plate_rect(i, _shifts[i], sizes[i], edge()) })
+		plates.append({ "text": texts[i], "rect": BrPlaces.plate_rect(places[i], _shifts[i], sizes[i], edge(), area) })
 	return plates
 
 
@@ -111,7 +113,7 @@ func _draw() -> void:
 	if texture:
 		draw_texture_rect(texture, Rect2(Vector2.ZERO, size), false)
 	_draw_metro()
-	var k := edge() / MAP_SIZE
+	var k := edge() / area.size.x
 	if zone.size() == 2:
 		_shade_outside(_to_map(zone[0]), maxf(1.0, zone[1] * k))
 	if route.size() == 2:

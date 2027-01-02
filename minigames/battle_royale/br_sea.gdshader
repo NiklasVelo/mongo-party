@@ -4,7 +4,10 @@ shader_type spatial;
 
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform sampler2D heights : repeat_disable, filter_linear;
+// Lage der Höhenkarte: halbe Kantenlänge, Mitte der Insel und Felder je Seite
 uniform float half_size = 128.0;
+uniform vec2 middle = vec2(0.0);
+uniform float cells = 128.0;
 uniform float level = -0.7;
 
 varying vec3 wpos;
@@ -20,10 +23,10 @@ void fragment() {
 	float a = texture(noise_tex, p * 0.021 + TIME * vec2(0.006, 0.004)).r;
 	float b = texture(noise_tex, p * 0.034 - TIME * vec2(0.007, -0.003)).r;
 	float c = texture(noise_tex, p * 0.13 + TIME * vec2(0.012, 0.01)).r;
-	vec2 at = (p + half_size) / (half_size * 2.0);
-	vec2 off = max(abs(p) - half_size, 0.0);
+	vec2 at = (p - middle + half_size) / (half_size * 2.0);
+	vec2 off = max(abs(p - middle) - half_size, 0.0);
 	float beyond = length(off);
-	float depth = level - texture(heights, (clamp(at, 0.0, 1.0) * 128.0 + 0.5) / 129.0).r + beyond * 0.03;
+	float depth = level - texture(heights, (clamp(at, 0.0, 1.0) * cells + 0.5) / (cells + 1.0)).r + beyond * 0.03;
 	if (depth < -0.9) {
 		discard; // unter dem Land: sonst stünde Wasser in den Treppen der U-Bahn
 	}

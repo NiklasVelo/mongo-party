@@ -3,7 +3,8 @@ extends RefCounted
 ## Reine Anzeige: Der Kartenaufbau (br_map.gd) weiß davon nichts, die Kennungen sieht kein Spieler.
 
 const BrMap := preload("res://minigames/battle_royale/br_map.gd")
-const MAP_SIZE := BrMap.HALF * 2.0
+## Ausschnitt der kleinen Insel (x/z in Metern)
+const AREA := Rect2(-BrMap.HALF, -BrMap.HALF, BrMap.HALF * 2.0, BrMap.HALF * 2.0)
 
 ## "at": Mitte des Ortes (x/z in Metern), Berg und See ein Stück auseinandergerückt, damit beide Schilder Platz haben.
 ## Namen mit Stabreim; im Englischen eigene, keine Übersetzung. Jeder nennt etwas, das man dort sieht.
@@ -14,6 +15,20 @@ const PLACES: Array[Dictionary] = [ # loc
 	{ "id": "lake", "at": Vector2(26, -110), "name": "Bibber-Badeparadies" },
 	{ "id": "western", "at": Vector2(-76, 75), "name": "Pleite-Prärie" },
 	{ "id": "harbor", "at": Vector2(80, 76), "name": "Kran-Kai" },
+]
+
+## Was die große Insel (br_map_big.gd) dazubekommt.
+const MORE_PLACES: Array[Dictionary] = [ # loc
+	{ "id": "power", "at": Vector2(84, -206), "name": "Kurzschluss-Kraftwerk" },
+	{ "id": "temple", "at": Vector2(20, -304), "name": "Tempel-Trümmer" },
+	{ "id": "airfield", "at": Vector2(-140, -318), "name": "Pannen-Piste" },
+	{ "id": "volcano", "at": Vector2(-304, -300), "name": "Krawall-Krater" },
+	{ "id": "blocks", "at": Vector2(-320, -130), "name": "Platten-Palast" },
+	{ "id": "castle", "at": Vector2(-306, 50), "name": "Grusel-Gemäuer" },
+	{ "id": "camp", "at": Vector2(-206, 90), "name": "Camping-Chaos" },
+	{ "id": "farm", "at": Vector2(-200, -24), "name": "Kuhfladen-Koppel" },
+	{ "id": "swamp", "at": Vector2(-206, -192), "name": "Matsch-Moor" },
+	{ "id": "fair", "at": Vector2(-62, -204), "name": "Rummel-Ruine" },
 ]
 
 ## Schriftgröße: Auf dem Bildschirm sollen es auch im kleinen Fenster MIN_PIXELS sein.
@@ -32,6 +47,19 @@ const COST_MARK := 100.0
 const COST_LINE := 8.0
 ## So viel besser muss ein neuer Platz sein, sonst bleibt das Schild stehen (kein Zappeln).
 const STAY := 3.0
+
+
+## Alle Orte dieser Insel.
+static func all(big: bool) -> Array[Dictionary]:
+	return PLACES + MORE_PLACES if big else PLACES
+
+
+## Name eines Ortes (deutsch).
+static func name_of(id: String) -> String:
+	for place in all(true):
+		if place["id"] == id:
+			return place["name"]
+	return ""
 
 
 ## Schriftgröße bei diesem Maßstab des Fensters (1 = 1280 x 720).
@@ -66,39 +94,39 @@ static func plate_size(font: Font, text: String, size: int) -> Vector2:
 ## line: [von, nach] oder leer, alles in Kartenpixeln;
 ## old: Verschiebungen vom letzten Mal. Liefert je Ort die Verschiebung in Metern.
 ## Überlappen können sich Schilder nie: Es beginnt mit einer Lage ohne Überlappung (die letzte oder alle am Ort
-## selbst), und jedes rückt nur dorthin, wo gerade kein anderes steht.
+## selbst), und jedes rückt nur dorthin, wo gerade kein anderes steht. places und area: Orte und Ausschnitt dieser Insel.
 static func arrange(sizes: Array[Vector2], edge: float, own: Rect2, marks: Array[Rect2], circles: Array, line: Array,
-		old: Array[Vector2] = []) -> Array[Vector2]:
+		old: Array[Vector2] = [], places: Array[Dictionary] = PLACES, area := AREA) -> Array[Vector2]:
 	var result: Array[Vector2] = old.duplicate()
-	var plates := _plates(result, sizes, edge)
+	var plates := _plates(result, sizes, edge, places, area)
 	if plates.is_empty() or _overlapping(plates):
-		result.resize(PLACES.size())
+		result.resize(places.size())
 		result.fill(Vector2.ZERO)
-		plates = _plates(result, sizes, edge)
-	for step in PLACES.size() * 2: # zweimal: Beim zweiten Mal haben die anderen schon Platz gemacht
-		var i := step % PLACES.size()
+		plates = _plates(result, sizes, edge, places, area)
+	for step in places.size() * 2: # zweimal: Beim zweiten Mal haben die anderen schon Platz gemacht
+		var i := step % places.size()
 		var best: Vector2 = result[i]
 		var best_cost := _cost(plates[i], best, own, marks, circles, line) - STAY
 		for dy in SHIFTS_Y:
 			for dx in SHIFTS_X:
 				var shift := Vector2(dx, dy)
-				var plate := plate_rect(i, shift, sizes[i], edge)
+				var plate := plate_rect(places[i], shift, sizes[i], edge, area)
 				var cost := _cost(plate, shift, own, marks, circles, line)
 				if cost < best_cost and not _hits_other(plate, i, plates):
 					best_cost = cost
 					best = shift
 		result[i] = best
-		plates[i] = plate_rect(i, best, sizes[i], edge)
+		plates[i] = plate_rect(places[i], best, sizes[i], edge, area)
 	# Festgefahren (die Nachbarn lassen keinen Platz): noch einmal, alle vom Ort selbst aus
 	if own.has_area() and not old.is_empty() and plates.any(func(plate: Rect2) -> bool: return plate.intersects(own)):
-		return arrange(sizes, edge, own, marks, circles, line)
+		return arrange(sizes, edge, own, marks, circles, line, [], places, area)
 	return result
 
 
-static func _plates(shifts: Array[Vector2], sizes: Array[Vector2], edge: float) -> Array[Rect2]:
+static func _plates(shifts: Array[Vector2], sizes: Array[Vector2], edge: float, places: Array[Dictionary], area: Rect2) -> Array[Rect2]:
 	var plates: Array[Rect2] = []
 	for i in shifts.size():
-		plates.append(plate_rect(i, shifts[i], sizes[i], edge))
+		plates.append(plate_rect(places[i], shifts[i], sizes[i], edge, area))
 	return plates
 
 
@@ -132,8 +160,8 @@ static func _cost(plate: Rect2, shift: Vector2, own: Rect2, marks: Array[Rect2],
 
 
 ## Schild des Ortes auf einer Karte dieser Kantenlänge, immer ganz auf der Karte.
-static func plate_rect(index: int, shift: Vector2, size: Vector2, edge: float) -> Rect2:
-	var center: Vector2 = ((PLACES[index]["at"] as Vector2) + shift) / MAP_SIZE * edge + Vector2(edge, edge) / 2.0
+static func plate_rect(place: Dictionary, shift: Vector2, size: Vector2, edge: float, area := AREA) -> Rect2:
+	var center: Vector2 = ((place["at"] as Vector2) + shift - area.position) / area.size * edge
 	return Rect2((center - size / 2.0).clamp(Vector2(4, 4), Vector2(edge - 4.0, edge - 4.0) - size).round(), size)
 
 

@@ -2,8 +2,9 @@ extends RefCounted
 ## U-Bahn von Mongo Royale: Strecke, Haltestellen und Fahrplan. Reine Rechnung ohne Szene, überall gleich: Wo ein Zug steht und
 ## ob seine Türen offen sind, folgt allein aus der Spieluhr. Wer später dazukommt, sieht den Zug also gleich richtig.
 ##
-## Die Linie ist ein Ring durch alle sechs Orte mit zwei Gleisen, je Richtung fährt ein Zug (rechts). Lage auf der Strecke: s in Metern
-## ab der Mitte der ersten Haltestelle. Quer dazu u: nach rechts in Richtung wachsender s.
+## Die Linie ist ein Ring durch alle Orte mit zwei Gleisen, es wird rechts gefahren: auf der kleinen Insel ein Zug je Richtung, auf der
+## großen (Line.new(true)) drei. Haltestellen heißen überall nach ihrer Nummer (station()); wer danach kommt, sagt next(). Die
+## Nummern 0 bis 5 sind auf beiden Inseln dieselben Haltestellen. Lage auf der Strecke: s in Metern ab der Mitte der ersten. Quer dazu u: nach rechts in Richtung wachsender s.
 ## Haltestellen haben eine eigene Achse (v längs, u quer, auf dem 2-m-Raster des Geländes, damit die Treppenlöcher passen).
 
 ## Bahnsteig, Gleisbett, Decke der Haltestellen und der Tunnel (y)
@@ -36,6 +37,24 @@ const STATIONS: Array[Dictionary] = [
 ## Bögen nach jeder Haltestelle: Drehsinn beim Verlassen und vor der nächsten
 const TURNS: Array = [[1, -1], [-1, 1], [-1, -1], [-1, 1], [-1, -1], [1, 1]]
 
+## Große Insel: weitere Haltestellen ab Nummer 6, Reihenfolge im Ring und Bögen dazu. So gelegt, dass sich nirgends zwei Tunnel
+## kreuzen (mindestens 16 m zwischen den Mitten, prüft tools/royale_gross_test.gd).
+const MORE_STATIONS: Array[Dictionary] = [
+	{ "place": "power", "kind": Kind.SIDE, "at": Vector2(75, -182), "axis": 1, "way": -1, "stairs": [[-7.0, 1.0, 0.0], [7.0, 1.0, 0.0]] },
+	{ "place": "temple", "kind": Kind.ISLAND, "at": Vector2(24, -262), "axis": 0, "way": -1, "stairs": [[0.0, 1.0, 0.0]] },
+	{ "place": "airfield", "kind": Kind.SIDE, "at": Vector2(-140, -285), "axis": 0, "way": -1, "stairs": [[-7.0, 1.0, 0.0], [7.0, 1.0, 0.0]] },
+	{ "place": "volcano", "kind": Kind.ISLAND, "at": Vector2(-262, -250), "axis": 0, "way": -1, "stairs": [[0.0, 1.0, 0.0]] },
+	{ "place": "blocks", "kind": Kind.SIDE, "at": Vector2(-317, -128), "axis": 1, "way": 1, "stairs": [[-7.0, 1.0, 0.0], [7.0, 1.0, 0.0]] },
+	{ "place": "castle", "kind": Kind.ISLAND, "at": Vector2(-306, 8), "axis": 1, "way": 1, "stairs": [[0.0, -1.0, 0.0]] },
+	{ "place": "camp", "kind": Kind.SIDE, "at": Vector2(-214, 65), "axis": 0, "way": 1, "stairs": [[-7.0, 1.0, 0.0], [7.0, 1.0, 0.0]] },
+	{ "place": "farm", "kind": Kind.ISLAND, "at": Vector2(-160, -20), "axis": 1, "way": -1, "stairs": [[0.0, 1.0, 0.0]] },
+	{ "place": "swamp", "kind": Kind.SIDE, "at": Vector2(-205, -150), "axis": 1, "way": -1, "stairs": [[-7.0, 1.0, 0.0], [7.0, 1.0, 0.0]] },
+	{ "place": "fair", "kind": Kind.ISLAND, "at": Vector2(-44, -172), "axis": 1, "way": 1, "stairs": [[0.0, 1.0, 0.0]] },
+]
+const BIG_RING: Array[int] = [0, 1, 2, 3, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 4, 5]
+const BIG_TURNS: Array = [[1, -1], [-1, 1], [-1, -1], [1, -1], [-1, -1], [1, -1], [-1, 1], [-1, -1], [-1, 1], [-1, -1], [-1, -1], [-1, 1], [1, 1],
+	[-1, 1], [-1, -1], [1, 1]]
+
 const STAIR_RUN := 12.0
 const STAIR_WIDE := 3.2
 const HOLE_WIDE := 4.0
@@ -50,6 +69,7 @@ const STUB := 12.0
 
 # --- Züge ---
 const TRAINS := 2
+const BIG_TRAINS := 6
 const WAGONS := 3
 const PITCH := 10.5
 const BOGIE := 3.6
@@ -65,6 +85,10 @@ const DOOR_TIME := 0.7
 
 enum Step { DRIVE, BRAKE, STOPPED, OPEN, WARN, SHUT }
 
+## So viele Haltestellen und Züge hat diese Linie, und in dieser Reihenfolge liegen die Haltestellen am Ring
+var count := STATIONS.size()
+var trains := TRAINS
+var ring: Array[int] = []
 var length := 0.0
 ## s je Haltestelle
 var stops: Array[float] = []
@@ -76,14 +100,21 @@ var _rails := {} # Richtung -> [Punkte, Länge bis dorthin]
 var _parts: Array = [] # [s von, Länge, Anfang, Winkel, Krümmung]
 
 
-func _init() -> void:
-	_build_path()
+func _init(big := false) -> void:
+	if big:
+		count += MORE_STATIONS.size()
+		trains = BIG_TRAINS
+		ring.assign(BIG_RING)
+	else:
+		ring.assign(range(count))
+	stops.resize(count)
+	_build_path(BIG_TURNS if big else TURNS)
 	_build_rails()
 	for way: int in [1, -1]:
 		var plan: Array = []
 		var t := 0.0
-		for i in STATIONS.size():
-			var stop := posmod(i * way, STATIONS.size())
+		for i in count:
+			var stop := ring[posmod(i * way, count)]
 			plan.append([stop, t, t + DWELL])
 			t += DWELL + _drive_time(leg_length(stop, way))
 		period = t
@@ -92,27 +123,37 @@ func _init() -> void:
 
 # --- Strecke ------------------------------------------------------------------------------------------
 
+static func station(stop: int) -> Dictionary:
+	return STATIONS[stop] if stop < STATIONS.size() else MORE_STATIONS[stop - STATIONS.size()]
+
+
+## Die nächste Haltestelle in dieser Richtung (1 oder -1).
+func next(stop: int, way: int) -> int:
+	return ring[posmod(ring.find(stop) + way, count)]
+
+
 ## So weit ist die Strecke neben der Mitte einer Haltestelle gerade.
 static func hall_reach(stop: int) -> float:
-	return 33.0 if STATIONS[stop]["kind"] == Kind.MAIN else HALF_HALL + 2.0
+	return 33.0 if station(stop)["kind"] == Kind.MAIN else HALF_HALL + 2.0
 
 
 ## Richtung wachsender s an einer Haltestelle (Winkel in der Ebene x/z).
 static func heading(stop: int) -> float:
-	return (0.0 if STATIONS[stop]["axis"] == 0 else PI / 2.0) + (0.0 if STATIONS[stop]["way"] == 1 else PI)
+	return (0.0 if station(stop)["axis"] == 0 else PI / 2.0) + (0.0 if station(stop)["way"] == 1 else PI)
 
 
 ## Mitten der Haltestellen verbinden: gerade hinaus, Bogen, Gerade, Bogen, gerade hinein.
-func _build_path() -> void:
-	for i in STATIONS.size():
-		var next := (i + 1) % STATIONS.size()
-		var a := heading(i)
-		var b := heading(next)
-		stops.append(length)
-		var p := _add_part(STATIONS[i]["at"], a, 0.0, hall_reach(i))
-		var q: Vector2 = STATIONS[next]["at"] - Vector2.from_angle(b) * hall_reach(next)
-		var sa: int = TURNS[i][0]
-		var sb: int = TURNS[i][1]
+func _build_path(turns: Array) -> void:
+	for i in count:
+		var here := ring[i]
+		var then := ring[(i + 1) % count]
+		var a := heading(here)
+		var b := heading(then)
+		stops[here] = length
+		var p := _add_part(station(here)["at"], a, 0.0, hall_reach(here))
+		var q: Vector2 = station(then)["at"] - Vector2.from_angle(b) * hall_reach(then)
+		var sa: int = turns[i][0]
+		var sb: int = turns[i][1]
 		var ca := p + Vector2(-sin(a), cos(a)) * RADIUS * sa
 		var cb := q + Vector2(-sin(b), cos(b)) * RADIUS * sb
 		var way := cb - ca
@@ -124,7 +165,7 @@ func _build_path() -> void:
 		p = _add_part(p, a, sa / RADIUS, RADIUS * fposmod(sa * (middle - a), TAU))
 		p = _add_part(p, middle, 0.0, straight)
 		p = _add_part(p, middle, sb / RADIUS, RADIUS * fposmod(sb * (b - middle), TAU))
-		_add_part(p, b, 0.0, hall_reach(next))
+		_add_part(p, b, 0.0, hall_reach(then))
 
 
 func _add_part(from: Vector2, angle: float, bend: float, long: float) -> Vector2:
@@ -158,8 +199,8 @@ func from_stop(stop: int, s: float) -> float:
 ## Abstand der Gleise von der Mitte an dieser Stelle.
 func track_offset(s: float) -> float:
 	var result := TRACK
-	for i in STATIONS.size():
-		if STATIONS[i]["kind"] != Kind.SIDE:
+	for i in count:
+		if station(i)["kind"] != Kind.SIDE:
 			var away := absf(from_stop(i, s))
 			result = maxf(result, lerpf(TRACK_ISLAND, TRACK, smoothstep(0.0, 1.0, (away - HALF_HALL - 2.0) / RAMP)))
 	return result
@@ -173,7 +214,7 @@ func beside(s: float, u: float) -> Vector2:
 
 ## Weg von einer Haltestelle zur nächsten in dieser Richtung.
 func leg_length(stop: int, way: int) -> float:
-	return fposmod((stops[posmod(stop + way, STATIONS.size())] - stops[stop]) * way, length)
+	return fposmod((stops[next(stop, way)] - stops[stop]) * way, length)
 
 
 # --- Fahrplan --------------------------------------------------------------------------------------------
@@ -203,9 +244,10 @@ func _plan(train: int) -> Array:
 	return plans[0 if way_of(train) == 1 else 1]
 
 
-## Zeit im Umlauf dieses Zuges. Versetzt, sonst stünden beide immer zugleich in der Stadt.
+## Zeit im Umlauf dieses Zuges. Versetzt, sonst stünden beide Richtungen immer zugleich in der Stadt; mehrere Züge einer Richtung
+## verteilen sich gleichmäßig.
 func _time(train: int, t: float) -> float:
-	return fposmod(t + 30.0 + train * period * 0.43, period)
+	return fposmod(t + 30.0 + (train % 2) * period * 0.43 + (train / 2) * period / (trains / 2), period)
 
 
 ## Alles über einen Zug zur Zeit t: "s", "speed", "stop" (hier oder als Nächstes), "step" (Step), "held" (Sekunden im Halt,
@@ -239,6 +281,15 @@ func wait_for(train: int, stop: int, t: float) -> float:
 	return 0.0
 
 
+## Sekunden, bis in dieser Richtung der nächste Zug ankommt.
+func wait_way(way: int, stop: int, t: float) -> float:
+	var best := INF
+	for train in trains:
+		if way_of(train) == way:
+			best = minf(best, wait_for(train, stop, t))
+	return best
+
+
 ## Lage eines Wagens (0 vorn): Boden in Höhe des Bahnsteigs, -Z zeigt in Fahrtrichtung.
 func wagon_transform(train: int, wagon: int, s: float) -> Transform3D:
 	var way := way_of(train)
@@ -258,12 +309,12 @@ func on_track(s: float, way: int) -> Vector2:
 ## Beide Gleise in Stücken von rund RAIL_STEP m: Punkte und zurückgelegte Länge. Spart im Spiel das Rechnen auf den Bögen.
 func _build_rails() -> void:
 	for way: int in [1, -1]:
-		var count := ceili(length / RAIL_STEP)
+		var steps := ceili(length / RAIL_STEP)
 		var points := PackedVector2Array()
 		var lengths := PackedFloat64Array()
 		var total := 0.0
-		for i in count + 1:
-			points.append(on_track(length * i / count, way))
+		for i in steps + 1:
+			points.append(on_track(length * i / steps, way))
 			if i > 0:
 				total += points[i].distance_to(points[i - 1])
 			lengths.append(total)
@@ -290,13 +341,13 @@ func _on_rail(at_length: float, way: int) -> Vector2:
 
 ## Von u/v einer Haltestelle nach x/z.
 static func place(stop: int, u: float, v: float) -> Vector2:
-	return STATIONS[stop]["at"] + (Vector2(v, u) if STATIONS[stop]["axis"] == 0 else Vector2(-u, v))
+	return station(stop)["at"] + (Vector2(v, u) if station(stop)["axis"] == 0 else Vector2(-u, v))
 
 
 ## Von x/z nach Vector2(u, v) dieser Haltestelle.
 static func local(stop: int, p: Vector2) -> Vector2:
-	var d: Vector2 = p - STATIONS[stop]["at"]
-	return Vector2(d.y, d.x) if STATIONS[stop]["axis"] == 0 else Vector2(-d.x, d.y)
+	var d: Vector2 = p - station(stop)["at"]
+	return Vector2(d.y, d.x) if station(stop)["axis"] == 0 else Vector2(-d.x, d.y)
 
 
 static func rect(stop: int, u0: float, u1: float, v0: float, v1: float) -> Rect2:
@@ -304,10 +355,10 @@ static func rect(stop: int, u0: float, u1: float, v0: float, v1: float) -> Rect2
 
 
 ## Alle Treppen: [[Haltestelle, u, Richtung nach oben, v am Fuß, v am Kopf], ...]
-static func stairs() -> Array:
+static func stairs(big := false) -> Array:
 	var result: Array = []
-	for i in STATIONS.size():
-		for stair: Array in STATIONS[i]["stairs"]:
+	for i in STATIONS.size() + (MORE_STATIONS.size() if big else 0):
+		for stair: Array in station(i)["stairs"]:
 			result.append([i, stair[0], stair[1], stair[1] * stair[2], stair[1] * (stair[2] + STAIR_RUN)])
 	return result
 
@@ -325,4 +376,4 @@ static func entrance(stair: Array) -> Rect2:
 ## Auf welchen Seiten eines Wagens ein Bahnsteig liegt: Vector2i(links, rechts), je 0 oder 1. Rechtsverkehr: am Mittelbahnsteig
 ## links, an Seitenbahnsteigen rechts, im Hauptbahnhof beide.
 static func door_sides(stop: int) -> Vector2i:
-	return [Vector2i(0, 1), Vector2i(1, 0), Vector2i(1, 1)][STATIONS[stop]["kind"]]
+	return [Vector2i(0, 1), Vector2i(1, 0), Vector2i(1, 1)][station(stop)["kind"]]

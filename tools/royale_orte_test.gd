@@ -77,7 +77,7 @@ func _test_layout(language: String) -> void:
 		var homes: Array[Rect2] = []
 		for i in BrPlaces.PLACES.size():
 			var size := BrPlaces.plate_size(minimap.get_theme_default_font(), Loc.t(BrPlaces.PLACES[i]["name"]), font_size)
-			homes.append(BrPlaces.plate_rect(i, Vector2.ZERO, size, BrMinimap.BIG_SIZE))
+			homes.append(BrPlaces.plate_rect(BrPlaces.PLACES[i], Vector2.ZERO, size, BrMinimap.BIG_SIZE))
 		_check(not BrPlaces._overlapping(homes), "%s: Ausgangslage überlappt bei Schrift %d: %s" % [language, font_size, homes])
 		for round_index in 60:
 			var spot := func() -> Vector2: return Vector2(rng.randf_range(-120, 120), rng.randf_range(-120, 120))

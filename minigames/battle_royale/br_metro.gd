@@ -28,7 +28,7 @@ const DEADLY := 0.8
 
 enum Look { PLATFORM, WALL, CEILING, BED, STUB, RIM, ROOF, PILLAR, BENCH, BUFFER }
 
-var line := Line.new()
+var line: Line
 ## Spieluhr der Züge: folgt der Spieluhr weich, sonst ruckte der Wagen beim Abgleich
 var time := 0.0
 ## Je Zug der Stand aus line.train_at
@@ -44,7 +44,9 @@ var tunnels: Array = []
 ## Die Höhe des Bodens an jeder Treppe (wie Line.stairs())
 var levels: Array[float] = []
 
-var _stairs := Line.stairs()
+## Alle Treppen, Nummern wie in levels
+var stairs: Array = []
+
 var _statics: StaticBody3D
 var _wagons: Array[StaticBody3D] = []
 var _doors: Array = [] # je Wagen [[Formen links], [Formen rechts]]
@@ -54,16 +56,18 @@ var _started := false
 
 func setup(map: BrMap) -> void:
 	process_physics_priority = -10 # vor den Figuren
+	line = Line.new(map.is_big())
+	stairs = Line.stairs(map.is_big())
 	for entry: Array in map.entrances:
 		levels.append(entry[1])
 	_statics = _body()
-	for i in Line.STATIONS.size():
+	for i in line.count:
 		_build_hall(i)
-	for i in _stairs.size():
+	for i in stairs.size():
 		_build_stairs(i)
 	_build_tunnels()
 	add_child(_statics)
-	for i in Line.TRAINS * Line.WAGONS:
+	for i in line.trains * Line.WAGONS:
 		_build_wagon()
 	_place(0.0)
 
@@ -101,11 +105,11 @@ func _slab(stop: int, u0: float, u1: float, v0: float, v1: float, y0: float, y1:
 
 ## Halbe Breite des Tunnels an der Haltestelle
 static func mouth(stop: int) -> float:
-	return (Line.TRACK if Line.STATIONS[stop]["kind"] == Kind.SIDE else Line.TRACK_ISLAND) + Line.SIDE_ROOM
+	return (Line.TRACK if Line.station(stop)["kind"] == Kind.SIDE else Line.TRACK_ISLAND) + Line.SIDE_ROOM
 
 
 func _build_hall(stop: int) -> void:
-	var kind: Kind = Line.STATIONS[stop]["kind"]
+	var kind: Kind = Line.station(stop)["kind"]
 	var wide: float = Line.HALL_WIDE[kind]
 	var end := Line.HALF_HALL
 	var open := mouth(stop)
@@ -130,7 +134,7 @@ func _build_hall(stop: int) -> void:
 			for side: float in [-1.0, 1.0]:
 				_slab(stop, minf(side * open, side * to), maxf(side * open, side * to), v.x, v.y, bed, Line.CEILING, Look.WALL)
 	if kind == Kind.SIDE: # Bänke an der Wand, gegenüber der Treppe
-		var away: float = -Line.STATIONS[stop]["stairs"][0][1]
+		var away: float = -Line.station(stop)["stairs"][0][1]
 		for side: float in [-1.0, 1.0]:
 			for along: float in [5.0, 11.0]:
 				_slab(stop, side * 8.32 - 0.28, side * 8.32 + 0.28, away * along - 1.1, away * along + 1.1, Line.PLATFORM, Line.PLATFORM + 0.45, Look.BENCH)
@@ -141,7 +145,7 @@ func _build_hall(stop: int) -> void:
 func _build_ceiling(stop: int, wide: float, end: float) -> void:
 	var holes: Array[Rect2] = []
 	var cuts: Array[float] = [-end, end]
-	for stair: Array in _stairs:
+	for stair: Array in stairs:
 		if stair[0] == stop:
 			var low: float = stair[4] - stair[2] * Line.HOLE_LONG
 			var hole := Rect2(stair[1] - Line.HOLE_WIDE / 2.0, minf(low, stair[4]), Line.HOLE_WIDE, Line.HOLE_LONG)
@@ -179,7 +183,7 @@ func _build_stub(stop: int, side: float, s: float) -> void:
 
 ## Treppe: massiver Keil vom Bahnsteig bis zum Gelände, darüber Schacht mit Brüstung und Dach.
 func _build_stairs(index: int) -> void:
-	var stair: Array = _stairs[index]
+	var stair: Array = stairs[index]
 	var stop: int = stair[0]
 	var u: float = stair[1]
 	var up: float = stair[2]
@@ -207,7 +211,7 @@ func _build_stairs(index: int) -> void:
 
 
 func _build_tunnels() -> void:
-	for i in Line.STATIONS.size():
+	for i in line.count:
 		var from: float = line.stops[i] + Line.HALF_HALL
 		var long: float = line.leg_length(i, 1) - 2.0 * Line.HALF_HALL
 		var count := ceili(long / TUNNEL_STEP)
@@ -301,7 +305,7 @@ func step(delta: float, clock: float, own: PlayerAvatar, camera: ThirdPersonCame
 
 func _place(at: float) -> void:
 	trains.clear()
-	for train in Line.TRAINS:
+	for train in line.trains:
 		var state := line.train_at(train, at)
 		trains.append(state)
 		var sides := Line.door_sides(state["stop"])
@@ -413,9 +417,9 @@ func net_of(pos: Vector3) -> Vector3:
 func hall_at(pos: Vector3) -> int:
 	if pos.y > Line.CEILING + 0.2 or pos.y < Line.BED - 0.6:
 		return -1
-	for i in Line.STATIONS.size():
+	for i in line.count:
 		var p := Line.local(i, Vector2(pos.x, pos.z))
-		var kind: Kind = Line.STATIONS[i]["kind"]
+		var kind: Kind = Line.station(i)["kind"]
 		if absf(p.y) < Line.HALF_HALL + 0.5 and absf(p.x) < Line.HALL_WIDE[kind] + 0.2:
 			return i
 		if kind == Kind.MAIN and absf(p.x) > 9.0 and absf(p.x) < 16.0 and absf(p.y) < Line.HALF_HALL + Line.STUB + 0.2:
@@ -425,8 +429,8 @@ func hall_at(pos: Vector3) -> int:
 
 ## Treppe, auf der diese Stelle liegt (Nummer in Line.stairs()), oder -1.
 func stairs_at(pos: Vector3, more := 0.0) -> int:
-	for i in _stairs.size():
-		var stair: Array = _stairs[i]
+	for i in stairs.size():
+		var stair: Array = stairs[i]
 		var p := Line.local(stair[0], Vector2(pos.x, pos.z))
 		if absf(p.x - stair[1]) < Line.HOLE_WIDE / 2.0 + more and p.y > minf(stair[3], stair[4]) - more and p.y < maxf(stair[3], stair[4]) + more:
 			return i
@@ -473,10 +477,10 @@ func is_below(pos: Vector3) -> bool:
 ## Platz oben vor dem nächsten Eingang (index: mehrere nebeneinander).
 func exit_near(pos: Vector3, index: int) -> Vector3:
 	var best := 0
-	for i in _stairs.size():
-		if Line.hole(_stairs[i]).get_center().distance_to(Vector2(pos.x, pos.z)) < Line.hole(_stairs[best]).get_center().distance_to(Vector2(pos.x, pos.z)):
+	for i in stairs.size():
+		if Line.hole(stairs[i]).get_center().distance_to(Vector2(pos.x, pos.z)) < Line.hole(stairs[best]).get_center().distance_to(Vector2(pos.x, pos.z)):
 			best = i
-	var stair: Array = _stairs[best]
+	var stair: Array = stairs[best]
 	var p := Line.place(stair[0], stair[1] + [0.0, 1.1, -1.1, 2.0][index % 4], stair[4] + stair[2] * 1.6)
 	return Vector3(p.x, levels[best] + 0.05, p.y)
 
@@ -487,7 +491,7 @@ func exit_near(pos: Vector3, index: int) -> Vector3:
 func runs_over(pos: Vector3) -> bool:
 	if pos.y < Line.BED - 0.6 or pos.y > Line.PLATFORM + 1.6:
 		return false
-	for train in Line.TRAINS:
+	for train in line.trains:
 		if trains[train]["speed"] < DEADLY:
 			continue
 		for wagon in Line.WAGONS:
@@ -517,7 +521,7 @@ func bot_way(pos: Vector3, frame: int) -> Array:
 	if on_stair >= 0 and pos.y > Line.PLATFORM + 0.2:
 		if pos.y > levels[on_stair] - 0.3:
 			return []
-		var stair: Array = _stairs[on_stair]
+		var stair: Array = stairs[on_stair]
 		return [_flat(_world(stair[0], stair[1], stair[4] + stair[2] * 2.5) - pos), false]
 	var stop := hall_at(pos)
 	if stop >= 0:
@@ -530,7 +534,7 @@ func bot_way(pos: Vector3, frame: int) -> Array:
 	# Im Tunnel: zwischen den Gleisen zur näheren Haltestelle
 	var s: float = ring[0]
 	var ahead := INF
-	for i in Line.STATIONS.size():
+	for i in line.count:
 		var d := line.from_stop(i, s)
 		if absf(d) < absf(ahead):
 			ahead = d
@@ -541,7 +545,7 @@ func bot_way(pos: Vector3, frame: int) -> Array:
 func _bot_in_hall(pos: Vector3, stop: int) -> Array:
 	var here := Line.local(stop, Vector2(pos.x, pos.z))
 	var best: Array = []
-	for stair: Array in _stairs:
+	for stair: Array in stairs:
 		if stair[0] == stop and (best.is_empty() or absf(stair[1] - here.x) * 3.0 + absf(stair[3] - here.y) < absf(best[1] - here.x) * 3.0 + absf(best[3] - here.y)):
 			best = stair
 	var foot := Vector2(best[1], best[3] - best[2] * 1.3)
@@ -572,7 +576,7 @@ func bot_avoid(pos: Vector3, way: Vector2) -> Vector2:
 	if way == Vector2.ZERO or pos.y < -1.0:
 		return way
 	const RIM := 1.45 # gut die Wurzel aus 2: Die Ellipse schließt die Ecken ein
-	for stair: Array in _stairs:
+	for stair: Array in stairs:
 		var area := Line.entrance(stair).grow(0.6)
 		var half := area.size / 2.0
 		var here := (Vector2(pos.x, pos.z) - area.get_center()) / half
