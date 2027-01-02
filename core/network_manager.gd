@@ -36,6 +36,8 @@ const MAX_NAME_LENGTH := 16
 const JOIN_TIMEOUT_SEC := 10.0
 ## So lange darf eine Verbindung ohne Anmeldung einen Platz belegen.
 const REGISTER_TIMEOUT_SEC := 10.0
+## So lange darf ein Rechner beim Laden eines Minispiels schweigen (set_patient).
+const LOAD_TIMEOUT_MSEC := 60000
 
 ## Wer rausgeworfen wurde, kommt so lange nicht wieder herein (nur in dieser Sitzung des Servers).
 const KICK_MINUTES := 5
@@ -916,6 +918,14 @@ func get_ping(id: int) -> float:
 		return 0.0
 	return (multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(id).get_statistic(
 			ENetPacketPeer.PEER_ROUND_TRIP_TIME) / 1000.0
+
+
+## Während eines Ladens steht ein Rechner still und antwortet nicht. ENet trennt ihn sonst je nach Laufzeit schon nach 5 s (spätestens
+## nach 30 s), und so lange lädt eine große Karte auf einem langsamen Rechner. patient: bis LOAD_TIMEOUT_MSEC warten, sonst wieder der Standard von ENet.
+func set_patient(id: int, patient: bool) -> void:
+	if is_peer_connected(id):
+		var time := LOAD_TIMEOUT_MSEC if patient else 0 # 0 = Standard
+		(multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(id).set_timeout(0, time, time)
 
 
 ## Ist die Verbindung zu diesem Peer (noch) vollständig aufgebaut?

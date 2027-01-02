@@ -597,6 +597,7 @@ func _rpc_new_lobby() -> void:
 func _rpc_loaded(round: int) -> void:
 	if NetworkManager.is_server() and round == round_index:
 		_loaded_ids[multiplayer.get_remote_sender_id()] = true
+		NetworkManager.set_patient(multiplayer.get_remote_sender_id(), false)
 
 
 ## Nur Server: Hat dieser Client das Minispiel der Runde schon geladen? Vorher kennt er dessen Knoten nicht.
@@ -1643,6 +1644,7 @@ func _apply_state(state: Dictionary) -> void:
 		if phase == Phase.ROUND_RESULTS and record.get("broken", false):
 			NetworkManager.log_info("Neuer Rekord: %s" % record["name"])
 
+	_be_patient()
 	match phase:
 		Phase.INTRO:
 			if _loaded_round != round_index and _loading_path == "":
@@ -1662,6 +1664,19 @@ func _apply_state(state: Dictionary) -> void:
 	if phase != Phase.PLAYING and not NetworkManager.is_dedicated_server():
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	state_changed.emit()
+
+
+## Wer gerade lädt, steht still und darf deshalb nicht aus der Runde fliegen: Der Server wartet auf jeden, der noch nicht fertig
+## gemeldet hat (auch noch nach dem Start), der Client im Ladescreen auf den Server.
+func _be_patient() -> void:
+	if not NetworkManager.is_server():
+		NetworkManager.set_patient(1, phase == Phase.INTRO)
+		return
+	for id: int in NetworkManager.players:
+		if phase == Phase.INTRO:
+			NetworkManager.set_patient(id, not _loaded_ids.has(id))
+		elif not phase in [Phase.COUNTDOWN, Phase.PLAYING]:
+			NetworkManager.set_patient(id, false)
 
 
 ## Minispiel laden, immer im Hauptthread. Der Server lädt sofort (er muss vor dem Start bereit sein),
