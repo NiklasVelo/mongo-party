@@ -857,7 +857,7 @@ func _build_castle() -> void:
 			var z := 34.0 + k * 5.0 + rng.randf_range(-0.4, 0.4)
 			_sunk_prop(x, z, Vector3(0.3, rng.randf_range(1.1, 1.5), 1.0), func(at: Transform3D, size: Vector3) -> void: _look.tombstone(at, size), rng.randf_range(-0.2, 0.2))
 	_sunk_prop(-341, 62, Vector3(4.2, 3.2, 5.0), func(at: Transform3D, size: Vector3) -> void: _look.crypt(at, size), 0.1)
-	_box(_spot(-341, 62, 3.1), Vector3(2.6, 1.6, 3.2), _drawn_elsewhere(), 0.1)
+	_box(_spot(-341, 62, 3.1), Vector3(3.6, 1.2, 4.2), _drawn_elsewhere(), 0.1)
 	for p: Array in [[-350, 30], [-349, 56], [-329, 28], [-280, 26], [-276, 74], [-322, 84], [-352, 74]]:
 		_dead_tree(p[0], p[1], 1.2)
 
