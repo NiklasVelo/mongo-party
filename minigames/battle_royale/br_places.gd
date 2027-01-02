@@ -47,6 +47,9 @@ const SHIFTS_Y: Array[float] = [0.0, -9.0, 9.0, -18.0, 18.0, -27.0, 27.0]
 const COST_OWN := 400.0
 const COST_MARK := 100.0
 const COST_LINE := 8.0
+## Weiter als NEAR Meter weg steht ein Name auf der großen Insel leicht bei einem anderen Ort: Dann lieber etwas verdecken.
+const NEAR := 64.0
+const COST_FAR := 3.0
 ## So viel besser muss ein neuer Platz sein, sonst bleibt das Schild stehen (kein Zappeln).
 const STAY := 3.0
 
@@ -188,7 +191,7 @@ static func _overlapping(plates: Array[Rect2]) -> bool:
 
 
 static func _cost(plate: Rect2, shift: Vector2, own: Rect2, marks: Array[Rect2], circles: Array, line: Array) -> float:
-	var cost := shift.length() * 0.1
+	var cost := shift.length() * 0.1 + maxf(0.0, shift.length() - NEAR) * COST_FAR
 	if own.has_area() and plate.intersects(own):
 		cost += COST_OWN
 	for mark in marks:

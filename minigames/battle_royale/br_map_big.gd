@@ -384,11 +384,10 @@ func _paint(arrays: Array, from_x: int, from_z: int, per: int) -> int:
 				hard = hard_at(p.x, p.y)
 				if BigScenery.SOIL.has(region):
 					tint = (BigScenery.SOIL[region] as Color).srgb_to_linear()
-				if region == FARM:
-					for entry: Array in FIELDS:
-						if (entry[0] as Rect2).grow(0.01).has_point(p):
-							field = 1.0
-							tint = Color(0.3, 0.2, 0.11).srgb_to_linear()
+				for entry: Array in FIELDS: # auch wo der ausgefranste Rand der Koppel davor endet
+					if (entry[0] as Rect2).grow(0.01).has_point(p):
+						field = 1.0
+						tint = Color(0.3, 0.2, 0.11).srgb_to_linear()
 			for value: float in [tint.r, tint.g, tint.b, tint.a]:
 				soil.append(clampi(roundi(value * 255.0), 0, 255))
 			uv.append(Vector2(_roads[at], hard))

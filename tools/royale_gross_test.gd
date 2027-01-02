@@ -199,6 +199,7 @@ func _test_big() -> void:
 	for node: MultiMeshInstance3D in root.find_children("*", "MultiMeshInstance3D", true, false):
 		crops += node.multimesh.instance_count if node.visibility_range_end == 70.0 else 0
 	_check(crops > 3000, "Auf den Äckern wachsen nur %d Pflanzen" % crops)
+	_test_soil(map, root)
 	for place in BrPlaces.all(true):
 		_check(map.signs.any(func(s: Array) -> bool: return s[0] == place["id"]), "kein Wahrzeichen: " + place["id"])
 		_check(BrMetroView.COLORS.has(place["id"]), "keine Farbe an der Haltestelle: " + place["id"])
@@ -300,6 +301,22 @@ func _test_decoration(map: BrMap, root: Node3D) -> void:
 				loose[Vector3i(middle / 12.0)] = [middle.snapped(Vector3.ONE * 0.1), snappedf(free, 0.1), roundi(kinds[i].x)]
 	_check(tested > 20000, "nur %d Flächen geprüft" % tested)
 	_check(loose.is_empty(), "Zierde ohne etwas Festes dahinter an %d Stellen: %s" % [loose.size(), loose.values().slice(0, 60)])
+
+
+## Unter jedem Acker liegt auch Ackerboden (UV2.x im Netz des Bodens), sonst stünde das Getreide im Gras.
+func _test_soil(map: BrMap, root: Node3D) -> void:
+	var points := 0
+	var bare := 0
+	for node: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		if node.material_override != map.ground_material:
+			continue
+		var arrays := node.mesh.surface_get_arrays(0)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for i in verts.size():
+			if BrMapBig.FIELDS.any(func(field: Array) -> bool: return (field[0] as Rect2).has_point(Vector2(verts[i].x, verts[i].z))):
+				points += 1
+				bare += int(arrays[Mesh.ARRAY_TEX_UV2][i].x < 0.5)
+	_check(points > 400 and bare == 0, "%d von %d Ecken der Äcker ohne Ackerboden" % [bare, points])
 
 
 ## Treppen, Hallen und Anzeiger der neuen Haltestellen
@@ -405,6 +422,7 @@ func _test_plates(language: String) -> void:
 	rng.seed = 7
 	var board := Rect2(Vector2.ZERO, Vector2.ONE * BrMinimap.BIG_SIZE)
 	var bad := { "Überlappungen": 0, "ragen hinaus": 0, "weit weg": 0, "verdecken den Pfeil": 0 }
+	var strange := 0 # näher an einem anderen Ort als am eigenen
 	for font_size in range(BrPlaces.FONT_SIZE, BrPlaces.FONT_MAX_BIG + 1):
 		for round_index in 12:
 			var spot := func() -> Vector2: return BrMapBig.MIDDLE + Vector2(rng.randf_range(-240, 240), rng.randf_range(-240, 240))
@@ -420,10 +438,14 @@ func _test_plates(language: String) -> void:
 				var rect: Rect2 = plates[i]["rect"]
 				bad["ragen hinaus"] += int(not board.encloses(rect))
 				bad["weit weg"] += int(rect.get_center().distance_to(minimap._to_map(minimap.places[i]["at"])) > 110.0)
+				var far := func(place: Dictionary) -> float: return rect.get_center().distance_to(minimap._to_map(place["at"]))
+				var home: float = far.call(minimap.places[i])
+				strange += int(minimap.places.any(func(place: Dictionary) -> bool: return far.call(place) < home - 1.0))
 				bad["verdecken den Pfeil"] += int(rect.has_point(minimap._to_map(own)))
 				for k in i:
 					bad["Überlappungen"] += int(rect.intersects(plates[k]["rect"]))
 	bad["verdecken den Pfeil"] = maxi(0, bad["verdecken den Pfeil"] - 1) # bei 16 Schildern ist einmal in 48 Lagen ringsum kein Platz
+	_check(strange <= 5, "%s: %d Ortsnamen stehen näher an einem fremden Ort als am eigenen" % [language, strange]) # von 768
 	_check(bad.values().all(func(n: int) -> bool: return n == 0), "%s: Ortsnamen auf der Karte: %s" % [language, bad])
 	minimap.free()
 

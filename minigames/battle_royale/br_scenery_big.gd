@@ -227,8 +227,15 @@ func lava_stream(points: Array[Vector3]) -> void:
 		part.tri_out(p[0], p[2], p[3], points[i] - Vector3.UP * 5.0, Color(1.0, 0.25, 0.03), Kind.LAVA, points[i].y - 3.0)
 
 
-## Stehende Rauchsäule, weit über den Köpfen: So findet man den Vulkan von überall.
+## Stehende Rauchsäule, weit über den Köpfen: So findet man den Vulkan von überall. Darunter wird sie dünn bis in den Krater, sonst
+## schwebte sie von außen gesehen über dem Rand.
 func smoke(from: Vector3) -> void:
+	var own := RandomNumberGenerator.new()
+	own.seed = 3780
+	for i in 4:
+		var r := 2.2 - i * 0.35
+		_s.solid(from).rock(Vector3(r, r * 1.15, r), from + Vector3(own.randf_range(-0.5, 0.5), -3.4 * (i + 1), own.randf_range(-0.5, 0.5)),
+				Color(0.34, 0.31, 0.32), Kind.PLAIN, own, 0.16, 8, 5, from.y - 23.0)
 	for i in 8:
 		var r := 2.6 + i * 1.1
 		var at := from + Vector3(i * i * 0.45 + _rng.randf_range(-1, 1), i * 4.6, -i * 1.6 + _rng.randf_range(-1, 1))
@@ -283,9 +290,9 @@ func hall_front(c: Vector3, number: String) -> void:
 		for i in 3: # Stahlträger innen an der Wand
 			_b(_at(c), Vector3(s * 10.5, 3.0, -5.5 + i * 5.0), Vector3(0.25, 6.0, 0.3), IRON, Kind.METAL)
 	_b(at, Vector3(0, 4.7, 0.04), Vector3(12.0, 0.3, 0.3), YELLOW, Kind.STRIPES)
-	_disc(c + Vector3(0, 7.3, 8.05), 1.0, CREAM, Kind.PLAIN, 0.4, Vector3(PI / 2.0, 0, 0), 14)
-	for x: float in ([0.0] if number == "1" else [-0.28, 0.28]):
-		_b(at, Vector3(x, 7.3, 0.5), Vector3(0.24, 1.1, 0.1), IRON)
+	_disc(c + Vector3(0, 5.42, 7.98), 0.54, CREAM, Kind.PLAIN, 0.1, Vector3(PI / 2.0, 0, 0), 14) # auf dem Sturz über dem Tor
+	for x: float in ([0.0] if number == "1" else [-0.15, 0.15]):
+		_b(at, Vector3(x, 5.42, 0.1), Vector3(0.14, 0.6, 0.06), IRON)
 
 
 func tower(at: Transform3D, size: Vector3) -> void:
