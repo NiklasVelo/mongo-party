@@ -19,6 +19,7 @@
 	"{move}: kriechen – ein Mitspieler muss bei dir {interact.1} halten": "{move}: crawl – a teammate has to hold {interact.1} next to you",
 	"{move}: lenken · bis zur Landung geschützt": "{move}: steer · protected until you land",
 	"Zone schrumpft noch %d:%02d": "Zone shrinking for %d:%02d",
+	"Zone kommt in %d:%02d": "Zone arrives in %d:%02d",
 	"Zone schrumpft in %d:%02d": "Zone shrinks in %d:%02d",
 	"%d übrig": "%d left",
 	"%d Teams, %d Spieler übrig": "%d teams, %d players left",

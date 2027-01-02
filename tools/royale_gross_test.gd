@@ -1,5 +1,5 @@
 extends Node
-## Große Insel von Mongo Royale (ab 5 Spielern): Wann sie kommt, ob sie überall gleich ist, ob alles auf begehbarem Boden innerhalb der
+## Große Insel von Mongo Royale (ab 4 Spielern): Wann sie kommt, ob sie überall gleich ist, ob alles auf begehbarem Boden innerhalb der
 ## Grenzen liegt, Linie und Fahrplan der U-Bahn, Zone und Namen. Die kleine Insel bleibt dabei, wie sie war.
 ##   godot --headless --path . res://tools/royale_gross_test.tscn
 ## Testlauf-Zeit: 600
@@ -108,7 +108,7 @@ func _test_line() -> void:
 
 func _test_zone() -> void:
 	var small := BrZone.new()
-	_check(small.circle(0.0)[1] == 125.0 and small.stages.size() == 4, "Zone der kleinen Insel geändert")
+	_check(small.circle(0.0)[1] == 182.0 and small.stages.size() == 4, "Zone der kleinen Insel geändert")
 	for big: bool in [false, true]:
 		var zone := BrZone.new()
 		var middle := Vector2.ZERO
@@ -116,6 +116,11 @@ func _test_zone() -> void:
 			middle = BrMapBig.MIDDLE
 			zone.use_big(middle)
 		var half := 256.0 if big else 128.0
+		# Bis zum ersten Schrumpfen: keine Zone, der Startkreis lässt keine Ecke draußen, der erste Kreis ist zunächst geheim
+		var begin: float = zone.stages[0][0]
+		_check(not zone.is_active(begin - 0.1) and zone.is_active(begin) and zone.dps(begin - 0.1) == 0.0, "Zone ist zu früh da")
+		_check(zone.start_radius >= half * sqrt(2.0), "Ecken der Insel liegen beim Start der Zone draußen")
+		_check(zone.known_count(0.0) == 1 and zone.known_count(begin - BrZone.WARNING) == 2, "erster Kreis wird falsch verraten")
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 9
 		var worst := 0.0
@@ -437,7 +442,7 @@ func _test_choice() -> void:
 	CmdLine.get_args()["minigame"] = "battle_royale"
 	CmdLine.get_args()["mode"] = "solo"
 	CmdLine.get_args()["mutation"] = "aus"
-	for count: int in [4, 5]:
+	for count: int in [3, 4]:
 		NetworkManager.mode = NetworkManager.Mode.HOST
 		NetworkManager.players.clear()
 		for id in range(1, count + 1):
@@ -448,9 +453,9 @@ func _test_choice() -> void:
 			if is_instance_valid(GameManager.minigame) and GameManager.minigame.has_node("Finale"):
 				break
 		var game: Minigame = GameManager.minigame
-		var big := count == 5
+		var big := count == 4
 		_check(game._map.is_big() == big, "%d Spieler: falsche Insel" % count)
-		_check(game._zone.start_radius == (250.0 if big else 125.0) and game._metro.line.trains == (6 if big else 2), "%d Spieler: Zone oder Züge passen nicht" % count)
+		_check(game._zone.start_radius == (363.0 if big else 182.0) and game._metro.line.trains == (6 if big else 2), "%d Spieler: Zone oder Züge passen nicht" % count)
 		_check(game._minimap.area == game._map.area() and game._minimap.places.size() == (16 if big else 6), "%d Spieler: Karte passt nicht" % count)
 		_check(game._loot.chests.size() - game._loot._ride_list().size() == (Rules.BIG_CHESTS if big else Rules.CHESTS), "%d Spieler: %d Kisten" % [count, game._loot.chests.size()])
 		# Flugroute ganz über der Insel, von Küste zu Küste

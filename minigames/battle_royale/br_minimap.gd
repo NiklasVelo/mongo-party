@@ -12,7 +12,7 @@ const BIG_SIZE := 440.0
 var area := BrPlaces.AREA
 var places: Array[Dictionary] = BrPlaces.PLACES
 var texture: Texture2D
-## [Mitte, Radius]; next leer = keiner
+## [Mitte, Radius]; leer = (noch) keiner
 var zone: Array = []
 var next: Array = []
 ## Flugroute [von, nach] oder leer

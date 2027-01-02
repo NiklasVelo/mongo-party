@@ -46,8 +46,8 @@ const HudKit := preload("res://minigames/shared/hud_kit.gd")
 const TIME_LIMIT := 360.0
 ## Ab so vielen Spielern ist die Insel doppelt so lang und breit (Joshs Wunsch). Es zählt, wer die Runde beginnt, auch Bots: wie bei
 ## Punkten, Teams und Mindestspielerzahl. Zuschauer zählen nicht, und wer mittendrin geht, ändert nichts mehr.
-const BIG_FROM := 5
-const BIG_TIME_LIMIT := 415.0
+const BIG_FROM := 4
+const BIG_TIME_LIMIT := 435.0
 const END_DELAY := 2.5
 ## Danach das Schlussbild mit dem Sieger, erst dann die Ergebnistafel.
 const FINALE_TIME := 4.5
@@ -99,6 +99,7 @@ enum Cause { ZONE, PLAYER, LEFT, TRAIN }
 @onready var _hud: Control = %Hud
 
 var _map := BrMap.new()
+static var big_from := BIG_FROM # Tests der kleinen Insel setzen es vor der Runde hoch
 var _time_limit := TIME_LIMIT
 var _flight_time := FLIGHT_TIME
 var _zone := BrZone.new()
@@ -172,7 +173,7 @@ var _hidden: PlayerAvatar # in der Ich-Sicht ausgeblendete Figur
 
 func setup(p_players: Array[int], _p_teams: Array) -> void:
 	var visual := not NetworkManager.is_dedicated_server()
-	if p_players.size() >= BIG_FROM:
+	if p_players.size() >= big_from:
 		_map = BrMapBig.new()
 		_zone.use_big(_map.center)
 		_time_limit = BIG_TIME_LIMIT
@@ -1213,11 +1214,16 @@ func _update_zone(own_alive: bool, delta: float) -> void:
 	var circle := _zone.circle(_clock)
 	var r := maxf(0.05, circle[1])
 	_zone_wall.visible = _state == State.RUNNING
-	_zone_wall.position = Vector3(circle[0].x, 60.0, circle[0].y)
-	_zone_wall.scale = Vector3(r, 1.0, r)
+	var active := _state == State.RUNNING and _zone.is_active(_clock)
+	if active:
+		_zone_wall.position = Vector3(circle[0].x, 60.0, circle[0].y)
+		_zone_wall.scale = Vector3(r, 1.0, r)
+	else: # winzig tief unter der Insel statt ausgeblendet: So ist der Shader schon fertig, wenn die Zone kommt, und nichts ruckelt
+		_zone_wall.position = Vector3(circle[0].x, -200.0, circle[0].y)
+		_zone_wall.scale = Vector3.ONE * 0.05
 	# Rand und nächster Kreis auch auf dem Boden; der nächste erst, wenn man bald hin muss
 	var ground := _map.ground_material
-	ground.set_shader_parameter(&"zone", Vector4(circle[0].x, circle[0].y, r, 1.0 if _state == State.RUNNING else 0.0))
+	ground.set_shader_parameter(&"zone", Vector4(circle[0].x, circle[0].y, r, 1.0 if active else 0.0))
 	var next := _zone.next_circle(_clock)
 	var soon := not next.is_empty() and _state == State.RUNNING and (_zone.is_shrinking(_clock) or _zone.time_to_change(_clock) < 40.0)
 	_next_shown = move_toward(_next_shown, 1.0 if soon else 0.0, delta)
@@ -1250,6 +1256,8 @@ func _update_hud(own_alive: bool) -> void:
 	var zone_text := ""
 	if _zone.is_shrinking(_clock):
 		zone_text = tr("Zone schrumpft noch %d:%02d") % [seconds / 60, seconds % 60]
+	elif not _zone.is_active(_clock):
+		zone_text = tr("Zone kommt in %d:%02d") % [seconds / 60, seconds % 60]
 	elif seconds > 0:
 		zone_text = tr("Zone schrumpft in %d:%02d") % [seconds / 60, seconds % 60]
 	var left_text := tr("%d übrig") % _alive.size()
@@ -1264,7 +1272,7 @@ func _update_hud(own_alive: bool) -> void:
 	_status.show_state(left_text, zone_text, _zone.time_to_change(_clock) / whole, _zone.is_shrinking(_clock))
 	_update_team()
 	_update_map_size(own_alive)
-	_minimap.zone = _zone.circle(_clock)
+	_minimap.zone = _zone.circle(_clock) if _zone.is_active(_clock) else []
 	_minimap.next = _zone.next_circle(_clock)
 	_minimap.route = [Vector2(_route_from.x, _route_from.z), Vector2(_route_to.x, _route_to.z)] \
 			if _clock < _flight_time else []

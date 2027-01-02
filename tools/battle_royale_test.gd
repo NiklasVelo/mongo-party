@@ -327,6 +327,8 @@ func _test_game() -> void:
 
 ## Neue Runde mit diesen Spielern und Teams ([] = solo), Uhr und Schritte macht der Test.
 func _start(ids: Array, teams: Array) -> void:
+	var script: Variant = load("res://minigames/battle_royale/battle_royale.gd")
+	script.big_from = 5 # die Stellen hier gehören zur kleinen Insel, auch mit 4 Spielern
 	NetworkManager.mode = NetworkManager.Mode.HOST
 	NetworkManager.players.clear()
 	for id: int in ids:

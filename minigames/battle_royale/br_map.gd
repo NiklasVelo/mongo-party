@@ -2,7 +2,7 @@ extends RefCounted
 ## Insel für das Battle Royale: 256 x 256 m, begehbar ±EDGE (gut die 9-fache Fläche der
 ## Scharfschützen-Karte). -Z ist Norden, +X Osten.
 ##   Mitte Kleinstadt · Nordwest Wald · Nordost Schnee · Südwest Wüste · Südost Hafen
-## Ab 5 Spielern gilt stattdessen br_map_big.gd: diese Insel als Südosten einer doppelt so langen und breiten.
+## Ab 4 Spielern gilt stattdessen br_map_big.gd: diese Insel als Südosten einer doppelt so langen und breiten.
 ## Alles entsteht aus fester Saat, also auf Server und Clients gleich (checksum() prüft das).
 ##
 ## Hier steht, was wo steht und was fest ist; wie es aussieht, macht br_scenery.gd. Beides ist getrennt: Jeder feste Kasten entsteht

@@ -1,5 +1,5 @@
 extends "res://minigames/battle_royale/br_map.gd"
-## Große Insel von Mongo Royale, ab 5 Spielern (battle_royale.gd, BIG_FROM): 512 x 512 m, also doppelt so lang und doppelt so breit.
+## Große Insel von Mongo Royale, ab 4 Spielern (battle_royale.gd, BIG_FROM): 512 x 512 m, also doppelt so lang und doppelt so breit.
 ## Die kleine Insel ist unverändert ihr Südosten, mit denselben Koordinaten. Im Westen und Norden schließt statt des Strands neues Land
 ## an, mit zehn eigenen Orten (br_places.gd, MORE_PLACES). Alles hier ist in denselben Metern gebaut wie dort, nichts ist gestreckt.
 ##

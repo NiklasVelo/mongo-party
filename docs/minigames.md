@@ -2189,8 +2189,10 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   (`docs/emotes.md`, gleiche Logik und Netzwerkwege). Dafür `emotes_while_playing = true` in der
   `info.tres` und `emotes_allowed_now()` im Minispiel: nur in `Phase.PLANE`. Nach dem Absprung sind
   die Tasten wieder für Inventar und Kampf frei, ein laufendes Emote endet dann sofort. Nur Optik.
-- **Zone** (`br_zone.gd`, Tabelle `STAGES`): schrumpft ab 1:30 in vier Stufen auf null (5:45). Der
-  nächste Kreis steht vorher auf der Minikarte. Schluss ist spätestens nach 6 Minuten.
+- **Zone** (`br_zone.gd`, Tabelle `STAGES`): Bis 1:30 gibt es keine, die ganze Insel ist frei und nirgends rot (`is_active`,
+  Joshs Wunsch); oben steht „Zone kommt in …“. 30 s vorher (`WARNING`) erscheint der erste Kreis auf der Minikarte, dann zieht der Rand von
+  außerhalb der Küste herein (`START_RADIUS` umschließt auch die Ecken) und schrumpft in vier Stufen auf null (5:45). Jeder weitere
+  Kreis steht ebenfalls vorher auf der Minikarte. Schluss ist spätestens nach 6 Minuten.
 - **Wertung:** Reihenfolge des Ausscheidens; wer im selben Moment stirbt, teilt sich den Platz. Im Team
   zählt der Platz des Teams (des letzten, der steht), auch für die schon Ausgeschiedenen.
 - **Teams:** Schüsse und Explosionen verletzen Mitspieler nicht. Mitspieler erkennt man an Name (auch
@@ -2209,17 +2211,17 @@ Server-Prüfung der Meldungen); Fall und Fallschirm bleiben gleich.
   misst mit `godot --headless --path . res://tools/battle_royale_sicht.tscn` nach.
   Der dedizierte Server baut nur die Kollision. Im Log steht eine Prüfsumme: Sie muss bei Server und
   Clients gleich sein.
-- **Große Insel ab 5 Spielern** (`br_map_big.gd`, Joshs Wunsch): doppelt so lang und doppelt so breit, also vierfache Fläche. Es zählen die
+- **Große Insel ab 4 Spielern** (`br_map_big.gd`, Joshs Wunsch): doppelt so lang und doppelt so breit, also vierfache Fläche. Es zählen die
   Teilnehmer der Runde (`BIG_FROM`, auch Bots, wie bei Punkten und Teams), keine Zuschauer. Der Server legt sie beim Rundenstart
-  fest; alle bauen danach dieselbe Insel, auch wenn jemand geht. Bei 2 bis 4 Spielern bleibt die kleine, wie sie war.
+  fest; alle bauen danach dieselbe Insel, auch wenn jemand geht. Bei 2 und 3 Spielern bleibt die kleine, wie sie war.
   - Die kleine Insel ist ihr Südosten, mit denselben Koordinaten (die Mitte der großen liegt also bei -128/-128). Nichts ist gestreckt. Maße
     stehen an der Instanz (`area()`, `center`, `half`), nicht an den Konstanten von `br_map.gd`.
   - Zehn neue Orte mit eigenem Boden, eigenen Bauten, Haltestelle, Tafel und Namen: Vulkan, Flugplatz, Tempel, Kraftwerk, Rummel, Moor,
     Plattenbau (vier begehbare Hochhäuser), Koppel, Burg, Camping. Dazwischen Wege (`ROADS`), Rücken (`MORE_RIDGES`), Äcker und Kleines am
     Wegrand. Die Bilder sind in `br_scenery_big.gd`.
   - 120 Kisten und 180 Fundstellen statt 40 und 60 (`BIG_CHESTS`, `BIG_GROUND_SPOTS`), drei oder vier Lootdrops statt zwei oder drei.
-  - Zone (`BIG_STAGES`): fünf Stufen, die erste ab 1:20, null bei 6:40. Der Rand läuft höchstens 3,7 m/s (Laufen: 6 m/s). Von der
-    ungünstigsten Stelle sind es rund 220 m bis in den ersten Kreis, mit Umwegen 45 s; Zeit ist fast anderthalb Minuten. Schluss spätestens nach 6:55.
+  - Zone (`BIG_STAGES`): fünf Stufen, die erste ab 1:20, null bei 7:00. Der Rand läuft höchstens 4,2 m/s (Laufen: 6 m/s). Von der
+    ungünstigsten Stelle sind es rund 220 m bis in den ersten Kreis, mit Umwegen 45 s; Zeit ist gut anderthalb Minuten. Schluss spätestens nach 7:15.
   - U-Bahn: Ring mit 16 Haltestellen (`MORE_STATIONS`, `BIG_RING`), 2,5 km, sechs Züge, damit man nicht länger wartet als auf der kleinen.
   - Tests: `tools/royale_gross_test.tscn` (Aufbau, Beute, Linie, Zone, Namen) und `tools/royale_gross_runde_test.tscn` (Bot läuft in die Zone, ganze
     Runde). Bilder beider Inseln: `tools/schau/royale_orte_rundgang.gd`. Wer etwas dazustellt, lässt danach den ersten laufen: Er meldet

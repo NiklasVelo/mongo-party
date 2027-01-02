@@ -115,7 +115,7 @@ const GROUND_WEAPON_CHANCE := 0.5
 ## LAST_DROP_CHANCE, also zwei oder drei. Alle fallen in den Kreis, in den die Zone als Nächstes schrumpft.
 const DROP_TIMES: Array = [[60.0, 80.0], [140.0, 160.0], [212.0, 225.0]]
 ## Große Insel: einer mehr, im Takt ihrer Zone
-const BIG_DROP_TIMES: Array = [[55.0, 75.0], [135.0, 155.0], [212.0, 228.0], [276.0, 288.0]]
+const BIG_DROP_TIMES: Array = [[55.0, 75.0], [155.0, 175.0], [232.0, 248.0], [296.0, 308.0]]
 const LAST_DROP_CHANCE := 0.5
 ## Fallhöhe und Tempo am Fallschirm: 12 s vom Ansagen bis zur Landung.
 const DROP_HEIGHT := 60.0

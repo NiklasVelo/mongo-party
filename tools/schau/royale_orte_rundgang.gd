@@ -1,8 +1,8 @@
 extends Node
 ## Standbilder der Insel von Mongo Royale für Prüffilme: von oben, die Karte, jeder Ort aus Spielersicht, eine Haltestelle. Unten links
 ## stehen Zeichenaufrufe und Dreiecke des Bildes. Aufruf wie tools/schau/ubahn_rundgang.gd, in der Liste von tools/lade_clips.sh:
-##   battle_royale 4 4 --clip-rundgang orte_gross     (Gastgeber und vier Bots = fünf Spieler: große Insel)
-##   battle_royale 3 4 --clip-rundgang orte_klein
+##   battle_royale 3 4 --clip-rundgang orte_gross     (Gastgeber und drei Bots = vier Spieler: große Insel)
+##   battle_royale 2 4 --clip-rundgang orte_klein
 ## Mindestens zehn Stellen, sonst hält das Skript die Aufnahme für misslungen.
 
 const Line := preload("res://minigames/battle_royale/br_metro_line.gd")

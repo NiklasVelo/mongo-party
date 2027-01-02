@@ -198,6 +198,8 @@ func _test_effects() -> void:
 # --- Echte Runde ----------------------------------------------------------------------------------------------
 
 func _start(ids: Array, teams: Array = []) -> Minigame:
+	var script: Variant = load("res://minigames/battle_royale/battle_royale.gd")
+	script.big_from = 5 # die Stellen hier gehören zur kleinen Insel, auch mit 4 Spielern
 	if not get_tree().root.has_node("Main"):
 		var main := Node.new()
 		main.name = "Main"
