@@ -1670,13 +1670,16 @@ func _apply_state(state: Dictionary) -> void:
 
 
 ## Wer gerade lädt, steht still und darf deshalb nicht aus der Runde fliegen: Der Server wartet auf jeden, der noch nicht fertig
-## gemeldet hat (auch noch nach dem Start), der Client auf den Server. Das Ende steht in _end_patience.
+## gemeldet hat (auch noch nach dem Start). Der Client wartet auf den Server, solange nicht gespielt wird, und nicht erst ab dem Intro:
+## Diese Ansage kann in der Leitung liegen bleiben, während der Server schon lädt. Das Ende steht in _end_patience.
 func _be_patient() -> void:
-	if phase != Phase.INTRO:
-		return
-	for id: int in (NetworkManager.players.keys() if NetworkManager.is_server() else [1]):
-		if not _loaded_ids.has(id):
-			NetworkManager.set_patient(id, true)
+	if not NetworkManager.is_server():
+		if phase != Phase.PLAYING:
+			NetworkManager.set_patient(1, true)
+	elif phase == Phase.INTRO:
+		for id: int in NetworkManager.players:
+			if not _loaded_ids.has(id):
+				NetworkManager.set_patient(id, true)
 
 
 ## Nach dem Laden gilt das lange Zeitlimit noch etwas weiter: Die Bestätigungen für alles, was liegen blieb, kommen erst ein Bild
@@ -1684,7 +1687,7 @@ func _be_patient() -> void:
 func _end_patience(id: int) -> void:
 	var round := round_index
 	get_tree().create_timer(PATIENCE_AFTER).timeout.connect(func() -> void:
-		if round == round_index: # sonst wird vielleicht schon für die nächste Runde geladen
+		if round == round_index and (NetworkManager.is_server() or phase in [Phase.COUNTDOWN, Phase.PLAYING]): # sonst wird schon wieder gewartet
 			NetworkManager.set_patient(id, false))
 
 
@@ -1703,7 +1706,7 @@ func _begin_loading() -> void:
 		push_error("Minispiel '%s' unbekannt" % minigame_id)
 		return
 	if NetworkManager.is_server():
-		NetworkManager.flush() # Die Clients sollen vorher wissen, dass geladen wird, sonst halten sie den stillen Server für tot
+		NetworkManager.flush() # so laden die Clients gleichzeitig, nicht erst nach dem Server
 		_load_minigame(load(info.scene_path))
 		return
 	_loading_path = info.scene_path
