@@ -26,6 +26,8 @@ id = "zeichensalat"
 title = "Zeichensalat"
 description = "Keine Wörter, nur Sonderzeichen ohne Sinn! Merk dir die Folge und tipp sie Zeichen für Zeichen ab."
 chance = 15
+controls = "Tastatur: Zeichen tippen
+Enter: abschicken"
 replaces_description = true
 
 [resource]

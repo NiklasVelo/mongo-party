@@ -21,7 +21,13 @@
 		]
 	},
 	"Das Wort war:  %s": "The word was:  %s",
-	"Richtig wäre:  %s": "Correct spelling:  %s",
+	"Die Zeichen waren:  %s": "The symbols were:  %s",
+	"Richtig wäre:  %s": {
+		"text": "Correct spelling:  %s",
+		"contexts": {
+			"Zeichen": "Correct symbols:  %s"
+		}
+	},
 	"%s ist weg": "%s is gone",
 	"[color=#%s]Hör zu …[/color]": "[color=#%s]Listen …[/color]",
 	"Richtig wäre:  %s   (Groß/klein zählt!)": "Correct spelling:  %s   (capitals count!)",
@@ -44,6 +50,7 @@
 	"Schnell tippen, dann Enter – der Langsamste fliegt!": "Type fast, then Enter – the slowest is out!",
 	"Nochmal hören  (Leertaste)": "Hear it again  (Space)",
 	"Probewort": "Practice word",
+	"Probezeichen": "Practice symbols",
 	"Richtig! Gleich tippt ihr nacheinander.": "Correct! Next you take turns.",
 	"Richtig! Gleich fliegt auch der Langsamste.": "Correct! Next the slowest is out too.",
 	"Groß und klein zählt! Ab gleich bist du damit raus.": "Capital letters count! From now on that means you're out.",

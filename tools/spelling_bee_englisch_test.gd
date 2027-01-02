@@ -36,6 +36,7 @@ func _ready() -> void:
 	Languages.apply("de")
 	await _test_bots()
 	await _test_symbols()
+	await _test_symbol_texts()
 	await _test_german()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
@@ -193,6 +194,45 @@ func _test_symbols() -> void:
 		_check(code == Languages.ORIGINAL or Loc.t(HINT) != HINT, code + ": Hinweis nicht übersetzt")
 	Languages.apply("de")
 	await _stop()
+
+
+## Kein Text im Zeichensalat spricht von einem Wort, mit echten Wörtern bleibt alles beim Alten: Kopfzeile und Auflösung der
+## Probe, Auflösung für Zuschauer, Hinweis nach einem Fehler, Steuerung im Ladescreen.
+func _test_symbol_texts() -> void:
+	const TEXTS := {
+		"zeichensalat": {
+			"de": ["Probezeichen", "Die Zeichen waren:  ", "Richtig wäre:  ", "Tastatur: Zeichen tippen\nEnter: abschicken"],
+			"en": ["Practice symbols", "The symbols were:  ", "Correct symbols:  ", "Keyboard: type the symbols\nEnter: submit"],
+		},
+		"": {
+			"de": ["Probewort", "Das Wort war:  ", "Richtig wäre:  ", "Tastatur: Wort tippen\nEnter: abschicken"],
+			"en": ["Practice word", "The word was:  ", "Correct spelling:  ", "Keyboard: type the word\nEnter: submit"],
+		},
+	}
+	var info: MinigameInfo = load("res://minigames/spelling_bee/info.tres")
+	for mode: String in TEXTS:
+		for code: String in TEXTS[mode]:
+			var want: Array = TEXTS[mode][code]
+			Languages.apply(code)
+			await _start("en", mode)
+			var word: String = _game._pick_word(1)
+			var ids: Array = _game.players.duplicate()
+			_game._on_turn({ "turn": 90, "active": ids, "word": word, "practice": true, "round": 0, "rounds": 6, "level": 1, "final": 0 })
+			_check(_shown(_game._status_label) == want[0], "%s/%s Kopfzeile: %s" % [mode, code, _shown(_game._status_label)])
+			_game._show_practice_result({})
+			_check(_shown(_game._hint_label) == want[1] + word, "%s/%s nach der Probe: %s" % [mode, code, _shown(_game._hint_label)])
+			_game._active.assign(ids.filter(func(id: int) -> bool: return id != ME)) # man selbst schaut zu
+			_game._hint_label.text = ""
+			_game._together = true
+			_game._show_together_result({}, [])
+			_check(_game._watching_all() and _shown(_game._hint_label) == want[1] + word, "%s/%s Zuschauer: %s" % [mode, code, _shown(_game._hint_label)])
+			_game._show_result({}, [_game._shown_player()])
+			_check(_shown(_game._hint_label) == want[2] + word, "%s/%s nach einem Fehler: %s" % [mode, code, _shown(_game._hint_label)])
+			var mutation := info.get_mutation(mode)
+			var controls := Loc.t(mutation.controls if mutation and mutation.controls != "" else info.controls)
+			_check(controls == want[3], "%s/%s Steuerung: %s" % [mode, code, controls])
+			await _stop()
+	Languages.apply("de")
 
 
 ## Nach einer englischen Runde ist Deutsch wieder wie immer. Eine Sprache ohne Inhalt spielt deutsch.
