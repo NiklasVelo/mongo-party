@@ -6,9 +6,15 @@ extends RefCounted
 ## dann zittern. Hakt das Spiel aber länger als 8 Schritte (max_physics_steps_per_frame, 0,13 s), verwirft Godot den Rest. Diese
 ## Zeit fehlte früher für immer: Die Empfänger hielten jeden Zustand für zu alt und rechneten rund 30 s lang zu weit voraus.
 ## Hier wird sie nachgetragen, sobald sie sicher verloren ist. Das Netz spielt dabei keine Rolle, also auch kein Zittern dort.
+##
+## Ein Bild, das nur zu spät kommt, ist kein Verlust (Task 3787): Nachgetragen wird nur, nachdem ein Bild alle erlaubten Schritte
+## gerechnet hat (nur dann verwirft Godot etwas) oder step() eine Weile nicht gerufen wurde. Und immer nur, was am gesamten Verlust
+## seit Beginn noch fehlt: Ein Irrtum bleibt so einmalig, statt sich mit dem nächsten zu summieren.
 
 ## So weit (s) darf die Uhr gegenüber den Schritten schwanken: ein angefangener Schritt und Godots eigener Ausgleich.
 const TOLERANCE := 2.0 / 60.0
+## So viele Bilder ab dem vollen müssen den Verlust zeigen, das kleinste zählt: Einzelne davon können selbst zu spät gekommen sein.
+const SETTLE := 3
 
 ## Zeitstempel (s), steigt immer
 var time := 0.0
@@ -19,33 +25,47 @@ var tolerance := TOLERANCE
 
 var _frame := -1
 var _wall := 0.0 # Uhrzeit am Anfang des Bilds _frame
-var _base := INF # kleinster Vorsprung der Uhr vor time: nichts verloren
-var _last_lead := INF
+var _steps := 0 # Schritte im Bild _frame
+var _tick := -1 # Physikschritt des letzten Aufrufs
+var _base := INF # kleinster Vorsprung bisher: nichts verloren
+var _leads: Array[float] = [] # Vorsprung der letzten SETTLE Bilder
+var _watch := 0 # so viele Bilder lang darf noch nachgetragen werden
 
 
-## now und frame nur für Tests.
-func step(delta: float, now := -1.0, frame := -1) -> float:
+## now, frame und tick nur für Tests.
+func step(delta: float, now := -1.0, frame := -1, tick := -1) -> float:
 	if now < 0.0:
 		now = Time.get_ticks_usec() / 1000000.0
 		frame = Engine.get_process_frames()
+		tick = Engine.get_physics_frames()
 	if frame != _frame:
 		if _frame >= 0:
 			_catch_up(delta)
 		_frame = frame
 		_wall = now
+		_steps = 0
+	if _tick >= 0 and tick > _tick + 1: # Pause (z. B. zwischen Probe und Kampf): Auch diese Zeit fehlt
+		_watch = SETTLE
+	_tick = tick
+	_steps += 1
 	time += delta
 	return time
 
 
-## Das vorige Bild ist mit allen Schritten fertig: Wie weit liegt die Uhr vorn?
+## Das vorige Bild ist mit allen Schritten fertig: Wie weit liegt die Uhr vor den bloßen Schritten (ohne Nachgetragenes)?
 func _catch_up(step_time: float) -> void:
-	var lead := _wall - time
+	var lead := _wall - (time - corrected)
 	_base = minf(_base, lead)
-	# Erst was zwei Bilder lang fehlt, ist verloren: Nach dem Haken holt Godot im nächsten Bild noch bis zu 8 Schritte nach.
-	var lost := minf(lead, _last_lead) - _base
-	_last_lead = lead
+	_leads.append(lead)
+	if _leads.size() > SETTLE:
+		_leads.pop_front()
+	if _steps >= Engine.max_physics_steps_per_frame:
+		_watch = SETTLE
+	if _watch <= 0:
+		return
+	_watch -= 1
+	var lost: float = _leads.min() - _base - corrected
 	if lost > tolerance:
 		lost -= step_time # könnte der angefangene Schritt sein, nie zu weit vor
 		time += lost
 		corrected += lost
-		_last_lead -= lost

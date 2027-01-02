@@ -6,7 +6,10 @@ extends Node3D
 ## - Simuliert, mit fester Saat und eigener Uhr: A läuft hin und her, sein Spiel hakt 0,2 / 0,4 / 1 s, Godot verwirft die Schritte
 ##   über 8 je Bild. B zeigt ihn mit RemoteMotion (Vorausrechnen, Hybrid, aus) über ein Netz mit Laufzeit, Zittern und Verlust.
 ## - Ohne Haken (Zittern, verspätete Pakete, Verlust, schwankende Bildrate) wird nie etwas nachgetragen.
-## - Echt: AvatarSync in diesem Godot, das Spiel hakt wirklich; der Zeitstempel holt die Uhr wieder ein.
+## - Bildfolgen von 27 s (Task 3787): Bilder, die nur zu spät kommen, sind kein Verlust; verworfene Schritte kommen ganz zurück;
+##   beides gemischt ergibt keinen wachsenden Fehler; läuft alles glatt, wird nichts nachgetragen.
+## - Echt: AvatarSync in diesem Godot, das Spiel hakt wirklich; der Zeitstempel holt die Uhr wieder ein. Kommen Bilder nur zu spät,
+##   läuft er nicht voraus.
 
 const RemoteMotion := preload("res://core/remote_motion.gd")
 const SendClock := preload("res://core/send_clock.gd")
@@ -32,7 +35,13 @@ func _ready() -> void:
 	_test_hitch()
 	_test_no_false_alarm()
 	_test_many_hitches()
+	_test_late_frames()
+	_test_lost_steps()
+	_test_mixed()
+	_test_smooth()
+	_test_pause()
 	await _test_real()
+	await _test_real_late()
 	print("%d Prüfungen, %d Fehler" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -190,6 +199,134 @@ func _test_many_hitches() -> void:
 	_check(forward, "Zeitstempel läuft zurück")
 
 
+# --- Bildfolgen von 27 s (Task 3787) --------------------------------------------------------------------
+
+const LENGTH := 27.0
+const LIMIT := 0.05 # so weit (s) darf der Zeitstempel vor oder hinter der wirklichen Spielzeit liegen
+
+
+## Godots Zeitrechnung im Kleinen. Jede knappe Sekunde beginnt reihum die nächste Gruppe aus groups:
+## [Bilder nacheinander, Länge von, bis (s), lost, direkt]. direkt (darf fehlen): Die nächste Gruppe folgt ohne Abstand. lost: Die Pause liegt vor Godots Uhr, Godot holt sie nach und verwirft, was über die
+## erlaubten Schritte geht. Sonst liegt sie zwischen Godots Uhr und dem ersten Schritt: Das Bild kommt nur zu spät (was danach über die
+## erlaubten Schritte geht, verwirft Godot auch hier).
+## Ergebnis (s): "lost" wirklich verworfen, "corrected" nachgetragen, "ahead" größter Vorlauf, "first" / "last" größter Vorlauf in
+## der ersten und letzten Hälfte, "behind" größter Rest jeweils vor der nächsten Gruppe, "forward" = nie zurückgelaufen.
+func _frames(groups: Array, fps: float, seed_value: int, allowed := 8) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var clock := SendClock.new()
+	clock.tolerance = _tolerance
+	var normal := Engine.max_physics_steps_per_frame
+	Engine.max_physics_steps_per_frame = allowed
+	var out := { "lost": 0.0, "ahead": 0.0, "first": 0.0, "last": 0.0, "behind": 0.0, "forward": true }
+	var wall := 0.0
+	var ticks := 0.0 # Godots Uhr
+	var due := 0.0
+	var next := 1.0
+	var index := 0
+	var left := 0
+	var group: Array = []
+	var frame := 0
+	while wall < LENGTH:
+		frame += 1
+		wall += rng.randf_range(0.96, 1.04) / fps
+		if left == 0 and wall >= next and not groups.is_empty():
+			if group.size() <= 4:
+				out["behind"] = maxf(out["behind"], out["lost"] - clock.corrected)
+			group = groups[index % groups.size()]
+			index += 1
+			left = group[0]
+			next = wall + (0.0 if group.size() > 4 else left * float(group[2]) + rng.randf_range(0.9, 1.0))
+		if left > 0 and group[3]:
+			wall += rng.randf_range(group[1], group[2])
+			left -= 1
+		due += wall - ticks
+		ticks = wall
+		var steps := int(due / STEP + 0.000001)
+		if steps == 0:
+			continue
+		due -= steps * STEP
+		if left > 0 and not group[3]:
+			wall += rng.randf_range(group[1], group[2])
+			left -= 1
+		for i in mini(steps, allowed):
+			var before := clock.time
+			if clock.step(STEP, 100.0 + wall, frame) <= before:
+				out["forward"] = false
+		# Der Stempel gilt für alles, was bis zu diesem Bild verworfen war
+		var ahead: float = clock.corrected - float(out["lost"])
+		out["ahead"] = maxf(out["ahead"], ahead)
+		var half := "first" if wall < LENGTH / 2.0 else "last"
+		out[half] = maxf(out[half], ahead)
+		out["lost"] += maxi(0, steps - allowed) * STEP
+	out["corrected"] = clock.corrected
+	Engine.max_physics_steps_per_frame = normal
+	return out
+
+
+## Mehrere Saaten und Bildraten; je Wert der schlechteste. "lost" und "corrected": der größte.
+func _worst(what: String, groups: Array, allowed := 8) -> Dictionary:
+	var worst := {}
+	for fps: float in [60.0, 75.0, 144.0]:
+		for seed_value in range(1, 11):
+			var run := _frames(groups, fps, seed_value, allowed)
+			_check(run["forward"], "%s: Zeitstempel läuft zurück (%.0f Bilder/s, Saat %d)" % [what, fps, seed_value])
+			for key: String in run:
+				if key != "forward":
+					worst[key] = maxf(worst.get(key, 0.0), run[key])
+	print("%s: verworfen bis %.2f s, nachgetragen bis %.2f s, Vorlauf höchstens %.3f s (erste Hälfte %.3f, zweite %.3f), Rest höchstens %.3f s"
+			% [what, worst["lost"], worst["corrected"], worst["ahead"], worst["first"], worst["last"], worst["behind"]])
+	return worst
+
+
+## Drei Bilder nacheinander kommen zu spät, Godot verwirft nichts.
+func _test_late_frames() -> void:
+	for length: float in [0.02, 0.04, 0.055]:
+		var what := "3 Bilder je %.0f ms verspätet" % (length * 1000.0)
+		var run := _worst(what, [[3, length, length, false]])
+		_check(run["lost"] == 0.0, what + ": Die Folge verwirft doch Schritte")
+		_check(run["ahead"] <= LIMIT, "%s: Zeitstempel läuft %.2f s voraus" % [what, run["ahead"]])
+
+
+func _test_lost_steps() -> void:
+	for allowed: int in [8, 15]: # 15: Die Uhr muss die Einstellung lesen
+		for count: int in [1, 3]:
+			var what := "%d Hänger von 300 bis 500 ms, %d Schritte erlaubt" % [count, allowed]
+			var run := _worst(what, [[count, 0.3, 0.5, true]], allowed)
+			_check(run["lost"] > 1.0, what + ": Die Folge verwirft nichts")
+			_check(run["ahead"] <= LIMIT, "%s: Zeitstempel läuft %.2f s voraus" % [what, run["ahead"]])
+			_check(run["behind"] <= LIMIT, "%s: Zeitstempel bleibt %.2f s zurück" % [what, run["behind"]])
+
+
+func _test_mixed() -> void:
+	var late := [3, 0.04, 0.04, false]
+	var hitch := [1, 0.3, 0.5, true]
+	for mix: Array in [["Hänger und verspätete Bilder im Wechsel", [late, hitch]], ["Hänger, dann mehrmals verspätet", [hitch, late, late, late]],
+			["Hänger vor und nach Godots Uhr, verspätet", [hitch, late, [1, 0.3, 0.5, false], late]],
+			["Hänger und direkt danach verspätet", [[1, 0.3, 0.5, true, true], late]],
+			["3 Hänger nacheinander zwischen Godots Uhr und Schritt", [[3, 0.25, 0.3, false], late]]]:
+		var run := _worst(mix[0], mix[1])
+		_check(run["lost"] > 1.0, mix[0] + ": Die Folge verwirft nichts")
+		_check(run["last"] <= float(run["first"]) + 0.02, "%s: Vorlauf wächst von %.2f auf %.2f s" % [mix[0], run["first"], run["last"]])
+		_check(run["ahead"] <= LIMIT, "%s: Zeitstempel läuft %.2f s voraus" % [mix[0], run["ahead"]])
+		_check(run["behind"] <= LIMIT, "%s: Zeitstempel bleibt %.2f s zurück" % [mix[0], run["behind"]])
+
+
+func _test_smooth() -> void:
+	var run := _worst("Glatter Lauf", [])
+	_check(run["lost"] == 0.0 and run["corrected"] == 0.0, "Glatter Lauf: %.3f s nachgetragen" % run["corrected"])
+
+
+## Die Uhr ruht eine Weile (Piratenschiffe zwischen Probe und Kampf): Auch diese Zeit kommt ohne volles Bild zurück.
+func _test_pause() -> void:
+	var clock := SendClock.new()
+	clock.tolerance = _tolerance
+	for frame in 300:
+		if frame < 100 or frame >= 220:
+			clock.step(STEP, 100.0 + frame * STEP, frame, frame)
+	_check(absf(clock.corrected - 120 * STEP) <= LIMIT, "Pause von 2 s: nur %.2f s nachgetragen" % clock.corrected)
+
+
 # --- Echtes Godot ---------------------------------------------------------------------------------------
 
 func _test_real() -> void:
@@ -210,6 +347,41 @@ func _test_real() -> void:
 		print("Echtes Godot, Haken %d ms: Zeitstempel danach %.3f s neben der Uhr" % [length, away])
 		_check(away < 0.05, "Echtes Godot, Haken %d ms: Zeitstempel bleibt %.2f s zurück" % [length, away])
 	sync.free()
+
+
+## Hält ein Bild zwischen Godots Uhr und dem Physikschritt der Figur auf.
+class Late extends Node:
+	var wait := 0 # so viele Bilder noch
+	var _frame := -1
+
+	func _physics_process(_delta: float) -> void:
+		if wait > 0 and Engine.get_process_frames() != _frame:
+			_frame = Engine.get_process_frames()
+			wait -= 1
+			OS.delay_msec(40)
+
+
+func _test_real_late() -> void:
+	var late := Late.new()
+	late.process_physics_priority = -100
+	add_child(late)
+	var sync := AvatarSync.new()
+	add_child(sync)
+	sync._send_clock.tolerance = _tolerance
+	var before := INF # der kleinste Vorsprung: Je nach angefangenem Schritt schwankt er auch ohne Verspätung um einen Schritt
+	for i in 60:
+		await get_tree().physics_frame
+		before = minf(before, _lead(sync))
+	var ahead := 0.0
+	for i in 12:
+		late.wait = 3
+		for j in 25:
+			await get_tree().physics_frame
+			ahead = maxf(ahead, before - _lead(sync))
+	print("Echtes Godot, 12-mal 3 Bilder je 40 ms verspätet: Vorlauf höchstens %.3f s (nachgetragen %.3f s)" % [ahead, sync._send_clock.corrected])
+	_check(ahead <= LIMIT, "Echtes Godot, verspätete Bilder: Zeitstempel läuft %.2f s voraus" % ahead)
+	sync.free()
+	late.free()
 
 
 func _lead(sync: AvatarSync) -> float:
