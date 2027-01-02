@@ -35,9 +35,9 @@ const REGIONS: Array = [
 const FLATS: Array = [
 	[Vector2(-192, -332), Vector2(-92, -332), 32.0, 48.0, 2.4], [Vector2(20, -306), Vector2(20, -306), 30.0, 52.0, 3.0],
 	[Vector2(84, -208), Vector2(84, -208), 34.0, 54.0, 2.2], [Vector2(-76, -206), Vector2(-50, -206), 34.0, 52.0, 2.4],
-	[Vector2(-206, -192), Vector2(-206, -192), 40.0, 60.0, 1.0], [Vector2(-320, -130), Vector2(-320, -130), 38.0, 60.0, 2.6],
+	[Vector2(-210, -200), Vector2(-206, -192), 46.0, 64.0, 1.0], [Vector2(-320, -130), Vector2(-320, -130), 38.0, 60.0, 2.6],
 	[Vector2(-206, -24), Vector2(-194, -24), 40.0, 60.0, 2.6], [CASTLE_AT, CASTLE_AT, 36.0, 66.0, 7.0],
-	[Vector2(-222, 92), Vector2(-186, 92), 20.0, 36.0, 1.6],
+	[Vector2(-222, 92), Vector2(-186, 92), 20.0, 36.0, 1.6], [CRATER, CRATER, 11.0, 17.0, 13.6],
 ]
 ## Hügelrücken zwischen den Orten, wie RIDGES; wo ein Weg durchführt, ist ein Einschnitt.
 const MORE_RIDGES: Array = [
@@ -733,7 +733,7 @@ func _build_swamp() -> void:
 		_stilt_hut(hut[0], hut[1], hut[2])
 	for p: Array in [[-214, -196, 0.4], [-184, -222, 2.2], [-246, -218, 1.1]]: # Kähne
 		_prop(p[0], p[1], Vector3(1.6, 0.9, 4.2), func(at: Transform3D, size: Vector3) -> void: _look.barge(at, size), p[2])
-	for p: Array in [[-198, -190], [-236, -190], [-176, -194], [-218, -218], [-200, -226], [-244, -206], [-166, -212], [-190, -240], [-226, -242], [-252, -186], [-164, -192]]:
+	for p: Array in [[-198, -190], [-236, -190], [-176, -194], [-218, -218], [-200, -226], [-244, -206], [-166, -212], [-190, -240], [-252, -186], [-164, -192]]:
 		_drum(p[0], p[1], 0.45, 3.9, func(at: Vector3, r: float, h: float) -> void: _look.big_mushroom(at, r, h - 0.9)) # Riesenpilze
 	_drum(-212, -182, 1.1, 1.2, func(at: Vector3, r: float, h: float) -> void: _look.cauldron(at, r, h))
 
@@ -857,6 +857,7 @@ func _build_castle() -> void:
 			var z := 34.0 + k * 5.0 + rng.randf_range(-0.4, 0.4)
 			_sunk_prop(x, z, Vector3(0.3, rng.randf_range(1.1, 1.5), 1.0), func(at: Transform3D, size: Vector3) -> void: _look.tombstone(at, size), rng.randf_range(-0.2, 0.2))
 	_sunk_prop(-341, 62, Vector3(4.2, 3.2, 5.0), func(at: Transform3D, size: Vector3) -> void: _look.crypt(at, size), 0.1)
+	_box(_spot(-341, 62, 3.1), Vector3(2.6, 1.6, 3.2), _drawn_elsewhere(), 0.1)
 	for p: Array in [[-350, 30], [-349, 56], [-329, 28], [-280, 26], [-276, 74], [-322, 84], [-352, 74]]:
 		_dead_tree(p[0], p[1], 1.2)
 

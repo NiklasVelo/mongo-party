@@ -263,6 +263,11 @@ func ground_y(x: float, z: float) -> float:
 	return d + (1.0 - fx) * (c - d) + (1.0 - fz) * (b - d)
 
 
+## Grundrisse von allem, was auf der Insel steht (x/z).
+func footprints() -> Array[Rect2]:
+	return _footprints
+
+
 ## Steht hier nichts (Haus, Baum, Fels, Kiste ...) und ist es Land?
 func is_free(x: float, z: float, margin := 0.5) -> bool:
 	if ground_y(x, z) < 0.5:

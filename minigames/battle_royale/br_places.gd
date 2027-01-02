@@ -126,7 +126,26 @@ static func arrange(sizes: Array[Vector2], edge: float, own: Rect2, marks: Array
 	# Festgefahren (die Nachbarn lassen keinen Platz): noch einmal, alle vom Ort selbst aus
 	if own.has_area() and not old.is_empty() and plates.any(func(plate: Rect2) -> bool: return plate.intersects(own)):
 		return arrange(sizes, edge, own, marks, circles, line, [], places, area)
+	if own.has_area():
+		for i in plates.size():
+			if plates[i].intersects(own):
+				for space: float in [0.0, -7.0]: # notfalls reicht es, wenn die Mitte des Pfeils frei bleibt
+					if plates[i].intersects(own.grow(space)):
+						_dodge(i, result, plates, sizes, edge, own.grow(space), places, area)
 	return result
+
+
+## Letzter Ausweg, wenn es eng ist: ein Schild, das den eigenen Pfeil verdeckt, auf den nächsten freien Fleck in feineren Schritten setzen.
+static func _dodge(index: int, shifts: Array[Vector2], plates: Array[Rect2], sizes: Array[Vector2], edge: float, own: Rect2, places: Array[Dictionary], area: Rect2) -> void:
+	var best := INF
+	for iz in range(-20, 21):
+		for ix in range(-20, 21):
+			var shift := Vector2(ix, iz) * 3.0 * area.size.x / AREA.size.x
+			var plate := plate_rect(places[index], shift, sizes[index], edge, area)
+			if shift.length() < best and not plate.intersects(own) and not _hits_other(plate, index, plates):
+				best = shift.length()
+				shifts[index] = shift
+				plates[index] = plate
 
 
 ## Stünden zwei Schilder schon am Ort selbst übereinander (nur auf der großen Insel), weicht das hintere auf den nächsten freien Platz aus.

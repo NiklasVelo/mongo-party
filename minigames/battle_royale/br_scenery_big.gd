@@ -212,7 +212,7 @@ func lava(at: Vector3, radius: float) -> void:
 	_s.solid(at).cone(radius + 0.5, radius, 0.4, at - Vector3(0, 0.4, 0), Color(1.0, 0.27, 0.04), Kind.LAVA, 30, Vector3.ZERO, at.y - 3.0)
 	for i in 22: # erkalteter Rand
 		var a := TAU * i / 22.0
-		_s.fine(at).rock(Vector3(0.7, 0.3, 0.55) * _rng.randf_range(0.7, 1.2), at + Vector3(cos(a), 0, sin(a)) * (radius + 0.3), Color(0.2, 0.18, 0.19), Kind.ROCK, _rng, 0.25, 6, 3)
+		_s.fine(at).rock(Vector3(0.7, 0.3, 0.55) * _rng.randf_range(0.7, 1.2), at + Vector3(cos(a) * (radius + 0.3), -0.18, sin(a) * (radius + 0.3)), Color(0.2, 0.18, 0.19), Kind.ROCK, _rng, 0.25, 6, 3)
 
 
 func lava_stream(points: Array[Vector3]) -> void:

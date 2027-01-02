@@ -18,6 +18,7 @@ extends Minigame
 
 const BrMap := preload("res://minigames/battle_royale/br_map.gd")
 const BrMapBig := preload("res://minigames/battle_royale/br_map_big.gd")
+const BrBotPath := preload("res://minigames/battle_royale/br_bot_path.gd")
 const BrPlaces := preload("res://minigames/battle_royale/br_places.gd")
 const BrZone := preload("res://minigames/battle_royale/br_zone.gd")
 const BrPlane := preload("res://minigames/battle_royale/br_plane.gd")
@@ -158,6 +159,7 @@ var _bot_check := 0.0
 var _bot_last := Vector3.ZERO
 var _bot_dodge := 0.0
 var _bot_dodge_dir := Vector2.ZERO
+var _bot_path: BrBotPath # nur auf der großen Insel
 
 # U-Bahn, nur Anzeige
 var _winners_up := 0 # so viele Sieger stehen fürs Schlussbild schon am Eingang
@@ -1567,14 +1569,22 @@ func _bot_surface(pos: Vector3) -> Vector2:
 	if combat.is_finite() and not _zone.is_outside(pos, _clock):
 		return combat
 	if here.distance_to(circle[0]) > float(circle[1]) * 0.7 + 1.0:
-		return (circle[0] - here).normalized()
+		return _bot_way(here, circle[0])
 	var leader := _bot_leader()
 	if leader and leader.global_position.distance_to(pos) > 12.0:
-		var to := leader.global_position - pos
-		return Vector2(to.x, to.z).normalized()
+		return _bot_way(here, Vector2(leader.global_position.x, leader.global_position.z))
 	if here.distance_to(_bot_goal) < 4.0 or _bot_goal.distance_to(circle[0]) > circle[1]:
 		_bot_goal = circle[0] + Vector2.from_angle(randf() * TAU) * randf() * float(circle[1]) * 0.7
-	return (_bot_goal - here).limit_length(1.0)
+	return _bot_way(here, _bot_goal) if _map.is_big() else (_bot_goal - here).limit_length(1.0)
+
+
+## Auf der kleinen Insel geradeaus, auf der großen um die Bauten herum.
+func _bot_way(from: Vector2, to: Vector2) -> Vector2:
+	if not _map.is_big():
+		return (to - from).normalized()
+	if _bot_path == null:
+		_bot_path = BrBotPath.new(_map)
+	return _bot_path.way(from, to, get_world_3d().direct_space_state)
 
 
 ## Im Team bleiben die Bots bei dem mit der kleinsten Nummer, der noch steht.

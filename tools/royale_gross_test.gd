@@ -276,8 +276,8 @@ func _test_decoration(map: BrMap, root: Node3D) -> void:
 			if not map.area().grow(-2.0).has_point(Vector2(middle.x, middle.z)) or (middle.x > -126.0 and middle.z > -126.0):
 				continue # die alte Insel prüft royale_optik_test.gd
 			var over := middle.y - map.ground_y(middle.x, middle.z)
-			if over < 0.5 or over > 13.0 or roundi(kinds[i].x) == BrScenery.Kind.LEAF:
-				continue
+			if over < 0.5 or over > 6.5 or roundi(kinds[i].x) == BrScenery.Kind.LEAF:
+				continue # höher kommt außer in den Hochhäusern niemand
 			tested += 1
 			probe.radius = 1.1 if roundi(kinds[i].x) == BrScenery.Kind.BARK else 0.45
 			query.transform.origin = middle
@@ -410,7 +410,7 @@ func _test_plates(language: String) -> void:
 			for i in plates.size():
 				var rect: Rect2 = plates[i]["rect"]
 				bad["ragen hinaus"] += int(not board.encloses(rect))
-				bad["weit weg"] += int(rect.get_center().distance_to(minimap._to_map(minimap.places[i]["at"])) > 80.0)
+				bad["weit weg"] += int(rect.get_center().distance_to(minimap._to_map(minimap.places[i]["at"])) > 110.0)
 				bad["verdecken den Pfeil"] += int(rect.has_point(minimap._to_map(own)))
 				for k in i:
 					bad["Überlappungen"] += int(rect.intersects(plates[k]["rect"]))
